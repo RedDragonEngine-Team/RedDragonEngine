@@ -199,6 +199,10 @@ impl EditorApp {
                     });
                     ui.separator();
                     self.bp_state.project_content_dir = self.current_project.content_dir();
+                    self.bp_state.selected_scene_actor = self.selected_entity.and_then(|eid| {
+                        let w = self.ctx.world.read();
+                        w.get(eid).map(|e| (e.name.clone(), e.class_name.clone()))
+                    });
                     let mut lib = self.blueprints.write();
                     if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
                         blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);

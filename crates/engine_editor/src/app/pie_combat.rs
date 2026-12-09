@@ -342,11 +342,127 @@ impl EditorApp {
             self.character_debug.motor.grounded = self.player_ctrl.grounded;
         }
 
-        // In Survival Horror projects, start Play-In-Editor on the evocative Resident Evil Main Menu!
+        // UE5 Level-Driven Main Menu & UMG Lifecycle:
+        // Execute `BeginPlay` on Actor Blueprints actually placed in the current level (e.g. `BP_MainMenu`
+        // inside `MainMenu.scene.json` -> `CreateWidget(WBP_MainMenu) -> AddToViewport -> SetShowMouseCursor(true)`).
+        // When playing `HotelRoom_204.scene.json` directly (no `BP_MainMenu` placed), enters gameplay immediately!
         if self.current_project.template == "SurvivalHorror" {
             self.load_horror_saves_and_options();
-            self.horror_main_menu.open_title();
-            self.set_pie_mouse_capture(false);
+        }
+        let placed_bp_names: std::collections::HashSet<String> = {
+            let w = self.ctx.world.read();
+            w.entities
+                .values()
+                .filter(|e| e.active)
+                .flat_map(|e| [e.class_name.clone(), e.name.clone()])
+                .collect()
+        };
+        {
+            let mut bps = self.blueprints.write();
+            let enabled = bps.enabled.clone();
+            // Collect attached CustomBlueprintComponent classes from all placed Actor Blueprints
+            // AND automatically include the active level's Level Blueprint (`BP_Level_<LevelName>`)!
+            let mut active_bp_targets: std::collections::HashSet<String> = placed_bp_names.clone();
+            let cur_lvl_clean: String = self
+                .ctx
+                .world
+                .read()
+                .level_name
+                .chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if !cur_lvl_clean.is_empty() {
+                active_bp_targets.insert(format!("BP_Level_{}", cur_lvl_clean));
+                active_bp_targets.insert(format!("BP_Level_{}", cur_lvl_clean.replace('_', "")));
+            }
+            for (bp_name, graph) in &bps.graphs {
+                if placed_bp_names.contains(bp_name) {
+                    for comp in &graph.components {
+                        if comp.kind == engine_scripting::BlueprintComponentKind::CustomBlueprintComponent
+                            && comp.visible
+                            && !comp.asset_path.is_empty()
+                        {
+                            active_bp_targets.insert(comp.asset_path.clone());
+                        }
+                    }
+                }
+            }
+            for (bp_name, graph) in &mut bps.graphs {
+                if !*enabled.get(bp_name).unwrap_or(&true) {
+                    continue;
+                }
+                if active_bp_targets.contains(bp_name) {
+                    graph.execute_event("BeginPlay", 0.016, &self.ctx);
+                }
+            }
+            bps.flush_pending_messages(&self.ctx);
+        }
+        self.process_pending_ui_bp_commands();
+
+        // If no Main Menu widget was opened by the level's placed Blueprints, enter gameplay directly
+        // (and auto-play any active `CutsceneActor` with `auto_play == true` placed in this level!).
+        if !self.horror_main_menu.is_open() {
+            let auto_cutscene = self
+                .ctx
+                .world
+                .read()
+                .entities
+                .values()
+                .find(|e| e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false))
+                .and_then(|e| e.cutscene.clone());
+            if let Some(cs) = auto_cutscene {
+                self.re_fixed_camera_mode = false;
+                self.scene_cam_director.reset();
+                self.horror_intro_cutscene
+                    .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
+                self.set_pie_mouse_capture(false);
+            }
+        }
+    }
+
+    /// Processes queued UE5 UMG Blueprint commands (`AddToViewport`, `RemoveFromParent`, `SetShowMouseCursor`).
+    pub(crate) fn process_pending_ui_bp_commands(&mut self) {
+        let cmds: Vec<(String, String, bool)> = {
+            let mut q = self.pending_ui_bp_commands.lock();
+            if q.is_empty() {
+                return;
+            }
+            std::mem::take(&mut *q)
+        };
+        for (op, wclass, flag) in cmds {
+            match op.as_str() {
+                "add" => match wclass.as_str() {
+                    "WBP_MainMenu" => {
+                        self.horror_main_menu.open_title();
+                    }
+                    "WBP_Inventory" => {
+                        self.active_widget_name = "WBP_Inventory".into();
+                        self.show_hud_overlay = true;
+                    }
+                    other => {
+                        self.active_widget_name = other.to_string();
+                        self.show_hud_overlay = true;
+                    }
+                },
+                "remove" => match wclass.as_str() {
+                    "WBP_MainMenu" => {
+                        self.horror_main_menu.close();
+                    }
+                    "WBP_Inventory" => {
+                        self.active_widget_name = "WBP_MainHUD".into();
+                        if self.horror_weapon_enabled {
+                            self.show_hud_overlay = false;
+                        }
+                    }
+                    _ => {
+                        self.show_hud_overlay = false;
+                    }
+                },
+                "cursor" => {
+                    self.set_pie_mouse_capture(!flag);
+                }
+                _ => {}
+            }
         }
     }
 

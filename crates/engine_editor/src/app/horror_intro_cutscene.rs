@@ -55,6 +55,20 @@ impl HorrorIntroCutsceneState {
         self.post_fade_alpha = 0.0;
     }
 
+    /// Starts a cutscene driven directly by a `CutsceneActor` placed in the level.
+    pub fn start_from_component(&mut self, cs: &engine_core::world::CutsceneComponent, pos: Vec3, yaw: f32) {
+        self.active = true;
+        self.elapsed = 0.0;
+        self.duration = cs.duration.clamp(1.5, 60.0);
+        self.anchor_pos = pos;
+        self.anchor_yaw = yaw;
+        self.speaker = cs.speaker.clone();
+        self.dialogue_line = cs.dialogue_line.clone();
+        self.dialogue_start = cs.dialogue_start.clamp(0.0, self.duration);
+        self.dialogue_end = cs.dialogue_end.clamp(self.dialogue_start, self.duration);
+        self.post_fade_alpha = 0.0;
+    }
+
     pub fn stop(&mut self) {
         self.active = false;
         self.elapsed = 0.0;
@@ -129,7 +143,7 @@ pub fn draw_horror_intro_cutscene_overlay(
         return false;
     }
 
-    if state.active && ui_ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Space)) {
+    if state.active && ui_ctx.input(|i| i.key_pressed(egui::Key::Space)) {
         // Fast-forward cleanly to the ending fade-to-black
         if state.elapsed < 6.60 {
             state.elapsed = 6.60;
@@ -204,7 +218,7 @@ pub fn draw_horror_intro_cutscene_overlay(
                 p.text(
                     Pos2::new(vp_rect.right() - 18.0, vp_rect.bottom() - bar_h * 0.5),
                     Align2::RIGHT_CENTER,
-                    "[SPAZIO / ESC] Salta",
+                    "[SPAZIO] Salta",
                     FontId::proportional(10.5),
                     Color32::from_rgba_unmultiplied(150, 146, 152, 165),
                 );

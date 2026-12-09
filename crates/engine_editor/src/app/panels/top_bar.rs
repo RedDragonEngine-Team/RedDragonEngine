@@ -1671,6 +1671,35 @@ impl EditorApp {
                                     |ui| {
                                         configure_dropdown_ui(ui, 260.0, 295.0);
                                         draw_dropdown_section(ui, "AZIONI BLUEPRINT", Color32::from_rgb(56, 158, 246));
+                                        if draw_menu_row(
+                                            ui,
+                                            MenuIcon::Blueprint,
+                                            Color32::from_rgb(245, 168, 48),
+                                            "Open Level Blueprint",
+                                            None,
+                                            "Apri (o crea) il Level Blueprint dedicato al livello corrente (senza Viewport)",
+                                        ) {
+                                            let lvl = self.ctx.world.read().level_name.clone();
+                                            let clean_lvl: String = lvl
+                                                .chars()
+                                                .filter(|c| c.is_alphanumeric() || *c == '_')
+                                                .collect();
+                                            let lb_name = if clean_lvl.is_empty() {
+                                                "BP_Level_Main".to_string()
+                                            } else {
+                                                format!("BP_Level_{}", clean_lvl)
+                                            };
+                                            if !self.blueprints.read().graphs.contains_key(&lb_name) {
+                                                let mut g = engine_scripting::BlueprintGraph::new(&lb_name);
+                                                g.parent_class = "LevelScriptActor".into();
+                                                g.add_node("Event BeginPlay", [48.0, 80.0], engine_scripting::BlueprintNodeKind::EventBeginPlay);
+                                                g.add_node("Event Tick", [48.0, 208.0], engine_scripting::BlueprintNodeKind::EventTick);
+                                                g.compile();
+                                                self.blueprints.write().insert(g);
+                                            }
+                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(lb_name));
+                                            ui.close_menu();
+                                        }
                                         if draw_menu_row(ui, MenuIcon::Blueprint, Color32::from_rgb(56, 158, 246), "Nuova Classe Blueprint...", None, "Crea un nuovo Blueprint nel progetto") {
                                             let count = self.ctx.classes.read().classes.len();
                                             self.class_picker.open_with_parent("Actor", count);

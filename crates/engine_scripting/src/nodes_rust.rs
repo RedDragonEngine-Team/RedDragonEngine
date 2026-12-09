@@ -294,12 +294,86 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
         EventOnInterfaceMessage { .. } => (
             vec![],
             vec![
-                PinDef::new("exec_out", "Exec", Exec),
+                PinDef::new("exec_out", "", Exec),
                 PinDef::new("sender", "Sender", String),
                 PinDef::new("float_val", "Float", Float),
                 PinDef::new("string_val", "String", String),
                 PinDef::new("vec3_val", "Vec3", Vec3),
+                PinDef::new("delegate_out", "", Delegate),
             ],
+        ),
+        GetSelf => (vec![], vec![PinDef::new("self_ref", "Self", ObjectRef)]),
+        GetComponentRef { .. } => (vec![], vec![PinDef::new("component", "Target", ObjectRef)]),
+        PlayCutscene { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("actor", "Cutscene Actor", String),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        CreateWidget { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("widget_class", "Class", String),
+            ],
+            vec![
+                PinDef::new("exec_out", "", Exec),
+                PinDef::new("widget", "Return Value", ObjectRef),
+            ],
+        ),
+        AddToViewport { .. } | RemoveFromParent { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("target", "Target", ObjectRef),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        SetShowMouseCursor { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("show", "Show Mouse Cursor", Bool),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        LevelActorRef { .. } => (
+            vec![],
+            vec![PinDef::new("out", "", ObjectRef)],
+        ),
+        GetTargetProperty { value_type, .. } => (
+            vec![PinDef::new("target", "Target", ObjectRef)],
+            vec![PinDef::new("value", "Value", *value_type)],
+        ),
+        SetTargetProperty { value_type, .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("target", "Target", ObjectRef),
+                PinDef::new("value", "New Value", *value_type),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        CallDispatcher { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("float_val", "Float", Float),
+                PinDef::new("string_val", "String", String),
+                PinDef::new("vec3_val", "Vec3", Vec3),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        BindEventToDispatcher { .. } | UnbindEventFromDispatcher { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("target", "Target BP", String),
+                PinDef::new("event_delegate", "Event", Delegate),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        UnbindAllFromDispatcher { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("target", "Target BP", String),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
         ),
         SendInterfaceMessage { .. } => (
             vec![
@@ -505,9 +579,17 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
                 PinDef::new("is_hostile", "Is Hostile", Bool),
             ],
         ),
-        _ => (
-            vec![PinDef::new("exec_in", "In", Exec)],
-            vec![PinDef::new("exec_out", "Out", Exec)],
-        ),
+        _ => {
+            if let Some(pair) = crate::math_transform::math_transform_pins(kind) {
+                return pair;
+            }
+            if let Some(pair) = crate::ue5_core_nodes::ue5_core_pins(kind) {
+                return pair;
+            }
+            (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            )
+        }
     }
 }

@@ -42,6 +42,22 @@ impl EditorApp {
         self.perform_universal_redo();
     }
 
+    fn current_egui_modifiers(&self) -> egui::Modifiers {
+        let ctrl = self.keys_held.contains(&KeyCode::ControlLeft)
+            || self.keys_held.contains(&KeyCode::ControlRight);
+        let shift = self.keys_held.contains(&KeyCode::ShiftLeft)
+            || self.keys_held.contains(&KeyCode::ShiftRight);
+        let alt = self.keys_held.contains(&KeyCode::AltLeft)
+            || self.keys_held.contains(&KeyCode::AltRight);
+        egui::Modifiers {
+            alt,
+            ctrl,
+            shift,
+            mac_cmd: false,
+            command: ctrl,
+        }
+    }
+
     fn build_editor_ui(&mut self, screen_w: f32, screen_h: f32, pixels_per_point: f32) -> egui::FullOutput {
         let logical_w = screen_w / pixels_per_point;
         let logical_h = screen_h / pixels_per_point;
@@ -50,6 +66,7 @@ impl EditorApp {
                 egui::Pos2::ZERO,
                 egui::vec2(logical_w, logical_h),
             )),
+            modifiers: self.current_egui_modifiers(),
             events: std::mem::take(&mut self.egui_events),
             ..Default::default()
         };
@@ -114,11 +131,13 @@ impl EditorApp {
             let ppp = ext.window.scale_factor() as f32;
             let logical_w = size.width as f32 / ppp;
             let logical_h = size.height as f32 / ppp;
+            let cur_mods = self.current_egui_modifiers();
             let raw_input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
                     egui::vec2(logical_w, logical_h),
                 )),
+                modifiers: cur_mods,
                 events: std::mem::take(&mut ext.egui_events),
                 ..Default::default()
             };
@@ -662,6 +681,9 @@ impl ApplicationHandler for EditorApp {
                             modifiers: egui_mods,
                         });
                     }
+                    let cutscene_or_loading_locked = self.pie_active
+                        && (self.horror_intro_cutscene.active
+                            || self.horror_main_menu.screen == crate::app::horror_main_menu::HorrorMenuScreen::Loading);
                     if code == KeyCode::KeyP && ctrl_held && !self.pie_active {
                         self.pro_editor.show_command_palette = !self.pro_editor.show_command_palette;
                     } else if code == KeyCode::F1 && shift_held && self.pie_active {
@@ -675,17 +697,22 @@ impl ApplicationHandler for EditorApp {
                         };
                         self.status_toast = Some((msg.into(), Instant::now()));
                         self.ctx.logger.info("PIE", msg);
+                    } else if cutscene_or_loading_locked {
+                        // During Cutscenes & Loading Screens, block ALL menus, inventory, weapons & gameplay inputs!
                     } else if (code == KeyCode::Tab || code == KeyCode::KeyI)
                         && self.pie_active
+                        && !self.horror_main_menu.is_open()
                         && self.ui_widgets.contains_key("WBP_Inventory")
                     {
                         if self.active_widget_name == "WBP_Inventory" {
-                            if self.ui_widgets.contains_key("WBP_MainHUD") {
-                                self.active_widget_name = "WBP_MainHUD".into();
+                            self.active_widget_name = "WBP_MainHUD".into();
+                            if self.horror_weapon_enabled {
+                                self.show_hud_overlay = false;
                             }
                             self.set_pie_mouse_capture(true);
                         } else {
                             self.active_widget_name = "WBP_Inventory".into();
+                            self.show_hud_overlay = true;
                             self.set_pie_mouse_capture(false);
                         }
                     } else if code == KeyCode::F8 {
@@ -696,13 +723,17 @@ impl ApplicationHandler for EditorApp {
                         } else {
                             "Character, Locomotion & IK 3D Debugger: CHIUSO [F8]"
                         });
-                    } else if code == KeyCode::Escape && self.pie_active {
+                    } else if code == KeyCode::Escape && self.pie_active && !self.horror_main_menu.is_open() {
                         if self.active_widget_name == "WBP_Inventory" && self.ui_widgets.contains_key("WBP_MainHUD") {
                             self.active_widget_name = "WBP_MainHUD".into();
+                            if self.horror_weapon_enabled {
+                                self.show_hud_overlay = false;
+                            }
                             self.set_pie_mouse_capture(true);
                         } else {
                             self.pie_active = false;
                             self.show_hud_overlay = false;
+                            self.active_widget_name = "WBP_MainHUD".into();
                             self.set_pie_mouse_capture(false);
                             self.exit_pie_restore_player_start();
                             self.ctx.logger.info("PIE", "Exited Play-In-Editor");
@@ -725,7 +756,27 @@ impl ApplicationHandler for EditorApp {
                     } else if self.pie_active {
                         let key_str = format!("{:?}", code);
                         let short_key = key_str.strip_prefix("Key").unwrap_or(&key_str);
-                        self.blueprints.write().dispatch_hook(&format!("Input:{}", short_key), &self.ctx);
+                        let hook = format!("Input:{}", short_key);
+                        let menu_open = self.horror_main_menu.is_open();
+                        let inv_open = self.show_hud_overlay
+                            && self.active_widget_name == "WBP_Inventory"
+                            && !menu_open
+                            && !self.horror_intro_cutscene.active;
+                        let mut bps = self.blueprints.write();
+                        let enabled_map = bps.enabled.clone();
+                        for (bp_name, graph) in &mut bps.graphs {
+                            if !*enabled_map.get(bp_name).unwrap_or(&true) {
+                                continue;
+                            }
+                            if (bp_name == "BP_MainMenuController" || bp_name == "WBP_MainMenu") && !menu_open {
+                                continue;
+                            }
+                            if (bp_name == "BP_REmakeInventoryController" || bp_name == "WBP_Inventory") && !inv_open {
+                                continue;
+                            }
+                            graph.execute_event(&hook, 0.016, &self.ctx);
+                        }
+                        bps.flush_pending_messages(&self.ctx);
                     }
                     // Global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z Undo & Redo (works reliably even after clicking Details/DragValues!)
                     if !self.pie_active && ctrl_held {
@@ -999,11 +1050,12 @@ impl ApplicationHandler for EditorApp {
                     _ => None,
                 };
                 if let Some(btn) = egui_btn {
+                    let cur_mods = self.current_egui_modifiers();
                     self.egui_events.push(egui::Event::PointerButton {
                         pos: self.mouse_pos,
                         button: btn,
                         pressed: state == ElementState::Pressed,
-                        modifiers: egui::Modifiers::NONE,
+                        modifiers: cur_mods,
                     });
                 }
             }
@@ -1123,10 +1175,63 @@ fn map_winit_key(code: KeyCode) -> Option<egui::Key> {
         KeyCode::Delete => Some(egui::Key::Delete),
         KeyCode::Escape => Some(egui::Key::Escape),
         KeyCode::Tab => Some(egui::Key::Tab),
+        KeyCode::Space => Some(egui::Key::Space),
+        KeyCode::Home => Some(egui::Key::Home),
+        KeyCode::End => Some(egui::Key::End),
+        KeyCode::PageUp => Some(egui::Key::PageUp),
+        KeyCode::PageDown => Some(egui::Key::PageDown),
         KeyCode::ArrowLeft => Some(egui::Key::ArrowLeft),
         KeyCode::ArrowRight => Some(egui::Key::ArrowRight),
         KeyCode::ArrowUp => Some(egui::Key::ArrowUp),
         KeyCode::ArrowDown => Some(egui::Key::ArrowDown),
+        KeyCode::KeyA => Some(egui::Key::A),
+        KeyCode::KeyB => Some(egui::Key::B),
+        KeyCode::KeyC => Some(egui::Key::C),
+        KeyCode::KeyD => Some(egui::Key::D),
+        KeyCode::KeyE => Some(egui::Key::E),
+        KeyCode::KeyF => Some(egui::Key::F),
+        KeyCode::KeyG => Some(egui::Key::G),
+        KeyCode::KeyH => Some(egui::Key::H),
+        KeyCode::KeyI => Some(egui::Key::I),
+        KeyCode::KeyJ => Some(egui::Key::J),
+        KeyCode::KeyK => Some(egui::Key::K),
+        KeyCode::KeyL => Some(egui::Key::L),
+        KeyCode::KeyM => Some(egui::Key::M),
+        KeyCode::KeyN => Some(egui::Key::N),
+        KeyCode::KeyO => Some(egui::Key::O),
+        KeyCode::KeyP => Some(egui::Key::P),
+        KeyCode::KeyQ => Some(egui::Key::Q),
+        KeyCode::KeyR => Some(egui::Key::R),
+        KeyCode::KeyS => Some(egui::Key::S),
+        KeyCode::KeyT => Some(egui::Key::T),
+        KeyCode::KeyU => Some(egui::Key::U),
+        KeyCode::KeyV => Some(egui::Key::V),
+        KeyCode::KeyW => Some(egui::Key::W),
+        KeyCode::KeyX => Some(egui::Key::X),
+        KeyCode::KeyY => Some(egui::Key::Y),
+        KeyCode::KeyZ => Some(egui::Key::Z),
+        KeyCode::Digit0 => Some(egui::Key::Num0),
+        KeyCode::Digit1 => Some(egui::Key::Num1),
+        KeyCode::Digit2 => Some(egui::Key::Num2),
+        KeyCode::Digit3 => Some(egui::Key::Num3),
+        KeyCode::Digit4 => Some(egui::Key::Num4),
+        KeyCode::Digit5 => Some(egui::Key::Num5),
+        KeyCode::Digit6 => Some(egui::Key::Num6),
+        KeyCode::Digit7 => Some(egui::Key::Num7),
+        KeyCode::Digit8 => Some(egui::Key::Num8),
+        KeyCode::Digit9 => Some(egui::Key::Num9),
+        KeyCode::F1 => Some(egui::Key::F1),
+        KeyCode::F2 => Some(egui::Key::F2),
+        KeyCode::F3 => Some(egui::Key::F3),
+        KeyCode::F4 => Some(egui::Key::F4),
+        KeyCode::F5 => Some(egui::Key::F5),
+        KeyCode::F6 => Some(egui::Key::F6),
+        KeyCode::F7 => Some(egui::Key::F7),
+        KeyCode::F8 => Some(egui::Key::F8),
+        KeyCode::F9 => Some(egui::Key::F9),
+        KeyCode::F10 => Some(egui::Key::F10),
+        KeyCode::F11 => Some(egui::Key::F11),
+        KeyCode::F12 => Some(egui::Key::F12),
         _ => None,
     }
 }

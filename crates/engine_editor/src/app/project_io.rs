@@ -908,6 +908,11 @@ impl EditorApp {
                     ctrl_menu.name = "BP_MainMenuController".into();
                     self.blueprints.write().insert(ctrl_menu);
                 }
+                if !self.blueprints.read().graphs.contains_key("BP_MainMenuController") {
+                    let mut ctrl_menu = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
+                    ctrl_menu.name = "BP_MainMenuController".into();
+                    self.blueprints.write().insert(ctrl_menu);
+                }
                 // Auto-provision the dark 3D Hotel Room (`HotelRoom_204`) locally inside `Horror_Game`
                 // on first open (100% local inside the project's Content/SurvivalHorror/Maps/, never in Git!)
                 if manifest.name.eq_ignore_ascii_case("Horror_Game") {
@@ -944,13 +949,44 @@ impl EditorApp {
                         let needs_hotel_cams = {
                             let w = self.ctx.world.read();
                             w.level_name.eq_ignore_ascii_case("HotelRoom_204")
-                                && !w.entities.values().any(|e| e.camera.is_some() || e.class_name == "CameraActor")
+                                && (!w.entities.values().any(|e| e.camera.is_some() || e.class_name == "CameraActor")
+                                    || !w.entities.values().any(|e| e.cutscene.is_some() || e.class_name == "CutsceneActor"))
                         };
                         if needs_hotel_cams {
                             crate::templates::hotel_room::spawn_hotel_room_204_cameras_and_triggers(&mut self.ctx.world.write());
                             if let Ok(updated_json) = serde_json::to_string_pretty(&*self.ctx.world.read()) {
                                 let _ = write_atomic_str(&hotel_map_path, &updated_json);
                                 let _ = write_atomic_str(&manifest.saved_dir().join("main.scene.json"), &updated_json);
+                            }
+                        }
+                        let bp_dir = manifest.saved_dir().join("blueprints");
+                        let _ = std::fs::create_dir_all(&bp_dir);
+                        let persist_bp = |bp: &engine_scripting::BlueprintGraph| {
+                            if let Ok(js) = serde_json::to_string_pretty(bp) {
+                                let _ = write_atomic_str(&bp_dir.join(format!("{}.bp.json", bp.name)), &js);
+                            }
+                        };
+                        if !self.blueprints.read().graphs.contains_key("BP_Level_HotelRoom204") {
+                            let lb = crate::templates::hotel_room::make_hotel_room_level_blueprint();
+                            persist_bp(&lb);
+                            self.blueprints.write().insert(lb);
+                        }
+                        if !self.blueprints.read().graphs.contains_key("BP_MainMenu") {
+                            let mm_bp = crate::app::horror_main_menu::make_bp_main_menu_actor();
+                            persist_bp(&mm_bp);
+                            self.blueprints.write().insert(mm_bp);
+                        }
+                        if let Some(ctrl) = self.blueprints.read().graphs.get("BP_MainMenuController") {
+                            if !bp_dir.join("BP_MainMenuController.bp.json").is_file() {
+                                persist_bp(ctrl);
+                            }
+                        }
+                        // Ensure `MainMenu.scene.json` exists in `Content/SurvivalHorror/Maps/` (right next to `HotelRoom_204.scene.json`!)
+                        let sh_main_menu = manifest.content_dir().join("SurvivalHorror").join("Maps").join("MainMenu.scene.json");
+                        if !sh_main_menu.is_file() {
+                            let mm_world = crate::app::horror_main_menu::build_main_menu_level_world();
+                            if let Ok(mm_json) = serde_json::to_string_pretty(&mm_world) {
+                                let _ = write_atomic_str(&sh_main_menu, &mm_json);
                             }
                         }
                     }
@@ -980,6 +1016,25 @@ impl EditorApp {
                     let mut ctrl_bp = g;
                     ctrl_bp.name = "BP_REmakeInventoryController".into();
                     self.blueprints.write().insert(ctrl_bp);
+                }
+                // Register all saved Blueprint Interface assets into ClassRegistry so they appear in Class Settings -> Interfaces!
+                {
+                    let bps = self.blueprints.read();
+                    let mut reg = self.ctx.classes.write();
+                    for g in bps.graphs.values() {
+                        if g.parent_class == "Interface" || g.parent_class == "BlueprintInterface" {
+                            let methods = g
+                                .functions
+                                .iter()
+                                .map(|f| engine_core::actor_class::InterfaceMethodDef::new(&f.name, format!("BPI method ({} in, {} out)", f.inputs.len(), f.outputs.len())))
+                                .collect();
+                            reg.register_interface(engine_core::actor_class::BlueprintInterfaceDef {
+                                name: g.name.clone(),
+                                description: format!("Blueprint Interface {}", g.name),
+                                methods,
+                            });
+                        }
+                    }
                 }
                 let zombie_roots: Vec<(engine_core::world::EntityId, Vec3)> = self
                     .ctx
