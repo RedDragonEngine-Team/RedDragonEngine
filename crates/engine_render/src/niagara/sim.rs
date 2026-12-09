@@ -282,6 +282,7 @@ pub struct ActiveCompositionInstance {
 /// - Emits separated Alpha & Order-Independent Additive Vulkan meshes + Dynamic PBR/GI Point Lights!
 pub struct VfxController {
     pub library: HashMap<String, NiagaraSystemAsset>,
+    project_assets: HashMap<String, (String, std::path::PathBuf)>,
     pub preset_catalog: BTreeMap<String, VfxPresetDescriptor>,
     pub compositions: HashMap<String, VfxEffectComposition>,
     pub active_compositions: Vec<ActiveCompositionInstance>,
@@ -318,6 +319,7 @@ impl Default for VfxController {
 
         Self {
             library,
+            project_assets: HashMap::new(),
             preset_catalog,
             compositions,
             active_compositions: Vec::new(),
@@ -341,6 +343,31 @@ impl Default for VfxController {
 }
 
 impl VfxController {
+    pub(super) fn register_project_system(
+        &mut self,
+        asset_id: String,
+        asset: NiagaraSystemAsset,
+        path: &std::path::Path,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(!asset_id.trim().is_empty(), "missing Niagara asset identifier");
+        anyhow::ensure!(
+            !self.project_assets.contains_key(&asset_id)
+                && !self.project_assets.contains_key(&asset.name)
+                && self.project_system_source(&asset.name).is_none()
+                && (asset_id == asset.name || !self.library.contains_key(&asset_id)),
+            "duplicate Niagara asset identifier or system name"
+        );
+        self.project_assets.insert(asset_id, (asset.name.clone(), path.to_owned()));
+        self.library.insert(asset.name.clone(), asset);
+        Ok(())
+    }
+
+    pub fn project_system_source(&self, system_name: &str) -> Option<(&str, &std::path::Path)> {
+        self.project_assets.iter().find_map(|(id, (name, path))| {
+            (name == system_name).then_some((id.as_str(), path.as_path()))
+        })
+    }
+
     pub fn active_instance_count(&self) -> usize {
         self.instances.iter().filter(|i| i.active && !i.pooled).count()
     }
@@ -421,6 +448,8 @@ impl VfxController {
         tag: impl Into<String>,
         override_params: Option<NiagaraUserParams>,
     ) -> Option<u64> {
+        let system_name = self.project_assets.get(system_name)
+            .map_or(system_name, |(name, _)| name.as_str());
         let asset = self.library.get(system_name)?.clone();
         let prio = self
             .preset_catalog

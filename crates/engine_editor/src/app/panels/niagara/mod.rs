@@ -133,8 +133,10 @@ impl EditorApp {
         let dir = self.current_project.content_dir().join("Particles");
         let _ = std::fs::create_dir_all(&dir);
         let sys_name = sys.name.clone();
-        let path = dir.join(format!("{}.vfx.json", sys_name));
-        let env = VfxVersionedEnvelope::wrap("NiagaraSystemAsset", sys_name, sys);
+        let (asset_id, path) = self.niagara.vfx.project_system_source(&sys_name)
+            .map(|(id, path)| (id.to_owned(), path.to_owned()))
+            .unwrap_or_else(|| (sys_name.clone(), dir.join(format!("{sys_name}.vfx.json"))));
+        let env = VfxVersionedEnvelope::wrap("NiagaraSystemAsset", asset_id, sys);
         if let Ok(txt) = env.to_pretty_json() {
             if std::fs::write(&path, txt).is_ok() {
                 self.show_toast(format!("💾 Salvato '{}' in {:?}", self.active_niagara_system, path));
@@ -143,11 +145,13 @@ impl EditorApp {
     }
 
     fn hot_reload_active_vfx_from_disk(&mut self) {
-        let path = self
+        let path = self.niagara.vfx.project_system_source(&self.active_niagara_system)
+            .map(|(_, path)| path.to_owned())
+            .unwrap_or_else(|| self
             .current_project
             .content_dir()
             .join("Particles")
-            .join(format!("{}.vfx.json", self.active_niagara_system));
+            .join(format!("{}.vfx.json", self.active_niagara_system)));
         if let Ok(txt) = std::fs::read_to_string(&path) {
             if let Ok(env) =
                 serde_json::from_str::<VfxVersionedEnvelope<NiagaraSystemAsset>>(&txt)
