@@ -627,21 +627,41 @@ fn eval_direct(
         total_lit = total_lit + (kd * albedo * (1.0 / PI) + shaded_spec) * params.sun_col_rad.xyz * sun_int * PI * sun_vis * ndl;
     }
 
-    // 2. Rectangular Area Light + RT Soft Shadows
+    // 2. Extended Area Light (1=Rect, 2=Disk, 3=Sphere, 4=Tube) + Stratified Surface Sampling & RT Soft Penumbra!
     if (params.area_size_on.w > 0.5 && params.area_col_int.w > 0.005) {
         let lp = params.area_pos_rad.xyz;
-        let lrange = max(params.area_pos_rad.w, 1.0);
-        let hw = max(params.area_size_on.x, 0.1);
-        let hh = max(params.area_size_on.y, 0.1);
+        let lrange = max(params.area_pos_rad.w, 0.5);
+        let hw = max(params.area_size_on.x, 0.05);
+        let hh = max(params.area_size_on.y, 0.05);
+        let two_sided = params.area_size_on.z > 0.5;
+        let shape_id = u32(params.area_size_on.w + 0.5);
         var area_acc = vec3<f32>(0.0);
         for (var s: u32 = 0u; s < sh_spp; s = s + 1u) {
-            let sample_p = lp + vec3<f32>((rand01(seed) * 2.0 - 1.0) * hw, -0.02, (rand01(seed) * 2.0 - 1.0) * hh);
+            let u1 = (f32(s) + rand01(seed)) / f32(sh_spp);
+            let u2 = rand01(seed);
+            var sample_p = lp;
+            if (shape_id == 1u) {
+                sample_p = lp + vec3<f32>((u1 * 2.0 - 1.0) * hw, -0.02, (u2 * 2.0 - 1.0) * hh);
+            } else if (shape_id == 2u) {
+                let r_d = sqrt(u1) * hw;
+                let phi_d = 2.0 * PI * u2;
+                sample_p = lp + vec3<f32>(r_d * cos(phi_d), -0.02, r_d * sin(phi_d));
+            } else if (shape_id == 3u) {
+                let z_s = 1.0 - 2.0 * u1;
+                let r_s = sqrt(max(1.0 - z_s * z_s, 0.0));
+                let phi_s = 2.0 * PI * u2;
+                sample_p = lp + vec3<f32>(r_s * cos(phi_s), z_s, r_s * sin(phi_s)) * hw;
+            } else {
+                let phi_t = 2.0 * PI * u2;
+                sample_p = lp + vec3<f32>((u1 * 2.0 - 1.0) * hw, hh * cos(phi_t), hh * sin(phi_t));
+            }
             let to_l = sample_p - pos;
             let dist = length(to_l);
             if (dist < lrange && dist > 0.01) {
                 let ldir = to_l / dist;
                 let a_ndl = max(dot(n, ldir), 0.0);
-                let ecos = max(dot(-ldir, vec3<f32>(0.0, -1.0, 0.0)), 0.0);
+                let raw_ecos = dot(-ldir, vec3<f32>(0.0, -1.0, 0.0));
+                let ecos = select(select(max(raw_ecos, 0.0), abs(raw_ecos), two_sided), 1.0, shape_id >= 3u);
                 if (a_ndl > 0.001 && ecos > 0.01) {
                     var occ = 1.0;
                     if (enable_shadows && trace_any_hit(pos + n * 0.005, ldir, 0.003, max(dist - 0.04, 0.01), local_rays)) {
@@ -2006,10 +2026,17 @@ impl PersistentRtxEngine {
                         sun_lin_col_world = Some(lc);
                         sun_int_world = Some(ev.intensity);
                     }
-                    LightKind::Rect => {
+                    LightKind::Rect | LightKind::Disk | LightKind::Sphere | LightKind::Tube => {
+                        let (hw, hh, shape_code) = match l.kind {
+                            LightKind::Rect => (l.rect_width.max(0.2) * 0.5, l.rect_height.max(0.2) * 0.5, 1.0f32),
+                            LightKind::Disk => (ev.source_radius, ev.source_radius, 2.0f32),
+                            LightKind::Sphere => (ev.source_radius, ev.source_radius, 3.0f32),
+                            LightKind::Tube => (l.tube_length.max(0.2) * 0.5, ev.source_radius, 4.0f32),
+                            _ => (0.5, 0.5, 1.0),
+                        };
                         area_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(0.5)];
                         area_col_int = [lc[0], lc[1], lc[2], ev.intensity];
-                        area_size_on = [l.rect_width.max(0.2) * 0.5, l.rect_height.max(0.2) * 0.5, 0.0, 1.0];
+                        area_size_on = [hw, hh, if l.two_sided { 1.0 } else { 0.0 }, shape_code];
                         point_phys_cfg[2] = if ev.physical_mode { 1.0 } else { 0.0 };
                         point_phys_cfg[3] = ev.source_radius;
                     }
@@ -2316,6 +2343,105 @@ impl PersistentRtxEngine {
         self.frame_index = self.frame_index.wrapping_add(1);
         self.last_metrics = metrics.clone();
         Ok(metrics)
+    }
+
+    /// Mandato 22.01 Final §6: Diagnostic pre-tonemap linear HDR readback from DEVICE_LOCAL FP16 buffers
+    /// (`hdr_fp16` demodulated irradiance * `albedo_fp16`), returning `(mean_linear_rgb, mean_luminance, nan_inf_count)`.
+    pub(crate) fn readback_hdr_patch_linear(
+        &self,
+        device: &ash::Device,
+        graphics_queue: vk::Queue,
+        mem: &mut VulkanMemoryManager,
+        cx_frac: f32,
+        cy_frac: f32,
+        half_radius_px: i32,
+    ) -> Result<([f32; 3], f32, usize)> {
+        fn f16_to_f32(h: u16) -> f32 {
+            let sign = ((h >> 15) as u32) << 31;
+            let exp = ((h >> 10) & 0x1f) as u32;
+            let mant = (h & 0x03ff) as u32;
+            let bits = if exp == 0 {
+                if mant == 0 {
+                    sign
+                } else {
+                    let mut m = mant;
+                    let mut e = 127 - 14;
+                    while (m & 0x0400) == 0 {
+                        m <<= 1;
+                        e -= 1;
+                    }
+                    m &= 0x03ff;
+                    sign | (e << 23) | (m << 13)
+                }
+            } else if exp == 31 {
+                sign | 0x7f80_0000 | (mant << 13)
+            } else {
+                sign | ((exp + 127 - 15) << 23) | (mant << 13)
+            };
+            f32::from_bits(bits)
+        }
+
+        let targets = self.targets.as_ref().context("RTX targets not initialized")?;
+        let (width, height) = (targets.width, targets.height);
+        let byte_len = (width as usize) * (height as usize) * 8;
+        let zero = vec![0u8; byte_len];
+        let st_hdr = unsafe { mem.create_host_buffer(device, "hdr_linear_readback", &zero, vk::BufferUsageFlags::TRANSFER_DST)? };
+        let st_alb = unsafe { mem.create_host_buffer(device, "alb_linear_readback", &zero, vk::BufferUsageFlags::TRANSFER_DST)? };
+        unsafe {
+            device.reset_fences(&[self.fence])?;
+            device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
+            device.begin_command_buffer(self.cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+            let copy_reg = [vk::BufferCopy::default().size(byte_len as u64)];
+            device.cmd_copy_buffer(self.cmd, targets.hdr_fp16.buffer, st_hdr.buffer, &copy_reg);
+            device.cmd_copy_buffer(self.cmd, targets.albedo_fp16.buffer, st_alb.buffer, &copy_reg);
+            device.end_command_buffer(self.cmd)?;
+            device.queue_submit(graphics_queue, &[vk::SubmitInfo::default().command_buffers(&[self.cmd])], self.fence)?;
+            device.wait_for_fences(&[self.fence], true, 15_000_000_000)?;
+        }
+
+        let cx = ((width as f32) * cx_frac) as i32;
+        let cy = ((height as f32) * cy_frac) as i32;
+        let mut sum = [0.0f64; 3];
+        let mut count = 0u64;
+        let mut nan_inf = 0usize;
+
+        if let (Some(hb), Some(ab)) = (
+            st_hdr.allocation.as_ref().and_then(|a| a.mapped_slice()),
+            st_alb.allocation.as_ref().and_then(|a| a.mapped_slice()),
+        ) {
+            for dy in -half_radius_px..=half_radius_px {
+                for dx in -half_radius_px..=half_radius_px {
+                    let x = (cx + dx).clamp(0, width as i32 - 1) as usize;
+                    let y = (cy + dy).clamp(0, height as i32 - 1) as usize;
+                    let off = (y * (width as usize) + x) * 8;
+                    let hr = f16_to_f32(u16::from_le_bytes([hb[off], hb[off + 1]]));
+                    let hg = f16_to_f32(u16::from_le_bytes([hb[off + 2], hb[off + 3]]));
+                    let hbl = f16_to_f32(u16::from_le_bytes([hb[off + 4], hb[off + 5]]));
+                    let ar = f16_to_f32(u16::from_le_bytes([ab[off], ab[off + 1]]));
+                    let ag = f16_to_f32(u16::from_le_bytes([ab[off + 2], ab[off + 3]]));
+                    let abl = f16_to_f32(u16::from_le_bytes([ab[off + 4], ab[off + 5]]));
+                    let r = hr * ar.max(0.0);
+                    let g = hg * ag.max(0.0);
+                    let b = hbl * abl.max(0.0);
+                    if !r.is_finite() || !g.is_finite() || !b.is_finite() {
+                        nan_inf += 1;
+                    } else {
+                        sum[0] += r as f64;
+                        sum[1] += g as f64;
+                        sum[2] += b as f64;
+                        count += 1;
+                    }
+                }
+            }
+        }
+        unsafe {
+            mem.free_buffer_immediate(device, st_hdr);
+            mem.free_buffer_immediate(device, st_alb);
+        }
+        let n = count.max(1) as f64;
+        let rgb = [(sum[0] / n) as f32, (sum[1] / n) as f32, (sum[2] / n) as f32];
+        let lum = crate::physical_lighting::linear_luminance(rgb);
+        Ok((rgb, lum, nan_inf))
     }
 
     pub(crate) fn bgra_output_buffer(&self) -> Option<(vk::Buffer, u32, u32)> {

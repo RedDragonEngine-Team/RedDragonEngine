@@ -1,6 +1,7 @@
 //! Pure Vulkan 1.3 Renderer, Dynamic GI, Niagara VFX, and Unreal-style Viewport Modes.
 
 pub mod adaptive_quality;
+pub mod area_lights;
 pub mod color_grading;
 pub mod gi;
 pub mod gpu_driven;

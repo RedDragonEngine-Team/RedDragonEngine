@@ -295,6 +295,8 @@ pub struct VulkanRenderer {
     pending_skin_meshes: HashSet<String>,
     pending_skin_slots: u8,
     pub scene_cache: RenderSceneCache,
+    /// Mandato 22.01 Final Fase C: Zero-allocation frustum/distance/importance light culler (up to 4,096 lights).
+    pub light_culler: crate::area_lights::LightCullingSystem,
     pub gpu_driven_pass: Option<gpu_driven_pass::GpuDrivenVulkanPass>,
     /// When `true` and `gpu_driven_pass` is active, executes live GPU compute frustum cull + batched instanced multi-draw indirect.
     pub gpu_driven_indirect_enabled: bool,
@@ -1043,6 +1045,7 @@ impl VulkanRenderer {
                 pending_skin_meshes: HashSet::new(),
                 pending_skin_slots: 0,
                 scene_cache: RenderSceneCache::default(),
+            light_culler: crate::area_lights::LightCullingSystem::default(),
                 gpu_driven_pass,
                 gpu_driven_indirect_enabled: true,
                 render_path_mode: gpu_driven_pass::RenderPathMode::Auto,
@@ -1283,6 +1286,27 @@ impl VulkanRenderer {
             temporal_enabled,
             force_tlas_refit,
             save_png_path,
+        )
+    }
+
+    /// Mandato 22.01 Final §6: Pre-tonemap linear HDR patch readback from the RTX FP16 buffer.
+    pub fn readback_rtx_hdr_linear_patch(
+        &mut self,
+        cx_frac: f32,
+        cy_frac: f32,
+        half_radius_px: i32,
+    ) -> Result<([f32; 3], f32, usize)> {
+        let eng = self
+            .prod_rtx
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("PersistentRtxEngine not initialized"))?;
+        eng.readback_hdr_patch_linear(
+            &self.device,
+            self.graphics_queue,
+            &mut self.mem_mgr,
+            cx_frac,
+            cy_frac,
+            half_radius_px,
         )
     }
 
