@@ -420,7 +420,7 @@ pub(super) fn draw_bp_canvas(
                         is_output: true,
                     });
                 } else {
-                    state.push_undo(graph);
+                    state.push_active_undo(graph);
                     state.selection = BpSelection::Node(nid);
                     state.drag_accum = Vec2::ZERO;
                 }
@@ -649,7 +649,7 @@ pub(super) fn draw_bp_canvas(
         let body_resp = ui.interact(body_drag_rect, ui.id().with(("bp_node_body", nid)), Sense::click_and_drag());
         if !pin_captured && state.dragging_pin.is_none() {
             if body_resp.drag_started() {
-                state.push_undo(graph);
+                state.push_active_undo(graph);
                 state.drag_accum = Vec2::ZERO;
                 if !state.selected_nodes.contains(&nid) {
                     state.selected_nodes.clear();
@@ -795,17 +795,17 @@ pub(super) fn draw_bp_canvas(
     }
 
     if let Some((fnid, fpin, tnid, tpin)) = new_link {
-        state.push_undo(graph);
+        state.push_active_undo(graph);
         graph.connect(fnid, &fpin, tnid, &tpin);
         graph.compile_report.status = CompileStatus::Dirty;
     }
     if let Some((nid, pin)) = disconnect_req {
-        state.push_undo(graph);
+        state.push_active_undo(graph);
         graph.disconnect_pin(nid, &pin);
         graph.compile_report.status = CompileStatus::Dirty;
     }
     if let Some((li, pt, screen_pos)) = reroute_insert_req {
-        state.push_undo(graph);
+        state.push_active_undo(graph);
         let mut gp = to_graph(screen_pos);
         if state.snap_to_grid {
             gp[0] = (gp[0] / 16.0).round() * 16.0;
@@ -816,7 +816,7 @@ pub(super) fn draw_bp_canvas(
         }
     } else if let Some(li) = break_wire_idx {
         if li < graph.links.len() {
-            state.push_undo(graph);
+            state.push_active_undo(graph);
             graph.links.remove(li);
             graph.compile_report.status = CompileStatus::Dirty;
         }
@@ -945,7 +945,7 @@ pub(super) fn draw_bp_canvas(
                                           title: &str,
                                           kind: BlueprintNodeKind,
                                           menu: &NodeActionMenu| {
-                        state.push_undo(graph);
+                        state.push_active_undo(graph);
                         let mut gp = menu.graph_pos;
                         if state.snap_to_grid {
                             gp[0] = (gp[0] / 16.0).round() * 16.0;
@@ -1149,7 +1149,7 @@ pub(super) fn draw_bp_canvas(
                                 );
                             });
                             if c_resp.clicked() {
-                                state.push_undo(graph);
+                                state.push_active_undo(graph);
                                 graph.add_comment("Comment Block", menu.graph_pos, [300.0, 160.0], [48, 102, 168]);
                                 if let Some(last) = graph.comments.last() {
                                     state.selection = BpSelection::Comment(last.id);
@@ -1395,7 +1395,7 @@ pub(super) fn draw_bp_canvas(
                                         .selectable_label(false, "➕ Add Custom Event... (Crea e collega subito)")
                                         .clicked()
                                     {
-                                        state.push_undo(graph);
+                                        state.push_active_undo(graph);
                                         let mut idx = 1usize;
                                         let new_ev_name = loop {
                                             let cand = format!("TimerEvent_{}", idx);
@@ -1435,7 +1435,7 @@ pub(super) fn draw_bp_canvas(
                                             .selectable_label(false, format!("🔗 Collega a Custom Event: {}", ev_name))
                                             .clicked()
                                         {
-                                            state.push_undo(graph);
+                                            state.push_active_undo(graph);
                                             graph.connect(ev_nid, "delegate_out", fp.node_id, &fp.pin_name);
                                             close_menu = true;
                                         }

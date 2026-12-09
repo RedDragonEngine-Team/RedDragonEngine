@@ -98,7 +98,7 @@ pub(super) fn draw_bp_left_sidebar(
                                 for &kind in BlueprintComponentKind::addable_kinds() {
                                     let lbl = format!("{}  {}", kind.icon(), kind.display_name());
                                     if ui.button(lbl).clicked() {
-                                        state.push_undo(graph);
+                                        state.push_root_undo(graph);
                                         let new_id = graph.add_component(kind, parent_id);
                                         state.selection = BpSelection::Component(new_id);
                                         ui.close_menu();
@@ -149,7 +149,7 @@ pub(super) fn draw_bp_left_sidebar(
                                 } else {
                                     for bp_cname in custom_comp_bps {
                                         if ui.button(format!("🧩  {}", bp_cname)).clicked() {
-                                            state.push_undo(graph);
+                                            state.push_root_undo(graph);
                                             let new_id = graph.add_custom_blueprint_component(&bp_cname, parent_id);
                                             state.selection = BpSelection::Component(new_id);
                                             ui.close_menu();
@@ -260,7 +260,7 @@ pub(super) fn draw_bp_left_sidebar(
                             });
                         }
                         if let Some(cid) = del_comp {
-                            state.push_undo(graph);
+                            state.push_root_undo(graph);
                             if graph.remove_component(cid) && state.selection == BpSelection::Component(cid) {
                                 state.selection = BpSelection::ClassDefaults;
                             }
@@ -290,6 +290,7 @@ pub(super) fn draw_bp_left_sidebar(
                         }
                         if ui.button("  + Function").clicked() {
                             let name = format!("NewFunction_{}", graph.functions.len() + 1);
+                            state.push_root_undo(graph);
                             graph.add_function(name.clone());
                             state.active_tab = ActiveGraphTab::Function(name.clone());
                             state.selection = BpSelection::Function(name);
@@ -297,6 +298,7 @@ pub(super) fn draw_bp_left_sidebar(
                         }
                         if ui.button("  + Macro").clicked() {
                             let name = format!("NewMacro_{}", graph.macros.len() + 1);
+                            state.push_root_undo(graph);
                             graph.add_macro(name.clone());
                             state.active_tab = ActiveGraphTab::Macro(name.clone());
                             state.selection = BpSelection::Macro(name);
@@ -335,6 +337,7 @@ pub(super) fn draw_bp_left_sidebar(
                             idx += 1;
                             name = format!("NewGraph_{}", idx);
                         }
+                        state.push_root_undo(graph);
                         graph.add_event_graph(name.clone());
                         state.active_tab = ActiveGraphTab::SubGraph(name.clone());
                         state.selection = BpSelection::SubGraph(name);
@@ -371,6 +374,7 @@ pub(super) fn draw_bp_left_sidebar(
                         });
                     }
                     if let Some(rm) = del_sg {
+                        state.push_root_undo(graph);
                         graph.delete_event_graph(&rm);
                         if state.active_tab == ActiveGraphTab::SubGraph(rm.clone()) {
                             state.active_tab = ActiveGraphTab::EventGraph;
@@ -402,6 +406,7 @@ pub(super) fn draw_bp_left_sidebar(
                                             idx += 1;
                                             name = format!("NewFunction_{}", idx);
                                         }
+                                        state.push_root_undo(graph);
                                         graph.add_function(name.clone());
                                         state.active_tab = ActiveGraphTab::Function(name.clone());
                                         state.selection = BpSelection::Function(name);
@@ -448,6 +453,7 @@ pub(super) fn draw_bp_left_sidebar(
                                                                 .clicked()
                                                             {
                                                                 if !already {
+                                                                    state.push_root_undo(graph);
                                                                     graph.add_function(&ov.name);
                                                                     if let Some(f) = graph.functions.iter_mut().find(|f| f.name == ov.name) {
                                                                         f.category = format!("Override | {}", grp_name);
@@ -475,6 +481,7 @@ pub(super) fn draw_bp_left_sidebar(
                             ui.colored_label(Color32::from_rgb(214, 166, 72), "🔧");
                             if ui.selectable_label(is_cs, "Construction Script").clicked() {
                                 if !graph.functions.iter().any(|f| f.name == "ConstructionScript") {
+                                    state.push_root_undo(graph);
                                     graph.add_function("ConstructionScript");
                                 }
                                 state.active_tab = ActiveGraphTab::Function("ConstructionScript".into());
@@ -518,8 +525,12 @@ pub(super) fn draw_bp_left_sidebar(
                         });
                     }
                     if let Some(df) = del_fn {
+                        state.push_root_undo(graph);
                         graph.functions.retain(|f| f.name != df);
                         graph.compile_report.status = CompileStatus::Dirty;
+                        if state.active_tab == ActiveGraphTab::Function(df) {
+                            state.switch_graph_tab(ActiveGraphTab::EventGraph);
+                        }
                     }
                     ui.add_space(4.0);
 
@@ -652,6 +663,7 @@ pub(super) fn draw_bp_left_sidebar(
                     draw_ue5_section_bar(ui, "MACROS", "Nuova Macro", &mut add_mac);
                     if add_mac {
                         let name = format!("NewMacro_{}", graph.macros.len() + 1);
+                        state.push_root_undo(graph);
                         graph.add_macro(name.clone());
                         state.active_tab = ActiveGraphTab::Macro(name.clone());
                         state.selection = BpSelection::Macro(name);
@@ -685,8 +697,12 @@ pub(super) fn draw_bp_left_sidebar(
                         });
                     }
                     if let Some(dm) = del_mac {
+                        state.push_root_undo(graph);
                         graph.macros.retain(|m| m.name != dm);
                         graph.compile_report.status = CompileStatus::Dirty;
+                        if state.active_tab == ActiveGraphTab::Macro(dm) {
+                            state.switch_graph_tab(ActiveGraphTab::EventGraph);
+                        }
                     }
                     ui.add_space(4.0);
 
