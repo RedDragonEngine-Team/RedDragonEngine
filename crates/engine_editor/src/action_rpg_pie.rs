@@ -53,8 +53,8 @@ impl PortraitMood {
 
     pub fn border_color(self) -> egui::Color32 {
         match self {
-            Self::Normal => MetalAnimePalette::ELECTRIC_PURPLE,
-            Self::Combat | Self::Attack => MetalAnimePalette::MAGENTA,
+            Self::Normal => MetalAnimePalette::STEEL_BORDER,
+            Self::Combat | Self::Attack => MetalAnimePalette::AMBER,
             Self::Damaged | Self::CriticalHp | Self::Defeat => MetalAnimePalette::CRIMSON,
             Self::Skill => MetalAnimePalette::CYAN,
             Self::Ultimate | Self::Victory => MetalAnimePalette::GOLD,
@@ -143,17 +143,6 @@ impl Default for FloatingCombatText {
             scale_mult: 1.0,
         }
     }
-}
-
-/// 3D Weapon Ribbon Trail sample captured strictly during active swing/skill windows.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy)]
-pub struct WeaponTrailSample {
-    pub base: Vec3,
-    pub tip: Vec3,
-    pub age_s: f32,
-    pub max_age_s: f32,
-    pub color: [f32; 3],
 }
 
 /// 4-Hit LMB Melee Weapon Combo State Machine with input buffering, active-frame sweep window,
@@ -363,7 +352,14 @@ pub struct ActionRpgPieState {
     #[allow(dead_code)]
     pub tutorials: engine_ui::contextual_ui::ContextualTutorialTracker,
     pub fct_pool: Vec<FloatingCombatText>,
-    pub weapon_trail: Vec<WeaponTrailSample>,
+    pub world_time: engine_core::world_time::WorldTimeState,
+    #[allow(dead_code)]
+    pub vehicle_audio_rig: engine_audio::domain_systems::VehicleAudioRig,
+    #[allow(dead_code)]
+    pub vehicle_audio_accum_s: f32,
+    #[allow(dead_code)]
+    pub combat_audio: engine_audio::domain_systems::CombatAudioDirector,
+    pub music_director: engine_audio::domain_systems::MusicStemDirector,
     pub last_vfx_flash_s: f32,
     pub last_vfx_color: [f32; 3],
     pub equipped_item_entity_id: Option<engine_core::world::EntityId>,
@@ -492,7 +488,17 @@ impl Default for ActionRpgPieState {
             notifications: engine_ui::contextual_ui::NotificationQueue::default(),
             tutorials: engine_ui::contextual_ui::ContextualTutorialTracker::default(),
             fct_pool: vec![FloatingCombatText::default(); 48],
-            weapon_trail: Vec::with_capacity(64),
+            world_time: {
+                let mut wt = engine_core::world_time::WorldTimeState::default();
+                wt.calendar.hour = 22;
+                wt.calendar.minute = 0;
+                wt.calendar.total_game_seconds = 22.0 * 3600.0;
+                wt
+            },
+            vehicle_audio_rig: engine_audio::domain_systems::VehicleAudioRig::default(),
+            vehicle_audio_accum_s: 0.0,
+            combat_audio: engine_audio::domain_systems::CombatAudioDirector::default(),
+            music_director: engine_audio::domain_systems::MusicStemDirector::default(),
             last_vfx_flash_s: 0.0,
             last_vfx_color: [0.65, 0.16, 1.0],
             equipped_item_entity_id: None,
@@ -707,7 +713,6 @@ impl ActionRpgPieState {
         self.equipped_item_def_id = None;
         self.weapon_equipped = false;
         self.melee = MeleeComboState::default();
-        self.weapon_trail.clear();
         self.active_swept_capsule_viz = None;
         self.active_prompt = None;
         self.active_prompt_entity = None;
@@ -1263,11 +1268,6 @@ impl ActionRpgPieState {
                 }
             }
         }
-        // Step 3D weapon ribbon trail
-        for tr in &mut self.weapon_trail {
-            tr.age_s += dt_s;
-        }
-        self.weapon_trail.retain(|tr| tr.age_s < tr.max_age_s);
     }
 
     /// Draws the complete Stylized Anime Action HUD, 3D Weapon Ribbon Trail, Overhead Enemy Bars,
@@ -1297,9 +1297,6 @@ impl ActionRpgPieState {
         let vp = viewport_rect;
         let t_now = ui_ctx.input(|i| i.time) as f32;
         let pointer_pos = ui_ctx.input(|i| i.pointer.hover_pos());
-
-        // 0a. Legacy 2D egui weapon_trail line overlay disabled: combat uses 3D camera-facing Tekken-style Niagara impact bursts.
-        let _ = &self.weapon_trail;
 
         // 0b. Overhead 3D-Projected Enemy Health Bars (culled by distance < 32m!)
         for &(eid, ref ename, epos, ehp, emax, alive) in enemies {
@@ -1453,10 +1450,10 @@ impl ActionRpgPieState {
             self.portrait_mood.border_color(),
             1.8,
         );
-        // Diagonal anime brushstroke slash behind header
+        // Subtle warm streetlamp-amber hairline behind header
         painter.line_segment(
             [tl + egui::vec2(86.0 * s, 26.0 * s), tl + egui::vec2(342.0 * s, 26.0 * s)],
-            egui::Stroke::new(2.0_f32, egui::Color32::from_rgba_unmultiplied(156, 46, 255, 110)),
+            egui::Stroke::new(1.4_f32, egui::Color32::from_rgba_unmultiplied(255, 158, 61, 105)),
         );
 
         // Integrated asymmetric portrait frame
@@ -1466,9 +1463,9 @@ impl ActionRpgPieState {
             port_r,
             10.0 * s,
             10.0 * s,
-            egui::Color32::from_rgb(28, 14, 48),
+            MetalAnimePalette::ANTHRACITE,
             self.portrait_mood.border_color(),
-            2.0,
+            1.8,
         );
         if let Some(ref tex) = self.portrait_tex {
             let tint = match self.portrait_mood {
@@ -1491,7 +1488,7 @@ impl ActionRpgPieState {
             egui::pos2(port_r.left() + 2.0, port_r.bottom() - 16.0 * s),
             egui::vec2(port_r.width() - 4.0, 17.0 * s),
         );
-        draw_angled_panel(&painter, lvl_r, 4.0, 4.0, egui::Color32::from_rgb(138, 24, 232), MetalAnimePalette::MAGENTA, 1.1);
+        draw_angled_panel(&painter, lvl_r, 4.0, 4.0, MetalAnimePalette::ANTHRACITE, MetalAnimePalette::GOLD, 1.1);
         painter.text(
             lvl_r.center(),
             egui::Align2::CENTER_CENTER,
@@ -1527,9 +1524,9 @@ impl ActionRpgPieState {
             hp_frac,
             self.hp_trail_frac,
             MetalAnimePalette::CRIMSON,
-            MetalAnimePalette::MAGENTA,
+            MetalAnimePalette::AMBER,
             MetalAnimePalette::CRIMSON_DARK,
-            egui::Color32::from_rgb(255, 92, 130),
+            egui::Color32::from_rgb(148, 38, 48),
             crit_pulse,
         );
         painter.text(
@@ -1560,7 +1557,7 @@ impl ActionRpgPieState {
         painter.text(
             tl + egui::vec2(94.0 * s, 84.0 * s),
             egui::Align2::LEFT_TOP,
-            "LMB Attacco • 1-4 Skill • M Mappa • F Aggancia",
+            "LMB Attacco • 1-4 Skill • M Mappa • F5/F9 Salva/Carica",
             egui::FontId::proportional(8.0 * s),
             MetalAnimePalette::SILVER,
         );

@@ -1579,9 +1579,23 @@ impl EditorApp {
         // Transient vehicle children and procedural meshes are not stored in the scene.
         restore_saved_vehicle_prefabs(&self.ctx);
 
-        // Register all static world geometry (including batched urban building TriMeshes, terrain, roads,
-        // balconies, vehicles & props) into Rapier3D PhysicsWorld on load!
+        // Register all static world geometry while preserving loaded `material_interactions`!
+        let preserved_interactions = std::mem::take(&mut self.physics.material_interactions);
         self.physics = engine_physics::PhysicsWorld::default();
+        self.physics.material_interactions = preserved_interactions;
+        // Ensure every loaded world entity has a deterministic PersistentId for v2 Quick Save/Load!
+        {
+            let mut w = self.ctx.world.write();
+            let world_seed = manifest.name.clone();
+            for e in w.entities.values_mut() {
+                if e.persistent_id.is_none() {
+                    e.persistent_id = Some(engine_core::persistence_id::PersistentId::from_seed_key(
+                        &world_seed,
+                        &e.name,
+                    ));
+                }
+            }
+        }
         let col_rep = self.physics.sync_world_static_colliders_with_materials(
             &self.ctx.world.read(),
             &self.ctx.asset_registry.read(),
@@ -1776,7 +1790,13 @@ impl EditorApp {
                 }
             }
 
-            let enemy_roots: Vec<(engine_core::world::EntityId, String, Vec3, f32)> = self
+            let ai_content_dir = manifest.project_dir().join("Content/AI");
+            let decision_bindings: std::collections::BTreeMap<String, String> = std::fs::read(ai_content_dir.join("decision_bindings.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                .and_then(|value| serde_json::from_value(value.get("bindings")?.clone()).ok())
+                .unwrap_or_default();
+            let enemy_roots: Vec<(engine_core::world::EntityId, String, Vec3, f32, Option<String>)> = self
                 .ctx
                 .world
                 .read()
@@ -1791,10 +1811,11 @@ impl EditorApp {
                         .and_then(|v| v.as_str())
                         .unwrap_or(&e.name)
                         .to_string();
-                    (e.id, dname, e.transform.position, hp)
+                    let archetype = e.components.get("archetype").and_then(|value| value.as_str()).map(str::to_owned);
+                    (e.id, dname, e.transform.position, hp, archetype)
                 })
                 .collect();
-            for (idx, (eid, ename, epos, ehp)) in enemy_roots.into_iter().enumerate() {
+            for (idx, (eid, ename, epos, ehp, archetype_id)) in enemy_roots.into_iter().enumerate() {
                 if let Some(e) = self.ctx.world.write().get_mut(eid) {
                     e.mesh = None;
                     e.material = None;
@@ -1814,6 +1835,18 @@ impl EditorApp {
                     rig.universal_combatant.attributes.set_base("Health", ehp);
                     rig.universal_combatant.attributes.set_base("MaxEnergy", 120.0);
                     rig.universal_combatant.attributes.set_base("Energy", 120.0);
+                    if let Some(asset_rel_path) = archetype_id.as_ref().and_then(|id| decision_bindings.get(id)) {
+                        let relative = std::path::Path::new(asset_rel_path);
+                        let is_safe_relative_path = relative.components().all(|part| matches!(part, std::path::Component::Normal(_)));
+                        if is_safe_relative_path {
+                            let asset_path = ai_content_dir.join(relative);
+                            if asset_path.is_file() {
+                                if let Ok(asset) = engine_gameplay::ai_framework::DecisionAsset::load(&asset_path) {
+                                    rig.decision_asset = Some(asset);
+                                }
+                            }
+                        }
+                    }
                     // Hydrate NPC with the EXACT SAME Universal GAS abilities from `abilities.json` (§4, §10)!
                     let matched_arch = self
                         .action_rpg
