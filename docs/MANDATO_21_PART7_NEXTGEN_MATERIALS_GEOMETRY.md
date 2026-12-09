@@ -54,6 +54,16 @@ Le immagini RT sono caricate dagli stessi percorsi sorgente dei materiali e poss
 - Le 10 mesh Zombie assenti nella prima esecuzione sono state registrate dal GLB già presente insieme ai relativi materiali; la nuova cattura riporta parità geometrica e materiale per la scena di benchmark. Questo risultato copre la scena Palermo e non certifica ancora le altre scene e milestone del mandato.
 - Il payload per triangolo è cresciuto per includere dati geometrici e map indices; misurare il costo VRAM con una scena completa prima di dichiarare gli obiettivi prestazionali.
 
+## Verifica alpha masking Raster/RTX
+
+`Material` espone `alpha_cutoff` (default 0,5 per retrocompatibilità dei file serializzati). Il BLAS production separa le primitive opaque da quelle `Masked`; il ray query valuta alpha del materiale, colore vertex e alpha albedo per ogni candidato non opaque, confermando o rigettando l'intersezione. Il contatore `gpu_rejected_alpha_candidates` rende osservabile il test nel runtime.
+
+La suite sintetica `--mandato21-alpha-cutout` crea una scacchiera RGBA, la sovrappone a un backing opaco e controlla i campioni ai centri di celle opache e trasparenti nelle catture raster e RTX. Esecuzione verificata su NVIDIA GeForce RTX 3060: entrambe le catture superano la distanza RGB minima di 24; il ray query rigetta 176.768 candidati alpha e campiona 457.326 volte le texture. Tempi RTX misurati: 5,65 ms per il frame 1280×720. Queste prove verificano un cutout statico e sintetico, non vegetazione animata, mip alpha o alpha cutoff variabile nella pipeline raster.
+
+Report e catture: [report](benchmarks/mandato21_alpha_cutout/alpha_cutout_visibility_report.json), [Raster](benchmarks/mandato21_alpha_cutout/alpha_cutout_raster.png), [Production RTX](benchmarks/mandato21_alpha_cutout/alpha_cutout_production_rtx.png).
+
+Verifica: `cargo check -p engine_render --release --lib`, `cargo check --release -p dragon_graphics_ultimate` e `cargo test -p engine_render --release --lib rtx_production` completati; suite alpha eseguita sul runtime Vulkan RTX 3060.
+
 ## Limiti noti e prossimi passi
 
 Il benchmark carica ora i descriptor delle texture dei materiali di scena anche prima della cattura Raster. Il resolver condiviso cerca prima nella root del progetto quando è disponibile, poi nella directory di lavoro, poi in un solo progetto compatibile. Le mappe mancanti o ambigue sono riportate come fallback senza interrompere il caricamento delle altre.
@@ -79,7 +89,7 @@ $env:DRAGON_RENDER_BENCHMARK_DIR = 'docs/benchmarks/mandato21_part7'
 ## File interessati
 
 - `crates/engine_render/src/vulkan/rtx_production.rs` — estrazione triangoli, shader RT e diagnostiche.
-- `crates/engine_core/src/material.rs` — definizione materiale canonica attuale.
+- `crates/engine_core/src/material.rs` — definizione del materiale e soglia alpha predefinita a 0,5 per la modalità Masked.
 - `crates/engine_core/src/mesh.rs` — attributi vertex attuali (posizione, normale, UV, colore; senza tangente).
 - `crates/engine_render/src/vulkan/textures.rs` — upload texture raster/Vulkan.
 - `crates/engine_render/src/pbr_material_library.rs` — libreria PBR esistente da revisionare per provenienza, risoluzione e uso effettivo.

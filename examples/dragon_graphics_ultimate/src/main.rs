@@ -8,7 +8,8 @@
 //! - 10 Color Grading Presets + Viewport Debug Modes
 //! - Built-in DragonPath Multi-Bounce Monte Carlo Reference Path Tracer (`--benchmark` or UI button)
 
-use engine_core::material::{Material, MaterialShadingModel, PhysicalSurfaceType};
+use engine_core::material::{Material, MaterialBlendMode, MaterialShadingModel, PhysicalSurfaceType};
+use engine_core::mesh::{MeshData, Vertex};
 use engine_core::world::{Entity, LightComponent, LightKind, World};
 use engine_core::EngineContext;
 use engine_gameplay::camera::Camera;
@@ -104,6 +105,133 @@ fn add_light(
         rect_height: 1.0,
     });
     w.spawn(e);
+}
+
+const ALPHA_CUTOUT_GRID: u32 = 7;
+const ALPHA_CUTOUT_HALF_EXTENTS: [f32; 2] = [3.0, 2.0];
+
+fn write_alpha_checker_texture(path: &std::path::Path) -> anyhow::Result<()> {
+    let cell_px = 32u32;
+    let side = ALPHA_CUTOUT_GRID * cell_px;
+    let mut rgba = vec![0u8; (side * side * 4) as usize];
+    for y in 0..side {
+        for x in 0..side {
+            let cell_x = x / cell_px;
+            let cell_y = y / cell_px;
+            let opaque = (cell_x + cell_y) % 2 == 0;
+            let i = ((y * side + x) * 4) as usize;
+            // Same saturated red RGB under both alpha values makes visibility depend only on cutout.
+            rgba[i..i + 4].copy_from_slice(&[244, 30, 18, if opaque { 255 } else { 0 }]);
+        }
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    image::save_buffer_with_format(
+        path,
+        &rgba,
+        side,
+        side,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )?;
+    Ok(())
+}
+
+fn projected_uv_pixel(
+    camera: &Camera,
+    uv: [f32; 2],
+    image_width: u32,
+    image_height: u32,
+) -> anyhow::Result<(u32, u32)> {
+    anyhow::ensure!(image_width > 8 && image_height > 8, "alpha-cutout capture is too small");
+    let forward = (camera.target - camera.position).normalize_or_zero();
+    let right = forward.cross(camera.up).normalize_or_zero();
+    let up = right.cross(forward).normalize_or_zero();
+    let world_point = Vec3::new(
+        (uv[0] * 2.0 - 1.0) * ALPHA_CUTOUT_HALF_EXTENTS[0],
+        (uv[1] * 2.0 - 1.0) * ALPHA_CUTOUT_HALF_EXTENTS[1],
+        0.18,
+    );
+    let relative = world_point - camera.position;
+    let depth = relative.dot(forward);
+    anyhow::ensure!(depth > 0.0, "alpha-cutout sample point is behind the camera");
+    let tan_half_y = (camera.fov_degrees.to_radians() * 0.5).tan();
+    let aspect = image_width as f32 / image_height as f32;
+    let ndc_x = relative.dot(right) / (depth * tan_half_y * aspect);
+    let ndc_y = relative.dot(up) / (depth * tan_half_y);
+    let x = ((ndc_x * 0.5 + 0.5) * image_width as f32).round();
+    let y = ((0.5 - ndc_y * 0.5) * image_height as f32).round();
+    anyhow::ensure!(
+        x >= 3.0 && y >= 3.0 && x < image_width as f32 - 3.0 && y < image_height as f32 - 3.0,
+        "alpha-cutout sample projected outside capture: ({x}, {y})"
+    );
+    Ok((x as u32, y as u32))
+}
+
+fn mean_rgb_patch(image: &image::RgbaImage, center: (u32, u32)) -> [f64; 3] {
+    let mut sum = [0.0f64; 3];
+    let mut count = 0.0;
+    for y in center.1.saturating_sub(2)..=(center.1 + 2).min(image.height() - 1) {
+        for x in center.0.saturating_sub(2)..=(center.0 + 2).min(image.width() - 1) {
+            let px = image.get_pixel(x, y).0;
+            for c in 0..3 {
+                sum[c] += px[c] as f64;
+            }
+            count += 1.0;
+        }
+    }
+    [sum[0] / count, sum[1] / count, sum[2] / count]
+}
+
+fn alpha_cutout_capture_metrics(
+    path: &std::path::Path,
+    camera: &Camera,
+    expected_extent: Option<(u32, u32)>,
+) -> anyhow::Result<serde_json::Value> {
+    let rgba = image::open(path)?.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    if let Some((expected_width, expected_height)) = expected_extent {
+        anyhow::ensure!(
+            (width, height) == (expected_width, expected_height),
+            "capture extent mismatch: got {width}x{height}, expected {expected_width}x{expected_height}"
+        );
+    }
+    let cell = |x: u32, y: u32| -> [f32; 2] {
+        [
+            (x as f32 + 0.5) / ALPHA_CUTOUT_GRID as f32,
+            (y as f32 + 0.5) / ALPHA_CUTOUT_GRID as f32,
+        ]
+    };
+    // The grid has an odd row count, so vertical UV-origin flips preserve checker parity.
+    let opaque_uv = cell(3, 3);
+    let transparent_uv = cell(3, 4);
+    let opaque = mean_rgb_patch(
+        &rgba,
+        projected_uv_pixel(camera, opaque_uv, width, height)?,
+    );
+    let transparent = mean_rgb_patch(
+        &rgba,
+        projected_uv_pixel(camera, transparent_uv, width, height)?,
+    );
+    let rgb_delta = opaque
+        .iter()
+        .zip(transparent.iter())
+        .map(|(a, b)| (a - b) * (a - b))
+        .sum::<f64>()
+        .sqrt();
+    Ok(json!({
+        "path": path,
+        "width": width,
+        "height": height,
+        "opaque_uv": opaque_uv,
+        "opaque_rgb_mean": opaque,
+        "transparent_uv": transparent_uv,
+        "transparent_rgb_mean": transparent,
+        "opaque_transparent_rgb_distance": rgb_delta,
+        "min_required_rgb_distance": 24.0,
+        "passed": rgb_delta >= 24.0,
+    }))
 }
 
 fn register_showcase_materials(ctx: &EngineContext) {
@@ -571,11 +699,12 @@ struct ShowcaseApp {
     mandato21_part4_mode: bool,
     mandato21_part5_mode: bool,
     mandato21_part6_mode: bool,
+    mandato21_alpha_cutout_mode: bool,
     benchmark_gpu_done: bool,
 }
 
 impl ShowcaseApp {
-    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool) -> Self {
+    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool) -> Self {
         let ctx = EngineContext::new();
         // Register real procedural urban vegetation & vehicle meshes in `ctx.asset_registry` (ZERO sphere trees!)
         {
@@ -609,7 +738,7 @@ impl ShowcaseApp {
             grading: ColorGradingPreset::Cinematic,
             view_mode: ViewportMode::Lit,
             orbit_angle: 0.0,
-            auto_orbit: !benchmark_gpu_mode && !mandato21_part4_mode && !mandato21_part5_mode && !mandato21_part6_mode,
+            auto_orbit: !benchmark_gpu_mode && !mandato21_part4_mode && !mandato21_part5_mode && !mandato21_part6_mode && !mandato21_alpha_cutout_mode,
             last_frame: Instant::now(),
             fps_smooth: 60.0,
             status_msg: "Pronto — premi [1-9] o usa il pannello per esplorare i 14 ambienti.".into(),
@@ -617,6 +746,7 @@ impl ShowcaseApp {
             mandato21_part4_mode,
             mandato21_part5_mode,
             mandato21_part6_mode,
+            mandato21_alpha_cutout_mode,
             benchmark_gpu_done: false,
         }
     }
@@ -936,6 +1066,155 @@ impl ShowcaseApp {
             "status": "MANDATO_21_PART6_VERIFIED"
         });
         std::fs::write(out_dir.join("rtx3060_part6_aaa_quality_benchmark.json"), serde_json::to_string_pretty(&report)?)?;
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        Ok(())
+    }
+
+    fn run_mandato21_alpha_cutout_visibility_suite(&mut self) -> anyhow::Result<()> {
+        let out_dir = PathBuf::from("docs/benchmarks/mandato21_alpha_cutout");
+        std::fs::create_dir_all(&out_dir)?;
+        let texture_path = out_dir.join("alpha_checker_rgba.png");
+        write_alpha_checker_texture(&texture_path)?;
+        let texture_path = std::fs::canonicalize(texture_path)?;
+        let cutout_name = "mandato21_alpha_cutout_masked";
+        let backing_name = "mandato21_alpha_cutout_backing";
+        let mesh_name = "mandato21_alpha_cutout_quad";
+
+        let vertices = vec![
+            Vertex { position: [-1.0, -1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 0.0], color: [1.0; 4] },
+            Vertex { position: [ 1.0, -1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 0.0], color: [1.0; 4] },
+            Vertex { position: [ 1.0,  1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 1.0], color: [1.0; 4] },
+            Vertex { position: [-1.0,  1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 1.0], color: [1.0; 4] },
+        ];
+        let mesh = MeshData::new(mesh_name, vertices, vec![0, 1, 2, 0, 2, 3]);
+        self.ctx.asset_registry.write().register_mesh(mesh_name, mesh, false);
+
+        let mut cutout = Material::preset(cutout_name, PhysicalSurfaceType::Custom);
+        cutout.base_color = [1.0; 4];
+        cutout.opacity = 1.0;
+        cutout.blend_mode = MaterialBlendMode::Masked;
+        cutout.alpha_cutoff = 0.5;
+        cutout.albedo_texture = Some(texture_path.to_string_lossy().into_owned());
+        let mut backing = Material::preset(backing_name, PhysicalSurfaceType::Custom);
+        backing.base_color = [0.035, 0.72, 0.94, 1.0];
+        backing.opacity = 1.0;
+        backing.metallic = 0.0;
+        backing.roughness = 0.82;
+        backing.blend_mode = MaterialBlendMode::Opaque;
+        {
+            let mut materials = self.ctx.materials.write();
+            materials.insert(cutout);
+            materials.insert(backing);
+        }
+
+        let mut world = World::default();
+        let mut backing_entity = Entity::new("AlphaCutoutOpaqueBacking").with_mesh(mesh_name, backing_name);
+        backing_entity.transform.position = Vec3::new(0.0, 0.0, -0.22);
+        backing_entity.transform.scale = Vec3::new(
+            ALPHA_CUTOUT_HALF_EXTENTS[0],
+            ALPHA_CUTOUT_HALF_EXTENTS[1],
+            1.0,
+        );
+        world.spawn(backing_entity);
+        let mut cutout_entity = Entity::new("AlphaCutoutMaskedChecker").with_mesh(mesh_name, cutout_name);
+        cutout_entity.transform.position = Vec3::new(0.0, 0.0, 0.18);
+        cutout_entity.transform.scale = Vec3::new(
+            ALPHA_CUTOUT_HALF_EXTENTS[0],
+            ALPHA_CUTOUT_HALF_EXTENTS[1],
+            1.0,
+        );
+        world.spawn(cutout_entity);
+        add_light(
+            &mut world,
+            "AlphaCutoutSun",
+            Vec3::ZERO,
+            LightKind::Directional,
+            [1.0, 0.91, 0.78],
+            3.2,
+            100.0,
+        );
+
+        let mut camera = Camera {
+            position: Vec3::new(0.0, 0.0, 8.5),
+            target: Vec3::ZERO,
+            up: Vec3::Y,
+            fov_degrees: 55.0,
+            ..Default::default()
+        };
+        let Some(renderer) = self.renderer.as_mut() else {
+            anyhow::bail!("Vulkan renderer is not initialized");
+        };
+        anyhow::ensure!(
+            renderer.rt_hw_enabled,
+            "Alpha-cutout validation needs VK_KHR_ray_query + acceleration structures; detected GPU: {}",
+            renderer.gpu_name
+        );
+        DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut world, &mut renderer.settings);
+        *self.ctx.world.write() = world;
+        renderer.settings.tone_mapper = ToneMapperKind::AgX;
+        renderer.settings.apply_graphics_profile(GraphicsProfileKind::High);
+
+        // Keep the cutout source as RGBA8 here: the BC1 RGB profile used by the general batch
+        // uploader intentionally does not encode alpha, which would invalidate this test.
+        renderer.load_material_texture(cutout_name, &texture_path)?;
+
+        let raster_path = out_dir.join("alpha_cutout_raster.png");
+        renderer.settings.rtx_production_mode = RtxProductionMode::Raster;
+        renderer.request_screenshot_png(&self.ctx, &raster_path)?;
+        let (raster_width, raster_height) = renderer.swapchain_extent();
+        for _ in 0..24 {
+            renderer.render_frame(&self.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+            if raster_path.exists() { break; }
+        }
+        anyhow::ensure!(raster_path.exists(), "Raster screenshot did not complete: {}", raster_path.display());
+        let raster_metrics = alpha_cutout_capture_metrics(
+            &raster_path,
+            &camera,
+            Some((raster_width, raster_height)),
+        )?;
+        anyhow::ensure!(raster_metrics["passed"].as_bool() == Some(true), "Raster alpha-cutout pixels did not differ measurably: {raster_metrics}");
+
+        let rtx_path = out_dir.join("alpha_cutout_production_rtx.png");
+        renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
+        renderer.reset_rtx_temporal_history();
+        let rtx_metrics = renderer.render_production_rtx_frame(
+            &self.ctx,
+            &camera,
+            1280,
+            720,
+            RayBudgetPreset::Performance1Spp,
+            false,
+            false,
+            Some(&rtx_path),
+        )?;
+        anyhow::ensure!(rtx_path.exists(), "Production RTX screenshot did not complete: {}", rtx_path.display());
+        let rtx_pixels = alpha_cutout_capture_metrics(&rtx_path, &camera, Some((1280, 720)))?;
+        anyhow::ensure!(rtx_pixels["passed"].as_bool() == Some(true), "Production RTX alpha-cutout pixels did not differ measurably: {rtx_pixels}");
+        anyhow::ensure!(
+            rtx_metrics.gpu_rejected_alpha_candidates > 0,
+            "Production RTX did not reject any alpha-masked candidate intersections"
+        );
+
+        let report = json!({
+            "command": "cargo run --release --example dragon_graphics_ultimate -- --mandato21-alpha-cutout",
+            "gpu_name": renderer.gpu_name,
+            "material_blend_mode": "Masked",
+            "alpha_cutoff": 0.5,
+            "texture": texture_path,
+            "pattern": {"grid_cells": ALPHA_CUTOUT_GRID, "opaque_cell_rgba": [244, 30, 18, 255], "transparent_cell_rgba": [244, 30, 18, 0]},
+            "opaque_backing_rgba": [9, 184, 240, 255],
+            "raster": raster_metrics,
+            "production_rtx": {
+                "pixels": rtx_pixels,
+                "gpu_rejected_alpha_candidates": rtx_metrics.gpu_rejected_alpha_candidates,
+                "gpu_texture_samples": rtx_metrics.gpu_texture_samples,
+                "scene_triangles": rtx_metrics.scene_triangles,
+                "gpu_total_ms": rtx_metrics.gpu_total_ms,
+            },
+            "passed": true,
+        });
+        let report_path = out_dir.join("alpha_cutout_visibility_report.json");
+        std::fs::write(&report_path, serde_json::to_string_pretty(&report)?)?;
         println!("{}", serde_json::to_string_pretty(&report)?);
         Ok(())
     }
@@ -1581,7 +1860,13 @@ impl ApplicationHandler for ShowcaseApp {
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
-        if self.mandato21_part6_mode && !self.benchmark_gpu_done {
+        if self.mandato21_alpha_cutout_mode && !self.benchmark_gpu_done {
+            self.benchmark_gpu_done = true;
+            if let Err(e) = self.run_mandato21_alpha_cutout_visibility_suite() {
+                eprintln!("[Mandato21 Alpha Cutout Error] {e:#}");
+            }
+            event_loop.exit();
+        } else if self.mandato21_part6_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
             if let Err(e) = self.run_mandato21_part6_aaa_quality_suite() {
                 eprintln!("[Mandato21 Part VI Error] {e:#}");
@@ -1731,9 +2016,10 @@ fn main() -> anyhow::Result<()> {
     let part4 = args.iter().any(|a| a == "--mandato21-part4");
     let part5 = args.iter().any(|a| a == "--mandato21-part5");
     let part6 = args.iter().any(|a| a == "--mandato21-part6");
+    let alpha_cutout = args.iter().any(|a| a == "--mandato21-alpha-cutout");
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6);
+    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout);
     event_loop.run_app(&mut app)?;
     Ok(())
 }
