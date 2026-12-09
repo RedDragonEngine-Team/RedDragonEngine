@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "command": "target/release/engine-cli.exe bench-bp",
+  "host": {
+    "platform": "Windows x86_64",
+    "cpu": "11th Gen Intel Core i5-1145G7"
+  },
+  "baseline_executable": "Pre-existing release executable. Source commit not verified.",
+  "workload": {
+    "validator_operations": 1000,
+    "codegen_batch_size": 3,
+    "codegen_batches": 1000,
+    "typed_ir_calls": 100000
+  },
+  "exploratory_samples": [
+    { "validator_us": 326.80, "codegen_us_per_batch": 35.15, "typed_ir_ms": 377.06 },
+    { "validator_us": 287.10, "codegen_us_per_batch": 44.91, "typed_ir_ms": 416.12 },
+    { "validator_us": 351.90, "codegen_us_per_batch": 34.42, "typed_ir_ms": 483.48 }
+  ],
+  "milestone_release_samples": [
+    { "validator_us": 208.30, "codegen_us_per_batch": 23.55, "typed_ir_ms": 179.23 },
+    { "validator_us": 251.00, "codegen_us_per_batch": 18.49, "typed_ir_ms": 196.06 },
+    { "validator_us": 264.30, "codegen_us_per_batch": 20.13, "typed_ir_ms": 184.79 }
+  ],
+  "codegen_bytes_per_batch": 2337,
+  "typed_ir_operations_per_sample": 650000,
+  "limitations": [
+    "Measures the typed Rust graph and its IR runtime.",
+    "The production JSON graph interpreter and editor are outside this workload.",
+    "The older binary provenance and workload conditions differ or are unverified. These samples do not establish a performance improvement.",
+    "Memory, allocations, percentiles and commit-pinned before/after comparison are pending."
+  ]
+}
