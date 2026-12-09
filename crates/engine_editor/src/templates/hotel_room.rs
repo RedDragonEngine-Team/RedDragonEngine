@@ -366,7 +366,10 @@ pub fn build_hotel_room_204_into_world(app: &mut EditorApp) -> String {
     app.selected_entity = None;
     app.ctx.world.write().level_name = "HotelRoom_204".into();
     app.re_fixed_camera_mode = false;
-    app.prerendered_bg.enabled = false;
+    #[cfg(feature = "plugin_prerendered_bg")]
+    {
+        app.prerendered_bg.enabled = false;
+    }
 
     let mut spawn_prop = |name: &str, mesh: &str, mat: &str, pos: Vec3, yaw_deg: f32, scale: Vec3, solid: bool, half_ext: Option<[f32; 3]>| {
         let rot = Quat::from_rotation_y(yaw_deg.to_radians());

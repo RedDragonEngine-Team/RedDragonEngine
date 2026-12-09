@@ -1023,7 +1023,8 @@ impl EditorApp {
                 .max_height(scroll_h)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    // Sezione speciale Pre-Rendered Camera Zones (solo se pertinente)
+                    // Sezione speciale Pre-Rendered Camera Zones (solo se pertinente e plugin abilitato)
+                    #[cfg(feature = "plugin_prerendered_bg")]
                     if cat_tab == 0 || cat_tab == 4 {
                         let mut pctx = super::prerendered_inspector::PreRenderedInspectorCtx {
                             plugin: &mut self.prerendered_bg,

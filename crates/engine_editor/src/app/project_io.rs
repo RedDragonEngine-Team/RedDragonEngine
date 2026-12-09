@@ -882,36 +882,39 @@ impl EditorApp {
                 self.configure_survival_horror_anim_mode();
                 self.bt_editor.install_zombie_behavior_tree();
                 self.install_zombie_enemy_blueprint();
-                self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
-                crate::templates::hotel_room::register_hotel_room_assets(&self.ctx);
-                self.load_horror_saves_and_options();
-                let needs_re0_menu_upgrade = self
-                    .ui_widgets
-                    .get("WBP_MainMenu")
-                    .map(|t| !t.widgets.values().any(|w| w.name == "RE0_OrganicBackdrop"))
-                    .unwrap_or(true);
-                if needs_re0_menu_upgrade {
-                    self.ui_widgets.insert(
-                        "WBP_MainMenu".into(),
-                        crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&manifest.name),
-                    );
-                }
-                let needs_re0_graph_upgrade = self
-                    .widget_graphs
-                    .get("WBP_MainMenu")
-                    .map(|g| g.functions.len() < 8)
-                    .unwrap_or(true);
-                if needs_re0_graph_upgrade {
-                    let mg = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
-                    self.widget_graphs.insert("WBP_MainMenu".into(), mg.clone());
-                    let mut ctrl_menu = mg;
-                    ctrl_menu.name = "BP_MainMenuController".into();
-                    self.blueprints.write().insert(ctrl_menu);
-                }
-                if !self.blueprints.read().graphs.contains_key("BP_MainMenuController") {
-                    let mut ctrl_menu = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
-                    ctrl_menu.name = "BP_MainMenuController".into();
-                    self.blueprints.write().insert(ctrl_menu);
+                #[cfg(feature = "plugin_survival_horror")]
+                {
+                    self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+                    crate::templates::hotel_room::register_hotel_room_assets(&self.ctx);
+                    self.load_horror_saves_and_options();
+                    let needs_re0_menu_upgrade = self
+                        .ui_widgets
+                        .get("WBP_MainMenu")
+                        .map(|t| !t.widgets.values().any(|w| w.name == "RE0_OrganicBackdrop"))
+                        .unwrap_or(true);
+                    if needs_re0_menu_upgrade {
+                        self.ui_widgets.insert(
+                            "WBP_MainMenu".into(),
+                            crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&manifest.name),
+                        );
+                    }
+                    let needs_re0_graph_upgrade = self
+                        .widget_graphs
+                        .get("WBP_MainMenu")
+                        .map(|g| g.functions.len() < 8)
+                        .unwrap_or(true);
+                    if needs_re0_graph_upgrade {
+                        let mg = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
+                        self.widget_graphs.insert("WBP_MainMenu".into(), mg.clone());
+                        let mut ctrl_menu = mg;
+                        ctrl_menu.name = "BP_MainMenuController".into();
+                        self.blueprints.write().insert(ctrl_menu);
+                    }
+                    if !self.blueprints.read().graphs.contains_key("BP_MainMenuController") {
+                        let mut ctrl_menu = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
+                        ctrl_menu.name = "BP_MainMenuController".into();
+                        self.blueprints.write().insert(ctrl_menu);
+                    }
                 }
                 // Auto-provision the dark 3D Hotel Room (`HotelRoom_204`) locally inside `Horror_Game`
                 // on first open (100% local inside the project's Content/SurvivalHorror/Maps/, never in Git!)
@@ -940,7 +943,10 @@ impl EditorApp {
                                 gm.add_variable(v);
                             }
                         }
-                        self.remake_inventory = plugin_survival_horror::RemakeInventory::hotel_intro_loadout();
+                        #[cfg(feature = "plugin_survival_horror")]
+                        {
+                            self.remake_inventory = plugin_survival_horror::RemakeInventory::hotel_intro_loadout();
+                        }
                         self.horror_pistol_equipped = false;
                         self.horror_ammo = 0;
                     } else {
@@ -971,6 +977,7 @@ impl EditorApp {
                             persist_bp(&lb);
                             self.blueprints.write().insert(lb);
                         }
+                        #[cfg(feature = "plugin_survival_horror")]
                         if !self.blueprints.read().graphs.contains_key("BP_MainMenu") {
                             let mm_bp = crate::app::horror_main_menu::make_bp_main_menu_actor();
                             persist_bp(&mm_bp);
@@ -982,40 +989,46 @@ impl EditorApp {
                             }
                         }
                         // Ensure `MainMenu.scene.json` exists in `Content/SurvivalHorror/Maps/` (right next to `HotelRoom_204.scene.json`!)
-                        let sh_main_menu = manifest.content_dir().join("SurvivalHorror").join("Maps").join("MainMenu.scene.json");
-                        if !sh_main_menu.is_file() {
-                            let mm_world = crate::app::horror_main_menu::build_main_menu_level_world();
-                            if let Ok(mm_json) = serde_json::to_string_pretty(&mm_world) {
-                                let _ = write_atomic_str(&sh_main_menu, &mm_json);
+                        #[cfg(feature = "plugin_survival_horror")]
+                        {
+                            let sh_main_menu = manifest.content_dir().join("SurvivalHorror").join("Maps").join("MainMenu.scene.json");
+                            if !sh_main_menu.is_file() {
+                                let mm_world = crate::app::horror_main_menu::build_main_menu_level_world();
+                                if let Ok(mm_json) = serde_json::to_string_pretty(&mm_world) {
+                                    let _ = write_atomic_str(&sh_main_menu, &mm_json);
+                                }
                             }
                         }
                     }
                 }
                 // Auto-upgrade legacy `InventoryModal` saved in older Survival Horror projects
                 // to the new Resident Evil Remake Widget Blueprint (`REmake_InventoryRoot`).
-                let needs_remake_upgrade = self
-                    .ui_widgets
-                    .get("WBP_Inventory")
-                    .map(|t| !t.widgets.values().any(|w| w.name == "RollerBar_Divider"))
-                    .unwrap_or(true);
-                if needs_remake_upgrade {
-                    self.ui_widgets.insert(
-                        "WBP_Inventory".into(),
-                        crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint(),
-                    );
-                }
-                // Upgrade `WBP_Inventory` Graph & expose `BP_REmakeInventoryController` in Blueprints folder!
-                let needs_graph_upgrade = self
-                    .widget_graphs
-                    .get("WBP_Inventory")
-                    .map(|g| g.functions.len() < 8)
-                    .unwrap_or(true);
-                if needs_graph_upgrade {
-                    let g = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
-                    self.widget_graphs.insert("WBP_Inventory".into(), g.clone());
-                    let mut ctrl_bp = g;
-                    ctrl_bp.name = "BP_REmakeInventoryController".into();
-                    self.blueprints.write().insert(ctrl_bp);
+                #[cfg(feature = "plugin_survival_horror")]
+                {
+                    let needs_remake_upgrade = self
+                        .ui_widgets
+                        .get("WBP_Inventory")
+                        .map(|t| !t.widgets.values().any(|w| w.name == "RollerBar_Divider"))
+                        .unwrap_or(true);
+                    if needs_remake_upgrade {
+                        self.ui_widgets.insert(
+                            "WBP_Inventory".into(),
+                            crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint(),
+                        );
+                    }
+                    // Upgrade `WBP_Inventory` Graph & expose `BP_REmakeInventoryController` in Blueprints folder!
+                    let needs_graph_upgrade = self
+                        .widget_graphs
+                        .get("WBP_Inventory")
+                        .map(|g| g.functions.len() < 8)
+                        .unwrap_or(true);
+                    if needs_graph_upgrade {
+                        let g = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
+                        self.widget_graphs.insert("WBP_Inventory".into(), g.clone());
+                        let mut ctrl_bp = g;
+                        ctrl_bp.name = "BP_REmakeInventoryController".into();
+                        self.blueprints.write().insert(ctrl_bp);
+                    }
                 }
                 // Register all saved Blueprint Interface assets into ClassRegistry so they appear in Class Settings -> Interfaces!
                 {

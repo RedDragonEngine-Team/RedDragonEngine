@@ -14,6 +14,7 @@ pub(crate) mod engine_settings_window;
 pub(crate) mod levels_streaming_panel;
 pub(crate) mod niagara;
 mod plugins_window;
+#[cfg(feature = "plugin_prerendered_bg")]
 mod prerendered_inspector;
 mod side_panels;
 pub(crate) mod static_mesh_editor;

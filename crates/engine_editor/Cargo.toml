@@ -7,6 +7,11 @@ edition.workspace = true
 name = "engine-editor"
 path = "src/main.rs"
 
+[features]
+default = ["plugin_prerendered_bg", "plugin_survival_horror"]
+plugin_prerendered_bg = ["dep:plugin_prerendered_bg"]
+plugin_survival_horror = ["dep:plugin_survival_horror"]
+
 [dependencies]
 engine_core.workspace = true
 engine_render.workspace = true
@@ -19,8 +24,8 @@ engine_scripting.workspace = true
 engine_gameplay.workspace = true
 engine_world.workspace = true
 engine_ai.workspace = true
-plugin_prerendered_bg.workspace = true
-plugin_survival_horror.workspace = true
+plugin_prerendered_bg = { workspace = true, optional = true }
+plugin_survival_horror = { workspace = true, optional = true }
 winit.workspace = true
 image.workspace = true
 egui.workspace = true

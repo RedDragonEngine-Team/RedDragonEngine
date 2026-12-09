@@ -381,6 +381,7 @@ pub fn draw_ui_designer_window(
                         state.selected_widget = Some(id);
                         ui.close_menu();
                     }
+                    #[cfg(feature = "plugin_survival_horror")]
                     if ui.button("REmake Inventory (Survival Horror)").clicked() {
                         state.push_undo(tree);
                         *tree = crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint();

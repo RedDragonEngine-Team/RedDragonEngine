@@ -33,7 +33,10 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
 
     fn build(&self, app: &mut EditorApp) {
         app.ctx.world.write().level_name = format!("{}_Horror", app.project_name);
-        app.prerendered_bg.enabled = false;
+        #[cfg(feature = "plugin_prerendered_bg")]
+        {
+            app.prerendered_bg.enabled = false;
+        }
         app.re_fixed_camera_mode = true;
         app.player_ctrl.scheme = ControlScheme::TankSurvivalHorror;
 
@@ -46,34 +49,37 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         // Resident Evil Zero–style Main Menu exposed as BOTH:
         // - Full WYSIWYG Widget Blueprint (`WBP_MainMenu` + full EventGraph, 10 Functions & 2 Macros)
         // - Standalone Blueprint Controller (`BP_MainMenuController` in `Blueprints` folder!)
-        let menu_bp = crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&app.project_name);
-        let menu_graph = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
-        app.ui_widgets.insert("WBP_MainMenu".into(), menu_bp);
-        app.widget_graphs.insert("WBP_MainMenu".into(), menu_graph.clone());
+        #[cfg(feature = "plugin_survival_horror")]
         {
-            let mut ctrl_menu = menu_graph;
-            ctrl_menu.name = "BP_MainMenuController".into();
-            app.blueprints.write().insert(ctrl_menu);
-        }
+            let menu_bp = crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&app.project_name);
+            let menu_graph = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
+            app.ui_widgets.insert("WBP_MainMenu".into(), menu_bp);
+            app.widget_graphs.insert("WBP_MainMenu".into(), menu_graph.clone());
+            {
+                let mut ctrl_menu = menu_graph;
+                ctrl_menu.name = "BP_MainMenuController".into();
+                app.blueprints.write().insert(ctrl_menu);
+            }
 
-        // Resident Evil Remake (GameCube / HD Remaster) Inventory exposed as BOTH:
-        // - UMG Widget Blueprint (`WBP_Inventory` + full EventGraph & Functions)
-        // - Standalone Blueprint Controller (`BP_REmakeInventoryController` in `Blueprints` folder!)
-        let inv_bp = crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint();
-        let inv_graph = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
-        app.ui_widgets.insert("WBP_Inventory".into(), inv_bp);
-        app.widget_graphs.insert("WBP_Inventory".into(), inv_graph.clone());
-        {
-            let mut ctrl_bp = inv_graph;
-            ctrl_bp.name = "BP_REmakeInventoryController".into();
-            app.blueprints.write().insert(ctrl_bp);
-            app.blueprints.write().insert(crate::app::horror_main_menu::make_bp_main_menu_actor());
+            // Resident Evil Remake (GameCube / HD Remaster) Inventory exposed as BOTH:
+            // - UMG Widget Blueprint (`WBP_Inventory` + full EventGraph & Functions)
+            // - Standalone Blueprint Controller (`BP_REmakeInventoryController` in `Blueprints` folder!)
+            let inv_bp = crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint();
+            let inv_graph = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
+            app.ui_widgets.insert("WBP_Inventory".into(), inv_bp);
+            app.widget_graphs.insert("WBP_Inventory".into(), inv_graph.clone());
+            {
+                let mut ctrl_bp = inv_graph;
+                ctrl_bp.name = "BP_REmakeInventoryController".into();
+                app.blueprints.write().insert(ctrl_bp);
+                app.blueprints.write().insert(crate::app::horror_main_menu::make_bp_main_menu_actor());
+            }
+            app.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+            // Leave slots 5..8 free in the Mansion Hallway template so the player explores to pick up Sword Key, Herbs & Ink Ribbon!
+            app.remake_inventory.slots[5] = None;
+            app.remake_inventory.slots[7] = None;
+            app.remake_inventory.equipped_weapon_slot = Some(0);
         }
-        app.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
-        // Leave slots 5..8 free in the Mansion Hallway template so the player explores to pick up Sword Key, Herbs & Ink Ribbon!
-        app.remake_inventory.slots[5] = None;
-        app.remake_inventory.slots[7] = None;
-        app.remake_inventory.equipped_weapon_slot = Some(0);
         app.horror_pistol_equipped = true;
         app.active_widget_name = "WBP_MainHUD".into();
 
@@ -149,17 +155,24 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
             EditorApp::make_default_widget_graph("WBP_MainHUD"),
         );
     }
-    if !app.ui_widgets.contains_key("WBP_Inventory") {
-        let inv_bp = crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint();
-        let inv_graph = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
-        app.ui_widgets.insert("WBP_Inventory".into(), inv_bp);
-        app.widget_graphs.insert("WBP_Inventory".into(), inv_graph);
+    #[cfg(feature = "plugin_survival_horror")]
+    {
+        if !app.ui_widgets.contains_key("WBP_Inventory") {
+            let inv_bp = crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint();
+            let inv_graph = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
+            app.ui_widgets.insert("WBP_Inventory".into(), inv_bp);
+            app.widget_graphs.insert("WBP_Inventory".into(), inv_graph);
+        }
+        app.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
     }
-    app.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
     app.active_widget_name = "WBP_MainHUD".into();
 
     // Activate 3-camera Victorian Library Pre-Rendered Backgrounds preset!
-    app.prerendered_bg = plugin_prerendered_bg::PreRenderedBgPlugin::victorian_library_preset();
+    #[cfg(feature = "plugin_prerendered_bg")]
+    {
+        app.prerendered_bg = plugin_prerendered_bg::PreRenderedBgPlugin::victorian_library_preset();
+    }
+    #[cfg(feature = "plugin_prerendered_bg")]
     let workspace_root = crate::packager::resolve_workspace_root();
 
     // Register invisible real-time Vulkan Shadow-Catcher material (`base_color.a < 0.05`)
@@ -250,6 +263,7 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
         r.settings.saturation = 0.88;
         r.settings.bloom_intensity = 0.22;
         r.settings.gi_intensity = 0.42;
+        #[cfg(feature = "plugin_prerendered_bg")]
         if let Some(z) = app.prerendered_bg.active_zone() {
             let plate = workspace_root.join(&z.background_plate_path);
             let depth = z.depth_mask_path.as_ref().map(|d| workspace_root.join(d));
@@ -279,6 +293,7 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
                 .with_transform(Transform::from_xyz(0.0, 2.8, 0.0))
                 .with_tag("PreRenderedManager"),
         );
+        #[cfg(feature = "plugin_prerendered_bg")]
         for (i, z) in app.prerendered_bg.zones.iter().enumerate() {
             let center = (z.trigger_min + z.trigger_max) * 0.5;
             w.spawn(
@@ -336,6 +351,7 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
     // Apply Survival Horror Engine Settings (Tank + Fixed Camera) & Frame Camera 01
     app.engine_settings = engine_core::settings::EngineSettings::survival_horror_preset();
     app.apply_engine_settings_live();
+    #[cfg(feature = "plugin_prerendered_bg")]
     if let Some(z) = app.prerendered_bg.active_zone() {
         app.camera.position = z.camera_pos;
         app.camera.target = z.camera_target;

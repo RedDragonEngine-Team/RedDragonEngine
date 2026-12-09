@@ -223,6 +223,7 @@ pub fn draw_ue5_scene_visualizers(
     vp_rect: egui::Rect,
     world: &World,
     selected_entity: Option<EntityId>,
+    #[cfg(feature = "plugin_prerendered_bg")]
     prerendered_bg: &plugin_prerendered_bg::PreRenderedBgPlugin,
 ) {
     use egui::{Align2, Color32, FontId, Pos2, Stroke, Vec2};
@@ -374,6 +375,7 @@ pub fn draw_ue5_scene_visualizers(
     }
 
     // 1. Pre-Rendered Fixed Camera Zones (3D Orange Trigger AABBs + Fixed CineCamera Frustums)
+    #[cfg(feature = "plugin_prerendered_bg")]
     if prerendered_bg.enabled {
         for z in &prerendered_bg.zones {
             let is_active = prerendered_bg.active_zone_id.as_deref() == Some(z.id.as_str());
