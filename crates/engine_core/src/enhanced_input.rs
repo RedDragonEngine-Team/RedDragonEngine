@@ -1341,6 +1341,13 @@ impl EnhancedInputSubsystem {
                 is_triggered: combined == TriggerState::Triggered,
                 prev_state: combined,
             };
+            // UE5 exact semantics: transitioning directly from `None -> Triggered` (e.g. `Down` or `Pressed`
+            // triggers on the initial key press frame) fires `Started` FIRST, followed by `Triggered`!
+            if prev.prev_state == TriggerState::None && combined == TriggerState::Triggered {
+                let mut started_ev = next.clone();
+                started_ev.event = TriggerEvent::Started;
+                fired_events.push(started_ev);
+            }
             if event != TriggerEvent::None {
                 fired_events.push(next.clone());
             }
