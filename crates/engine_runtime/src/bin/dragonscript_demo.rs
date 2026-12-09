@@ -27,8 +27,9 @@ use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
 #[derive(Clone)]
@@ -129,6 +130,8 @@ struct PlaygroundApp {
     event_log: Vec<String>,
     status_banner: String,
     graph_pan: egui::Vec2,
+    graph_zoom: f32,
+    action_pulse: f32,
 
     // Multi-entity 3D laboratory rig driven live by Blueprint state
     door_left: Option<EntityId>,
@@ -241,8 +244,10 @@ impl PlaygroundApp {
             auto_tick: true,
             saved_snapshot: None,
             event_log: Vec::new(),
-            status_banner: "DragonScript & Blueprint 2.0 Playground — RMB ruota camera · Rotella zoom · Clicca 🔴 su un nodo per Breakpoint.".into(),
+            status_banner: "DragonScript & Blueprint 2.0 Playground — [Space/E] Attiva Evento · [R] Reset · [F5/F10] Debug · RMB ruota camera · Clicca un nodo per Breakpoint 🔴.".into(),
             graph_pan: egui::vec2(0.0, 0.0),
+            graph_zoom: 1.0,
+            action_pulse: 0.0,
             door_left: None,
             door_right: None,
             energy_orb: None,
@@ -331,6 +336,7 @@ impl PlaygroundApp {
         let bp_id = self.active_bp_id.clone();
         if let Some(bp) = self.loaded_bps.get_mut(&bp_id) {
             bp.execute_event(ev, 0.016, &self.ctx);
+            self.action_pulse = 1.0;
             let steps = bp.profiler.total_exec_steps;
             let viols = bp.profiler.violations.len();
             self.push_log(format!("[{}] '{}' -> steps={} violations={}", bp_id, ev, steps, viols));
@@ -504,17 +510,37 @@ impl PlaygroundApp {
         };
         let target_open = if want_open { 1.0_f32 } else { 0.0_f32 };
         self.door_open_anim += (target_open - self.door_open_anim) * (dt * 6.5).clamp(0.0, 1.0);
+        self.action_pulse = (self.action_pulse - dt * 2.2).max(0.0);
+        let pulse = self.action_pulse;
+        let is_vehicle = self.active_bp_id.contains("Vehicle") || self.active_bp_id.contains("Racing");
+        let is_combat = self.active_bp_id.contains("Combo")
+            || self.active_bp_id.contains("ArenaFighter")
+            || self.active_bp_id.contains("ActionRPG")
+            || self.active_bp_id.contains("FPS")
+            || self.active_bp_id.contains("Ability")
+            || self.active_bp_id.contains("Slash")
+            || self.active_bp_id.contains("Orb");
 
         {
             let mut mats = self.ctx.materials.write();
             if let Some(m) = mats.get_mut("ds_orb_mat") {
-                m.base_color = [self.active_accent[0], self.active_accent[1], self.active_accent[2], 1.0];
-                m.emissive = self.active_accent;
+                let boost = 1.0 + pulse * 0.8;
+                m.base_color = [
+                    (self.active_accent[0] * boost).min(1.0),
+                    (self.active_accent[1] * boost).min(1.0),
+                    (self.active_accent[2] * boost).min(1.0),
+                    1.0,
+                ];
+                m.emissive = [
+                    self.active_accent[0] * (1.0 + pulse * 1.4),
+                    self.active_accent[1] * (1.0 + pulse * 1.4),
+                    self.active_accent[2] * (1.0 + pulse * 1.4),
+                ];
             }
         }
 
         let mut w = self.ctx.world.write();
-        let slide = 0.82 + self.door_open_anim * 1.18;
+        let slide = 0.82 + self.door_open_anim * 1.18 + if !is_vehicle && !is_combat { pulse * 0.12 } else { 0.0 };
         if let Some(id) = self.door_left {
             if let Some(e) = w.get_mut(id) {
                 e.transform.position.x = -slide;
@@ -528,13 +554,18 @@ impl PlaygroundApp {
         let bob = (t * 2.1).sin() * 0.14;
         if let Some(id) = self.energy_orb {
             if let Some(e) = w.get_mut(id) {
-                e.transform.position = Vec3::new(0.0, 1.65 + bob + osc_y * 0.5, 0.9);
-                e.transform.scale = Vec3::splat(energy_scale);
-                e.transform.rotation = Quat::from_rotation_y(t * spin_speed);
+                let combat_surge = if is_combat { pulse * 0.45 } else { pulse * 0.18 };
+                e.transform.position = Vec3::new(
+                    if is_vehicle { (t * 2.4).sin() * 0.45 } else { 0.0 },
+                    1.65 + bob + osc_y * 0.5 + pulse * 0.22,
+                    0.9 + if is_combat { pulse * 0.55 } else { 0.0 },
+                );
+                e.transform.scale = Vec3::splat(energy_scale + combat_surge);
+                e.transform.rotation = Quat::from_rotation_y(t * (spin_speed + pulse * 4.0));
             }
         }
-        let angle = t * spin_speed;
-        let orbit_r = 1.35 + self.door_open_anim * 0.35;
+        let angle = t * (spin_speed + pulse * 2.5);
+        let orbit_r = 1.35 + self.door_open_anim * 0.35 + if is_combat { pulse * 0.85 } else { pulse * 0.25 };
         if let Some(id) = self.orbit_sat_a {
             if let Some(e) = w.get_mut(id) {
                 e.transform.position = Vec3::new(angle.cos() * orbit_r, 1.65 + bob * 1.4, 0.9 + angle.sin() * orbit_r);
@@ -549,14 +580,20 @@ impl PlaygroundApp {
         }
         if let Some(id) = self.moving_platform {
             if let Some(e) = w.get_mut(id) {
-                e.transform.position.y = 0.45 + osc_y.max(0.0);
+                e.transform.position.y = 0.45 + osc_y.max(0.0) + pulse * 0.16;
+                e.transform.position.z = 0.9 + if is_vehicle { (t * 2.8).sin() * 0.55 + pulse * 0.45 } else { 0.0 };
+                e.transform.rotation = if is_vehicle {
+                    Quat::from_rotation_z((t * 2.4).cos() * 0.08)
+                } else {
+                    Quat::IDENTITY
+                };
             }
         }
         if let Some(lid) = self.accent_light {
             if let Some(e) = w.get_mut(lid) {
                 if let Some(ref mut lc) = e.light {
                     lc.color = self.active_accent;
-                    lc.intensity = 8.0 + self.door_open_anim * 5.0 + (t * 3.0).sin().abs() * 2.0;
+                    lc.intensity = 8.0 + self.door_open_anim * 5.0 + pulse * 9.0 + (t * 3.0).sin().abs() * 2.0;
                 }
             }
         }
@@ -572,7 +609,7 @@ impl PlaygroundApp {
         self.camera.fov_degrees = 46.0;
     }
 
-    fn draw_visual_graph_canvas(ui: &mut egui::Ui, bp: &mut BlueprintGraph, pan: &mut egui::Vec2) {
+    fn draw_visual_graph_canvas(ui: &mut egui::Ui, bp: &mut BlueprintGraph, pan: &mut egui::Vec2, graph_zoom: &mut f32, time_secs: f32) {
         let avail = egui::vec2(ui.available_width().max(260.0), 270.0);
         let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
         if resp.dragged() {
@@ -613,9 +650,10 @@ impl PlaygroundApp {
         }
         let span_x = (max_x - min_x).max(260.0);
         let span_y = (max_y - min_y).max(180.0);
-        let scale = ((rect.width() - 28.0) / span_x)
+        let base_scale = ((rect.width() - 28.0) / span_x)
             .min((rect.height() - 28.0) / span_y)
             .clamp(0.32, 0.72);
+        let scale = (base_scale * *graph_zoom).clamp(0.24, 1.35);
         let to_screen = |wx: f32, wy: f32| -> egui::Pos2 {
             egui::pos2(
                 rect.left() + 14.0 + (wx - min_x) * scale + pan.x,
@@ -649,8 +687,8 @@ impl PlaygroundApp {
             );
         }
 
-        // Draw Cubic Bezier wires first
-        for link in &bp.links {
+        // Draw Cubic Bezier wires first (with animated UE5 execution pulse dots on active exec wires!)
+        for (li, link) in bp.links.iter().enumerate() {
             if let (Some(a), Some(b)) = (node_rects.get(&link.from_node), node_rects.get(&link.to_node)) {
                 let is_exec = link.from_pin.contains("exec") || link.from_pin == "a" || link.from_pin == "b" || link.from_pin == "true" || link.from_pin == "false";
                 let active = bp.last_executed.contains(&link.from_node) && bp.last_executed.contains(&link.to_node);
@@ -673,6 +711,15 @@ impl PlaygroundApp {
                     egui::Color32::TRANSPARENT,
                     egui::Stroke::new(width, col),
                 ));
+                if active && is_exec {
+                    let phase = (time_secs * 1.45 + li as f32 * 0.19).fract();
+                    let u = 1.0 - phase;
+                    let dot = egui::pos2(
+                        u * u * u * p0.x + 3.0 * u * u * phase * p1.x + 3.0 * u * phase * phase * p2.x + phase * phase * phase * p3.x,
+                        u * u * u * p0.y + 3.0 * u * u * phase * p1.y + 3.0 * u * phase * phase * p2.y + phase * phase * phase * p3.y,
+                    );
+                    p.circle_filled(dot, 3.5, egui::Color32::from_rgb(255, 232, 110));
+                }
             }
         }
 
@@ -888,8 +935,23 @@ impl PlaygroundApp {
 
                     match self.inspector_tab {
                         InspectorTab::VisualGraph => {
-                            ui.small("Visual Blueprint Graph (clicca un nodo per Breakpoint 🔴 · trascina per Pan):");
-                            Self::draw_visual_graph_canvas(ui, bp, &mut self.graph_pan);
+                            ui.horizontal(|ui| {
+                                ui.small("Graph (clicca nodo = Breakpoint 🔴 · trascina = Pan):");
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("100%").clicked() {
+                                        self.graph_zoom = 1.0;
+                                        self.graph_pan = egui::vec2(0.0, 0.0);
+                                    }
+                                    if ui.small_button("+").clicked() {
+                                        self.graph_zoom = (self.graph_zoom * 1.18).min(2.0);
+                                    }
+                                    if ui.small_button("−").clicked() {
+                                        self.graph_zoom = (self.graph_zoom / 1.18).max(0.5);
+                                    }
+                                });
+                            });
+                            let t_now = self.app_start.elapsed().as_secs_f32();
+                            Self::draw_visual_graph_canvas(ui, bp, &mut self.graph_pan, &mut self.graph_zoom, t_now);
                         }
                         InspectorTab::DragonScriptCode => {
                             ui.horizontal(|ui| {
@@ -1226,6 +1288,82 @@ impl ApplicationHandler for PlaygroundApp {
                     delta: egui::vec2(0.0, y),
                     modifiers: egui::Modifiers::NONE,
                 });
+            }
+            WindowEvent::KeyboardInput {
+                event: KeyEvent { logical_key, text, state, repeat, .. },
+                ..
+            } => {
+                let pressed = state == ElementState::Pressed;
+                let egui_key = match &logical_key {
+                    Key::Named(NamedKey::Backspace) => Some(egui::Key::Backspace),
+                    Key::Named(NamedKey::Delete) => Some(egui::Key::Delete),
+                    Key::Named(NamedKey::Enter) => Some(egui::Key::Enter),
+                    Key::Named(NamedKey::Tab) => Some(egui::Key::Tab),
+                    Key::Named(NamedKey::Escape) => Some(egui::Key::Escape),
+                    Key::Named(NamedKey::ArrowLeft) => Some(egui::Key::ArrowLeft),
+                    Key::Named(NamedKey::ArrowRight) => Some(egui::Key::ArrowRight),
+                    Key::Named(NamedKey::ArrowUp) => Some(egui::Key::ArrowUp),
+                    Key::Named(NamedKey::ArrowDown) => Some(egui::Key::ArrowDown),
+                    Key::Named(NamedKey::Home) => Some(egui::Key::Home),
+                    Key::Named(NamedKey::End) => Some(egui::Key::End),
+                    Key::Named(NamedKey::Space) => Some(egui::Key::Space),
+                    Key::Named(NamedKey::F5) => Some(egui::Key::F5),
+                    Key::Named(NamedKey::F10) => Some(egui::Key::F10),
+                    _ => None,
+                };
+                if let Some(k) = egui_key {
+                    self.egui_events.push(egui::Event::Key {
+                        key: k,
+                        physical_key: None,
+                        pressed,
+                        repeat,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                if pressed {
+                    if let Some(txt) = &text {
+                        let s = txt.as_str();
+                        if !s.is_empty() && !s.chars().all(|c| c.is_control()) {
+                            self.egui_events.push(egui::Event::Text(s.to_string()));
+                        }
+                    }
+                    if !self.egui_ctx.wants_keyboard_input() && !repeat {
+                        match &logical_key {
+                            Key::Named(NamedKey::Space) => {
+                                let ev = self.active_trigger_event.clone();
+                                self.trigger_active_event(&ev);
+                            }
+                            Key::Character(c) if c.eq_ignore_ascii_case("e") => {
+                                let ev = self.active_trigger_event.clone();
+                                self.trigger_active_event(&ev);
+                            }
+                            Key::Character(c) if c.eq_ignore_ascii_case("r") => {
+                                if let Some(entry) = self.catalog.iter().find(|e| e.id == self.active_bp_id) {
+                                    if let Ok(txt) = std::fs::read_to_string(self.pack_dir.join(&entry.file)) {
+                                        if let Ok(mut bp) = serde_json::from_str::<BlueprintGraph>(&txt) {
+                                            bp.profiler.enabled = true;
+                                            bp.compile();
+                                            self.loaded_bps.insert(self.active_bp_id.clone(), bp);
+                                            self.sync_script_from_active_bp();
+                                            self.status_banner = format!("Blueprint '{}' ripristinato [R].", self.active_bp_id);
+                                        }
+                                    }
+                                }
+                            }
+                            Key::Named(NamedKey::F5) => {
+                                if let Some(bp) = self.loaded_bps.get_mut(&self.active_bp_id) {
+                                    bp.debugger.resume();
+                                }
+                            }
+                            Key::Named(NamedKey::F10) => {
+                                if let Some(bp) = self.loaded_bps.get_mut(&self.active_bp_id) {
+                                    bp.debugger.step_over();
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();

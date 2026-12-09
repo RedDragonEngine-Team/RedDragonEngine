@@ -33,6 +33,8 @@ enum TokenKind {
     If,
     Else,
     While,
+    For,
+    In,
     Return,
     True,
     False,
@@ -45,6 +47,7 @@ enum TokenKind {
     RBrace,
     Comma,
     Semi,
+    DotDot,
     Eq,
     EqEq,
     BangEq,
@@ -106,6 +109,7 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
             ('>', Some('=')) => Some(TokenKind::GtEq),
             ('&', Some('&')) => Some(TokenKind::AndAnd),
             ('|', Some('|')) => Some(TokenKind::OrOr),
+            ('.', Some('.')) => Some(TokenKind::DotDot),
             _ => None,
         };
         if let Some(kind) = two {
@@ -168,7 +172,10 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
         }
         if c.is_ascii_digit() {
             let mut num = String::new();
-            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
+            while i < chars.len()
+                && (chars[i].is_ascii_digit()
+                    || (chars[i] == '.' && chars.get(i + 1) != Some(&'.')))
+            {
                 num.push(chars[i]);
                 i += 1;
                 col += 1;
@@ -195,6 +202,8 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
                 "if" => TokenKind::If,
                 "else" => TokenKind::Else,
                 "while" => TokenKind::While,
+                "for" => TokenKind::For,
+                "in" => TokenKind::In,
                 "return" => TokenKind::Return,
                 "true" => TokenKind::True,
                 "false" => TokenKind::False,
@@ -253,6 +262,7 @@ enum Stmt {
     Assign { name: String, value: Expr },
     If { cond: Expr, then_body: Vec<Stmt>, else_body: Vec<Stmt> },
     While { cond: Expr, body: Vec<Stmt> },
+    ForRange { var: String, start: Expr, end: Expr, body: Vec<Stmt> },
     Return(Option<Expr>),
     Expr(Expr),
 }
@@ -384,6 +394,16 @@ impl Parser {
                 let cond = self.parse_expr()?;
                 let body = self.parse_block()?;
                 Ok(Stmt::While { cond, body })
+            }
+            TokenKind::For => {
+                self.advance();
+                let var = self.expect_ident()?;
+                self.expect(TokenKind::In, "'in'")?;
+                let start = self.parse_expr()?;
+                self.expect(TokenKind::DotDot, "'..'")?;
+                let end = self.parse_expr()?;
+                let body = self.parse_block()?;
+                Ok(Stmt::ForRange { var, start, end, body })
             }
             TokenKind::Return => {
                 self.advance();
@@ -771,6 +791,27 @@ impl DragonScriptProgram {
                         return Some(Value::Null);
                     }
                 }
+                Stmt::ForRange { var, start, end, body } => {
+                    let s_val = as_num(&self.eval_expr(start, env)).floor() as i64;
+                    let e_val = as_num(&self.eval_expr(end, env)).floor() as i64;
+                    let mut idx = s_val;
+                    while idx < e_val {
+                        if env.steps >= env.budget.max_exec_steps.max(1) {
+                            env.bp.profiler.record_violation(SandboxViolation {
+                                node_id: NodeId::nil(),
+                                node_title: "DragonScript.for".into(),
+                                kind: SandboxViolationKind::StepBudgetExceeded,
+                                detail: format!("DragonScript for loop exceeded max_exec_steps ({})", env.budget.max_exec_steps),
+                            });
+                            return Some(Value::Null);
+                        }
+                        env.locals.insert(var.clone(), json!(idx as f64));
+                        if let Some(r) = self.exec_stmts(body, env) {
+                            return Some(r);
+                        }
+                        idx += 1;
+                    }
+                }
                 Stmt::Return(expr) => {
                     return Some(expr.as_ref().map(|e| self.eval_expr(e, env)).unwrap_or(Value::Null));
                 }
@@ -805,7 +846,9 @@ impl DragonScriptProgram {
                 let r = self.eval_expr(rhs, env);
                 match op {
                     BinOp::Add => {
-                        if let (Some(ls), Some(rs)) = (l.as_str(), r.as_str()) {
+                        if l.is_string() || r.is_string() {
+                            let ls = l.as_str().map(str::to_string).unwrap_or_else(|| l.to_string());
+                            let rs = r.as_str().map(str::to_string).unwrap_or_else(|| r.to_string());
                             json!(format!("{ls}{rs}"))
                         } else {
                             json!(as_num(&l) + as_num(&r))
@@ -845,6 +888,29 @@ impl DragonScriptProgram {
                         } else {
                             Value::Null
                         }
+                    }
+                    "bp_has" => {
+                        let key = vals.first().and_then(|v| v.as_str()).unwrap_or_default();
+                        json!(env.bp.variables.contains_key(key))
+                    }
+                    "bp_inc" => {
+                        let key = vals.first().and_then(|v| v.as_str()).unwrap_or_default();
+                        let delta = vals.get(1).map(as_num).unwrap_or(1.0);
+                        let next = env.bp.variables.get(key).map(as_num).unwrap_or(0.0) + delta;
+                        let out = json!(next);
+                        env.bp.variables.insert(key.to_string(), out.clone());
+                        out
+                    }
+                    "abs" => json!(vals.first().map(as_num).unwrap_or(0.0).abs()),
+                    "sin" => json!(vals.first().map(as_num).unwrap_or(0.0).sin()),
+                    "cos" => json!(vals.first().map(as_num).unwrap_or(0.0).cos()),
+                    "min" => json!(vals.first().map(as_num).unwrap_or(0.0).min(vals.get(1).map(as_num).unwrap_or(0.0))),
+                    "max" => json!(vals.first().map(as_num).unwrap_or(0.0).max(vals.get(1).map(as_num).unwrap_or(0.0))),
+                    "clamp" => {
+                        let v = vals.first().map(as_num).unwrap_or(0.0);
+                        let lo = vals.get(1).map(as_num).unwrap_or(0.0);
+                        let hi = vals.get(2).map(as_num).unwrap_or(1.0);
+                        json!(v.clamp(lo.min(hi), lo.max(hi)))
                     }
                     "log" => {
                         let msg = vals.first().map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).unwrap_or_default();
@@ -1072,5 +1138,25 @@ mod tests {
         let ctx = EngineContext::new();
         bp.execute_event("BeginPlay", 0.016, &ctx);
         assert_eq!(bp.variables.get("DoorOpen"), Some(&json!(true)));
+    }
+
+    #[test]
+    fn dragonscript_supports_for_range_math_builtins_and_bp_inc() {
+        let ctx = EngineContext::new();
+        let mut bp = BlueprintGraph::new("BP_ForMath");
+        bp.variables.insert("Total".into(), json!(0.0));
+        let src = r#"
+            on BeginPlay {
+                for i in 1..5 {
+                    bp_inc("Total", clamp(i * 2, 0, 6));
+                }
+                log("Total=" + bp_get("Total"));
+            }
+        "#;
+        let prog = DragonScriptProgram::compile(src).unwrap();
+        let logs = prog.execute_on_blueprint("BeginPlay", &mut bp, &ctx);
+        // i=1 -> 2, i=2 -> 4, i=3 -> 6, i=4 -> 6 => 18
+        assert_eq!(bp.variables.get("Total"), Some(&json!(18.0)));
+        assert_eq!(logs, vec!["Total=18.0"]);
     }
 }

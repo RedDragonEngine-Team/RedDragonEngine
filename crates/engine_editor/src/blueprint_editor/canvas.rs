@@ -293,6 +293,20 @@ pub(super) fn draw_bp_canvas(
                 Stroke::new(stroke_w * zoom, col),
             );
             painter.add(bez);
+            if active && pt == PinType::Exec {
+                // Animated UE5 execution pulse dot traveling along the active Bezier wire
+                let c1 = p0 + Vec2::new(tangent, 0.0);
+                let c2 = p1 - Vec2::new(tangent, 0.0);
+                let phase = (ui.input(|i| i.time) as f32 * 1.45 + li as f32 * 0.17).fract();
+                let u = 1.0 - phase;
+                let dot = Pos2::new(
+                    u * u * u * p0.x + 3.0 * u * u * phase * c1.x + 3.0 * u * phase * phase * c2.x + phase * phase * phase * p1.x,
+                    u * u * u * p0.y + 3.0 * u * u * phase * c1.y + 3.0 * u * phase * phase * c2.y + phase * phase * phase * p1.y,
+                );
+                painter.circle_filled(dot, 4.2 * zoom, Color32::from_rgb(255, 224, 96));
+                painter.circle_stroke(dot, 6.0 * zoom, Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(255, 165, 38, 170)));
+                ui.ctx().request_repaint();
+            }
         }
     }
 
