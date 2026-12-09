@@ -4,8 +4,69 @@ use super::{NiagaraBottomTab, NiagaraSelection};
 use crate::{theme, EditorApp};
 use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Sense, Stroke, Vec2 as EguiVec2};
 use engine_core::material::PhysicalSurfaceType;
-use engine_render::niagara::{NiagaraModuleScript, NiagaraSystemAsset, VfxImpactEvent};
+use engine_render::niagara::{NiagaraModuleScript, NiagaraSystemAsset, ScalabilityTier, VfxController, VfxImpactEvent};
 use glam::Vec3;
+
+const PREVIEW_HZ: f32 = 60.0;
+
+pub(super) struct SystemPreview {
+    controller: VfxController,
+    frame: u32,
+}
+
+impl SystemPreview {
+    fn new(asset: &NiagaraSystemAsset, tier: ScalabilityTier) -> Self {
+        let mut controller = VfxController::empty();
+        controller.scalability = tier;
+        controller.library.insert(asset.name.clone(), asset.clone());
+        controller.spawn_system_at_location(&asset.name, Vec3::ZERO, 1.0, "preview", None);
+        Self { controller, frame: 0 }
+    }
+
+    fn seek(&mut self, asset: &NiagaraSystemAsset, tier: ScalabilityTier, time: f32, camera: Vec3) -> bool {
+        let target = (time * PREVIEW_HZ).round() as u32;
+        if target < self.frame || self.controller.scalability != tier
+            || self.controller.library.get(&asset.name) != Some(asset)
+        {
+            *self = Self::new(asset, tier);
+        }
+        // Spread long scrub operations across repaints while keeping deterministic simulation steps.
+        for _ in self.frame..target.min(self.frame.saturating_add(32)) {
+            self.controller.update(1.0 / PREVIEW_HZ, camera);
+            self.frame += 1;
+        }
+        self.frame == target
+    }
+}
+
+// Alpha masks for the geometry monitor. The scene viewport applies the Vulkan material shaders.
+fn preview_atlas(ctx: &egui::Context) -> egui::TextureHandle {
+    let id = egui::Id::new("niagara_geometry_masks");
+    if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)) {
+        return texture;
+    }
+    const TILE: usize = 48;
+    let mut pixels = Vec::with_capacity(TILE * TILE * 4);
+    for y in 0..TILE {
+        for column in 0..TILE * 4 {
+            let x = ((column % TILE) as f32 + 0.5) / TILE as f32 * 2.0 - 1.0;
+            let y = (y as f32 + 0.5) / TILE as f32 * 2.0 - 1.0;
+            let r = x.hypot(y);
+            let coverage = match column / TILE {
+                0 => (1.0 - r * r).clamp(0.0, 1.0).powi(2),
+                1 => (1.0 - y.abs()).clamp(0.0, 1.0),
+                2 => (1.0 - (r - 0.76).abs() * 7.0).clamp(0.0, 1.0),
+                _ => ((1.0 - x.abs()) * (1.0 - y.abs())).clamp(0.0, 1.0),
+            };
+            pixels.push(Color32::from_white_alpha((coverage * 255.0) as u8));
+        }
+    }
+    let tex = ctx.load_texture("Niagara geometry masks", egui::ColorImage {
+        size: [TILE * 4, TILE], pixels,
+    }, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|data| data.insert_temp(id, tex.clone()));
+    tex
+}
 
 /// Draws the top-left `Preview` viewport with animated 3D-projected particles, grid & XYZ axes.
 pub(super) fn draw_preview_viewport(ui: &mut egui::Ui, app: &mut EditorApp, width: f32, height: f32) {
@@ -50,50 +111,60 @@ pub(super) fn draw_preview_viewport(ui: &mut egui::Ui, app: &mut EditorApp, widt
         );
     }
 
-    // Animated procedural preview particles matching the active Niagara System's emitters & colors!
-    let t = app.niagara_ui.timeline_time;
-    if let Some(sys) = app.niagara.vfx.library.get(&app.active_niagara_system) {
-        let origin = Pos2::new(cx, horizon_y + 12.0);
-        for (ei, em) in sys.emitters.iter().enumerate() {
-            if !em.enabled {
+    if let Some(asset) = app.niagara.vfx.library.get(&app.active_niagara_system) {
+        let yaw = app.niagara_ui.preview_yaw;
+        let elevation = app.niagara_ui.preview_elevation;
+        let camera_axis = Vec3::new(yaw.sin() * elevation.cos(), elevation.sin(), yaw.cos() * elevation.cos());
+        let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let up = camera_axis.cross(right);
+        let tier = app.niagara.vfx.scalability;
+        let preview = app.niagara_ui.preview.get_or_insert_with(|| SystemPreview::new(asset, tier));
+        if !preview.seek(asset, tier, app.niagara_ui.timeline_time, camera_axis * 5.0) {
+            ui.ctx().request_repaint();
+        }
+        let buffers = preview.controller.build_dual_vfx_meshes(camera_axis * 5.0, right, up);
+        let atlas = preview_atlas(ui.ctx());
+        let scale = height.min(width) * 0.28;
+        for (geometry, additive) in [(buffers.0, false), (buffers.1, true)] {
+            if geometry.indices.is_empty() {
                 continue;
             }
-            let count = if em.burst_count > 0 {
-                em.burst_count.min(28) as usize
-            } else {
-                (em.spawn_rate * 0.5).clamp(6.0, 28.0) as usize
-            };
-            let lt = em.lifetime.max(0.25);
-            for i in 0..count {
-                let phase = (t + (i as f32 * 0.137) + (ei as f32 * 0.31)) % lt;
-                let frac = (phase / lt).clamp(0.0, 1.0);
-                let angle = (i as f32 * 2.399) + (ei as f32 * 1.1);
-                let spread = (em.velocity_spread.x.abs() + em.velocity_spread.z.abs()) * 0.5;
-                let vx = angle.cos() * spread * 18.0;
-                let vy = -(em.initial_velocity.y * 22.0 + (angle.sin().abs() * em.velocity_spread.y * 12.0));
-                let gy = -em.gravity.y * 14.0;
-                let px = origin.x + vx * phase + (phase * 6.0 + i as f32).sin() * 3.0;
-                let py = (origin.y + vy * phase + 0.5 * gy * phase * phase).min(rect.bottom() - 4.0);
-                if !rect.contains(Pos2::new(px, py)) {
-                    continue;
-                }
-                let r = ((em.start_size + (em.end_size - em.start_size) * frac) * 24.0).clamp(1.5, 11.0);
-                let c0 = em.start_color;
-                let c1 = em.end_color;
-                let cr = ((c0[0] + (c1[0] - c0[0]) * frac) * sys.default_params.color[0] * 255.0).clamp(0.0, 255.0) as u8;
-                let cg = ((c0[1] + (c1[1] - c0[1]) * frac) * sys.default_params.color[1] * 255.0).clamp(0.0, 255.0) as u8;
-                let cb = ((c0[2] + (c1[2] - c0[2]) * frac) * sys.default_params.color[2] * 255.0).clamp(0.0, 255.0) as u8;
-                let ca = ((c0[3] + (c1[3] - c0[3]) * frac) * 235.0).clamp(0.0, 255.0) as u8;
-                p.circle_filled(Pos2::new(px, py), r, Color32::from_rgba_unmultiplied(cr, cg, cb, ca));
-            }
+            let mut mesh = egui::Mesh::with_texture(atlas.id());
+            mesh.indices = geometry.indices;
+            mesh.vertices = geometry.vertices.iter().map(|vertex| {
+                let position = Vec3::from_array(vertex.position);
+                let pos = Pos2::new(cx + position.dot(right) * scale, horizon_y - position.dot(up) * scale);
+                let [r, g, b, a] = vertex.color.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
+                let color = Color32::from_rgba_unmultiplied(r, g, b, a);
+                let color = if additive { Color32::from_rgb_additive(color.r(), color.g(), color.b()) } else { color };
+                let tile = match vertex.normal[0].round() as i32 {
+                    2 | 3 => 1,
+                    4 => 2,
+                    7 => 3,
+                    _ => 0,
+                };
+                let u = (tile as f32 + vertex.uv[0].clamp(0.011, 0.989)) * 0.25;
+                egui::epaint::Vertex { pos, uv: Pos2::new(u, vertex.uv[1].clamp(0.011, 0.989)), color }
+            }).collect();
+            p.add(egui::Shape::mesh(mesh));
         }
     }
+    if resp.dragged() {
+        let delta = ui.input(|input| input.pointer.delta());
+        app.niagara_ui.preview_yaw -= delta.x * 0.012;
+        app.niagara_ui.preview_elevation = (app.niagara_ui.preview_elevation + delta.y * 0.012).clamp(-1.35, 1.35);
+    }
 
-    // UE5 Corner XYZ Axis Gizmo
-    let g = Pos2::new(rect.left() + 20.0, rect.bottom() - 18.0);
-    p.line_segment([g, g + EguiVec2::new(16.0, 0.0)], Stroke::new(1.5_f32, Color32::from_rgb(220, 65, 65)));
-    p.line_segment([g, g + EguiVec2::new(0.0, -16.0)], Stroke::new(1.5_f32, Color32::from_rgb(75, 150, 245)));
-    p.line_segment([g, g + EguiVec2::new(-10.0, -8.0)], Stroke::new(1.5_f32, Color32::from_rgb(80, 210, 95)));
+    let g = Pos2::new(rect.left() + 22.0, rect.bottom() - 22.0);
+    let (sy, cy) = app.niagara_ui.preview_yaw.sin_cos();
+    let (se, ce) = app.niagara_ui.preview_elevation.sin_cos();
+    for (axis, color) in [
+        (EguiVec2::new(cy, se * sy), Color32::from_rgb(220, 65, 65)),
+        (EguiVec2::new(0.0, -ce), Color32::from_rgb(80, 210, 95)),
+        (EguiVec2::new(-sy, se * cy), Color32::from_rgb(75, 150, 245)),
+    ] {
+        p.line_segment([g, g + axis * 16.0], Stroke::new(1.5_f32, color));
+    }
     p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, theme::UE5_BORDER));
 
     if resp.clicked() {
@@ -368,6 +439,7 @@ fn draw_emitter_card(
 
 /// Draws the bottom-center UE5 `Timeline` / `Curves` / `Niagara Log` / `DT_SurfaceVFX` panel.
 pub(super) fn draw_bottom_timeline_panel(ui: &mut egui::Ui, app: &mut EditorApp, width: f32, height: f32) {
+    let max_sec = app.niagara_preview_duration();
     ui.horizontal(|ui| {
         for (tab, label) in [
             (NiagaraBottomTab::Timeline, "⏱ Timeline"),
@@ -390,7 +462,7 @@ pub(super) fn draw_bottom_timeline_panel(ui: &mut egui::Ui, app: &mut EditorApp,
         }
         if ui.small_button("⏭ +1f").on_hover_text("Step single frame (1/60s)").clicked() {
             app.niagara_ui.playing = false;
-            app.niagara_ui.timeline_time = (app.niagara_ui.timeline_time + 1.0 / 60.0) % 5.0;
+            app.niagara_ui.timeline_time = (app.niagara_ui.timeline_time + 1.0 / 60.0).rem_euclid(max_sec);
         }
         ui.add(egui::DragValue::new(&mut app.niagara_ui.playback_speed).range(0.1..=2.5).speed(0.05).suffix("x"));
         ui.small(format!("{:.2}s  ·  60 fps", app.niagara_ui.timeline_time));
@@ -408,20 +480,21 @@ pub(super) fn draw_bottom_timeline_panel(ui: &mut egui::Ui, app: &mut EditorApp,
             let left_col = 140.0;
             let track_left = rect.left() + left_col;
             let track_w = (rect.width() - left_col).max(80.0);
-            let max_sec = 5.0_f32;
 
             if resp.clicked() || resp.dragged() {
                 if let Some(pos) = resp.interact_pointer_pos() {
                     let norm = ((pos.x - track_left) / track_w).clamp(0.0, 1.0);
+                    app.niagara_ui.playing = false;
                     app.niagara_ui.timeline_time = norm * max_sec;
                 }
             }
 
             // Ruler ticks
-            for s in 0..=5 {
-                let x = track_left + (s as f32 / max_sec) * track_w;
+            for tick in 0..=5 {
+                let fraction = tick as f32 / 5.0;
+                let x = track_left + fraction * track_w;
                 p.line_segment([Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())], Stroke::new(1.0_f32, Color32::from_gray(42)));
-                p.text(Pos2::new(x + 3.0, rect.top() + 8.0), Align2::LEFT_CENTER, format!("{:.2}", s as f32), FontId::proportional(10.0), Color32::from_gray(150));
+                p.text(Pos2::new(x + 3.0, rect.top() + 8.0), Align2::LEFT_CENTER, format!("{:.2}", fraction * max_sec), FontId::proportional(10.0), Color32::from_gray(150));
             }
 
             // Emitter duration bars (green UE5 tracks)
@@ -440,7 +513,7 @@ pub(super) fn draw_bottom_timeline_panel(ui: &mut egui::Ui, app: &mut EditorApp,
             }
 
             // Red UE5 Playhead Scrubber
-            let ph_x = track_left + ((app.niagara_ui.timeline_time % max_sec) / max_sec) * track_w;
+            let ph_x = track_left + (app.niagara_ui.timeline_time / max_sec).clamp(0.0, 1.0) * track_w;
             p.line_segment([Pos2::new(ph_x, rect.top()), Pos2::new(ph_x, rect.bottom())], Stroke::new(2.0_f32, Color32::from_rgb(235, 65, 55)));
             p.rect_filled(Rect::from_center_size(Pos2::new(ph_x, rect.top() + 7.0), EguiVec2::new(10.0, 12.0)), Rounding::same(2.0), Color32::from_rgb(235, 65, 55));
             p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, theme::UE5_BORDER));
@@ -494,5 +567,35 @@ pub(super) fn draw_bottom_timeline_panel(ui: &mut egui::Ui, app: &mut EditorApp,
             ));
             ui.small("✓ Niagara System compiled cleanly (GPU Compute Sim + Fixed Bounds ready).");
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_scrub_replays_the_runtime_and_refreshes_edited_emitters() {
+        let mut asset = NiagaraSystemAsset::preset_metal_sparks();
+        let tier = ScalabilityTier::High;
+        let camera = Vec3::Z * 5.0;
+        let mut preview = SystemPreview::new(&asset, tier);
+        let sample = |preview: &SystemPreview| {
+            preview.controller.build_billboard_mesh(Vec3::X, Vec3::Y).vertices
+                .into_iter().map(|vertex| vertex.position).collect::<Vec<_>>()
+        };
+        assert!(preview.seek(&asset, tier, 0.1, camera));
+        let positions = sample(&preview);
+        assert!(!positions.is_empty());
+        assert!(preview.seek(&asset, tier, 0.2, camera));
+        assert_ne!(sample(&preview), positions);
+        assert!(preview.seek(&asset, tier, 0.1, camera));
+        assert_eq!(sample(&preview), positions);
+        for emitter in &mut asset.emitters {
+            emitter.enabled = false;
+        }
+        assert!(preview.seek(&asset, tier, 0.1, camera));
+        assert!(sample(&preview).is_empty());
     }
 }
