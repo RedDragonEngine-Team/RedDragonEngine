@@ -119,14 +119,66 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             vec![PinDef::new("exec_out", "", Exec)],
         ),
 
-        // ── Timers ──
+        // ── Timers (Full UE5 Timer Manager / FTimerHandle Suite) ──
         SetTimerByEvent { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("time", "Time", Float)],
-            vec![PinDef::new("exec_out", "", Exec), PinDef::new("handle", "Timer Handle", String)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("event_delegate", "Event", Delegate),
+                PinDef::new("time", "Time", Float),
+                PinDef::new("looping", "Looping", Bool),
+                PinDef::new("max_once_per_frame", "Max Once Per Frame", Bool),
+                PinDef::new("initial_start_delay", "Initial Start Delay", Float),
+                PinDef::new("initial_start_delay_variance", "Initial Start Delay Variance", Float),
+            ],
+            vec![
+                PinDef::new("exec_out", "", Exec),
+                PinDef::new("handle", "Return Value", String),
+            ],
         ),
-        ClearTimer { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("handle", "Timer Handle", String)],
+        SetTimerByFunctionName { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("function_name", "Function Name", String),
+                PinDef::new("time", "Time", Float),
+                PinDef::new("looping", "Looping", Bool),
+                PinDef::new("max_once_per_frame", "Max Once Per Frame", Bool),
+                PinDef::new("initial_start_delay", "Initial Start Delay", Float),
+                PinDef::new("initial_start_delay_variance", "Initial Start Delay Variance", Float),
+            ],
+            vec![
+                PinDef::new("exec_out", "", Exec),
+                PinDef::new("handle", "Return Value", String),
+            ],
+        ),
+        ClearTimer { .. }
+        | PauseTimerByHandle { .. }
+        | UnPauseTimerByHandle { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("handle", "Handle", String),
+            ],
             vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        IsTimerActiveByHandle { .. }
+        | IsTimerPausedByHandle { .. }
+        | TimerExistsByHandle { .. } => (
+            vec![PinDef::new("handle", "Handle", String)],
+            vec![PinDef::new("out", "Return Value", Bool)],
+        ),
+        GetTimerElapsedTimeByHandle { .. }
+        | GetTimerRemainingTimeByHandle { .. } => (
+            vec![PinDef::new("handle", "Handle", String)],
+            vec![PinDef::new("out", "Return Value", Float)],
+        ),
+        InvalidateTimerHandle => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("handle", "Handle", String),
+            ],
+            vec![
+                PinDef::new("exec_out", "", Exec),
+                PinDef::new("handle", "Return Value", String),
+            ],
         ),
 
         // ── Extended Array Utilities ──
@@ -238,7 +290,63 @@ pub(crate) fn eval_ue5_core_pure(
                 .unwrap_or(0.0);
             Some(json!(secs))
         }
-        SetTimerByEvent { event_name, .. } => Some(json!(event_name)),
+        SetTimerByEvent { event_name, .. } => {
+            if let Some(h) = bp.last_timer_handles.get(&node_id) {
+                Some(json!(h))
+            } else {
+                Some(json!(event_name))
+            }
+        }
+        SetTimerByFunctionName { function_name, .. } => {
+            if let Some(h) = bp.last_timer_handles.get(&node_id) {
+                Some(json!(h))
+            } else {
+                Some(json!(function_name))
+            }
+        }
+        InvalidateTimerHandle => Some(json!("")),
+        IsTimerActiveByHandle { event_name } => {
+            let h_in = bp.eval_string_input(node_id, "handle", ctx);
+            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let active = find_timer_key(bp, key)
+                .and_then(|k| bp.active_timers.get(&k))
+                .map(|t| !t.paused)
+                .unwrap_or(false);
+            Some(json!(active))
+        }
+        IsTimerPausedByHandle { event_name } => {
+            let h_in = bp.eval_string_input(node_id, "handle", ctx);
+            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let paused = find_timer_key(bp, key)
+                .and_then(|k| bp.active_timers.get(&k))
+                .map(|t| t.paused)
+                .unwrap_or(false);
+            Some(json!(paused))
+        }
+        TimerExistsByHandle { event_name } => {
+            let h_in = bp.eval_string_input(node_id, "handle", ctx);
+            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let exists = find_timer_key(bp, key).is_some();
+            Some(json!(exists))
+        }
+        GetTimerElapsedTimeByHandle { event_name } => {
+            let h_in = bp.eval_string_input(node_id, "handle", ctx);
+            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let elapsed = find_timer_key(bp, key)
+                .and_then(|k| bp.active_timers.get(&k))
+                .map(|t| t.elapsed as f64)
+                .unwrap_or(-1.0);
+            Some(json!(elapsed))
+        }
+        GetTimerRemainingTimeByHandle { event_name } => {
+            let h_in = bp.eval_string_input(node_id, "handle", ctx);
+            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let rem = find_timer_key(bp, key)
+                .and_then(|k| bp.active_timers.get(&k))
+                .map(|t| t.remaining.max(0.0) as f64)
+                .unwrap_or(-1.0);
+            Some(json!(rem))
+        }
         ArrayContains { array_var } => {
             let item = bp.eval_data_input(node_id, "item", ctx)?;
             let found = bp
@@ -486,25 +594,127 @@ pub(crate) fn exec_ue5_core_node(
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
-        SetTimerByEvent { event_name, time, looping } => {
+        SetTimerByEvent {
+            event_name,
+            time,
+            looping,
+            max_once_per_frame,
+            initial_start_delay,
+            initial_start_delay_variance,
+        } => {
+            let ev_wired = bp.eval_string_input(id, "event_delegate", ctx);
+            let target_ev = if ev_wired.is_empty() {
+                event_name.clone()
+            } else {
+                ev_wired
+            };
             let dur = bp
                 .eval_data_input(id, "time", ctx)
                 .and_then(|v| v.as_f64())
                 .unwrap_or(*time as f64) as f32;
-            ctx.hooks.do_action(
-                "blueprint.set_timer",
-                &bp.name,
-                &json!({ "event_name": event_name, "time": dur.max(0.01), "looping": looping }),
+            let is_loop = bp
+                .eval_data_input(id, "looping", ctx)
+                .and_then(|v| v.as_bool())
+                .unwrap_or(*looping);
+            let max_once = bp
+                .eval_data_input(id, "max_once_per_frame", ctx)
+                .and_then(|v| v.as_bool())
+                .unwrap_or(*max_once_per_frame);
+            let init_delay = bp
+                .eval_data_input(id, "initial_start_delay", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(*initial_start_delay as f64) as f32;
+            let init_var = bp
+                .eval_data_input(id, "initial_start_delay_variance", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(*initial_start_delay_variance as f64) as f32;
+
+            schedule_ue5_timer(
+                bp, id, &target_ev, false, dur, is_loop, max_once, init_delay, init_var, ctx,
             );
-            bp.variables.insert(format!("__timer_active_{}", event_name), json!(true));
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        SetTimerByFunctionName {
+            function_name,
+            time,
+            looping,
+            max_once_per_frame,
+            initial_start_delay,
+            initial_start_delay_variance,
+        } => {
+            let fn_wired = bp.eval_string_input(id, "function_name", ctx);
+            let target_fn = if fn_wired.is_empty() {
+                function_name.clone()
+            } else {
+                fn_wired
+            };
+            let dur = bp
+                .eval_data_input(id, "time", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(*time as f64) as f32;
+            let is_loop = bp
+                .eval_data_input(id, "looping", ctx)
+                .and_then(|v| v.as_bool())
+                .unwrap_or(*looping);
+            let max_once = bp
+                .eval_data_input(id, "max_once_per_frame", ctx)
+                .and_then(|v| v.as_bool())
+                .unwrap_or(*max_once_per_frame);
+            let init_delay = bp
+                .eval_data_input(id, "initial_start_delay", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(*initial_start_delay as f64) as f32;
+            let init_var = bp
+                .eval_data_input(id, "initial_start_delay_variance", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(*initial_start_delay_variance as f64) as f32;
+
+            schedule_ue5_timer(
+                bp, id, &target_fn, true, dur, is_loop, max_once, init_delay, init_var, ctx,
+            );
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
         ClearTimer { event_name } => {
             let h_in = bp.eval_string_input(id, "handle", ctx);
-            let target_ev = if h_in.is_empty() { event_name.clone() } else { h_in };
-            ctx.hooks.do_action("blueprint.clear_timer", &bp.name, &json!({ "event_name": target_ev }));
-            bp.variables.remove(&format!("__timer_active_{}", target_ev));
+            let target = if h_in.is_empty() { event_name.clone() } else { h_in };
+            if let Some(key) = find_timer_key(bp, &target) {
+                if let Some(removed) = bp.active_timers.remove(&key) {
+                    bp.variables.remove(&format!("__timer_active_{}", removed.event_name));
+                }
+            }
+            ctx.hooks.do_action("blueprint.clear_timer", &bp.name, &json!({ "event_name": target }));
+            bp.variables.remove(&format!("__timer_active_{}", target));
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        PauseTimerByHandle { event_name } => {
+            let h_in = bp.eval_string_input(id, "handle", ctx);
+            let target = if h_in.is_empty() { event_name.clone() } else { h_in };
+            if let Some(key) = find_timer_key(bp, &target) {
+                if let Some(t) = bp.active_timers.get_mut(&key) {
+                    t.paused = true;
+                }
+            }
+            ctx.hooks.do_action("blueprint.pause_timer", &bp.name, &json!({ "handle": target }));
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        UnPauseTimerByHandle { event_name } => {
+            let h_in = bp.eval_string_input(id, "handle", ctx);
+            let target = if h_in.is_empty() { event_name.clone() } else { h_in };
+            if let Some(key) = find_timer_key(bp, &target) {
+                if let Some(t) = bp.active_timers.get_mut(&key) {
+                    t.paused = false;
+                }
+            }
+            ctx.hooks.do_action("blueprint.unpause_timer", &bp.name, &json!({ "handle": target }));
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        InvalidateTimerHandle => {
+            bp.last_timer_handles.insert(id, String::new());
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
@@ -522,4 +732,106 @@ pub(crate) fn exec_ue5_core_node(
         }
         _ => false,
     }
+}
+
+/// Resolves a UE5 Timer Handle key in `bp.active_timers` by exact handle OR by event/function name.
+fn find_timer_key(bp: &BlueprintGraph, key: &str) -> Option<String> {
+    if key.is_empty() {
+        return None;
+    }
+    if bp.active_timers.contains_key(key) {
+        return Some(key.to_string());
+    }
+    bp.active_timers
+        .iter()
+        .find(|(_, t)| t.event_name == key)
+        .map(|(k, _)| k.clone())
+}
+
+/// Schedules (or clears if `time <= 0.0`) a UE5 `ActiveBpTimer`, matching `UKismetSystemLibrary::K2_SetTimerDelegate`.
+#[allow(clippy::too_many_arguments)]
+fn schedule_ue5_timer(
+    bp: &mut BlueprintGraph,
+    node_id: NodeId,
+    target_name: &str,
+    is_function: bool,
+    time: f32,
+    looping: bool,
+    max_once_per_frame: bool,
+    initial_start_delay: f32,
+    initial_start_delay_variance: f32,
+    ctx: &EngineContext,
+) {
+    if target_name.trim().is_empty() {
+        bp.last_timer_handles.insert(node_id, String::new());
+        return;
+    }
+    let handle = format!("TimerHandle::{}::{}", node_id.as_u128() & 0xFFFF_FFFF, target_name);
+
+    // UE5 semantics: setting Time <= 0.0 clears any existing timer for this delegate/handle.
+    if time <= 0.0 {
+        if let Some(existing) = find_timer_key(bp, &handle).or_else(|| find_timer_key(bp, target_name)) {
+            bp.active_timers.remove(&existing);
+        }
+        bp.variables.remove(&format!("__timer_active_{}", target_name));
+        bp.last_timer_handles.insert(node_id, String::new());
+        ctx.hooks.do_action(
+            "blueprint.clear_timer",
+            &bp.name,
+            &json!({ "event_name": target_name }),
+        );
+        return;
+    }
+
+    let rate = time.max(0.001);
+    let base_first = if initial_start_delay > 0.0 {
+        initial_start_delay
+    } else {
+        rate
+    };
+    let variance_offset = if initial_start_delay_variance > 0.0 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0);
+        let hash = nanos.wrapping_mul(1664525).wrapping_add(node_id.as_u128() as u32);
+        let unit = ((hash % 2001) as f32 / 1000.0) - 1.0; // [-1.0, +1.0]
+        unit * initial_start_delay_variance.abs()
+    } else {
+        0.0
+    };
+    let first_remaining = (base_first + variance_offset).max(0.001);
+
+    // Replace any existing timer bound to the same handle or same event on this node
+    bp.active_timers.insert(
+        handle.clone(),
+        crate::ActiveBpTimer {
+            handle: handle.clone(),
+            event_name: target_name.to_string(),
+            is_function,
+            rate,
+            looping,
+            max_once_per_frame,
+            remaining: first_remaining,
+            elapsed: 0.0,
+            paused: false,
+            source_node: node_id,
+        },
+    );
+    bp.last_timer_handles.insert(node_id, handle.clone());
+    bp.variables.insert(format!("__timer_active_{}", target_name), json!(true));
+    ctx.hooks.do_action(
+        "blueprint.set_timer",
+        &bp.name,
+        &json!({
+            "handle": handle,
+            "event_name": target_name,
+            "is_function": is_function,
+            "time": rate,
+            "looping": looping,
+            "max_once_per_frame": max_once_per_frame,
+            "initial_start_delay": initial_start_delay,
+            "initial_start_delay_variance": initial_start_delay_variance,
+        }),
+    );
 }

@@ -311,8 +311,37 @@ pub enum BlueprintNodeKind {
     GetTimeSeconds,
     SetGamePaused { paused: bool },
     SetGlobalTimeDilation { dilation: f32 },
-    SetTimerByEvent { event_name: String, time: f32, looping: bool },
+    SetTimerByEvent {
+        event_name: String,
+        time: f32,
+        looping: bool,
+        #[serde(default)]
+        max_once_per_frame: bool,
+        #[serde(default)]
+        initial_start_delay: f32,
+        #[serde(default)]
+        initial_start_delay_variance: f32,
+    },
+    SetTimerByFunctionName {
+        function_name: String,
+        time: f32,
+        looping: bool,
+        #[serde(default)]
+        max_once_per_frame: bool,
+        #[serde(default)]
+        initial_start_delay: f32,
+        #[serde(default)]
+        initial_start_delay_variance: f32,
+    },
     ClearTimer { event_name: String },
+    PauseTimerByHandle { event_name: String },
+    UnPauseTimerByHandle { event_name: String },
+    IsTimerActiveByHandle { event_name: String },
+    IsTimerPausedByHandle { event_name: String },
+    TimerExistsByHandle { event_name: String },
+    GetTimerElapsedTimeByHandle { event_name: String },
+    GetTimerRemainingTimeByHandle { event_name: String },
+    InvalidateTimerHandle,
     ArrayContains { array_var: String },
     ArrayFind { array_var: String },
     ArrayRemoveIndex { array_var: String },

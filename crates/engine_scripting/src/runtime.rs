@@ -85,6 +85,71 @@ impl BlueprintGraph {
                     }
                 }
             }
+            // Advance UE5 FTimerManager active timers (Set Timer by Event / Set Timer by Function Name)
+            if !self.active_timers.is_empty() {
+                let mut to_fire: Vec<(String, bool, NodeId)> = Vec::new();
+                let mut to_remove: Vec<String> = Vec::new();
+                for (handle, t) in self.active_timers.iter_mut() {
+                    if t.paused {
+                        continue;
+                    }
+                    t.elapsed += dt;
+                    t.remaining -= dt;
+                    if t.remaining <= 0.0 {
+                        if t.looping {
+                            if t.max_once_per_frame {
+                                to_fire.push((t.event_name.clone(), t.is_function, t.source_node));
+                                t.remaining = t.rate;
+                                t.elapsed = 0.0;
+                            } else {
+                                let mut fires = 0u32;
+                                while t.remaining <= 0.0 && fires < 16 {
+                                    to_fire.push((t.event_name.clone(), t.is_function, t.source_node));
+                                    t.remaining += t.rate;
+                                    fires += 1;
+                                }
+                                if t.remaining <= 0.0 {
+                                    t.remaining = t.rate;
+                                }
+                                t.elapsed = (t.rate - t.remaining).max(0.0);
+                            }
+                        } else {
+                            to_fire.push((t.event_name.clone(), t.is_function, t.source_node));
+                            to_remove.push(handle.clone());
+                        }
+                    }
+                }
+                // Remove one-shot timers BEFORE invoking callbacks so callbacks can re-set the same timer!
+                for handle in to_remove {
+                    if let Some(removed) = self.active_timers.remove(&handle) {
+                        self.variables.remove(&format!("__timer_active_{}", removed.event_name));
+                    }
+                }
+                for (ev_name, is_fn, src_node) in to_fire {
+                    self.last_executed.insert(src_node);
+                    if is_fn {
+                        if let Some(idx) = self.functions.iter().position(|f| f.name == ev_name) {
+                            let mut sub = self.functions[idx].graph.clone();
+                            sub.variables = self.variables.clone();
+                            let entries: Vec<NodeId> = sub
+                                .nodes
+                                .values()
+                                .filter(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. }))
+                                .map(|n| n.id)
+                                .collect();
+                            for e in entries {
+                                sub.last_executed.insert(e);
+                                let mut sub_steps = 0;
+                                sub.exec_from_pin(e, "exec_out", dt, ctx, &mut sub_steps);
+                            }
+                            self.variables = sub.variables.clone();
+                            self.functions[idx].graph = sub;
+                            continue;
+                        }
+                    }
+                    self.execute_event(&ev_name, dt, ctx);
+                }
+            }
         }
 
         let entry_nodes: Vec<NodeId> = if event_name == "Tick" {
