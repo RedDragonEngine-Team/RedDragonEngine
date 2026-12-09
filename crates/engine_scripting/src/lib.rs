@@ -200,8 +200,7 @@ fn default_parent_class() -> String {
     "Actor".into()
 }
 
-/// Pre-indexed per-node adjacency table so `BlueprintGraph::execute_event` performs
-/// ZERO heap `String` allocations on pin lookups!
+/// Pre-indexed entry nodes and adjacency for the graph interpreter.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CompiledGraphCache {
     pub(crate) built_for: Option<(usize, usize)>,
@@ -212,29 +211,7 @@ pub(crate) struct CompiledGraphCache {
     pub(crate) outgoing_exec: HashMap<NodeId, Vec<(String, NodeId, String)>>,
     /// `to_node -> Vec<(to_pin, from_node, from_pin)>`
     pub(crate) incoming_data: HashMap<NodeId, Vec<(String, NodeId, String)>>,
-}
-
-/// Per-event single-output pure-node memoization table (`NodeId -> Value`, 100% safe `Send + Sync`, zero `unsafe`!).
-#[derive(Default)]
-pub(crate) struct PureMemoTable(pub(crate) parking_lot::Mutex<HashMap<NodeId, Value>>);
-
-impl PureMemoTable {
-    #[inline]
-    pub(crate) fn clear(&mut self) {
-        self.0.get_mut().clear();
-    }
-}
-
-impl std::fmt::Debug for PureMemoTable {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("PureMemoTable").finish()
-    }
-}
-
-impl Clone for PureMemoTable {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
+    pub(crate) shared_outputs: HashMap<NodeId, HashSet<String>>,
 }
 
 /// Runtime state of an active UE5 Blueprint Timer created by `Set Timer by Event`
@@ -312,8 +289,6 @@ pub struct BlueprintGraph {
     last_dt: f32,
     #[serde(skip)]
     pub(crate) compiled_cache: CompiledGraphCache,
-    #[serde(skip)]
-    pub(crate) pure_memo: PureMemoTable,
 }
 
 impl BlueprintGraph {
@@ -373,7 +348,6 @@ impl BlueprintGraph {
             last_overlap_actors: Vec::new(),
             last_dt: 0.016,
             compiled_cache: CompiledGraphCache::default(),
-            pure_memo: PureMemoTable::default(),
         }
     }
 
@@ -804,6 +778,7 @@ impl BlueprintGraph {
                 to_node,
                 to_pin: to_pin.to_string(),
             });
+            self.invalidate_compiled_cache();
         }
     }
 
@@ -1851,9 +1826,7 @@ mod tests {
         assert_eq!(bp.variables.get("QRem").and_then(|v| v.as_f64()), Some(-1.0));
     }
 
-    /// Mandato 14B §11: Proves `PureMemoTable` (`parking_lot::Mutex`) has ZERO deadlock under
-    /// deep recursive pure-node evaluation AND ZERO data race under multi-threaded `&self` evaluation,
-    /// and properly invalidates stale values between events.
+    /// Exercise a diamond graph and independent read-only inputs from four threads.
     #[test]
     fn test_mandato_14b_pure_memo_recursive_and_concurrent_safety() {
         let ctx = std::sync::Arc::new(EngineContext::new());
@@ -1879,7 +1852,7 @@ mod tests {
         bp.execute_event("Tick", 0.016, &ctx);
         assert_eq!(bp.variables.get("Out").and_then(|v| v.as_f64()), Some(17.0));
 
-        // Multi-threaded concurrent `&BlueprintGraph` evaluation (proves Sync + no deadlock!)
+        // Each read evaluates its own dependency tree.
         let shared = std::sync::Arc::new(bp);
         let mut handles = Vec::new();
         for _ in 0..4 {
@@ -1895,5 +1868,63 @@ mod tests {
         for h in handles {
             h.join().expect("Concurrent PureMemo evaluation must not panic or deadlock");
         }
+    }
+
+    #[test]
+    fn data_evaluation_distinguishes_outputs_of_one_node() {
+        let ctx = EngineContext::new();
+        let mut bp = BlueprintGraph::new("TupleOutputs");
+        let a = bp.add_node("A", [0.0; 2], BlueprintNodeKind::ConstInt(3));
+        let b = bp.add_node("B", [0.0; 2], BlueprintNodeKind::ConstInt(8));
+        let make = bp.add_node("Tuple", [0.0; 2], BlueprintNodeKind::RustMakeTuple);
+        let split = bp.add_node("Split", [0.0; 2], BlueprintNodeKind::RustBreakTuple);
+        let sum = bp.add_node("Sum", [0.0; 2], BlueprintNodeKind::MathAdd);
+        let set = bp.add_node("Out", [0.0; 2], BlueprintNodeKind::SetVariable { name: "Out".into() });
+        bp.connect(a, "value", make, "first");
+        bp.connect(b, "value", make, "second");
+        bp.connect(make, "out", split, "tuple");
+        bp.connect(split, "first", sum, "a");
+        bp.connect(split, "second", sum, "b");
+        let other = bp.add_node("Other sum", [0.0; 2], BlueprintNodeKind::MathAdd);
+        bp.connect(split, "first", other, "a");
+        bp.connect(split, "second", other, "b");
+        bp.connect(sum, "out", set, "value");
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert_eq!(bp.eval_data_input(set, "value", &ctx), Some(json!(11.0)));
+    }
+
+    #[test]
+    fn cyclic_data_dependency_is_rejected_without_committing_a_partial_value() {
+        let ctx = EngineContext::new();
+        let mut bp = BlueprintGraph::new("CyclicData");
+        let begin = bp.add_node("Begin", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
+        let add = bp.add_node("Cyclic add", [0.0; 2], BlueprintNodeKind::MathAdd);
+        let set = bp.add_node("Out", [0.0; 2], BlueprintNodeKind::SetVariable { name: "Out".into() });
+        bp.connect(begin, "exec_out", set, "exec_in");
+        bp.connect(add, "out", add, "a");
+        bp.connect(add, "out", set, "value");
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert!(!bp.variables.contains_key("Out"));
+        assert!(ctx.logger.entries().iter().any(|entry| entry.message.contains("cyclic data dependency")));
+    }
+
+    #[test]
+    fn successive_reads_in_the_same_event_observe_each_loop_iteration() {
+        let ctx = EngineContext::new();
+        let mut bp = BlueprintGraph::new("LoopIndex");
+        let begin = bp.add_node("Begin", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
+        let loop_node = bp.add_node("Loop", [0.0; 2], BlueprintNodeKind::ForLoop { start: 0, end: 4 });
+        let get = bp.add_node("Index", [0.0; 2], BlueprintNodeKind::GetVariable { name: "_loop_index".into() });
+        // Printing the data pin does not mutate Blueprint variables or clear the previous memo.
+        let log = bp.add_node("Log", [0.0; 2], BlueprintNodeKind::PrintLog { message: String::new() });
+        bp.connect(begin, "exec_out", loop_node, "exec_in");
+        bp.connect(loop_node, "loop_body", log, "exec_in");
+        bp.connect(get, "value", log, "msg");
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        let messages: Vec<_> = ctx.logger.entries().into_iter()
+            .filter(|entry| entry.category == "Blueprint")
+            .map(|entry| entry.message)
+            .collect();
+        assert_eq!(messages, ["[LoopIndex] 0", "[LoopIndex] 1", "[LoopIndex] 2", "[LoopIndex] 3"]);
     }
 }

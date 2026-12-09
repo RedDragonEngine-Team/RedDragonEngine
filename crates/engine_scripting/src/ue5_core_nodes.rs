@@ -233,7 +233,7 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
 
 /// Evaluates pure UE5 Core Utility, World Query, Array, String & Random nodes.
 pub(crate) fn eval_ue5_core_pure(
-    bp: &BlueprintGraph,
+    bp: &crate::runtime::PureEvaluation<'_>,
     node_id: NodeId,
     kind: &BlueprintNodeKind,
     from_pin: &str,
@@ -243,15 +243,15 @@ pub(crate) fn eval_ue5_core_pure(
     match kind {
         IsValidPure => {
             let obj = bp.eval_string_input(node_id, "object", ctx);
-            Some(json!(is_reference_valid(bp, &obj, ctx)))
+            Some(json!(is_reference_valid(bp.graph, &obj, ctx)))
         }
         DoN { .. } => {
-            let c = bp.variables.get(&format!("__don_cnt_{}", node_id)).and_then(|v| v.as_i64()).unwrap_or(0);
+            let c = bp.graph.variables.get(&format!("__don_cnt_{}", node_id)).and_then(|v| v.as_i64()).unwrap_or(0);
             Some(json!(c))
         }
         ForEachLoop { .. } => match from_pin {
-            "index" => bp.variables.get(&format!("__fe_idx_{}", node_id)).cloned().or_else(|| Some(json!(0))),
-            _ => bp.variables.get(&format!("__fe_elem_{}", node_id)).cloned(),
+            "index" => bp.graph.variables.get(&format!("__fe_idx_{}", node_id)).cloned().or_else(|| Some(json!(0))),
+            _ => bp.graph.variables.get(&format!("__fe_elem_{}", node_id)).cloned(),
         },
         GetPlayerCharacter => {
             let w = ctx.world.read();
@@ -266,8 +266,8 @@ pub(crate) fn eval_ue5_core_pure(
         GetGameMode => Some(json!("BP_HorrorGameMode")),
         GetGameInstance => Some(json!("GameInstance")),
         GetAllActorsOfClass { .. } | GetAllActorsWithTag { .. } => match from_pin {
-            "first_actor" => bp.variables.get(&format!("__q_first_{}", node_id)).cloned().or_else(|| Some(json!(""))),
-            _ => bp.variables.get(&format!("__q_cnt_{}", node_id)).cloned().or_else(|| Some(json!(0))),
+            "first_actor" => bp.graph.variables.get(&format!("__q_first_{}", node_id)).cloned().or_else(|| Some(json!(""))),
+            _ => bp.graph.variables.get(&format!("__q_cnt_{}", node_id)).cloned().or_else(|| Some(json!(0))),
         },
         ActorHasTag { entity_name, tag } => {
             let t_in = bp.eval_string_input(node_id, "target", ctx);
@@ -282,7 +282,7 @@ pub(crate) fn eval_ue5_core_pure(
                 .unwrap_or(false);
             Some(json!(has))
         }
-        GetWorldDeltaSeconds => Some(json!(bp.last_dt as f64)),
+        GetWorldDeltaSeconds => Some(json!(bp.graph.last_dt as f64)),
         GetTimeSeconds => {
             let secs = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -291,14 +291,14 @@ pub(crate) fn eval_ue5_core_pure(
             Some(json!(secs))
         }
         SetTimerByEvent { event_name, .. } => {
-            if let Some(h) = bp.last_timer_handles.get(&node_id) {
+            if let Some(h) = bp.graph.last_timer_handles.get(&node_id) {
                 Some(json!(h))
             } else {
                 Some(json!(event_name))
             }
         }
         SetTimerByFunctionName { function_name, .. } => {
-            if let Some(h) = bp.last_timer_handles.get(&node_id) {
+            if let Some(h) = bp.graph.last_timer_handles.get(&node_id) {
                 Some(json!(h))
             } else {
                 Some(json!(function_name))
@@ -308,8 +308,8 @@ pub(crate) fn eval_ue5_core_pure(
         IsTimerActiveByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
             let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
-            let active = find_timer_key(bp, key)
-                .and_then(|k| bp.active_timers.get(&k))
+            let active = find_timer_key(bp.graph, key)
+                .and_then(|k| bp.graph.active_timers.get(&k))
                 .map(|t| !t.paused)
                 .unwrap_or(false);
             Some(json!(active))
@@ -317,8 +317,8 @@ pub(crate) fn eval_ue5_core_pure(
         IsTimerPausedByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
             let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
-            let paused = find_timer_key(bp, key)
-                .and_then(|k| bp.active_timers.get(&k))
+            let paused = find_timer_key(bp.graph, key)
+                .and_then(|k| bp.graph.active_timers.get(&k))
                 .map(|t| t.paused)
                 .unwrap_or(false);
             Some(json!(paused))
@@ -326,14 +326,14 @@ pub(crate) fn eval_ue5_core_pure(
         TimerExistsByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
             let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
-            let exists = find_timer_key(bp, key).is_some();
+            let exists = find_timer_key(bp.graph, key).is_some();
             Some(json!(exists))
         }
         GetTimerElapsedTimeByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
             let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
-            let elapsed = find_timer_key(bp, key)
-                .and_then(|k| bp.active_timers.get(&k))
+            let elapsed = find_timer_key(bp.graph, key)
+                .and_then(|k| bp.graph.active_timers.get(&k))
                 .map(|t| t.elapsed as f64)
                 .unwrap_or(-1.0);
             Some(json!(elapsed))
@@ -341,15 +341,15 @@ pub(crate) fn eval_ue5_core_pure(
         GetTimerRemainingTimeByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
             let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
-            let rem = find_timer_key(bp, key)
-                .and_then(|k| bp.active_timers.get(&k))
+            let rem = find_timer_key(bp.graph, key)
+                .and_then(|k| bp.graph.active_timers.get(&k))
                 .map(|t| t.remaining.max(0.0) as f64)
                 .unwrap_or(-1.0);
             Some(json!(rem))
         }
         ArrayContains { array_var } => {
             let item = bp.eval_data_input(node_id, "item", ctx)?;
-            let found = bp
+            let found = bp.graph
                 .variables
                 .get(array_var)
                 .and_then(|v| v.as_array())
@@ -359,7 +359,7 @@ pub(crate) fn eval_ue5_core_pure(
         }
         ArrayFind { array_var } => {
             let item = bp.eval_data_input(node_id, "item", ctx)?;
-            let idx = bp
+            let idx = bp.graph
                 .variables
                 .get(array_var)
                 .and_then(|v| v.as_array())
@@ -369,7 +369,7 @@ pub(crate) fn eval_ue5_core_pure(
             Some(json!(idx))
         }
         ArrayLastIndex { array_var } => {
-            let last = bp
+            let last = bp.graph
                 .variables
                 .get(array_var)
                 .and_then(|v| v.as_array())
