@@ -949,6 +949,142 @@ pub(super) fn draw_bp_canvas(
         );
     }
 
+    // 5c. UE5 DRAG-AND-DROP VARIABLE FROM `My Blueprint -> Variables` ONTO GRAPH (Get / Set Popup!)
+    if let Some((vname, vtype, vcontainer, is_comp)) = state.dragging_variable.clone() {
+        if let Some(mpos) = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos())) {
+            let over_canvas = canvas_rect.contains(mpos);
+            egui::Area::new(egui::Id::new("ue5_bp_var_drag_ghost"))
+                .fixed_pos(mpos + Vec2::new(14.0, -10.0))
+                .order(egui::Order::Tooltip)
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::none()
+                        .fill(Color32::from_rgba_unmultiplied(22, 26, 34, 235))
+                        .stroke(Stroke::new(1.3_f32, if over_canvas { pin_color(vtype) } else { Color32::from_rgb(90, 96, 108) }))
+                        .rounding(Rounding::same(5.0))
+                        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                super::type_picker::paint_ue5_container_icon(ui, vcontainer, pin_color(vtype));
+                                ui.label(egui::RichText::new(&vname).strong().size(11.2).color(Color32::WHITE));
+                                if over_canvas {
+                                    ui.label(
+                                        egui::RichText::new(if is_comp { "→ Get" } else { "→ Get / Set" })
+                                            .size(10.0)
+                                            .color(Color32::from_rgb(138, 210, 255)),
+                                    );
+                                }
+                            });
+                        });
+                });
+
+            if ui.input(|i| i.pointer.primary_released() || !i.pointer.primary_down()) {
+                if over_canvas {
+                    let gpos = to_graph(mpos);
+                    let ctrl = ui.input(|i| i.modifiers.ctrl);
+                    let alt = ui.input(|i| i.modifiers.alt);
+                    if is_comp || ctrl {
+                        state.push_active_undo(graph);
+                        let kind = if is_comp {
+                            BlueprintNodeKind::GetComponentRef { component_name: vname.clone() }
+                        } else {
+                            BlueprintNodeKind::GetVariable { name: vname.clone() }
+                        };
+                        let nid = graph.add_node(format!("Get {}", vname), gpos, kind);
+                        state.selection = BpSelection::Node(nid);
+                    } else if alt {
+                        state.push_active_undo(graph);
+                        let nid = graph.add_node(
+                            format!("Set {}", vname),
+                            gpos,
+                            BlueprintNodeKind::SetVariable { name: vname.clone() },
+                        );
+                        state.selection = BpSelection::Node(nid);
+                    } else {
+                        state.var_drop_menu = Some((vname, mpos, gpos, is_comp));
+                        state.node_menu = None;
+                    }
+                }
+                state.dragging_variable = None;
+            }
+        } else if ui.input(|i| !i.pointer.primary_down()) {
+            state.dragging_variable = None;
+        }
+    }
+
+    if let Some((vname, screen_pos, gpos, is_comp)) = state.var_drop_menu.clone() {
+        let mut close_drop = false;
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            close_drop = true;
+        }
+        let area_resp = egui::Area::new(egui::Id::new("ue5_bp_var_drop_get_set_menu"))
+            .fixed_pos(screen_pos)
+            .order(egui::Order::Foreground)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::none()
+                    .fill(Color32::from_rgb(24, 27, 34))
+                    .stroke(Stroke::new(1.2_f32, theme::UE5_ACCENT))
+                    .rounding(Rounding::same(5.0))
+                    .inner_margin(egui::Margin::same(5.0))
+                    .show(ui, |ui| {
+                        ui.set_min_width(160.0);
+                        ui.label(
+                            egui::RichText::new(&vname)
+                                .size(10.0)
+                                .strong()
+                                .color(Color32::from_rgb(156, 174, 198)),
+                        );
+                        ui.separator();
+                        if ui
+                            .add_sized(
+                                [156.0, 22.0],
+                                egui::Button::new(egui::RichText::new(format!("Get {}", vname)).color(Color32::WHITE))
+                                    .fill(Color32::from_rgb(34, 42, 54)),
+                            )
+                            .clicked()
+                        {
+                            state.push_active_undo(graph);
+                            let kind = if is_comp {
+                                BlueprintNodeKind::GetComponentRef { component_name: vname.clone() }
+                            } else {
+                                BlueprintNodeKind::GetVariable { name: vname.clone() }
+                            };
+                            let nid = graph.add_node(format!("Get {}", vname), gpos, kind);
+                            state.selection = BpSelection::Node(nid);
+                            close_drop = true;
+                        }
+                        if !is_comp {
+                            ui.add_space(3.0);
+                            if ui
+                                .add_sized(
+                                    [156.0, 22.0],
+                                    egui::Button::new(egui::RichText::new(format!("Set {}", vname)).color(Color32::WHITE))
+                                        .fill(Color32::from_rgb(34, 42, 54)),
+                                )
+                                .clicked()
+                            {
+                                state.push_active_undo(graph);
+                                let nid = graph.add_node(
+                                    format!("Set {}", vname),
+                                    gpos,
+                                    BlueprintNodeKind::SetVariable { name: vname.clone() },
+                                );
+                                state.selection = BpSelection::Node(nid);
+                                close_drop = true;
+                            }
+                        }
+                    });
+            });
+        if ui.input(|i| i.pointer.any_pressed())
+            && !area_resp.response.rect.contains(ui.input(|i| i.pointer.interact_pos().unwrap_or(Pos2::ZERO)))
+        {
+            close_drop = true;
+        }
+        if close_drop {
+            state.var_drop_menu = None;
+        }
+    }
+
     // 6. FLOATING UE5 NODE ACTION MENU (with smooth fade-in animation & auto-connect!)
     let menu_open = state.node_menu.is_some();
     let (menu_t, menu_frame) = crate::ue5_panels::animate_window_open(ui.ctx(), "bp_node_action_menu", menu_open);

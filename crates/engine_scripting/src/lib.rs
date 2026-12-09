@@ -51,11 +51,42 @@ pub struct BlueprintLink {
     pub to_pin: String,
 }
 
+/// UE5 Variable Container Type (Single, Array, Set, Map).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum VariableContainer {
+    #[default]
+    Single,
+    Array,
+    Set,
+    Map,
+}
+
+impl VariableContainer {
+    pub const ALL: [VariableContainer; 4] = [
+        VariableContainer::Single,
+        VariableContainer::Array,
+        VariableContainer::Set,
+        VariableContainer::Map,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Single => "Single",
+            Self::Array => "Array",
+            Self::Set => "Set",
+            Self::Map => "Map",
+        }
+    }
+}
+
 /// UE5 Typed Variable Definition (shown in "My Blueprint -> Variables" & Structure Editor).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlueprintVariable {
     pub name: String,
     pub var_type: PinType,
+    /// UE5 Variable Container (`Single`, `Array`, `Set`, `Map`).
+    #[serde(default)]
+    pub container: VariableContainer,
     /// Concrete target type for References, Structs, Enums, and Interfaces (e.g. `"BP_ZombieEnemy"`, `"Actor"`, `"F_ItemData"`, `"E_NavigationArea"`, `"BPI_Interactable"`).
     #[serde(default)]
     pub subtype: String,
@@ -64,6 +95,10 @@ pub struct BlueprintVariable {
     /// UE5 "Eye" icon: exposes this variable in the Level Details panel per instance.
     pub instance_editable: bool,
     pub replicated: bool,
+    #[serde(default)]
+    pub expose_on_spawn: bool,
+    #[serde(default)]
+    pub is_private: bool,
     /// Marks this variable for per-instance persistent Save/Load snapshots (§58).
     #[serde(default)]
     pub save_game: bool,
@@ -105,6 +140,14 @@ impl BlueprintVariable {
         }
     }
 
+    pub fn default_value_for_container(var_type: PinType, container: VariableContainer) -> Value {
+        match container {
+            VariableContainer::Single => Self::default_value_for(var_type),
+            VariableContainer::Array | VariableContainer::Set => json!([]),
+            VariableContainer::Map => json!({}),
+        }
+    }
+
     pub fn new(name: impl Into<String>, var_type: PinType) -> Self {
         let subtype = match var_type {
             PinType::ObjectRef | PinType::ClassRef | PinType::SoftObjectRef | PinType::SoftClassRef => "Actor".into(),
@@ -117,11 +160,14 @@ impl BlueprintVariable {
         Self {
             name: name.into(),
             var_type,
+            container: VariableContainer::Single,
             subtype,
             default_value: Self::default_value_for(var_type),
             category: "Default".into(),
             instance_editable: true,
             replicated: false,
+            expose_on_spawn: false,
+            is_private: false,
             save_game: false,
             transient: false,
             read_only: false,

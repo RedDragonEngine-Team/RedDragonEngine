@@ -198,14 +198,15 @@ pub(super) fn draw_bp_details_panel(
             let mut delete_var = false;
             if let Some(vd) = graph.var_defs.iter_mut().find(|v| v.name == vname) {
                 let vcol = pin_color(vd.var_type);
-                draw_details_hero(ui, "◉", &vd.name.clone(), "VARIABLE", vcol);
+                draw_details_hero(ui, "◉", &vd.name.clone(), vd.container.label().to_uppercase().as_str(), vcol);
                 draw_details_card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.small("Name:");
+                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Variable Name").size(10.5).color(Color32::from_rgb(176, 184, 198))));
                         ui.text_edit_singleline(&mut vd.name);
                     });
+                    ui.add_space(3.0);
                     ui.horizontal(|ui| {
-                        ui.small("Type:");
+                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Variable Type").size(10.5).color(Color32::from_rgb(176, 184, 198))));
                         if type_picker::draw_ue5_type_picker(
                             ui,
                             format!("var_type_picker_{}", vname),
@@ -213,24 +214,49 @@ pub(super) fn draw_bp_details_panel(
                             &mut vd.subtype,
                             ctx,
                         ) {
-                            vd.default_value = BlueprintVariable::default_value_for(vd.var_type);
+                            vd.default_value = BlueprintVariable::default_value_for_container(vd.var_type, vd.container);
+                        }
+                        if type_picker::draw_ue5_container_picker(
+                            ui,
+                            format!("var_container_picker_{}", vname),
+                            vd.var_type,
+                            &mut vd.container,
+                        ) {
+                            vd.default_value = BlueprintVariable::default_value_for_container(vd.var_type, vd.container);
                         }
                     });
+                    ui.add_space(3.0);
                     ui.horizontal(|ui| {
-                        ui.small("Default:");
+                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Description").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                        ui.text_edit_singleline(&mut vd.tooltip);
+                    });
+                    ui.add_space(3.0);
+                    ui.horizontal(|ui| {
+                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Default").size(10.5).color(Color32::from_rgb(176, 184, 198))));
                         type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
                     });
+                    ui.add_space(3.0);
                     ui.horizontal(|ui| {
-                        ui.small("Category:");
+                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Category").size(10.5).color(Color32::from_rgb(176, 184, 198))));
                         ui.text_edit_singleline(&mut vd.category);
                     });
                 });
                 draw_details_card(ui, |ui| {
-                    ui.checkbox(&mut vd.instance_editable, "Instance Editable (Eye)");
+                    ui.checkbox(&mut vd.instance_editable, "Instance Editable");
+                    ui.checkbox(&mut vd.read_only, "Blueprint Read Only");
+                    ui.checkbox(&mut vd.expose_on_spawn, "Expose on Spawn");
+                    ui.checkbox(&mut vd.is_private, "Private");
                     ui.checkbox(&mut vd.replicated, "Replicated (Network)");
-                    ui.small("Tooltip:");
-                    ui.text_edit_singleline(&mut vd.tooltip);
                 });
+                egui::CollapsingHeader::new(egui::RichText::new("Advanced").size(10.5).strong().color(Color32::from_rgb(176, 184, 198)))
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        draw_details_card(ui, |ui| {
+                            ui.checkbox(&mut vd.transient, "Transient");
+                            ui.checkbox(&mut vd.save_game, "SaveGame");
+                        });
+                    });
+                ui.add_space(4.0);
                 if ui
                     .add(egui::Button::new(egui::RichText::new("Delete Variable").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(168, 46, 52)))
                     .clicked()
