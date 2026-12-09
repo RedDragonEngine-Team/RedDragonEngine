@@ -699,6 +699,12 @@ impl StandaloneGame {
         }
 
         let last_synced_entity_count = ctx.world.read().entities.len();
+        let mut niagara = NiagaraSystem::new();
+        engine_render::niagara::interop::load_project_systems(
+            &mut niagara.vfx,
+            &base_dir.join("Content"),
+            &ctx.logger,
+        );
         let game = Self {
             window: None,
             renderer: None,
@@ -716,7 +722,7 @@ impl StandaloneGame {
             game_session: engine_gameplay::session::GameSession::new(
                 engine_gameplay::session::SessionMode::Standalone,
             ),
-            niagara: NiagaraSystem::new(),
+            niagara,
             blueprints,
             vfx_commands,
             last_synced_entity_count,
@@ -1999,15 +2005,36 @@ mod runtime_vfx_tests {
 
     #[test]
     fn begin_play_vfx_commands_reach_the_native_runtime_in_order() {
+        use engine_render::niagara::interop::{load_project_systems, VfxVersionedEnvelope};
+
         let ctx = EngineContext::new();
         let commands = register_vfx_commands(&ctx);
+        let mut niagara = NiagaraSystem::new();
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let content = std::env::temp_dir()
+            .join(format!("rde-vfx-{}-{timestamp}", std::process::id()));
+        let directory = content.join("Particles");
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut asset = niagara.vfx.library["NS_Fire_Campfire"].clone();
+        asset.name = "ProjectFire".into();
+        let envelope = VfxVersionedEnvelope::wrap("NiagaraSystemAsset", "ProjectFire", asset);
+        std::fs::write(
+            directory.join("ProjectFire.vfx.json"),
+            envelope.to_pretty_json().unwrap(),
+        ).unwrap();
+        std::fs::write(directory.join("Broken.vfx.json"), "{").unwrap();
+        load_project_systems(&mut niagara.vfx, &content, &ctx.logger);
+        std::fs::remove_dir_all(content).unwrap();
         let mut graph = BlueprintGraph::new("VfxStartup");
         let begin = graph.add_node("Begin", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
         let spawn = graph.add_node(
             "Spawn",
             [0.0; 2],
             BlueprintNodeKind::SpawnVfxAtLocation {
-                system_name: "NS_Fire_Campfire".into(),
+                system_name: "ProjectFire".into(),
                 location: [1.0, 2.0, 3.0],
                 scale: 1.5,
                 tag: "StartupFire".into(),
@@ -2024,7 +2051,6 @@ mod runtime_vfx_tests {
         graph.connect(spawn, "exec_out", pause, "exec_in");
         graph.execute_event("BeginPlay", 0.0, &ctx);
 
-        let mut niagara = NiagaraSystem::new();
         apply_vfx_commands(&commands, &mut niagara, &ctx, Vec3::ZERO, Vec3::ZERO);
         let instance = niagara.vfx.instances.iter().find(|i| i.tag == "StartupFire").unwrap();
         assert_eq!(instance.world_pos, Vec3::new(1.0, 2.0, 3.0));

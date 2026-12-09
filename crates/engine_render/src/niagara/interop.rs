@@ -97,6 +97,56 @@ impl<T: Serialize> VfxVersionedEnvelope<T> {
     }
 }
 
+/// Loads the editor's saved Niagara systems from a project or packaged Content directory.
+pub fn load_project_systems(
+    controller: &mut super::VfxController,
+    content_dir: &std::path::Path,
+    logger: &engine_core::logging::Logger,
+) {
+    let directory = content_dir.join("Particles");
+    let entries = match std::fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            logger.warn("DragonFX", format!("{}: {error}", directory.display()));
+            return;
+        }
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        match entry {
+            Ok(entry) if entry.file_name().to_string_lossy().ends_with(".vfx.json") => {
+                paths.push(entry.path());
+            }
+            Ok(_) => {}
+            Err(error) => logger.warn("DragonFX", format!("{}: {error}", directory.display())),
+        }
+    }
+    paths.sort();
+    for path in paths {
+        let result = (|| -> Result<_> {
+            let file = std::fs::File::open(&path)?;
+            let asset: VfxVersionedEnvelope<super::NiagaraSystemAsset> =
+                serde_json::from_reader(std::io::BufReader::new(file))?;
+            anyhow::ensure!(asset.asset_kind == "NiagaraSystemAsset", "unexpected asset kind {}", asset.asset_kind);
+            anyhow::ensure!(
+                (1..=VfxVersionedEnvelope::<super::NiagaraSystemAsset>::CURRENT_SCHEMA)
+                    .contains(&asset.schema_version),
+                "unsupported schema {}",
+                asset.schema_version
+            );
+            anyhow::ensure!(!asset.payload.name.trim().is_empty(), "missing Niagara system name");
+            Ok(asset.payload)
+        })();
+        match result {
+            Ok(asset) => {
+                controller.library.insert(asset.name.clone(), asset);
+            }
+            Err(error) => logger.warn("DragonFX", format!("{}: {error:#}", path.display())),
+        }
+    }
+}
+
 // ============================================================================
 // 1. UNREAL / HOUDINI / EMBERGEN `.fga` 3D VECTOR FIELD IMPORTER & EXPORTER (§17)
 // ============================================================================
