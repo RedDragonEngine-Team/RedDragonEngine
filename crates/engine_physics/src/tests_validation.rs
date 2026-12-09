@@ -49,7 +49,7 @@ mod tests {
         let mut physics = PhysicsWorld::default();
         let report = physics.sync_world_static_colliders_with_materials(
             &ctx.world.read(),
-            &ctx.meshes.read(),
+            &ctx.asset_registry.read(),
             &ctx.materials.read(),
         );
         assert_eq!(report.missing_colliders_repaired, 2);
@@ -57,7 +57,7 @@ mod tests {
         ctx.world.write().get_mut(prop).unwrap().tags.insert("PhysicsDynamic".into());
         let conversion = physics.sync_world_static_colliders_with_materials(
             &ctx.world.read(),
-            &ctx.meshes.read(),
+            &ctx.asset_registry.read(),
             &ctx.materials.read(),
         );
         assert_eq!(conversion.missing_colliders_repaired, 1);

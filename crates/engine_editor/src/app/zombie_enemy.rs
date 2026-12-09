@@ -192,7 +192,7 @@ impl ZombieEnemyRig {
         for mesh in cached.meshes {
             let key = format!("Zombie_{}_{}", instance_idx, mesh.name);
             let mat_name = mesh.material_name.clone();
-            ctx.meshes.write().insert(key.clone(), mesh.clone());
+            ctx.insert_mutable_mesh(key.clone(), mesh.clone());
             parts.push((key, mesh, mat_name));
         }
 
@@ -489,10 +489,10 @@ impl ZombieEnemyRig {
                 r.update_mesh_vertices_in_place(mesh_key, &verts);
             }
         } else {
-            let mut meshes = ctx.meshes.write();
+            let mut reg = ctx.asset_registry.write();
             for (mesh_key, base_mesh, _) in &self.parts {
                 let skinned = apply_cpu_skinning(base_mesh, &skin_mats);
-                meshes.insert(mesh_key.clone(), skinned);
+                reg.register_mutable_mesh(mesh_key.clone(), skinned);
             }
         }
     }

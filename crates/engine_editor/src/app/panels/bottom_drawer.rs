@@ -770,10 +770,11 @@ impl EditorApp {
                                             "Meshes" => {
                                                 let meshes: Vec<(String, usize)> = self
                                                     .ctx
-                                                    .meshes
+                                                    .asset_registry
                                                     .read()
-                                                    .iter()
-                                                    .map(|(k, m)| (k.clone(), m.triangle_count()))
+                                                    .iter_named_meshes()
+                                                    .into_iter()
+                                                    .map(|(k, m)| (k, m.triangle_count()))
                                                     .collect();
                                                 let mut del_mesh: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
@@ -824,7 +825,7 @@ impl EditorApp {
                                                     }
                                                 });
                                                 if let Some(dm) = del_mesh {
-                                                    self.ctx.meshes.write().remove(&dm);
+                                                    self.ctx.remove_mesh(&dm);
                                                     self.close_editor_tab(&crate::app::editor_tabs::EditorTab::StaticMeshEditor(dm.clone()));
                                                     let mesh_dir = self.current_project.content_dir().join("Meshes");
                                                     for ext in ["glb", "gltf", "fbx", "obj"] {

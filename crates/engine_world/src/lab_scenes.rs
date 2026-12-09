@@ -175,7 +175,7 @@ pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale:
             );
         }
         LabSceneKind::CharacterPhysicsLaboratory => {
-            ctx.meshes.write().insert("lab_stairs".into(), blockout_stairs(3.0, 2.4, 4.5, 10));
+            ctx.insert_mesh("lab_stairs", blockout_stairs(3.0, 2.4, 4.5, 10));
             let mut w = ctx.world.write();
             w.spawn(
                 Entity::new("PlayerStart_CharLab")
@@ -264,8 +264,8 @@ pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale:
             road.add_point(Vec3::new(-4.0, 0.04, 8.5), 5.0, 0.0);
             road.add_point(Vec3::new(10.0, 0.04, 11.0), 5.2, 2.0);
             road.add_point(Vec3::new(22.0, 0.04, 7.0), 5.0, 0.0);
-            ctx.meshes.write().insert("lab_spline_road".into(), road.extrude_ribbon_mesh(28, 0.05));
-            ctx.meshes.write().insert("lab_bldg_stairs".into(), blockout_stairs(2.2, 3.2, 4.0, 12));
+            ctx.insert_mesh("lab_spline_road", road.extrude_ribbon_mesh(28, 0.05));
+            ctx.insert_mesh("lab_bldg_stairs", blockout_stairs(2.2, 3.2, 4.0, 12));
 
             let mut terrain = Terrain::new("Lab_Terrain", 24, 24, 2.0);
             terrain.apply_brush(TerrainBrush::Raise, -14.0, -14.0, 8.0, 2.8);

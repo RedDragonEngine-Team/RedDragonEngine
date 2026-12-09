@@ -591,7 +591,7 @@ pub fn start_async_export(
     // Snapshot all non-builtin, non-character custom meshes actually referenced by entities in the scene
     let custom_meshes_snap: BTreeMap<String, MeshData> = if settings.include_custom_meshes {
         let builtin = ["cube", "sphere", "plane", "cylinder", "cone", "stairs"];
-        let meshes_ro = ctx.meshes.read();
+        let reg_ro = ctx.asset_registry.read();
         let mut out = BTreeMap::new();
         for e in world_snap.entities.values() {
             if let Some(ref mname) = e.mesh {
@@ -602,8 +602,8 @@ pub fn start_async_export(
                 {
                     continue;
                 }
-                if let Some(md) = meshes_ro.get(mname) {
-                    out.insert(mname.clone(), md.clone());
+                if let Some(md) = reg_ro.peek_mesh_by_name(mname) {
+                    out.insert(mname.clone(), (*md).clone());
                 }
             }
         }

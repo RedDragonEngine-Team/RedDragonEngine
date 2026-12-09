@@ -365,16 +365,16 @@ impl EditorApp {
                             );
                             let name = format!("BevelBldg_{}", self.ctx.world.read().entities.len());
                             let mesh = extrude_polygon(&name, &pts, 0.0, 5.5);
-                            self.ctx.meshes.write().insert(name.clone(), mesh);
+                            self.ctx.insert_mesh(name.clone(), mesh);
                             self.spawn_actor(&name, &name, "rock", Vec3::new(5.0, 0.0, -4.0), "Blockout");
                         }
                         if ui.button("◯ Round / Smooth Selected Mesh").clicked() {
                             if let Some(sel) = self.selected_entity {
                                 let mesh_name = self.ctx.world.read().get(sel).and_then(|e| e.mesh.clone());
                                 if let Some(mn) = mesh_name {
-                                    if let Some(m) = self.ctx.meshes.write().get_mut(&mn) {
+                                    self.ctx.with_mesh_mut(&mn, |m| {
                                         round_mesh_vertices(m, 2, 0.35);
-                                    }
+                                    });
                                     if let Some(r) = self.renderer.as_mut() {
                                         r.invalidate_mesh(&mn);
                                     }
@@ -384,7 +384,7 @@ impl EditorApp {
                         if ui.button("⛰ Import LiDAR Cloud (Sample)").clicked() {
                             let sample_lidar = "0 0.2 0\n8 1.5 0\n16 0.4 0\n0 0.8 8\n8 3.6 8\n16 1.2 8\n0 0.3 16\n8 1.4 16\n16 0.5 16\n";
                             if let Ok((_, lmesh)) = import_lidar_xyz_to_terrain("LiDAR_MontePellegrino", sample_lidar, 16) {
-                                self.ctx.meshes.write().insert("lidar_mesh".into(), lmesh);
+                                self.ctx.insert_mesh("lidar_mesh", lmesh);
                                 self.spawn_actor("LiDAR_Scan", "lidar_mesh", "rock", Vec3::new(-9.0, 0.0, -8.0), "LiDAR");
                             }
                         }
@@ -392,13 +392,17 @@ impl EditorApp {
                             if let Some(sel) = self.selected_entity {
                                 let mesh_name = self.ctx.world.read().get(sel).and_then(|e| e.mesh.clone());
                                 if let Some(mn) = mesh_name {
-                                    if let Some(m) = self.ctx.meshes.write().get_mut(&mn) {
+                                    let mut lod_msg = None;
+                                    self.ctx.with_mesh_mut(&mn, |m| {
                                         let lod0 = m.triangle_count();
                                         engine_assets::mesh_opt::optimize_mesh_topology(m);
                                         engine_assets::mesh_opt::generate_qem_lods(m, &[(15.0, 0.50), (35.0, 0.22)]);
                                         let lod1 = m.lod_meshes.first().map(|(_, i)| i.len() / 3).unwrap_or(0);
                                         let lod2 = m.lod_meshes.get(1).map(|(_, i)| i.len() / 3).unwrap_or(0);
-                                        self.lod_report = format!("{}: LOD0={}t -> LOD1={}t -> LOD2={}t (QEM)", mn, lod0, lod1, lod2);
+                                        lod_msg = Some(format!("{}: LOD0={}t -> LOD1={}t -> LOD2={}t (QEM)", mn, lod0, lod1, lod2));
+                                    });
+                                    if let Some(msg) = lod_msg {
+                                        self.lod_report = msg;
                                         self.ctx.logger.info("Optimizer", self.lod_report.clone());
                                     }
                                     if let Some(r) = self.renderer.as_mut() {
@@ -1152,8 +1156,8 @@ impl EditorApp {
                                         "sphere".into(),
                                         "plane".into(),
                                     ];
-                                    for k in self.ctx.meshes.read().keys() {
-                                        if !mesh_opts.contains(k) {
+                                    for k in self.ctx.list_mesh_names() {
+                                        if !mesh_opts.contains(&k) {
                                             mesh_opts.push(k.clone());
                                         }
                                     }
@@ -1641,11 +1645,11 @@ impl EditorApp {
                                                 .clicked()
                                             {
                                                 if let Some(mn) = &mesh_name {
-                                                    if let Some(mdata) = self.ctx.meshes.read().get(mn) {
+                                                    if let Some(mdata) = self.ctx.get_mesh_shared(mn) {
                                                         let response = self.ctx.materials.read().get(&mat_name)
                                                             .map(|m| (m.effective_friction(), m.physical.restitution))
                                                             .unwrap_or((0.7, 0.15));
-                                                        self.physics.add_trimesh_collider(sel_id, pos, rot, scl, mdata, response.0, response.1);
+                                                        self.physics.add_trimesh_collider(sel_id, pos, rot, scl, &mdata, response.0, response.1);
                                                     }
                                                 }
                                             }
@@ -1967,7 +1971,7 @@ impl EditorApp {
         }
         let mut snap_result = None;
         if request_snap_floor {
-            let meshes = self.ctx.meshes.read();
+            let meshes = self.ctx.asset_registry.read();
             snap_result = crate::viewport_helpers::snap_entity_to_floor(&mut w, &meshes, sel_id);
         }
         if let Some((p, r, _, _)) = &snap_result {

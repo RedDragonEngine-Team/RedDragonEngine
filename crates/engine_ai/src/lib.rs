@@ -176,8 +176,8 @@ impl McpServer {
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
                 let scale = parse_vec3(args.get("scale"), Vec3::ONE);
 
-                if mesh == "stairs" && !self.ctx.meshes.read().contains_key("stairs") {
-                    self.ctx.meshes.write().insert("stairs".into(), blockout_stairs(2.5, 2.0, 4.0, 8));
+                if mesh == "stairs" && !self.ctx.contains_mesh("stairs") {
+                    self.ctx.insert_mesh("stairs", blockout_stairs(2.5, 2.0, 4.0, 8));
                 }
 
                 let ent = Entity::new(ename)
@@ -987,7 +987,7 @@ impl McpServer {
                 }
                 let mesh = sp.extrude_ribbon_mesh(28, 0.05);
                 let mesh_key = format!("spline_{}", rname);
-                self.ctx.meshes.write().insert(mesh_key.clone(), mesh);
+                self.ctx.insert_mesh(mesh_key.clone(), mesh);
                 let id = self.ctx.world.write().spawn(
                     Entity::new(rname).with_class("SplineMesh").with_mesh(mesh_key, "rock"),
                 );
@@ -1158,11 +1158,11 @@ impl McpServer {
                     .get("mesh_name")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow::anyhow!("Missing 'mesh_name'"))?;
-                let meshes = self.ctx.meshes.read();
-                let mesh = meshes
-                    .get(mesh_name)
+                let mesh = self
+                    .ctx
+                    .get_mesh_shared(mesh_name)
                     .ok_or_else(|| anyhow::anyhow!("Mesh '{}' not found in EngineContext", mesh_name))?;
-                let report = engine_assets::interchange::analyze_mesh(mesh);
+                let report = engine_assets::interchange::analyze_mesh(&mesh);
                 Ok(serde_json::to_value(report)?)
             }
             "engine.blueprint_validate_graph" => {

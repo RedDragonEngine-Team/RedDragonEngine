@@ -71,7 +71,7 @@ impl EditorApp {
                         max_y = max_y.max(aabb.max.y);
                         let key = format!("Remy_{}", mesh.name);
                         let mat_name = mesh.material_name.clone();
-                        ctx.meshes.write().insert(key.clone(), mesh.clone());
+                        ctx.insert_mutable_mesh(key.clone(), mesh.clone());
                         parts.push((key, mesh, mat_name));
                     }
                     let raw_h = (max_y - min_y).max(0.01);
@@ -224,7 +224,7 @@ impl EditorApp {
         }
 
         let (base, skel, clips, sm) = create_demo_mannequin_rig();
-        ctx.meshes.write().insert("SK_Mannequin".into(), base.clone());
+        ctx.insert_mutable_mesh("SK_Mannequin", base.clone());
         (vec![("SK_Mannequin".into(), base, "plastic".into())], 1.0, skel, clips, sm)
     }
 
@@ -714,14 +714,17 @@ impl EditorApp {
     /// Registers the Survival Horror kit's procedural tactical pistol and gunmetal PBR material,
     /// and spawns the `Remy_Pistol` entity attached to `Remy_Player`'s RightHand socket.
     pub(crate) fn ensure_player_pistol_attached(&self) {
-        {
-            let mut meshes = self.ctx.meshes.write();
-            meshes
-                .entry("Remy_Pistol".into())
-                .or_insert_with(plugin_survival_horror::weapons::procedural_tactical_pistol_mesh);
-            meshes
-                .entry("Remy_DefenseDagger".into())
-                .or_insert_with(plugin_survival_horror::weapons::procedural_defense_dagger_mesh);
+        if !self.ctx.contains_mesh("Remy_Pistol") {
+            self.ctx.insert_mesh(
+                "Remy_Pistol",
+                plugin_survival_horror::weapons::procedural_tactical_pistol_mesh(),
+            );
+        }
+        if !self.ctx.contains_mesh("Remy_DefenseDagger") {
+            self.ctx.insert_mesh(
+                "Remy_DefenseDagger",
+                plugin_survival_horror::weapons::procedural_defense_dagger_mesh(),
+            );
         }
         {
             let mut mats = self.ctx.materials.write();

@@ -110,7 +110,7 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
 
     // B. Register all custom procedural Victorian Gothic 3D meshes
     {
-        let mut meshes = app.ctx.meshes.write();
+        let mut reg = app.ctx.asset_registry.write();
         let custom_meshes = [
             ("vic_fluted_column", build_fluted_column_mesh()),
             ("vic_gothic_arch", build_gothic_arch_mesh()),
@@ -124,7 +124,7 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
             ("vic_ornate_door", build_ornate_door_mesh()),
         ];
         for (name, m) in custom_meshes {
-            meshes.insert(name.into(), m);
+            reg.register_mesh(name, m, false);
         }
     }
 

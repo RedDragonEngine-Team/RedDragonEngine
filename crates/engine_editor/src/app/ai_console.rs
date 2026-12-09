@@ -592,7 +592,7 @@ impl EditorApp {
                         _ => engine_world::terrain::TerrainBrush::Raise,
                     };
                     self.terrain.apply_brush(brush, x, z, radius, strength);
-                    self.ctx.meshes.write().insert("terrain".into(), self.terrain.to_mesh());
+                    self.ctx.insert_mutable_mesh("terrain", self.terrain.to_mesh());
                     renderer.invalidate_mesh("terrain");
                 }
                 Some("sequencer_play") => {

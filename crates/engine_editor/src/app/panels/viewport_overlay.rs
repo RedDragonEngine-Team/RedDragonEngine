@@ -285,7 +285,7 @@ impl EditorApp {
                     let painter = ui.painter_at(vp_rect);
                     if !self.pie_active {
                         let world_ro = self.ctx.world.read();
-                        let meshes_ro = self.ctx.meshes.read();
+                        let meshes_ro = self.ctx.asset_registry.read();
                         crate::viewport_helpers::draw_ue5_selection_outline(
                             &painter,
                             &self.camera,

@@ -178,23 +178,18 @@ impl VulkanRenderer {
             self.settings.gi_quality,
         );
 
-        // Ensure all referenced meshes are uploaded to Vulkan VRAM (authoritative AssetRegistry first, legacy ctx.meshes fallback)
+        // Ensure all referenced meshes are uploaded to Vulkan VRAM from the single authoritative AssetRegistry
         let mut draw_list: Vec<DrawItem> = {
             let world = ctx.world.read();
             let mats = ctx.materials.read();
             let registry = ctx.asset_registry.read();
-            let meshes = ctx.meshes.read();
             let mut list = Vec::new();
             for entity in world.entities.values() {
                 if !entity.active {
                     continue;
                 }
                 if let Some(mesh_name) = &entity.mesh {
-                    let reg_mesh = registry.peek_mesh_by_name(mesh_name);
-                    let md_opt: Option<&MeshData> = reg_mesh
-                        .as_deref()
-                        .or_else(|| meshes.get(mesh_name));
-                    if let Some(md) = md_opt {
+                    if let Some(md) = registry.peek_mesh_by_name(mesh_name) {
                         let mat_name = entity.material.clone().unwrap_or_else(|| "default".into());
                         let mat = mats.get(&mat_name).or_else(|| mats.get("default"));
                         let (color, pbr_params, emissive_flags, translucent) = match mat {
@@ -260,12 +255,9 @@ impl VulkanRenderer {
 
         {
             let registry = ctx.asset_registry.read();
-            let meshes = ctx.meshes.read();
             for item in &draw_list {
                 if let Some(md_arc) = registry.peek_mesh_by_name(&item.mesh_name) {
                     self.ensure_mesh_uploaded(&item.mesh_name, &md_arc)?;
-                } else if let Some(md) = meshes.get(&item.mesh_name) {
-                    self.ensure_mesh_uploaded(&item.mesh_name, md)?;
                 }
             }
         }

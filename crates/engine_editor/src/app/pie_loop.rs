@@ -171,8 +171,7 @@ impl EditorApp {
             let Some(actor) = world.get(entity) else { return false };
             if !actor.active || actor.tags.contains("NoCollision") { return false; }
             let Some(mesh_name) = actor.mesh.as_deref() else { return false };
-            let meshes = self.ctx.meshes.read();
-            let Some(mesh) = meshes.get(mesh_name).filter(|m| !m.vertices.is_empty()) else { return false };
+            let Some(mesh) = self.ctx.get_mesh_shared(mesh_name).filter(|m| !m.vertices.is_empty()) else { return false };
             (actor.transform, mesh.aabb(), actor.material.clone())
         };
         let surface = collider.2.as_deref()
@@ -224,7 +223,7 @@ impl EditorApp {
             let ent_len = self.ctx.world.read().entities.len();
             if self.cached_obstacles_entity_count != ent_len {
                 self.cached_obstacles =
-                    CharacterCollider::gather_world_obstacles(&self.ctx.world.read(), &self.ctx.meshes.read());
+                    CharacterCollider::gather_world_obstacles(&self.ctx.world.read(), &self.ctx.asset_registry.read());
                 self.cached_obstacles_entity_count = ent_len;
             }
         }
@@ -332,14 +331,14 @@ impl EditorApp {
                     let props_mesh = district.props_mesh;
                     let fences_mesh = district.fences_mesh;
                     {
-                        let mut meshes = self.ctx.meshes.write();
-                        meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
-                        meshes.insert(district.roofs_mesh.name.clone(), district.roofs_mesh);
-                        meshes.insert(district.roads_mesh.name.clone(), district.roads_mesh);
-                        meshes.insert(district.arch_components_mesh.name.clone(), district.arch_components_mesh);
+                        let mut reg = self.ctx.asset_registry.write();
+                        reg.register_mesh(district.terrain_mesh.name.clone(), district.terrain_mesh, false);
+                        reg.register_mesh(district.roofs_mesh.name.clone(), district.roofs_mesh, false);
+                        reg.register_mesh(district.roads_mesh.name.clone(), district.roads_mesh, false);
+                        reg.register_mesh(district.arch_components_mesh.name.clone(), district.arch_components_mesh, false);
                         for (_, bm) in district.buildings_by_mat {
                             invalid_names.push(bm.name.clone());
-                            meshes.insert(bm.name.clone(), bm);
+                            reg.register_mesh(bm.name.clone(), bm, false);
                         }
                     }
                     super::project_io::register_urban_detail_mesh(&self.ctx, props_mesh, "Urban_Tile_Props");
@@ -369,7 +368,7 @@ impl EditorApp {
                         }
                         self.physics.sync_world_static_colliders_with_materials(
                             &world_r,
-                            &self.ctx.meshes.read(),
+                            &self.ctx.asset_registry.read(),
                             &self.ctx.materials.read(),
                         );
                     }

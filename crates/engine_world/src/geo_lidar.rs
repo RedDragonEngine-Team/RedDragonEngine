@@ -237,7 +237,7 @@ pub fn import_geojson_city_with_crs(
                     .unwrap_or("rock")
                     .to_string();
 
-                ctx.meshes.write().insert(mesh_name.clone(), mesh);
+                ctx.insert_mesh(mesh_name.clone(), mesh);
                 let entity_name = if multipart {
                     format!("{}_part_{}", name, part_idx)
                 } else {
@@ -295,7 +295,7 @@ pub fn import_geojson_city_with_crs(
                 if mesh.indices.is_empty() {
                     continue;
                 }
-                ctx.meshes.write().insert(mesh_name.clone(), mesh);
+                ctx.insert_mesh(mesh_name.clone(), mesh);
                 let entity_name = if multipart {
                     format!("{}_part_{}", name, part_idx)
                 } else {
@@ -923,8 +923,7 @@ mod tests {
         assert_eq!(spawned, ["Courtyard_part_0", "Courtyard_part_1"]);
         assert!(ctx.world.read().find_by_name("Courtyard_part_0").is_some());
         assert!(ctx.world.read().find_by_name("Courtyard_part_1").is_some());
-        let meshes = ctx.meshes.read();
-        let courtyard = &meshes["geo_mesh_Courtyard"];
+        let courtyard = ctx.get_mesh_shared("geo_mesh_Courtyard").unwrap();
         let top_y = 12.0;
         let hole_center = [0.0005 * 111_320.0, -0.0005 * 111_320.0];
         let hole_half_extent = 0.0002 * 111_320.0;
@@ -989,15 +988,14 @@ mod tests {
         }).to_string();
         let spawned = import_geojson_city(&document, GeoOrigin::palermo(), 0.0, &ctx).unwrap();
         assert_eq!(spawned, ["Via_Lineare", "Strade_Multiple_part_0", "Strade_Multiple_part_1"]);
-        let meshes = ctx.meshes.read();
         for mesh_name in ["geo_road_Via_Lineare", "geo_road_Strade_Multiple", "geo_road_Strade_Multiple_part_1"] {
-            let mesh = &meshes[mesh_name];
+            let mesh = ctx.get_mesh_shared(mesh_name).unwrap();
             assert_eq!(mesh.indices.len() % 3, 0);
             assert!(mesh.triangle_count() >= 2);
             assert!(!mesh.vertices.is_empty());
             assert!(mesh.vertices.iter().all(|vertex| vertex.position.iter().all(|c| c.is_finite())));
         }
-        let via = &meshes["geo_road_Via_Lineare"];
+        let via = ctx.get_mesh_shared("geo_road_Via_Lineare").unwrap();
         let (min_x, max_x) = via.vertices.iter().fold(
             (f32::INFINITY, f32::NEG_INFINITY),
             |(lo, hi), vertex| (lo.min(vertex.position[0]), hi.max(vertex.position[0])),

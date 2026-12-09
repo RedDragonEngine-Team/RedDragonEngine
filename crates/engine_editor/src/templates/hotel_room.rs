@@ -88,7 +88,7 @@ fn build_mesh(name: &str, f: impl FnOnce(&mut Vec<Vertex>, &mut Vec<u32>)) -> Me
 /// Safe to call repeatedly (idempotent) when opening any project or scene that uses `SM_Hotel_*` assets.
 pub fn register_hotel_room_assets(ctx: &EngineContext) {
     {
-        let mut meshes = ctx.meshes.write();
+        let mut meshes = std::collections::HashMap::<String, MeshData>::new();
 
         // 1. Double Hotel Bed Frame (headboard, footboard, rails, 4 legs)
         meshes.entry("SM_Hotel_Bed_Frame".into()).or_insert_with(|| {
@@ -315,6 +315,12 @@ pub fn register_hotel_room_assets(ctx: &EngineContext) {
                 push_box(v, i, Vec3::new(0.58, 0.0, 0.025), Vec3::new(0.04, 0.42, 0.03));
             })
         });
+        let mut reg = ctx.asset_registry.write();
+        for (name, md) in meshes {
+            if !reg.contains_mesh(&name) {
+                reg.register_mesh(name, md, false);
+            }
+        }
     }
 
     // Calibrated PBR Materials for Dark-Readable Psychological Horror Hotel Room

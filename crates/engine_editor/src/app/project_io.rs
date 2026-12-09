@@ -62,7 +62,7 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::
 pub(super) fn register_urban_detail_mesh(ctx: &engine_core::EngineContext, mesh: MeshData, entity_name: &str) {
     let mesh_name = mesh.name.clone();
     let visible = !mesh.vertices.is_empty() && !mesh.indices.is_empty();
-    ctx.meshes.write().insert(mesh_name.clone(), mesh);
+    ctx.insert_mesh(mesh_name.clone(), mesh);
     if !visible {
         return;
     }
@@ -102,13 +102,13 @@ pub(super) fn hydrate_runtime_vehicle_parts(
     let has_hd_cockpit = matches!(
         prefab.base.spec.kind,
         engine_gameplay::vehicle::VehicleKind::Sedan | engine_gameplay::vehicle::VehicleKind::CompactCar
-    ) && ctx.meshes.read().contains_key("mesh_racing_cockpit");
+    ) && ctx.contains_mesh("mesh_racing_cockpit");
     let chassis = if has_hd_cockpit {
         crate::vehicle_editor::build_prefab_exterior_shell_mesh(&prefab)
     } else {
         crate::vehicle_editor::build_prefab_chassis_mesh(&prefab)
     };
-    ctx.meshes.write().insert(mesh_key.into(), chassis);
+    ctx.insert_mesh(mesh_key, chassis);
     let prefab_value = serde_json::to_value(&prefab).ok();
     {
         let mut world = ctx.world.write();
@@ -130,7 +130,7 @@ pub(super) fn hydrate_runtime_vehicle_parts(
     for part in prefab.parts.iter().filter(|part| part.attached && part.articulation.is_some()) {
         let part_mesh = crate::vehicle_editor::build_articulated_vehicle_part_mesh(&prefab, part);
         let part_mesh_key = format!("{}_{}", part_mesh.name, vehicle_id);
-        ctx.meshes.write().insert(part_mesh_key.clone(), part_mesh);
+        ctx.insert_mesh(part_mesh_key.clone(), part_mesh);
         let exists = ctx.world.read().entities.values().any(|entity| {
             entity.parent == Some(vehicle_id)
                 && entity.components.get("VehiclePartId").and_then(serde_json::Value::as_str) == Some(part.id.as_str())
@@ -1147,9 +1147,11 @@ impl EditorApp {
                             let fp = file.path();
                             if engine_assets::classify_asset_path(&fp) == engine_assets::ImportedAssetKind::Model3D {
                                 if let Ok(bundle) = engine_assets::import_model(&fp) {
-                                    let mut meshes = self.ctx.meshes.write();
+                                    let mut reg = self.ctx.asset_registry.write();
                                     for md in bundle.meshes {
-                                        meshes.entry(md.name.clone()).or_insert(md);
+                                        if !reg.contains_mesh(&md.name) {
+                                            reg.register_mesh(md.name.clone(), md, false);
+                                        }
                                     }
                                 }
                             }
@@ -1178,13 +1180,14 @@ impl EditorApp {
             cockpit_mat.shading_model = engine_core::material::MaterialShadingModel::ClearCoat;
             self.ctx.materials.write().insert(cockpit_mat);
 
-            let mut meshes = self.ctx.meshes.write();
+            let mut reg = self.ctx.asset_registry.write();
             for item in &self.action_rpg.item_catalog.items {
                 if let Some(ref sock) = item.socket_attachment {
                     if let Some(ref mkey) = sock.mesh_key {
-                        if !meshes.contains_key(mkey) {
+                        if !reg.contains_mesh(mkey) {
                             let part0_key = format!("{mkey}_p0");
-                            let aliased = meshes.get(&part0_key).cloned().map(|mut md| {
+                            let aliased = reg.peek_mesh_by_name(&part0_key).map(|arc| {
+                                let mut md = (*arc).clone();
                                 md.name = mkey.clone();
                                 if let Some(ref mat) = sock.material_name {
                                     md.material_name = mat.clone();
@@ -1192,7 +1195,7 @@ impl EditorApp {
                                 md
                             });
                             if let Some(md) = aliased {
-                                meshes.insert(mkey.clone(), md);
+                                reg.register_mesh(mkey.clone(), md, false);
                             } else if let Some(ref rel_path) = sock.mesh_asset_path {
                                 let full = manifest.project_dir().join(rel_path);
                                 if let Ok(bundle) = engine_assets::import_model(&full) {
@@ -1201,7 +1204,7 @@ impl EditorApp {
                                         if let Some(ref mat) = sock.material_name {
                                             md.material_name = mat.clone();
                                         }
-                                        meshes.insert(mkey.clone(), md);
+                                        reg.register_mesh(mkey.clone(), md, false);
                                     }
                                 }
                             }
@@ -1209,32 +1212,36 @@ impl EditorApp {
                     }
                 }
             }
-            let hd_cockpit = meshes.get("mesh_racing_cockpit_p0").cloned().map(|mut md| {
+            let hd_cockpit = reg.peek_mesh_by_name("mesh_racing_cockpit_p0").map(|arc| {
+                let mut md = (*arc).clone();
                 md.name = "mesh_racing_cockpit".into();
                 md.material_name = "mat_vehicle_cockpit_pbr".into();
                 md
             });
-            meshes.insert(
-                "mesh_racing_cockpit".into(),
+            reg.register_mesh(
+                "mesh_racing_cockpit",
                 hd_cockpit.unwrap_or_else(engine_world::urban_tile_importer::build_city_car_cockpit_fallback_mesh),
+                false,
             );
-            let hd_wheel = meshes.get("mesh_racing_steering_wheel_p0").cloned().map(|mut md| {
+            let hd_wheel = reg.peek_mesh_by_name("mesh_racing_steering_wheel_p0").map(|arc| {
+                let mut md = (*arc).clone();
                 md.name = "mesh_racing_steering_wheel".into();
                 md.material_name = "mat_vehicle_cockpit_pbr".into();
                 md
             });
-            meshes.insert(
-                "mesh_racing_steering_wheel".into(),
+            reg.register_mesh(
+                "mesh_racing_steering_wheel",
                 hd_wheel.unwrap_or_else(engine_world::urban_tile_importer::build_city_car_steering_wheel_fallback_mesh),
+                false,
             );
-            meshes.insert("sky_dome".into(), engine_world::urban_tile_importer::build_sky_dome_mesh(560.0));
-            meshes.insert("mesh_city_car".into(), engine_world::urban_tile_importer::build_city_car_mesh());
-            meshes.insert("mesh_city_car_wheel".into(), engine_world::urban_tile_importer::build_city_car_wheel_mesh());
-            meshes.insert("mesh_city_scooter".into(), engine_world::urban_tile_importer::build_scooter_mesh());
-            meshes.insert("mesh_city_scooter_wheel".into(), engine_world::urban_tile_importer::build_city_scooter_wheel_mesh());
-            meshes.insert("mesh_sicilian_palm".into(), engine_world::urban_tile_importer::build_palm_tree_mesh());
-            meshes.insert("mesh_urban_bench".into(), engine_world::urban_tile_importer::build_urban_bench_mesh());
-            meshes.insert("mesh_bus_stop".into(), engine_world::gis_fusion::build_bus_stop_mesh());
+            reg.register_mesh("sky_dome", engine_world::urban_tile_importer::build_sky_dome_mesh(560.0), false);
+            reg.register_mesh("mesh_city_car", engine_world::urban_tile_importer::build_city_car_mesh(), false);
+            reg.register_mesh("mesh_city_car_wheel", engine_world::urban_tile_importer::build_city_car_wheel_mesh(), false);
+            reg.register_mesh("mesh_city_scooter", engine_world::urban_tile_importer::build_scooter_mesh(), false);
+            reg.register_mesh("mesh_city_scooter_wheel", engine_world::urban_tile_importer::build_city_scooter_wheel_mesh(), false);
+            reg.register_mesh("mesh_sicilian_palm", engine_world::urban_tile_importer::build_palm_tree_mesh(), false);
+            reg.register_mesh("mesh_urban_bench", engine_world::urban_tile_importer::build_urban_bench_mesh(), false);
+            reg.register_mesh("mesh_bus_stop", engine_world::gis_fusion::build_bus_stop_mesh(), false);
         }
 
         // Keep procedural urban vehicle wheels & untinted 3D racing cockpits independently transformable.
@@ -1305,8 +1312,7 @@ impl EditorApp {
                 let art = gws.build_urban_artifacts("ProjectGIS", 0, 0.0);
                 // Keep sidewalks from OSM; `urban_balconies` is now generated strictly from the unified
                 // single-source-of-truth `building_arch` facade anchors inside `urban_tile_importer` (zero floating objects!).
-                let mut meshes = self.ctx.meshes.write();
-                meshes.insert(art.sidewalks_mesh.name.clone(), art.sidewalks_mesh);
+                self.ctx.insert_mesh(art.sidewalks_mesh.name.clone(), art.sidewalks_mesh);
             }
         }
 
@@ -1330,17 +1336,17 @@ impl EditorApp {
                     if streamer.enabled {
                         let total_indexed = streamer.indexed_tiles.len();
                         if let Ok(district) = streamer.stream_around([0.0, 0.0]) {
-                            let mut meshes = self.ctx.meshes.write();
-                            meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
-                            meshes.insert(district.roofs_mesh.name.clone(), district.roofs_mesh);
-                            meshes.insert(district.roads_mesh.name.clone(), district.roads_mesh);
+                            let mut reg = self.ctx.asset_registry.write();
+                            reg.register_mesh(district.terrain_mesh.name.clone(), district.terrain_mesh, false);
+                            reg.register_mesh(district.roofs_mesh.name.clone(), district.roofs_mesh, false);
+                            reg.register_mesh(district.roads_mesh.name.clone(), district.roads_mesh, false);
                             let has_arch_mesh = !district.arch_components_mesh.vertices.is_empty();
                             let arch_mesh_name = district.arch_components_mesh.name.clone();
-                            meshes.insert(district.arch_components_mesh.name.clone(), district.arch_components_mesh);
+                            reg.register_mesh(district.arch_components_mesh.name.clone(), district.arch_components_mesh, false);
                             for (_, bm) in district.buildings_by_mat {
-                                meshes.insert(bm.name.clone(), bm);
+                                reg.register_mesh(bm.name.clone(), bm, false);
                             }
-                            drop(meshes);
+                            drop(reg);
                             register_urban_detail_mesh(&self.ctx, district.props_mesh, "Urban_Tile_Props");
                             register_urban_detail_mesh(&self.ctx, district.fences_mesh, "Urban_Tile_Fences");
                             if has_arch_mesh {
@@ -1407,17 +1413,17 @@ impl EditorApp {
                     let tile_path = manifest.project_dir().join(tile_rel);
                     if let Ok(txt) = std::fs::read_to_string(&tile_path) {
                         if let Ok(district) = engine_world::urban_tile_importer::import_urban_lidar_tile(&txt, [cx, cz], rad, max_b) {
-                            let mut meshes = self.ctx.meshes.write();
-                            meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
-                            meshes.insert(district.roofs_mesh.name.clone(), district.roofs_mesh);
-                            meshes.insert(district.roads_mesh.name.clone(), district.roads_mesh);
+                            let mut reg = self.ctx.asset_registry.write();
+                            reg.register_mesh(district.terrain_mesh.name.clone(), district.terrain_mesh, false);
+                            reg.register_mesh(district.roofs_mesh.name.clone(), district.roofs_mesh, false);
+                            reg.register_mesh(district.roads_mesh.name.clone(), district.roads_mesh, false);
                             let has_arch_mesh = !district.arch_components_mesh.vertices.is_empty();
                             let arch_mesh_name = district.arch_components_mesh.name.clone();
-                            meshes.insert(district.arch_components_mesh.name.clone(), district.arch_components_mesh);
+                            reg.register_mesh(district.arch_components_mesh.name.clone(), district.arch_components_mesh, false);
                             for (_, bm) in district.buildings_by_mat {
-                                meshes.insert(bm.name.clone(), bm);
+                                reg.register_mesh(bm.name.clone(), bm, false);
                             }
-                            drop(meshes);
+                            drop(reg);
                             register_urban_detail_mesh(&self.ctx, district.props_mesh, "Urban_Tile_Props");
                             register_urban_detail_mesh(&self.ctx, district.fences_mesh, "Urban_Tile_Fences");
                             if has_arch_mesh {
@@ -1484,7 +1490,7 @@ impl EditorApp {
         self.physics = engine_physics::PhysicsWorld::default();
         let col_rep = self.physics.sync_world_static_colliders_with_materials(
             &self.ctx.world.read(),
-            &self.ctx.meshes.read(),
+            &self.ctx.asset_registry.read(),
             &self.ctx.materials.read(),
         );
         self.ctx.logger.info(
@@ -1591,7 +1597,7 @@ impl EditorApp {
                 car_mat.metallic = car_pbr.metallic;
                 car_mat.roughness = car_pbr.roughness;
                 car_mat.shading_model = engine_core::material::MaterialShadingModel::ClearCoat;
-                self.ctx.meshes.write().insert("SM_DemoCar_HighPoly".into(), car_mesh);
+                self.ctx.insert_mesh("SM_DemoCar_HighPoly", car_mesh);
                 self.ctx.materials.write().insert(car_mat);
                 let car_pos = Vec3::new(p_start.x + 5.8, p_start.y, p_start.z + 3.2);
                 self.ctx.world.write().spawn(
@@ -2296,7 +2302,7 @@ impl EditorApp {
                         ) {
                             Ok((terrain, mesh)) => {
                                 self.terrain = terrain;
-                                self.ctx.meshes.write().insert("terrain".into(), mesh);
+                                self.ctx.insert_mutable_mesh("terrain", mesh);
                                 if let Some(renderer) = self.renderer.as_mut() {
                                     renderer.invalidate_mesh("terrain");
                                 }
@@ -2342,7 +2348,7 @@ impl EditorApp {
                         Ok(text) => match import_lidar_xyz_to_terrain(&stem, &text, 256) {
                             Ok((t, lmesh)) => {
                                 self.terrain = t;
-                                self.ctx.meshes.write().insert("terrain".into(), lmesh);
+                                self.ctx.insert_mutable_mesh("terrain", lmesh);
                                 if let Some(r) = self.renderer.as_mut() {
                                     r.invalidate_mesh("terrain");
                                 }
@@ -2451,7 +2457,7 @@ mod urban_layer_tests {
         let id = ctx.world.write().spawn(entity);
         restore_saved_vehicle_prefabs(&ctx);
         restore_saved_vehicle_prefabs(&ctx);
-        assert!(ctx.meshes.read().contains_key(&format!("SM_VehicleRuntime_{}", id)));
+        assert!(ctx.contains_mesh(&format!("SM_VehicleRuntime_{}", id)));
         assert!(ctx.materials.read().get("saved_bus_paint").is_some());
         let world = ctx.world.read();
         assert_eq!(world.entities.values().filter(|e| e.parent == Some(id) && e.tags.contains("VehiclePart")).count(), 4);

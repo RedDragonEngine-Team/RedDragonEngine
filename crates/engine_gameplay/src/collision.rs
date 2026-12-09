@@ -2,10 +2,8 @@
 //! Resolves a player character's vertical capsule against solid world actor AABBs so characters
 //! smoothly slide along walls/boxes/pillars and step up onto ledges and stairs.
 
-use engine_core::mesh::MeshData;
 use engine_core::world::World;
 use glam::Vec3;
-use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ObstacleBox {
@@ -43,7 +41,7 @@ impl CharacterCollider {
     /// and giant enclosing shell meshes (e.g. `Sponza_Atrium` exterior bounds).
     pub fn gather_world_obstacles(
         world: &World,
-        meshes: &HashMap<String, MeshData>,
+        meshes: &engine_core::asset_registry::AssetRegistry,
     ) -> Vec<ObstacleBox> {
         let mut boxes = Vec::new();
         for ent in world.entities.values() {
@@ -66,7 +64,7 @@ impl CharacterCollider {
                 continue;
             }
             let Some(mname) = ent.mesh.as_deref() else { continue };
-            let Some(mesh) = meshes.get(mname) else { continue };
+            let Some(mesh) = meshes.peek_mesh_by_name(mname) else { continue };
             let aabb = mesh.aabb();
             let mat = world.world_matrix(ent.id);
             // Exact world-space AABB accounting for full 3D rotation, non-uniform scale & parent hierarchy
@@ -259,8 +257,8 @@ mod tests {
     #[test]
     fn test_rotated_and_lifted_obstacle_leaves_no_ghost_collision() {
         let mut world = World::default();
-        let mut meshes = HashMap::new();
-        meshes.insert("cube".into(), MeshData::cube(1.0));
+        let mut meshes = engine_core::asset_registry::AssetRegistry::default();
+        meshes.register_mesh("cube", engine_core::mesh::MeshData::cube(1.0), true);
 
         // 1. Place a long beam (4m on X, 1m on Y, 0.5m on Z) on the floor at (0, 0.5, 0)
         let id = world.spawn(
@@ -294,8 +292,8 @@ mod tests {
     #[test]
     fn test_character_roles_and_dead_entities_never_block_player() {
         let mut world = World::default();
-        let mut meshes = HashMap::new();
-        meshes.insert("cube".into(), MeshData::cube(1.0));
+        let mut meshes = engine_core::asset_registry::AssetRegistry::default();
+        meshes.register_mesh("cube", engine_core::mesh::MeshData::cube(1.0), true);
 
         world.spawn(
             engine_core::world::Entity::new("Fighter_Visual")

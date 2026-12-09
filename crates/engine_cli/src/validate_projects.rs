@@ -462,7 +462,7 @@ fn validate_urban_scene(root: &Path) -> Result<Value> {
         "genre": "Urban Scene",
         "spawned_urban_actors": spawned.len(),
         "streamed_cells_dispatched": cmds.dispatch_io.len(),
-        "registered_meshes": ctx.meshes.read().len(),
+        "registered_meshes": ctx.named_mesh_count(),
         "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0,
     }))
 }

@@ -53,10 +53,15 @@ impl Default for LandscapeToolState {
 
 /// Registers procedural Foliage meshes (`foliage_pine`, `foliage_bush`, `foliage_boulder`) into `EngineContext`.
 pub fn register_foliage_meshes(ctx: &EngineContext) {
-    let mut meshes = ctx.meshes.write();
-    meshes.entry("foliage_pine".into()).or_insert_with(make_pine_tree_mesh);
-    meshes.entry("foliage_bush".into()).or_insert_with(make_bush_mesh);
-    meshes.entry("foliage_boulder".into()).or_insert_with(make_boulder_mesh);
+    if !ctx.contains_mesh("foliage_pine") {
+        ctx.insert_mesh("foliage_pine", make_pine_tree_mesh());
+    }
+    if !ctx.contains_mesh("foliage_bush") {
+        ctx.insert_mesh("foliage_bush", make_bush_mesh());
+    }
+    if !ctx.contains_mesh("foliage_boulder") {
+        ctx.insert_mesh("foliage_boulder", make_boulder_mesh());
+    }
 }
 
 fn push_cone(verts: &mut Vec<Vertex>, indices: &mut Vec<u32>, base_y: f32, height: f32, radius: f32, segs: usize, color: [f32; 4]) {
@@ -128,7 +133,7 @@ pub fn apply_viewport_brush(
         LandscapeMode::Sculpt => {
             terrain.apply_brush(state.brush, wx, wz, state.radius, state.strength);
             let new_mesh = terrain.to_mesh();
-            ctx.meshes.write().insert("terrain".into(), new_mesh);
+            ctx.insert_mutable_mesh("terrain", new_mesh);
             true
         }
         LandscapeMode::Foliage => {
@@ -322,7 +327,7 @@ pub fn draw_landscape_controls(ui: &mut egui::Ui, state: &mut LandscapeToolState
             ui.add(egui::DragValue::new(&mut state.strength).speed(0.05).range(0.05..=2.0).prefix("Str:"));
             if ui.small_button("Flat").on_hover_text("Reset Terrain Flat").clicked() {
                 terrain.heights.fill(0.0);
-                ctx.meshes.write().insert("terrain".into(), terrain.to_mesh());
+                ctx.insert_mutable_mesh("terrain", terrain.to_mesh());
             }
             ui.separator();
         } else if state.mode == LandscapeMode::Foliage {

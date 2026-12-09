@@ -54,7 +54,7 @@ fn sync_runtime_scene_colliders(
 ) -> engine_physics::CollisionValidationReport {
     let report = {
         let world = ctx.world.read();
-        let meshes = ctx.meshes.read();
+        let meshes = ctx.asset_registry.read();
         let materials = ctx.materials.read();
         physics.sync_world_static_colliders_with_materials(&world, &meshes, &materials)
     };
@@ -317,8 +317,8 @@ impl StandaloneGame {
         ctx.reflection.write().sync_from_plugin_manager(&plugins);
 
         let terrain = Terrain::new("RuntimeTerrain", 36, 36, 0.8);
-        ctx.meshes.write().insert("terrain".into(), terrain.to_mesh());
-        ctx.meshes.write().insert("stairs".into(), blockout_stairs(2.4, 1.8, 3.6, 7));
+        ctx.insert_mesh("terrain", terrain.to_mesh());
+        ctx.insert_mesh("stairs", blockout_stairs(2.4, 1.8, 3.6, 7));
 
         // 1. Load Packaged Materials (game.materials.json)
         let mats_path = base_dir.join("game.materials.json");
@@ -337,9 +337,9 @@ impl StandaloneGame {
         if let Ok(text) = std::fs::read_to_string(&meshes_path) {
             if let Ok(custom_meshes) = serde_json::from_str::<BTreeMap<String, MeshData>>(&text) {
                 let count = custom_meshes.len();
-                let mut lib = ctx.meshes.write();
+                let mut reg = ctx.asset_registry.write();
                 for (name, md) in custom_meshes {
-                    lib.insert(name, md);
+                    reg.register_mesh(name, md, false);
                 }
                 ctx.logger.info("Runtime", format!("Loaded {} packaged custom/imported mesh(es)", count));
             }
@@ -534,12 +534,12 @@ impl StandaloneGame {
                                 }
                             }
                         }
-                        let mut meshes = ctx.meshes.write();
+                        let mut reg = ctx.asset_registry.write();
                         for md in bundle.meshes {
                             // Match exact editor mesh key format `Remy_<mesh.name>`
                             let key = format!("Remy_{}", md.name);
-                            meshes.insert(key.clone(), md.clone());
-                            meshes.insert(md.name.clone(), md.clone());
+                            reg.register_mutable_mesh(key.clone(), md.clone());
+                            reg.register_mutable_mesh(md.name.clone(), md.clone());
                             remy_parts.push((key, md));
                         }
                         remy_skel = Some(skel);
@@ -618,7 +618,7 @@ impl StandaloneGame {
                                     .collect()
                             };
                             let mut parts = Vec::new();
-                            let mut meshes = ctx.meshes.write();
+                            let mut reg = ctx.asset_registry.write();
                             for base_md in &bundle.meshes {
                                 // Match child's exact mesh_id (e.g. `Zombie_1_<mesh.name>`)
                                 let matched_key = child_mesh_keys
@@ -626,7 +626,7 @@ impl StandaloneGame {
                                     .find(|k| k.ends_with(&base_md.name))
                                     .cloned()
                                     .unwrap_or_else(|| format!("Zombie_{}_{}", z_idx + 1, base_md.name));
-                                meshes.insert(matched_key.clone(), base_md.clone());
+                                reg.register_mutable_mesh(matched_key.clone(), base_md.clone());
                                 parts.push((matched_key, base_md.clone()));
                             }
                             let (z_name, z_spawn) = {
@@ -1127,7 +1127,7 @@ impl ApplicationHandler for StandaloneGame {
                     } else {
                         let obstacles = engine_gameplay::collision::CharacterCollider::gather_world_obstacles(
                             &self.ctx.world.read(),
-                            &self.ctx.meshes.read(),
+                            &self.ctx.asset_registry.read(),
                         );
                         let col = engine_gameplay::collision::CharacterCollider::default()
                             .resolve(self.player_ctrl.position, &obstacles);
@@ -1828,8 +1828,8 @@ mod runtime_physics_tests {
             uv: [0.0, 0.0],
             color: [1.0; 4],
         };
-        ctx.meshes.write().insert(
-            "building_mesh".into(),
+        ctx.insert_mesh(
+            "building_mesh",
             MeshData::new(
                 "building_mesh",
                 vec![

@@ -253,7 +253,7 @@ pub fn build_visual_lab(ctx: &EngineContext, kind: VisualLabKind) -> LabBuildSum
             sp.add_point(Vec3::new(-12.0, 0.05, 4.0), 3.0, 0.0);
             sp.add_point(Vec3::new(0.0, 0.05, 6.0), 3.0, 0.0);
             sp.add_point(Vec3::new(12.0, 0.05, 4.0), 3.0, 0.0);
-            ctx.meshes.write().insert("temporal_track".into(), sp.extrude_ribbon_mesh(24, 0.05));
+            ctx.insert_mesh("temporal_track", sp.extrude_ribbon_mesh(24, 0.05));
             w.spawn(Entity::new("Temporal_Track").with_class("SplineMesh").with_mesh("temporal_track", "M_Asphalt_Road"));
         }
         VisualLabKind::MaterialLaboratory | VisualLabKind::OpenWorldVisualBenchmark => {}

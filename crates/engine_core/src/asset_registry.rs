@@ -190,6 +190,100 @@ impl AssetRegistry {
         handle
     }
 
+    /// Registers a dedicated mutable/dynamic mesh (e.g. skinned character, sculpted terrain, edited geometry).
+    /// Always pinned and excluded from `hash_to_mesh` deduplication so in-place updates never alias shared assets.
+    pub fn register_mutable_mesh(&mut self, name: impl Into<String>, mesh: MeshData) -> MeshHandle {
+        let name = name.into();
+        if let Some(old_h) = self.name_to_mesh.remove(&name) {
+            if !self.name_to_mesh.values().any(|&v| v == old_h) {
+                self.remove_mesh_by_handle(old_h);
+            }
+        }
+        let hash = ContentHash::for_mesh(&mesh);
+        let ram_bytes = Self::estimate_mesh_bytes(&mesh);
+        let entry = MeshAssetEntry {
+            name: name.clone(),
+            asset_id: hash.to_asset_id(),
+            content_hash: hash,
+            data: Arc::new(mesh),
+            ram_bytes,
+            last_used_frame: self.current_frame,
+            pinned: true,
+        };
+        let handle = self.meshes.insert(entry);
+        self.name_to_mesh.insert(name, handle);
+        self.used_ram_bytes = self.used_ram_bytes.saturating_add(ram_bytes);
+        self.misses += 1;
+        handle
+    }
+
+    /// Copy-on-write mutable access to a named mesh. If other deduplicated names share this handle,
+    /// detaches a private entry for `name` before invoking `f`, preserving all other aliases.
+    pub fn with_mesh_mut(&mut self, name: &str, f: impl FnOnce(&mut MeshData)) -> bool {
+        let Some(&handle) = self.name_to_mesh.get(name) else {
+            return false;
+        };
+        let alias_count = self.name_to_mesh.values().filter(|&&v| v == handle).count();
+        let target_handle = if alias_count > 1 {
+            let cloned = match self.meshes.get(handle) {
+                Some(e) => (*e.data).clone(),
+                None => return false,
+            };
+            self.register_mutable_mesh(name, cloned)
+        } else {
+            if let Some(e) = self.meshes.get(handle) {
+                self.hash_to_mesh.remove(&e.content_hash);
+            }
+            handle
+        };
+        if let Some(entry) = self.meshes.get_mut(target_handle) {
+            let old_bytes = entry.ram_bytes;
+            let mesh_mut = Arc::make_mut(&mut entry.data);
+            f(mesh_mut);
+            let new_bytes = Self::estimate_mesh_bytes(mesh_mut);
+            entry.ram_bytes = new_bytes;
+            entry.last_used_frame = self.current_frame;
+            self.used_ram_bytes = self
+                .used_ram_bytes
+                .saturating_sub(old_bytes)
+                .saturating_add(new_bytes);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn contains_mesh(&self, name: &str) -> bool {
+        self.name_to_mesh.contains_key(name)
+    }
+
+    pub fn named_mesh_count(&self) -> usize {
+        self.name_to_mesh.len()
+    }
+
+    pub fn mesh_names(&self) -> Vec<String> {
+        self.name_to_mesh.keys().cloned().collect()
+    }
+
+    pub fn iter_named_meshes(&self) -> Vec<(String, Arc<MeshData>)> {
+        self.name_to_mesh
+            .iter()
+            .filter_map(|(k, &h)| self.meshes.get(h).map(|e| (k.clone(), Arc::clone(&e.data))))
+            .collect()
+    }
+
+    /// Removes a name mapping and frees the underlying mesh only if no other alias references it.
+    pub fn remove_mesh_by_name(&mut self, name: &str) -> bool {
+        if let Some(h) = self.name_to_mesh.remove(name) {
+            if !self.name_to_mesh.values().any(|&v| v == h) {
+                self.remove_mesh_by_handle(h);
+            }
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn lookup_mesh_handle(&self, name: &str) -> Option<MeshHandle> {
         self.name_to_mesh.get(name).copied()
     }
