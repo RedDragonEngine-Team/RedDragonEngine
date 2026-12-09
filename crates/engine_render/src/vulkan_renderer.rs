@@ -73,20 +73,6 @@ pub(crate) struct ObjectPush {
     emissive_flags: [f32; 4],
 }
 
-#[allow(dead_code)]
-pub(crate) struct DrawItem {
-    entity_id: engine_core::world::EntityId,
-    mesh_name: String,
-    mat_name: String,
-    model: Mat4,
-    color: [f32; 4],
-    pbr_params: [f32; 4],
-    emissive_flags: [f32; 4],
-    world_center: glam::Vec3,
-    world_radius: f32,
-    translucent: bool,
-}
-
 /// Extracts 6 Gribb-Hartmann frustum planes from a Vulkan `view_proj` matrix for fast sphere culling.
 pub(crate) fn extract_frustum_planes(vp: Mat4) -> [glam::Vec4; 6] {
     let r0 = vp.row(0);

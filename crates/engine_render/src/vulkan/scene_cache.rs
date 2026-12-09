@@ -96,7 +96,8 @@ pub struct RenderSceneCache {
     // ── Mandato 11E Persistent Incremental Scene State ──
     pub synced_world_revision: u64,
     pub synced_entity_count: usize,
-    pub synced_material_count: usize,
+    pub synced_material_revision: u64,
+    pub synced_mesh_version: u64,
     pub synced_mesh_cache_len: usize,
     pub cached_lights: PersistentLightScene,
     /// Per-mesh local `(center, radius)` computed ONCE per unique mesh name (eliminates millions of vertex AABB loops!).

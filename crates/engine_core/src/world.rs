@@ -375,6 +375,9 @@ pub struct Entity {
     /// Optional UE5 Level Sequence / Cutscene Component (AutoPlay, Dialogue, Duration).
     #[serde(default)]
     pub cutscene: Option<CutsceneComponent>,
+    /// Compact O(1) functional capability bitmask (`Damageable`, `Interactable`, `Drivable`, etc., Mandato 12 §11).
+    #[serde(default)]
+    pub capabilities: crate::capabilities::CapabilitySet,
     /// Extensible decoupled component bag (Physics, Light, Audio, Script, Dialogue, Plugin data...).
     pub components: BTreeMap<String, Value>,
 }
@@ -398,8 +401,20 @@ impl Entity {
             persistent_id: None,
             persistence_policy: crate::persistence_id::PersistencePolicy::Persistent,
             cutscene: None,
+            capabilities: crate::capabilities::CapabilitySet::default(),
             components: BTreeMap::new(),
         }
+    }
+
+    #[inline]
+    pub fn with_capability(mut self, flag: u32) -> Self {
+        self.capabilities.insert(flag);
+        self
+    }
+
+    #[inline]
+    pub fn has_capability(&self, flag: u32) -> bool {
+        self.capabilities.contains(flag)
     }
 
     pub fn with_persistent_id(mut self, pid: crate::persistence_id::PersistentId) -> Self {
@@ -988,8 +1003,9 @@ impl World {
     /// can be hydrated/mutated alongside entity transforms in a single pass with zero serde copies!
     #[inline]
     pub fn split_entities_and_typed(&mut self) -> (&mut BTreeMap<EntityId, Entity>, &mut TypedComponentRegistry) {
-        // Any entity transform might be updated by caller; mark matrix cache dirty while preserving typed columns
+        // Any entity transform might be updated by caller; mark matrix cache & render journal dirty while preserving typed columns
         self.accel.get_mut().world_matrices.clear();
+        self.render_journal.get_mut().mark_full_rebuild();
         (&mut self.entities, &mut self.typed_components)
     }
 
@@ -997,7 +1013,19 @@ impl World {
     pub fn get_mut(&mut self, id: EntityId) -> Option<&mut Entity> {
         if self.entities.contains_key(&id) {
             self.bump_entity_revision(id);
-            self.accel.get_mut().mark_entity_dirty(id);
+            let accel = self.accel.get_mut();
+            accel.mark_entity_dirty(id);
+            if accel.built && accel.children_of.contains_key(&id) {
+                // Propagate dirty render mark to descendants in case parent transform/visibility changes (Mandato 12 §44)
+                let mut stack = accel.children_of.get(&id).cloned().unwrap_or_default();
+                let journal = self.render_journal.get_mut();
+                while let Some(child) = stack.pop() {
+                    journal.mark_dirty(child);
+                    if let Some(gc) = accel.children_of.get(&child) {
+                        stack.extend(gc.iter().copied());
+                    }
+                }
+            }
             self.entities.get_mut(&id)
         } else {
             None
@@ -1015,6 +1043,16 @@ impl World {
             let accel = self.accel.get_mut();
             if accel.built && accel.indexed_len == self.entities.len() {
                 accel.invalidate_matrix_subtree(id);
+                if let Some(children) = accel.children_of.get(&id) {
+                    let mut stack = children.clone();
+                    let journal = self.render_journal.get_mut();
+                    while let Some(child) = stack.pop() {
+                        journal.mark_dirty(child);
+                        if let Some(gc) = accel.children_of.get(&child) {
+                            stack.extend(gc.iter().copied());
+                        }
+                    }
+                }
             }
         }
         true
@@ -1402,5 +1440,23 @@ mod world_accel_tests {
         let found = w.find_by_name("AlphaEntity").expect("must find AlphaEntity despite collision");
         assert_eq!(found.id, a);
         assert_eq!(found.name, "AlphaEntity");
+    }
+
+    #[test]
+    fn render_change_journal_propagates_parent_transform_to_descendants() {
+        let mut w = World::new("JournalHierarchy");
+        let parent = w.spawn(Entity::new("ParentRoot").with_transform(Transform::from_xyz(0.0, 0.0, 0.0)));
+        let mut child_ent = Entity::new("ChildNode").with_transform(Transform::from_xyz(1.0, 0.0, 0.0));
+        child_ent.parent = Some(parent);
+        let child = w.spawn(child_ent);
+        w.prepare_indexes();
+        let _ = w.drain_render_journal(); // clear initial spawn journal
+
+        assert!(w.set_transform(parent, Transform::from_xyz(5.0, 0.0, 0.0)));
+        let (dirty, removed, full) = w.drain_render_journal();
+        assert!(!full);
+        assert!(removed.is_empty());
+        assert!(dirty.contains(&parent), "parent must be marked dirty");
+        assert!(dirty.contains(&child), "descendant must be marked dirty when parent moves");
     }
 }
