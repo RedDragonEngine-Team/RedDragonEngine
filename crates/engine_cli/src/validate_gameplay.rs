@@ -246,6 +246,12 @@ fn verify_user_project_all_11_scenarios(
     let kick_node = player
         .request_melee_input(ComboInputKind::KickOrSpecial, &unarmed_combo)
         .expect("Bare-handed kick must start");
+    ensure!(
+        kick_node != punch_node,
+        "Bare-handed kick ('{}') must resolve to a distinct attack node from punch ('{}')",
+        kick_node,
+        punch_node
+    );
 
     // --- SCENARIO 2: Pickup & Equip Electric Guitar purely from `Content/Data/items.json` ---
     let primary_wpn_placement = item_catalog
