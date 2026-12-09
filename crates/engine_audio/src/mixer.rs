@@ -390,6 +390,16 @@ impl LiveAudioMixer {
         let mut prev_r = st.lpf_prev_r;
         let mut spec_accum = [0.0_f32; 8];
 
+        // Voice promotion runs after the block. The active set can only shrink while
+        // mixing, so avoid scanning every inactive slot for every output sample.
+        let mut active_slots = [0; MAX_RT_VOICES];
+        let mut active_len = 0;
+        for (index, voice) in st.voices.iter().enumerate() {
+            if voice.active {
+                active_slots[active_len] = index;
+                active_len += 1;
+            }
+        }
         let voices = &mut st.voices;
         let bus_low_eq = &mut st.bus_low_eq;
         let bus_high_eq = &mut st.bus_high_eq;
@@ -401,7 +411,8 @@ impl LiveAudioMixer {
             let mut bus_l = [0.0_f32; AudioBus::COUNT];
             let mut bus_r = [0.0_f32; AudioBus::COUNT];
 
-            for v in voices.iter_mut() {
+            for &index in &active_slots[..active_len] {
+                let v = &mut voices[index];
                 if !v.active || v.left.is_empty() {
                     continue;
                 }
