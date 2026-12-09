@@ -279,6 +279,7 @@ impl Drop for VulkanRenderer {
             self.device.free_memory(self.skin_ubo.memory, None);
 
             self.device.destroy_pipeline(self.shadow_pipeline, None);
+            self.device.destroy_pipeline(self.shadow_masked_pipeline, None);
             self.device.destroy_pipeline_layout(self.shadow_pipeline_layout, None);
             self.device.destroy_framebuffer(self.shadow_framebuffer, None);
             self.device.destroy_render_pass(self.shadow_render_pass, None);

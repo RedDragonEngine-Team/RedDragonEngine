@@ -146,15 +146,24 @@ fn projected_uv_pixel(
     image_width: u32,
     image_height: u32,
 ) -> anyhow::Result<(u32, u32)> {
-    anyhow::ensure!(image_width > 8 && image_height > 8, "alpha-cutout capture is too small");
-    let forward = (camera.target - camera.position).normalize_or_zero();
-    let right = forward.cross(camera.up).normalize_or_zero();
-    let up = right.cross(forward).normalize_or_zero();
-    let world_point = Vec3::new(
+    let point = Vec3::new(
         (uv[0] * 2.0 - 1.0) * ALPHA_CUTOUT_HALF_EXTENTS[0],
         (uv[1] * 2.0 - 1.0) * ALPHA_CUTOUT_HALF_EXTENTS[1],
         0.18,
     );
+    projected_world_pixel(camera, point, image_width, image_height)
+}
+
+fn projected_world_pixel(
+    camera: &Camera,
+    world_point: Vec3,
+    image_width: u32,
+    image_height: u32,
+) -> anyhow::Result<(u32, u32)> {
+    anyhow::ensure!(image_width > 8 && image_height > 8, "alpha-cutout capture is too small");
+    let forward = (camera.target - camera.position).normalize_or_zero();
+    let right = forward.cross(camera.up).normalize_or_zero();
+    let up = right.cross(forward).normalize_or_zero();
     let relative = world_point - camera.position;
     let depth = relative.dot(forward);
     anyhow::ensure!(depth > 0.0, "alpha-cutout sample point is behind the camera");
@@ -236,6 +245,27 @@ fn alpha_cutout_capture_metrics(
         "min_required_rgb_distance": 24.0,
         "passed": rgb_delta >= 24.0 && shows_front && shows_backing,
     }))
+}
+
+fn capture_cutout_raster(
+    renderer: &mut VulkanRenderer,
+    ctx: &EngineContext,
+    camera: &Camera,
+    path: &std::path::Path,
+) -> anyhow::Result<()> {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(err.into()),
+    }
+    renderer.request_screenshot_png(ctx, path)?;
+    for _ in 0..24 {
+        renderer.render_frame(ctx, camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        if path.exists() {
+            return Ok(());
+        }
+    }
+    anyhow::bail!("Raster screenshot did not complete: {}", path.display())
 }
 
 fn register_showcase_materials(ctx: &EngineContext) {
@@ -1182,19 +1212,7 @@ impl ShowcaseApp {
         ] {
             renderer.render_path_mode = mode;
             let path = out_dir.join(file);
-            match std::fs::remove_file(&path) {
-                Ok(()) => {}
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-                Err(err) => return Err(err.into()),
-            }
-            renderer.request_screenshot_png(&self.ctx, &path)?;
-            for _ in 0..24 {
-                renderer.render_frame(&self.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
-                if path.exists() {
-                    break;
-                }
-            }
-            anyhow::ensure!(path.exists(), "Raster screenshot did not complete: {}", path.display());
+            capture_cutout_raster(renderer, &self.ctx, &camera, &path)?;
             let mut pixels = alpha_cutout_capture_metrics(&path, &camera, Some(raster_extent))?;
             if mode == RenderPathMode::GpuDrivenInstanced {
                 let draws = renderer.gpu_driven_pass.as_ref().map_or(0, |pass| pass.last_vulkan_draw_calls);
@@ -1229,6 +1247,69 @@ impl ShowcaseApp {
             "Production RTX did not reject any alpha-masked candidate intersections"
         );
 
+        // A grazing light moves the shadow away from the caster in this camera.
+        // Capture the same receiver twice, changing only the cutoff for the control.
+        // Keep checker cells wider than the shadow filter footprint in the atlas.
+        let shadow_scale = 4.0;
+        let shadow_camera = Camera { position: camera.position * shadow_scale, ..camera.clone() };
+        let mut shadow_world = World::default();
+        let mut receiver = Entity::new("AlphaCutoutShadowReceiver").with_mesh(mesh_name, backing_name);
+        receiver.transform.scale = Vec3::new(5.5 * shadow_scale, 3.0 * shadow_scale, 1.0);
+        shadow_world.spawn(receiver);
+        let mut caster = Entity::new("AlphaCutoutShadowCaster").with_mesh(mesh_name, cutout_name);
+        let caster_height = 2.0 * shadow_scale;
+        caster.transform.position.z = caster_height;
+        caster.transform.scale = Vec3::new(shadow_scale, shadow_scale, 1.0);
+        shadow_world.spawn(caster);
+        let to_sun = Vec3::new(0.85, 0.0, 0.52).normalize();
+        let mut sun = Entity::new("AlphaCutoutShadowSun");
+        sun.transform.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, -to_sun);
+        sun.light = Some(LightComponent {
+            kind: LightKind::Directional,
+            color: [1.0; 3],
+            intensity: 3.2,
+            cast_shadows: true,
+            radius: 100.0,
+            inner_cone_deg: 25.0,
+            outer_cone_deg: 45.0,
+            rect_width: 1.0,
+            rect_height: 1.0,
+        });
+        shadow_world.spawn(sun);
+        *self.ctx.world.write() = shadow_world;
+        renderer.settings.rtx_production_mode = RtxProductionMode::Raster;
+        renderer.render_path_mode = RenderPathMode::TraditionalCpu;
+        let masked_shadow_path = out_dir.join("alpha_cutout_shadow_masked.png");
+        let solid_shadow_path = out_dir.join("alpha_cutout_shadow_solid_control.png");
+        capture_cutout_raster(renderer, &self.ctx, &shadow_camera, &masked_shadow_path)?;
+        {
+            let mut materials = self.ctx.materials.write();
+            materials.get_mut(cutout_name).expect("fixture material").alpha_cutoff = 0.0;
+        }
+        capture_cutout_raster(renderer, &self.ctx, &shadow_camera, &solid_shadow_path)?;
+
+        let shadow_center = Vec3::Z * caster_height - to_sun * (caster_height / to_sun.z);
+        let shadow_hole = shadow_center + Vec3::Y * (2.0 * shadow_scale / ALPHA_CUTOUT_GRID as f32);
+        let receiver_samples = |path: &std::path::Path| -> anyhow::Result<[f64; 2]> {
+            let image = image::open(path)?.into_rgba8();
+            let measure = |point| -> anyhow::Result<f64> {
+                let pixel = projected_world_pixel(&shadow_camera, point, image.width(), image.height())?;
+                let [r, g, b] = mean_rgb_patch(&image, pixel);
+                Ok(0.2126 * r + 0.7152 * g + 0.0722 * b)
+            };
+            Ok([measure(shadow_center)?, measure(shadow_hole)?])
+        };
+        let [masked_solid, masked_hole] = receiver_samples(&masked_shadow_path)?;
+        let [control_solid, control_hole] = receiver_samples(&solid_shadow_path)?;
+        let hole_gain = masked_hole - control_hole;
+        // The wider ambient shadow filter can brighten the opaque cell too.
+        // Direct light must increase much more at the opening.
+        let solid_change = (masked_solid - control_solid).abs();
+        anyhow::ensure!(
+            hole_gain > 24.0 && hole_gain > 3.0 * solid_change,
+            "Raster shadow cutoff did not selectively light the hole: masked=({masked_solid}, {masked_hole}), control=({control_solid}, {control_hole})"
+        );
+
         let report = json!({
             "command": "cargo run --release -p dragon_graphics_ultimate -- --mandato21-alpha-cutout",
             "gpu_name": renderer.gpu_name,
@@ -1239,6 +1320,18 @@ impl ShowcaseApp {
             "opaque_backing_rgba": [9, 184, 240, 255],
             "raster": raster_results[0],
             "raster_instanced": raster_results[1],
+            "raster_shadow": {
+                "masked_capture": masked_shadow_path,
+                "solid_control_capture": solid_shadow_path,
+                "masked_solid_cell": masked_solid,
+                "masked_hole_cell": masked_hole,
+                "control_solid_cell": control_solid,
+                "control_hole_cell": control_hole,
+                "hole_gain": hole_gain,
+                "solid_cell_absolute_change": solid_change,
+                "measurement": "luma of encoded RGB, 0 to 255",
+                "passed": true,
+            },
             "production_rtx": {
                 "pixels": rtx_pixels,
                 "gpu_rejected_alpha_candidates": rtx_metrics.gpu_rejected_alpha_candidates,

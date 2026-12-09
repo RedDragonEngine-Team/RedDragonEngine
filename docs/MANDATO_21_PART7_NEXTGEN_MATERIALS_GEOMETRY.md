@@ -60,9 +60,13 @@ Le immagini RT sono caricate dagli stessi percorsi sorgente dei materiali e poss
 
 Raster e RTX moltiplicano opacità del materiale, alpha del vertice e alpha della texture tramite la stessa funzione WGSL. Raster applica il cutoff del materiale sia con i draw tradizionali sia con le istanze GPU. Il caricamento PBR conserva in RGBA8 le sorgenti con pixel parzialmente o totalmente trasparenti. Le sorgenti opache restano idonee per BC1.
 
-Su RTX 3060 la suite `--mandato21-alpha-cutout` ha distinto il piano rosso dal fondale blu in tutte e tre le catture. Il cutoff 0,65 scarta le celle con alpha 140/255, che supererebbero la soglia Raster legacy. Raster con istanze GPU ha emesso due draw. Production RTX ha scartato 157.729 candidati alpha. Restano da verificare le ombre Raster delle superfici mascherate, la copertura alpha a distanza e la vegetazione animata.
+Su RTX 3060 la suite `--mandato21-alpha-cutout` ha distinto il piano rosso dal fondale blu in tutte e tre le catture. Il cutoff 0,65 scarta le celle con alpha 140/255, che supererebbero la soglia Raster legacy. Raster con istanze GPU ha emesso due draw. Production RTX ha scartato 157.729 candidati alpha.
+
+Il passaggio delle ombre Raster usa la stessa formula alpha e lo stesso albedo del passaggio colore per i materiali `Masked`. I materiali opachi mantengono il percorso con il solo vertex shader. La prova con luce radente ha misurato un aumento di 128,7 punti di luma su 255 al centro dell'apertura rispetto al controllo con cutoff zero. Al centro della cella opaca la variazione è di 13,0 punti per effetto del filtraggio delle ombre circostanti. Restano da verificare la copertura alpha a distanza e la vegetazione animata.
 
 [Report](benchmarks/mandato21_alpha_cutout/alpha_cutout_visibility_report.json) · [Raster](benchmarks/mandato21_alpha_cutout/alpha_cutout_raster.png) · [Raster con istanze GPU](benchmarks/mandato21_alpha_cutout/alpha_cutout_raster_instanced.png) · [Production RTX](benchmarks/mandato21_alpha_cutout/alpha_cutout_production_rtx.png).
+
+[Ombra con maschera](benchmarks/mandato21_alpha_cutout/alpha_cutout_shadow_masked.png) · [Controllo con ombra piena](benchmarks/mandato21_alpha_cutout/alpha_cutout_shadow_solid_control.png).
 
 `cargo test -p engine_render --release --lib` ha superato tutti i 55 test. La suite si ripete con `cargo run --release -p dragon_graphics_ultimate -- --mandato21-alpha-cutout`.
 

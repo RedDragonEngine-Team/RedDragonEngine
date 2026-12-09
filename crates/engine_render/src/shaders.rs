@@ -1220,7 +1220,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     return vec4<f32>(color, alpha);
 }
-"#, include_str!("material_brdf.wgsl"));
+"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"));
 
 /// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
 pub const SKY_WGSL: &str = r#"
@@ -1418,10 +1418,11 @@ fn fs_prerendered(in: PreOut) -> FragOut {
 }
 "#;
 
-/// Depth-only Vulkan Shadow Map vertex shader.
-pub const SHADOW_WGSL: &str = r#"
+/// Vulkan depth shaders for opaque and alpha masked shadow casters.
+pub const SHADOW_WGSL: &str = concat!(r#"
 struct ShadowPush {
     light_mvp: mat4x4<f32>,
+    alpha_params: vec4<f32>, // x=opacity, y=cutoff
 };
 var<immediate> spc: ShadowPush;
 
@@ -1436,7 +1437,29 @@ struct VsIn {
 fn vs_shadow(in: VsIn) -> @builtin(position) vec4<f32> {
     return spc.light_mvp * vec4<f32>(in.pos, 1.0);
 }
-"#;
+
+struct MaskedShadowVertex {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) alpha: f32,
+};
+
+@group(0) @binding(3) var shadow_albedo: texture_2d<f32>;
+@group(0) @binding(4) var shadow_albedo_sampler: sampler;
+
+@vertex
+fn vs_shadow_masked(in: VsIn) -> MaskedShadowVertex {
+    return MaskedShadowVertex(spc.light_mvp * vec4<f32>(in.pos, 1.0), in.uv, in.color.a);
+}
+
+@fragment
+fn fs_shadow_masked(in: MaskedShadowVertex) {
+    let tex_alpha = textureSample(shadow_albedo, shadow_albedo_sampler, in.uv).a;
+    if (material_surface_alpha(spc.alpha_params.x, in.alpha, tex_alpha) < spc.alpha_params.y) {
+        discard;
+    }
+}
+"#, include_str!("material_alpha.wgsl"));
 
 /// Native Vulkan egui UI overlay shader (renders the Unreal-style Editor UI directly on Vulkan).
 pub const EGUI_WGSL: &str = r#"
@@ -1493,7 +1516,9 @@ mod tests {
         assert!(!uvs.is_empty() && !ufs.is_empty());
 
         let svs = compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow", naga::ShaderStage::Vertex).unwrap();
-        assert!(!svs.is_empty());
+        let masked_vs = compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow_masked", naga::ShaderStage::Vertex).unwrap();
+        let masked_fs = compile_wgsl_to_spirv(SHADOW_WGSL, "fs_shadow_masked", naga::ShaderStage::Fragment).unwrap();
+        assert!(!svs.is_empty() && !masked_vs.is_empty() && !masked_fs.is_empty());
 
         let sky_v = compile_wgsl_to_spirv(SKY_WGSL, "vs_sky", naga::ShaderStage::Vertex).unwrap();
         let sky_f = compile_wgsl_to_spirv(SKY_WGSL, "fs_sky", naga::ShaderStage::Fragment).unwrap();

@@ -210,6 +210,7 @@ impl VulkanRenderer {
             );
             self.material_textures.insert(material_name.to_string(), (img_vk, mem_vk, view_vk, ds));
         }
+        self.shadow_cache.invalidate_all();
         Ok(())
     }
 
@@ -563,6 +564,9 @@ impl VulkanRenderer {
                     bound_count += 1;
                 }
             }
+            if descriptor_work {
+                self.shadow_cache.invalidate_all();
+            }
             Ok(bound_count)
         }
     }
@@ -624,6 +628,7 @@ impl VulkanRenderer {
                 &[],
             );
         }
+        self.shadow_cache.invalidate_all();
         Ok(())
     }
 
