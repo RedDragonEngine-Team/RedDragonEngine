@@ -20,6 +20,7 @@ mod class_picker;
 mod combat_editor;
 mod docking;
 mod export_dialog;
+mod enhanced_input_editor;
 mod gizmo;
 mod import_dialog;
 mod landscape_tools;
