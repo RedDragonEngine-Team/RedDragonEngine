@@ -28,7 +28,7 @@ pub fn run_audio_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     let t_total = Instant::now();
 
     // 1. RT Block Mixing Benchmark (64 active + 32 virtualized voices, 512-frame blocks)
-    let mixer = LiveAudioMixer::start();
+    let mixer = LiveAudioMixer::start_headless();
     let buf = StereoBuffer::from_mono(vec![0.15; 44_100], 44_100);
     for i in 0..96 {
         mixer.push_voice_ex(
@@ -39,9 +39,12 @@ pub fn run_audio_benchmarks(out_path: Option<&Path>) -> Result<Value> {
             0.4,
             1.0,
             (i % 200) as u8,
-            false,
+            true,
             None,
         );
+    }
+    for _ in 0..20 {
+        let _ = mixer.render_offline_block(512);
     }
     let mut block_us = Vec::with_capacity(200);
     for _ in 0..200 {

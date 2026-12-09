@@ -5,7 +5,7 @@
 //! - Deferred voice retirement queue (`retired_voices`) drained on non-RT threads
 //! - Priority-based voice stealing + cursor-preserving voice virtualization
 //! - Real-time per-bus 3-band EQ, saturation, Aux Reverb Tank, Aux Delay Line & sidechain ducking
-//! - Lock-free atomic telemetry (`callback_us_avg`, `callback_us_max`, `underruns`, 8-band spectrum)
+//! - Lock-free atomic telemetry (callback duration, deadline misses, backend errors, and spectrum)
 //! - Runtime output device hot-swap & automatic `NullHeadless` fallback
 
 use crate::device::{select_output_device, AudioBackendStatus};
@@ -23,11 +23,15 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::path::Path;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::mpsc::{self, SyncSender};
 use std::sync::Arc;
+use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 pub const MAX_RT_VOICES: usize = 64;
+const MAX_VIRTUAL_VOICES: usize = 128;
+const RETIREMENT_CAPACITY: usize = MAX_RT_VOICES;
 
 struct PlayingVoice {
     active: bool,
@@ -61,19 +65,6 @@ impl Default for PlayingVoice {
     }
 }
 
-struct VirtualVoice {
-    left: Vec<f32>,
-    right: Vec<f32>,
-    cursor_f: f32,
-    pitch_rate: f32,
-    gain_l: f32,
-    gain_r: f32,
-    bus: AudioBus,
-    priority: u8,
-    looping: bool,
-    tag: Option<String>,
-}
-
 /// Lock-free atomic real-time audio telemetry (§21).
 #[derive(Default)]
 pub struct AudioRtTelemetry {
@@ -81,6 +72,7 @@ pub struct AudioRtTelemetry {
     pub callback_us_last: AtomicU64,
     pub callback_us_max: AtomicU64,
     pub underruns: AtomicU64,
+    pub backend_errors: AtomicU64,
     pub active_voices: AtomicU32,
     pub virtual_voices: AtomicU32,
     pub spectrum_bands: [AtomicU32; 8],
@@ -97,6 +89,7 @@ impl AudioRtTelemetry {
             callback_us_last: self.callback_us_last.load(Ordering::Relaxed),
             callback_us_max: self.callback_us_max.load(Ordering::Relaxed),
             underruns: self.underruns.load(Ordering::Relaxed),
+            backend_errors: self.backend_errors.load(Ordering::Relaxed),
             active_voices: self.active_voices.load(Ordering::Relaxed),
             virtual_voices: self.virtual_voices.load(Ordering::Relaxed),
             spectrum_bands: bands,
@@ -110,6 +103,8 @@ pub struct AudioTelemetrySnapshot {
     pub callback_us_last: u64,
     pub callback_us_max: u64,
     pub underruns: u64,
+    #[serde(default)]
+    pub backend_errors: u64,
     pub active_voices: u32,
     pub virtual_voices: u32,
     pub spectrum_bands: [f32; 8],
@@ -117,8 +112,9 @@ pub struct AudioTelemetrySnapshot {
 
 struct MixerSharedState {
     voices: Vec<PlayingVoice>,
-    virtual_voices: Vec<VirtualVoice>,
-    retired_buffers: Vec<(Vec<f32>, Vec<f32>)>,
+    virtual_voices: Vec<PlayingVoice>,
+    retired_voices: Vec<PlayingVoice>,
+    output_rate: u32,
     rack: SubmixBusRack,
     snapshots: SnapshotBlender,
     bus_low_eq: [RtBiquad; AudioBus::COUNT],
@@ -129,6 +125,26 @@ struct MixerSharedState {
     peak_r: f32,
     lpf_prev_l: f32,
     lpf_prev_r: f32,
+}
+
+struct AudioOutput {
+    name: String,
+    failed: Arc<AtomicBool>,
+}
+
+impl AudioOutput {
+    fn status(&self) -> AudioBackendStatus {
+        if self.failed.load(Ordering::Relaxed) {
+            AudioBackendStatus::NullHeadlessFallback
+        } else {
+            AudioBackendStatus::HardwareActive
+        }
+    }
+}
+
+struct SwitchOutput {
+    preferred_name: Option<String>,
+    done: SyncSender<AudioBackendStatus>,
 }
 
 fn scaled_impact_mix(intensity: f32) -> Option<(f32, f32)> {
@@ -143,30 +159,59 @@ fn scaled_impact_mix(intensity: f32) -> Option<(f32, f32)> {
 pub struct LiveAudioMixer {
     state: Arc<Mutex<MixerSharedState>>,
     telemetry: Arc<AudioRtTelemetry>,
+    /// Stable source rate for procedural PCM and raw voices, across device switches.
     pub sample_rate: u32,
-    backend_status: Mutex<AudioBackendStatus>,
-    active_device_name: Mutex<String>,
-    stream_holder: Mutex<Option<cpal::Stream>>,
+    output: Arc<Mutex<Option<AudioOutput>>>,
+    output_commands: Option<SyncSender<SwitchOutput>>,
+    output_owner: Option<JoinHandle<()>>,
 }
 
-// SAFETY: Every field except `stream_holder` (`cpal::Stream`) is natively `Send + Sync`.
-// `stream_holder` is wrapped in a `parking_lot::Mutex` and is only accessed on open/reopen/drop,
-// never from the real-time audio callback (which only touches `Arc<Mutex<MixerSharedState>>` via
-// non-blocking `try_lock()` and atomic `Arc<AudioRtTelemetry>`).
-unsafe impl Send for LiveAudioMixer {}
-unsafe impl Sync for LiveAudioMixer {}
+impl Drop for LiveAudioMixer {
+    fn drop(&mut self) {
+        // Closing the queue wakes the owner, which destroys its local Stream.
+        drop(self.output_commands.take());
+        if let Some(owner) = self.output_owner.take() {
+            let _ = owner.join();
+        }
+    }
+}
 
 impl LiveAudioMixer {
     pub fn start() -> Arc<Self> {
+        Self::start_inner(true)
+    }
+
+    /// Create a deterministic offline mixer without opening an audio device.
+    pub fn start_headless() -> Arc<Self> {
+        Self::start_inner(false)
+    }
+
+    fn start_inner(hardware: bool) -> Arc<Self> {
+        let output = Arc::new(Mutex::new(None));
+        let mut mixer = Self {
+            state: Arc::new(Mutex::new(Self::initial_state())),
+            telemetry: Arc::new(AudioRtTelemetry::default()),
+            sample_rate: 44_100,
+            output,
+            output_commands: None,
+            output_owner: None,
+        };
+        if hardware {
+            mixer.start_output_owner();
+        }
+        Arc::new(mixer)
+    }
+
+    fn initial_state() -> MixerSharedState {
         let mut voices = Vec::with_capacity(MAX_RT_VOICES);
         for _ in 0..MAX_RT_VOICES {
             voices.push(PlayingVoice::default());
         }
-        let telemetry = Arc::new(AudioRtTelemetry::default());
-        let state = Arc::new(Mutex::new(MixerSharedState {
+        MixerSharedState {
             voices,
-            virtual_voices: Vec::with_capacity(64),
-            retired_buffers: Vec::with_capacity(32),
+            virtual_voices: Vec::with_capacity(MAX_VIRTUAL_VOICES),
+            retired_voices: Vec::with_capacity(RETIREMENT_CAPACITY),
+            output_rate: 44_100,
             rack: SubmixBusRack::default(),
             snapshots: SnapshotBlender::default(),
             bus_low_eq: [RtBiquad::default(); AudioBus::COUNT],
@@ -177,84 +222,117 @@ impl LiveAudioMixer {
             peak_r: 0.0,
             lpf_prev_l: 0.0,
             lpf_prev_r: 0.0,
-        }));
+        }
+    }
 
-        let (sample_rate, status, dev_name, stream_opt) =
-            Self::open_stream(None, Arc::clone(&state), Arc::clone(&telemetry));
+    fn start_output_owner(&mut self) {
+        let (commands, requests) = mpsc::sync_channel::<SwitchOutput>(0);
+        let (ready, initial_rate) = mpsc::sync_channel(1);
+        let state = Arc::clone(&self.state);
+        let telemetry = Arc::clone(&self.telemetry);
+        let output = Arc::clone(&self.output);
+        if let Ok(owner) = thread::Builder::new().name("rde-audio-output".into()).spawn(move || {
+            // CPAL's platform Stream is !Send + !Sync. It never leaves this thread.
+            let mut stream = Self::open_stream(None, &state, &telemetry, &output, None);
+            let source_rate = state.lock().output_rate;
+            let _ = ready.send(source_rate);
+            for request in requests {
+                // Stop the previous callback before reconfiguring shared DSP state.
+                drop(stream.take());
+                stream = Self::open_stream(
+                    request.preferred_name.as_deref(), &state, &telemetry, &output, Some(source_rate),
+                );
+                let status = output.lock().as_ref().map_or(
+                    AudioBackendStatus::NullHeadlessFallback, AudioOutput::status,
+                );
+                let _ = request.done.send(status);
+            }
+            drop(stream);
+        }) {
+            self.sample_rate = initial_rate.recv().unwrap_or(44_100);
+            self.output_commands = Some(commands);
+            self.output_owner = Some(owner);
+        }
+    }
 
-        Arc::new(Self {
-            state,
-            telemetry,
-            sample_rate,
-            backend_status: Mutex::new(status),
-            active_device_name: Mutex::new(dev_name),
-            stream_holder: Mutex::new(stream_opt),
-        })
+    fn set_output_rate(st: &mut MixerSharedState, sample_rate: u32) {
+        if st.output_rate == sample_rate {
+            return;
+        }
+        let mut reverb = RtReverbTank::new(sample_rate);
+        reverb.feedback = st.reverb.feedback;
+        reverb.damping = st.reverb.damping;
+        reverb.wet = st.reverb.wet;
+        st.reverb = reverb;
+        let mut delay = RtDelayLine::new(sample_rate, 1.0);
+        delay.delay_samples = st.delay.delay_samples * sample_rate as usize / st.output_rate as usize;
+        delay.feedback = st.delay.feedback;
+        delay.wet = st.delay.wet;
+        st.delay = delay;
+        for b in AudioBus::ALL {
+            let eq = st.rack.get(b).eq;
+            st.bus_low_eq[b.index()].set_low_shelf(sample_rate as f32, 220.0, eq.low_db);
+            st.bus_high_eq[b.index()].set_high_shelf(sample_rate as f32, 3200.0, eq.high_db);
+        }
+        st.output_rate = sample_rate;
     }
 
     fn open_stream(
         preferred_device: Option<&str>,
-        state: Arc<Mutex<MixerSharedState>>,
-        telemetry: Arc<AudioRtTelemetry>,
-    ) -> (u32, AudioBackendStatus, String, Option<cpal::Stream>) {
-        let mut sample_rate = 44_100u32;
+        state: &Arc<Mutex<MixerSharedState>>,
+        telemetry: &Arc<AudioRtTelemetry>,
+        output: &Mutex<Option<AudioOutput>>,
+        source_rate: Option<u32>,
+    ) -> Option<cpal::Stream> {
+        *output.lock() = None;
         if let Some(device) = select_output_device(preferred_device) {
             let dev_name = device.name().unwrap_or_else(|_| "Default Output".into());
             if let Ok(config) = device.default_output_config() {
-                sample_rate = config.sample_rate().0;
-                {
-                    let mut st = state.lock();
-                    st.reverb = RtReverbTank::new(sample_rate);
-                    st.delay = RtDelayLine::new(sample_rate, 1.0);
-                    for b in AudioBus::ALL {
-                        let eq = st.rack.get(b).eq;
-                        st.bus_low_eq[b.index()].set_low_shelf(sample_rate as f32, 220.0, eq.low_db);
-                        st.bus_high_eq[b.index()].set_high_shelf(sample_rate as f32, 3200.0, eq.high_db);
-                    }
-                }
+                let sample_rate = config.sample_rate().0.max(1);
+                Self::set_output_rate(&mut state.lock(), sample_rate);
                 let sr_f = sample_rate as f32;
+                let pitch_scale = source_rate.unwrap_or(sample_rate) as f32 / sr_f;
                 let channels = config.channels() as usize;
-                let st_clone = Arc::clone(&state);
-                let tel_clone = Arc::clone(&telemetry);
-                let tel_err = Arc::clone(&telemetry);
+                let st_clone = Arc::clone(state);
+                let tel_clone = Arc::clone(telemetry);
+                let tel_err = Arc::clone(telemetry);
+                let failed = Arc::new(AtomicBool::new(false));
+                let failed_callback = Arc::clone(&failed);
 
                 if let Ok(stream) = device.build_output_stream(
                     &config.into(),
                     move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                         let t0 = Instant::now();
+                        tel_clone.callback_count.fetch_add(1, Ordering::Relaxed);
                         let Some(mut st) = st_clone.try_lock() else {
                             tel_clone.underruns.fetch_add(1, Ordering::Relaxed);
-                            for s in data.iter_mut() {
-                                *s = 0.0;
-                            }
+                            data.fill(0.0);
                             return;
                         };
-                        Self::render_block_locked(&mut st, &tel_clone, data, channels, sr_f);
+                        Self::render_block_locked(&mut st, &tel_clone, data, channels, sr_f, pitch_scale);
+                        drop(st);
                         let us = t0.elapsed().as_micros() as u64;
-                        tel_clone.callback_count.fetch_add(1, Ordering::Relaxed);
                         tel_clone.callback_us_last.store(us, Ordering::Relaxed);
-                        let prev_max = tel_clone.callback_us_max.load(Ordering::Relaxed);
-                        if us > prev_max {
-                            tel_clone.callback_us_max.store(us, Ordering::Relaxed);
+                        tel_clone.callback_us_max.fetch_max(us, Ordering::Relaxed);
+                        if us as f32 > (data.len() / channels.max(1)) as f32 * 1_000_000.0 / sr_f {
+                            tel_clone.underruns.fetch_add(1, Ordering::Relaxed);
                         }
                     },
                     move |_err| {
-                        tel_err.underruns.fetch_add(1, Ordering::Relaxed);
+                        tel_err.backend_errors.fetch_add(1, Ordering::Relaxed);
+                        failed_callback.store(true, Ordering::Relaxed);
                     },
                     None,
                 ) {
                     if stream.play().is_ok() {
-                        return (sample_rate, AudioBackendStatus::HardwareActive, dev_name, Some(stream));
+                        *output.lock() = Some(AudioOutput { name: dev_name, failed });
+                        return Some(stream);
                     }
                 }
             }
         }
-        (
-            sample_rate,
-            AudioBackendStatus::NullHeadlessFallback,
-            "NullHeadless".into(),
-            None,
-        )
+        Self::set_output_rate(&mut state.lock(), source_rate.unwrap_or(44_100));
+        None
     }
 
     /// Zero-allocation audio block mixer (callable directly in RT callback and deterministic tests).
@@ -264,14 +342,18 @@ impl LiveAudioMixer {
         data: &mut [f32],
         channels: usize,
         sr_f: f32,
+        pitch_scale: f32,
     ) {
-        let frames = data.len() / channels.max(1);
+        let channels = channels.max(1);
+        let frames = data.len() / channels;
+        let (output, tail) = data.split_at_mut(frames * channels);
+        tail.fill(0.0);
         let dt = frames as f32 / sr_f.max(1.0);
         st.snapshots.update(dt);
 
         // Advance virtualized voices so they preserve exact playback position without mixing
         for vv in st.virtual_voices.iter_mut() {
-            vv.cursor_f += vv.pitch_rate * frames as f32;
+            vv.cursor_f += vv.pitch_rate * pitch_scale * frames as f32;
             if vv.looping && !vv.left.is_empty() {
                 vv.cursor_f %= vv.left.len() as f32;
             }
@@ -315,7 +397,7 @@ impl LiveAudioMixer {
         let delay = &mut st.delay;
         let rack = &st.rack;
 
-        for (frame_idx, frame) in data.chunks_mut(channels.max(1)).enumerate() {
+        for (frame_idx, frame) in output.chunks_exact_mut(channels).enumerate() {
             let mut bus_l = [0.0_f32; AudioBus::COUNT];
             let mut bus_r = [0.0_f32; AudioBus::COUNT];
 
@@ -344,7 +426,7 @@ impl LiveAudioMixer {
                 let bi = v.bus.index();
                 bus_l[bi] += sl * v.gain_l;
                 bus_r[bi] += sr_s * v.gain_r;
-                v.cursor_f += v.pitch_rate;
+                v.cursor_f += v.pitch_rate * pitch_scale;
             }
 
             let mut mix_l = 0.0_f32;
@@ -401,42 +483,38 @@ impl LiveAudioMixer {
         st.peak_l = (st.peak_l * 0.72).max(block_peak_l);
         st.peak_r = (st.peak_r * 0.72).max(block_peak_r);
 
-        // Move finished voice PCM Vecs into retired_buffers WITHOUT dropping them in RT callback!
+        // Retire whole voices so PCM and tags are reclaimed on a control thread.
         let mut active_cnt = 0u32;
         for v in st.voices.iter_mut() {
             if v.active {
                 active_cnt += 1;
             } else {
-                if !v.left.is_empty() && st.retired_buffers.len() < 32 {
-                    let old_l = std::mem::take(&mut v.left);
-                    let old_r = std::mem::take(&mut v.right);
-                    st.retired_buffers.push((old_l, old_r));
+                if v.left.capacity() != 0 || v.right.capacity() != 0 || v.tag.is_some() {
+                    if st.retired_voices.len() == RETIREMENT_CAPACITY {
+                        continue;
+                    }
+                    st.retired_voices.push(std::mem::take(v));
                 }
                 // Re-promote highest-priority virtualized voice when a hardware slot frees
                 if let Some((best_idx, _)) = st
                     .virtual_voices
                     .iter()
                     .enumerate()
+                    .filter(|(_, vv)| vv.looping || (vv.cursor_f as usize) < vv.left.len())
                     .max_by_key(|(_, vv)| vv.priority)
                 {
-                    let vv = st.virtual_voices.swap_remove(best_idx);
-                    if (vv.cursor_f as usize) < vv.left.len() || vv.looping {
-                        *v = PlayingVoice {
-                            active: true,
-                            left: vv.left,
-                            right: vv.right,
-                            cursor_f: vv.cursor_f,
-                            pitch_rate: vv.pitch_rate,
-                            gain_l: vv.gain_l,
-                            gain_r: vv.gain_r,
-                            bus: vv.bus,
-                            priority: vv.priority,
-                            looping: vv.looping,
-                            tag: vv.tag,
-                        };
-                        active_cnt += 1;
-                    }
+                    *v = st.virtual_voices.swap_remove(best_idx);
+                    active_cnt += 1;
                 }
+            }
+        }
+        let mut i = 0;
+        while i < st.virtual_voices.len() && st.retired_voices.len() < RETIREMENT_CAPACITY {
+            let v = &st.virtual_voices[i];
+            if !v.looping && (v.cursor_f as usize) >= v.left.len() {
+                st.retired_voices.push(st.virtual_voices.swap_remove(i));
+            } else {
+                i += 1;
             }
         }
         telemetry.active_voices.store(active_cnt, Ordering::Relaxed);
@@ -452,30 +530,40 @@ impl LiveAudioMixer {
     pub fn render_offline_block(&self, frames: usize) -> Vec<f32> {
         let mut data = vec![0.0_f32; frames * 2];
         let mut st = self.state.lock();
-        Self::render_block_locked(&mut st, &self.telemetry, &mut data, 2, self.sample_rate as f32);
+        let output_rate = st.output_rate as f32;
+        Self::render_block_locked(
+            &mut st, &self.telemetry, &mut data, 2, output_rate,
+            self.sample_rate as f32 / output_rate,
+        );
         drop(st);
         self.drain_retired();
         data
     }
 
     pub fn switch_output_device(&self, preferred_device: Option<&str>) -> AudioBackendStatus {
-        let (_sr, status, name, new_stream) = Self::open_stream(
-            preferred_device,
-            Arc::clone(&self.state),
-            Arc::clone(&self.telemetry),
-        );
-        *self.stream_holder.lock() = new_stream;
-        *self.backend_status.lock() = status;
-        *self.active_device_name.lock() = name;
-        status
+        let Some(commands) = &self.output_commands else {
+            return AudioBackendStatus::NullHeadlessFallback;
+        };
+        let (done, status) = mpsc::sync_channel(1);
+        if commands.send(SwitchOutput {
+            preferred_name: preferred_device.map(str::to_owned),
+            done,
+        }).is_err() {
+            return AudioBackendStatus::NullHeadlessFallback;
+        }
+        status.recv().unwrap_or(AudioBackendStatus::NullHeadlessFallback)
     }
 
     pub fn backend_status(&self) -> AudioBackendStatus {
-        *self.backend_status.lock()
+        self.output.lock().as_ref().map_or(
+            AudioBackendStatus::NullHeadlessFallback, AudioOutput::status,
+        )
     }
 
     pub fn device_name(&self) -> String {
-        self.active_device_name.lock().clone()
+        self.output.lock().as_ref()
+            .filter(|output| !output.failed.load(Ordering::Relaxed))
+            .map_or_else(|| "NullHeadless".into(), |output| output.name.clone())
     }
 
     pub fn telemetry(&self) -> AudioTelemetrySnapshot {
@@ -485,10 +573,10 @@ impl LiveAudioMixer {
     fn drain_retired(&self) {
         let drained = {
             let mut st = self.state.lock();
-            if st.retired_buffers.is_empty() {
+            if st.retired_voices.is_empty() {
                 return;
             }
-            std::mem::take(&mut st.retired_buffers)
+            std::array::from_fn::<_, RETIREMENT_CAPACITY, _>(|_| st.retired_voices.pop())
         };
         drop(drained);
     }
@@ -588,8 +676,8 @@ impl LiveAudioMixer {
     #[allow(clippy::too_many_arguments)]
     pub fn push_voice_ex(
         &self,
-        left: Vec<f32>,
-        right: Vec<f32>,
+        mut left: Vec<f32>,
+        mut right: Vec<f32>,
         bus: AudioBus,
         gain_l: f32,
         gain_r: f32,
@@ -598,6 +686,12 @@ impl LiveAudioMixer {
         looping: bool,
         tag: Option<String>,
     ) {
+        let frames = left.len().min(right.len());
+        if frames == 0 {
+            return;
+        }
+        left.truncate(frames);
+        right.truncate(frames);
         self.drain_retired();
         let mut st = self.state.lock();
         if let Some(slot) = st.voices.iter_mut().find(|v| !v.active) {
@@ -644,19 +738,10 @@ impl LiveAudioMixer {
                         tag,
                     },
                 );
-                if st.virtual_voices.len() < 128 && (stolen.cursor_f as usize) < stolen.left.len() {
-                    st.virtual_voices.push(VirtualVoice {
-                        left: stolen.left,
-                        right: stolen.right,
-                        cursor_f: stolen.cursor_f,
-                        pitch_rate: stolen.pitch_rate,
-                        gain_l: stolen.gain_l,
-                        gain_r: stolen.gain_r,
-                        bus: stolen.bus,
-                        priority: stolen.priority,
-                        looping: stolen.looping,
-                        tag: stolen.tag,
-                    });
+                if st.virtual_voices.len() < MAX_VIRTUAL_VOICES
+                    && (stolen.looping || (stolen.cursor_f as usize) < stolen.left.len())
+                {
+                    st.virtual_voices.push(stolen);
                 }
             }
         }
@@ -675,12 +760,10 @@ impl LiveAudioMixer {
     pub fn stop_all(&self) {
         let mut st = self.state.lock();
         for v in st.voices.iter_mut() {
-            v.active = false;
-            v.left.clear();
-            v.right.clear();
+            *v = PlayingVoice::default();
         }
         st.virtual_voices.clear();
-        st.retired_buffers.clear();
+        st.retired_voices.clear();
         st.peak_l = 0.0;
         st.peak_r = 0.0;
     }
@@ -713,8 +796,9 @@ impl LiveAudioMixer {
     pub fn set_bus_eq(&self, bus: AudioBus, eq: BusEq) {
         let mut st = self.state.lock();
         st.rack.set_eq(bus, eq);
-        st.bus_low_eq[bus.index()].set_low_shelf(self.sample_rate as f32, 220.0, eq.low_db);
-        st.bus_high_eq[bus.index()].set_high_shelf(self.sample_rate as f32, 3200.0, eq.high_db);
+        let rate = st.output_rate as f32;
+        st.bus_low_eq[bus.index()].set_low_shelf(rate, 220.0, eq.low_db);
+        st.bus_high_eq[bus.index()].set_high_shelf(rate, 3200.0, eq.high_db);
     }
 
     pub fn set_bus_sends(&self, bus: AudioBus, reverb_send: f32, delay_send: f32) {
@@ -759,7 +843,7 @@ impl LiveAudioMixer {
 
 #[cfg(test)]
 mod tests {
-    use super::{scaled_impact_mix, LiveAudioMixer, MAX_RT_VOICES};
+    use super::{scaled_impact_mix, LiveAudioMixer, MAX_RT_VOICES, RETIREMENT_CAPACITY};
     use crate::metasound::{AudioBus, StereoBuffer};
 
     #[test]
@@ -774,7 +858,7 @@ mod tests {
 
     #[test]
     fn rt_mixer_virtualizes_overflow_voices_without_dropping_high_priority() {
-        let mixer = LiveAudioMixer::start();
+        let mixer = LiveAudioMixer::start_headless();
         let buf = StereoBuffer::from_mono(vec![0.25; 4096], 44_100);
         for i in 0..(MAX_RT_VOICES + 12) {
             let prio = if i < 8 { 250 } else { 32 };
@@ -794,6 +878,68 @@ mod tests {
         assert!(mixer.virtual_voice_count() > 0);
         let out = mixer.render_offline_block(256);
         assert_eq!(out.len(), 512);
+    }
+
+    #[test]
+    fn full_retirement_queue_preserves_storage_and_bounds() {
+        let mixer = LiveAudioMixer::start_headless();
+        let mut st = mixer.state.lock();
+        for voice in &mut st.voices {
+            voice.left = vec![0.25];
+            voice.right = vec![0.25];
+            voice.tag = Some("finished".into());
+        }
+        let mut samples = [0.0; 2];
+        LiveAudioMixer::render_block_locked(&mut st, &mixer.telemetry, &mut samples, 2, 44_100.0, 1.0);
+        assert_eq!(st.retired_voices.len(), RETIREMENT_CAPACITY);
+        let storage = st.retired_voices.as_ptr();
+        drop(st);
+        mixer.drain_retired();
+        let st = mixer.state.lock();
+        assert!(st.retired_voices.is_empty());
+        assert_eq!(st.retired_voices.as_ptr(), storage);
+    }
+
+    #[test]
+    fn output_owner_survives_concurrent_device_switches_and_shutdown() {
+        fn require_send_sync<T: Send + Sync>() {}
+        require_send_sync::<LiveAudioMixer>();
+        let cycles = std::env::var("RDE_AUDIO_STRESS_CYCLES").ok()
+            .and_then(|value| value.parse::<usize>().ok()).unwrap_or(5);
+        let require_callback = std::env::var_os("RDE_AUDIO_REQUIRE_CALLBACK").is_some();
+        for _ in 0..cycles {
+            let mixer = LiveAudioMixer::start();
+            std::thread::scope(|scope| {
+                for _ in 0..3 {
+                    scope.spawn(|| {
+                        for _ in 0..3 {
+                            mixer.switch_output_device(None);
+                        }
+                    });
+                }
+                scope.spawn(|| {
+                    for _ in 0..20 {
+                        mixer.push_voice_ex(
+                            vec![0.0; 256], vec![0.0; 128], AudioBus::Sfx,
+                            0.0, 0.0, 1.0, 100, false, Some("stress".into()),
+                        );
+                        mixer.stop_by_tag("stress");
+                    }
+                });
+            });
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(250);
+            while mixer.backend_status() == crate::device::AudioBackendStatus::HardwareActive
+                && mixer.telemetry().callback_count == 0
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let snapshot = mixer.telemetry();
+            eprintln!("audio backend={:?} callbacks={} underruns={} backend_errors={}",
+                mixer.backend_status(), snapshot.callback_count, snapshot.underruns, snapshot.backend_errors);
+            assert!(!require_callback || snapshot.callback_count > 0);
+            drop(mixer);
+        }
     }
 }
 
