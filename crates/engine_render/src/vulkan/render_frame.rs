@@ -748,13 +748,18 @@ impl VulkanRenderer {
                     self.settings.sun_direction.z,
                     self.settings.sun_intensity,
                 ],
-                sky_gi: [gi_up.x, gi_up.y, gi_up.z, self.settings.gi_intensity],
+                sky_gi: [
+                    gi_up.x,
+                    gi_up.y,
+                    gi_up.z,
+                    if self.settings.gi_enabled { self.settings.gi_intensity } else { 0.0 },
+                ],
                 ground_and_color_levels: [gi_down.x, gi_down.y, gi_down.z, self.settings.color_levels],
                 cam_pos_exp: [
                     camera.position.x,
                     camera.position.y,
                     camera.position.z,
-                    self.settings.exposure,
+                    self.settings.effective_exposure(),
                 ],
                 mode_snap: [
                     self.settings.view_mode as u32 as f32,
@@ -797,6 +802,38 @@ impl VulkanRenderer {
                         .map(|e| [e.transform.position.x, e.transform.position.y, e.transform.position.z, 1.0])
                         .unwrap_or([0.0, -999.0, 0.0, 0.0])
                 },
+                grading_wb_contrast: {
+                    let wb = self.settings.color_grading.white_balance_rgb();
+                    [wb[0], wb[1], wb[2], self.settings.color_grading.contrast.clamp(0.5, 2.0)]
+                },
+                grading_lift_vib: [
+                    self.settings.color_grading.lift[0],
+                    self.settings.color_grading.lift[1],
+                    self.settings.color_grading.lift[2],
+                    self.settings.color_grading.vibrance.clamp(0.0, 2.0),
+                ],
+                grading_gamma_ab: [
+                    self.settings.color_grading.gamma[0].max(0.25),
+                    self.settings.color_grading.gamma[1].max(0.25),
+                    self.settings.color_grading.gamma[2].max(0.25),
+                    if self.settings.ab_comparison.enabled {
+                        self.extent.width as f32 * self.settings.ab_comparison.divider_01.clamp(0.05, 0.95)
+                    } else {
+                        -1.0
+                    },
+                ],
+                grading_gain_flags: [
+                    self.settings.color_grading.gain[0],
+                    self.settings.color_grading.gain[1],
+                    self.settings.color_grading.gain[2],
+                    self.settings.ablation_bitmask() as f32,
+                ],
+                rt_and_viewport: [
+                    self.extent.width.max(1) as f32,
+                    self.extent.height.max(1) as f32,
+                    if self.settings.rt_enabled { 1.35 } else { 1.0 },
+                    if self.settings.rt_enabled { 1.25 } else { 1.0 },
+                ],
             };
             let scene_dyn_off = (slot as u32) * self.scene_ubo_stride;
             let skin_dyn_off = (slot as u32) * self.skin_ubo_stride;

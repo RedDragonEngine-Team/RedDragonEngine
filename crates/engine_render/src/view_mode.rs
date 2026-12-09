@@ -1,7 +1,8 @@
 //! Viewport visualization modes and video settings for the shared renderer.
 
-use crate::color_grading::{ColorGradingSettings, ToneMapperKind};
+use crate::color_grading::{ColorGradingSettings, PhysicalCameraSettings, ToneMapperKind};
 use crate::gi::GiQuality;
+use crate::graphics_profiles::{AbComparisonState, GraphicsProfileConfig, GraphicsProfileKind};
 use engine_core::settings::{EngineSettings, VideoEffects};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -101,6 +102,26 @@ pub struct RenderSettings {
     pub auto_exposure: bool,
     #[serde(default = "default_one")]
     pub render_scale: f32,
+    #[serde(default)]
+    pub physical_camera: PhysicalCameraSettings,
+    #[serde(default)]
+    pub use_physical_camera: bool,
+    #[serde(skip)]
+    pub ab_comparison: AbComparisonState,
+    #[serde(default)]
+    pub graphics_profile: GraphicsProfileKind,
+    #[serde(default = "default_true")]
+    pub normal_maps_enabled: bool,
+    #[serde(default = "default_true")]
+    pub contact_shadows_enabled: bool,
+    #[serde(default = "default_true")]
+    pub ssr_enabled: bool,
+    #[serde(default = "default_true")]
+    pub gi_enabled: bool,
+    #[serde(default)]
+    pub rt_enabled: bool,
+    #[serde(default = "default_true")]
+    pub anti_tiling_enabled: bool,
 }
 
 impl Default for RenderSettings {
@@ -124,15 +145,62 @@ impl Default for RenderSettings {
             vignette: 0.14,
             saturation: 1.08,
             crt_scanlines: 0.0,
-            tone_mapper: ToneMapperKind::AcesFilmic,
+            tone_mapper: ToneMapperKind::AgX,
             color_grading: ColorGradingSettings::default(),
             auto_exposure: false,
             render_scale: 1.0,
+            physical_camera: PhysicalCameraSettings::default(),
+            use_physical_camera: false,
+            ab_comparison: AbComparisonState::default(),
+            graphics_profile: GraphicsProfileKind::High,
+            normal_maps_enabled: true,
+            contact_shadows_enabled: true,
+            ssr_enabled: true,
+            gi_enabled: true,
+            rt_enabled: false,
+            anti_tiling_enabled: true,
         }
     }
 }
 
 impl RenderSettings {
+    pub fn effective_exposure(&self) -> f32 {
+        if self.use_physical_camera {
+            // Calibrate physical EV100 multiplier into our scene luminance range
+            (self.physical_camera.exposure_multiplier() * 2048.0).clamp(0.15, 6.0)
+        } else {
+            self.exposure.clamp(0.1, 8.0)
+        }
+    }
+
+    pub fn apply_graphics_profile(&mut self, kind: GraphicsProfileKind) {
+        let cfg = GraphicsProfileConfig::from_kind(kind);
+        self.graphics_profile = kind;
+        self.render_scale = cfg.render_scale;
+        self.gi_quality = match cfg.gi_quality {
+            0 => GiQuality::Low,
+            1 => GiQuality::Medium,
+            2 => GiQuality::High,
+            _ => GiQuality::Ultra,
+        };
+        self.gi_ao_strength = if cfg.ao_enabled { 0.75 } else { 0.0 };
+        self.ssr_enabled = cfg.ssr_enabled;
+        self.rt_enabled = cfg.rt_reflections || cfg.rt_shadows || cfg.rt_gi;
+        self.tone_mapper = cfg.tone_mapper;
+        self.color_grading = cfg.grading_preset.to_settings();
+        self.bloom_intensity = cfg.bloom_intensity;
+    }
+
+    pub fn ablation_bitmask(&self) -> u32 {
+        let mut mask = 0u32;
+        if self.normal_maps_enabled { mask |= 1 << 0; }
+        if self.contact_shadows_enabled { mask |= 1 << 1; }
+        if self.ssr_enabled { mask |= 1 << 2; }
+        if self.gi_enabled { mask |= 1 << 3; }
+        if self.rt_enabled { mask |= 1 << 4; }
+        if self.anti_tiling_enabled { mask |= 1 << 5; }
+        mask
+    }
     pub fn apply_video_effects(&mut self, effects: &VideoEffects) {
         self.vertex_snap_grid = effects.vertex_snap_grid;
         self.color_levels = effects.color_levels;
@@ -157,3 +225,4 @@ impl RenderSettings {
 fn default_one() -> f32 { 1.0 }
 fn default_ao() -> f32 { 0.65 }
 fn default_fog() -> f32 { 0.008 }
+fn default_true() -> bool { true }

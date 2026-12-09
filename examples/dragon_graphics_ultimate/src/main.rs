@@ -16,6 +16,7 @@ use engine_render::color_grading::{ColorGradingPreset, PhysicalCameraSettings, T
 use engine_render::gi::GiQuality;
 use engine_render::graphics_profiles::{GraphicsProfileConfig, GraphicsProfileKind};
 use engine_render::image_metrics::{compute_psnr_rgba8, compute_ssim_rgba8};
+use engine_render::lighting_presets::DirectionalLightingPreset;
 use engine_render::path_tracer::{build_cornell_box_scene, build_roughness_metallic_grid_scene};
 use engine_render::ray_tracing::{probe_vulkan_hardware, GpuCapabilitiesReport, RayTracingSceneManager};
 use engine_render::view_mode::ViewportMode;
@@ -348,10 +349,12 @@ struct ShowcaseApp {
     last_frame: Instant,
     fps_smooth: f32,
     status_msg: String,
+    benchmark_gpu_mode: bool,
+    benchmark_gpu_done: bool,
 }
 
 impl ShowcaseApp {
-    fn new() -> Self {
+    fn new(benchmark_gpu_mode: bool) -> Self {
         let ctx = EngineContext::new();
         register_showcase_materials(&ctx);
         let mut camera = Camera::default();
@@ -377,11 +380,140 @@ impl ShowcaseApp {
             grading: ColorGradingPreset::Cinematic,
             view_mode: ViewportMode::Lit,
             orbit_angle: 0.0,
-            auto_orbit: true,
+            auto_orbit: !benchmark_gpu_mode,
             last_frame: Instant::now(),
             fps_smooth: 60.0,
             status_msg: "Pronto — premi [1-9] o usa il pannello per esplorare i 14 ambienti.".into(),
+            benchmark_gpu_mode,
+            benchmark_gpu_done: false,
         }
+    }
+
+    fn run_live_gpu_benchmark_and_ablation(&mut self) -> anyhow::Result<()> {
+        let Some(r) = self.renderer.as_mut() else {
+            return Ok(());
+        };
+        let out_dir = PathBuf::from("docs/benchmarks/mandato21/ablation");
+        std::fs::create_dir_all(&out_dir)?;
+
+        // 1. REAL HARDWARE VULKAN BLAS + TLAS BUILD & GPU TIMESTAMP MEASUREMENT!
+        let rtx_hw = r.verify_and_benchmark_hw_rtx_blas_tlas(48_000, 128)?;
+
+        // 2. SAME-CAMERA, SAME-EXPOSURE VULKAN GPU ABLATION & A/B SCREENSHOTS!
+        // Build Cornell Box / Multi-Bounce GI scene with fixed deterministic camera
+        build_environment(&self.ctx, 13, &mut self.camera);
+        let fixed_cam = self.camera.clone();
+        let render_and_capture = |r: &mut VulkanRenderer, ctx: &EngineContext, cam: &Camera, fname: &str| -> anyhow::Result<()> {
+            let path = out_dir.join(fname);
+            // Warm up 2 frames so GI probes & shadows settle
+            for _ in 0..2 {
+                let _ = r.render_frame(ctx, cam, None, None, &[], 1.0, 1.0 / 60.0);
+            }
+            r.request_screenshot_png(ctx, &path)?;
+            // Render 3 more frames so the async fence completes and PNG flushes to disk!
+            for _ in 0..3 {
+                let _ = r.render_frame(ctx, cam, None, None, &[], 1.0, 1.0 / 60.0);
+            }
+            Ok(())
+        };
+
+        // 2a. Live GPU Split-Screen A/B (Legacy Raster Left vs DragonRender Ultimate AgX Right)
+        r.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        r.settings.ab_comparison.enabled = true;
+        r.settings.ab_comparison.divider_01 = 0.5;
+        render_and_capture(r, &self.ctx, &fixed_cam, "01_ab_split_legacy_vs_ultimate.png")?;
+        r.settings.ab_comparison.enabled = false;
+
+        // 2b. GI OFF vs GI ON (exact same camera!)
+        r.settings.gi_enabled = false;
+        render_and_capture(r, &self.ctx, &fixed_cam, "02_gi_off.png")?;
+        r.settings.gi_enabled = true;
+        render_and_capture(r, &self.ctx, &fixed_cam, "03_gi_on.png")?;
+
+        // 2c. Reflections OFF vs ON (Material Laboratory 5x2 Roughness x Metallic grid!)
+        build_environment(&self.ctx, 10, &mut self.camera);
+        let mat_cam = self.camera.clone();
+        r.settings.ssr_enabled = false;
+        render_and_capture(r, &self.ctx, &mat_cam, "04_reflections_off.png")?;
+        r.settings.ssr_enabled = true;
+        render_and_capture(r, &self.ctx, &mat_cam, "05_reflections_on.png")?;
+
+        // 2d. Raster High vs RTX Hybrid (Automotive Showroom!)
+        build_environment(&self.ctx, 5, &mut self.camera);
+        let car_cam = self.camera.clone();
+        r.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        render_and_capture(r, &self.ctx, &car_cam, "06_raster_high.png")?;
+        r.settings.apply_graphics_profile(GraphicsProfileKind::RtxHybrid);
+        render_and_capture(r, &self.ctx, &car_cam, "07_rtx_hybrid.png")?;
+
+        // 2e. Directional Art Lighting: Golden Afternoon vs Survival Horror Interior!
+        build_environment(&self.ctx, 3, &mut self.camera);
+        let street_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
+        }
+        render_and_capture(r, &self.ctx, &street_cam, "08_lighting_golden_afternoon.png")?;
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::SurvivalHorrorInterior.apply_to_world(&mut w, &mut r.settings);
+        }
+        render_and_capture(r, &self.ctx, &street_cam, "09_lighting_horror_interior.png")?;
+
+        // 3. REAL FULL-FRAME VULKAN GPU BENCHMARKS AT 1080p, 1440p, 4K ON RTX 3060!
+        build_environment(&self.ctx, 3, &mut self.camera);
+        let bench_cam = self.camera.clone();
+        let mut res_benchmarks = Vec::new();
+        for &(label, w, h) in &[("1080p", 1920u32, 1080u32), ("1440p", 2560u32, 1440u32), ("4K", 3840u32, 2160u32)] {
+            let _ = r.resize(w, h);
+            for prof in [GraphicsProfileKind::Low, GraphicsProfileKind::High, GraphicsProfileKind::RtxHybrid, GraphicsProfileKind::Ultra] {
+                r.settings.apply_graphics_profile(prof);
+                // Warmup 6 frames
+                for _ in 0..6 {
+                    let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
+                }
+                let mut frame_ms = Vec::with_capacity(45);
+                let mut gpu_ms_acc = 0.0f64;
+                for _ in 0..45 {
+                    let t = Instant::now();
+                    let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
+                    frame_ms.push(t.elapsed().as_secs_f64() * 1000.0);
+                    gpu_ms_acc += r.last_gpu_frame_ms;
+                }
+                frame_ms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                let avg = frame_ms.iter().sum::<f64>() / frame_ms.len() as f64;
+                let p50 = frame_ms[frame_ms.len() / 2];
+                let p95 = frame_ms[(frame_ms.len() as f64 * 0.95) as usize % frame_ms.len()];
+                let p99 = frame_ms[(frame_ms.len() as f64 * 0.99) as usize % frame_ms.len()];
+                res_benchmarks.push(json!({
+                    "resolution": label,
+                    "width": w,
+                    "height": h,
+                    "profile": prof.label(),
+                    "avg_frame_ms": avg,
+                    "avg_fps": 1000.0 / avg.max(0.01),
+                    "p50_ms": p50,
+                    "p95_ms": p95,
+                    "p99_ms": p99,
+                    "one_percent_low_fps": 1000.0 / p99.max(0.01),
+                    "avg_gpu_timestamp_ms": gpu_ms_acc / frame_ms.len() as f64,
+                }));
+            }
+        }
+
+        let full_report = json!({
+            "mandato": "MANDATO_21_PART3_REALTIME_GPU_BENCHMARK",
+            "gpu_name": r.gpu_name,
+            "rt_hw_enabled_on_vk_device": r.rt_hw_enabled,
+            "real_gpu_blas_tlas_benchmark": rtx_hw,
+            "ablation_screenshots_dir": "docs/benchmarks/mandato21/ablation",
+            "full_frame_benchmarks": res_benchmarks,
+            "status": "REAL_GPU_BENCHMARK_AND_ABLATIONS_COMPLETE"
+        });
+        let rpath = PathBuf::from("docs/benchmarks/mandato21/rtx3060_full_frame_gpu_benchmark.json");
+        std::fs::write(&rpath, serde_json::to_string_pretty(&full_report)?)?;
+        println!("{}", serde_json::to_string_pretty(&full_report)?);
+        Ok(())
     }
 
     fn apply_settings(&mut self) {
@@ -421,6 +553,13 @@ impl ApplicationHandler for ShowcaseApp {
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
+        if self.benchmark_gpu_mode && !self.benchmark_gpu_done {
+            self.benchmark_gpu_done = true;
+            if let Err(e) = self.run_live_gpu_benchmark_and_ablation() {
+                eprintln!("[Mandato21][GPU Benchmark Error] {e:#}");
+            }
+            event_loop.exit();
+        }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -542,9 +681,10 @@ fn main() -> anyhow::Result<()> {
     if args.iter().any(|a| a == "--benchmark" || a == "--render-labs") {
         return run_headless_benchmark_and_labs();
     }
+    let benchmark_gpu = args.iter().any(|a| a == "--benchmark-gpu");
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = ShowcaseApp::new();
+    let mut app = ShowcaseApp::new(benchmark_gpu);
     event_loop.run_app(&mut app)?;
     Ok(())
 }

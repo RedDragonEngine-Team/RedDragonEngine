@@ -29,6 +29,8 @@ pub mod gpu_vfx_pass;
 mod growable_buffer;
 #[path = "vulkan/resource_manager.rs"]
 mod resource_manager;
+#[path = "vulkan/rtx_accel.rs"]
+pub mod rtx_accel;
 #[path = "vulkan/scene_cache.rs"]
 pub mod scene_cache;
 #[path = "vulkan/textures.rs"]
@@ -68,6 +70,11 @@ pub(crate) struct SceneUniforms {
     local_shadow_idx: [f32; 4],
     sun_color_sh: [f32; 4],
     character_contact_ao: [f32; 4],
+    grading_wb_contrast: [f32; 4],
+    grading_lift_vib: [f32; 4],
+    grading_gamma_ab: [f32; 4],
+    grading_gain_flags: [f32; 4],
+    rt_and_viewport: [f32; 4],
 }
 
 #[repr(C)]
@@ -207,6 +214,7 @@ pub struct VulkanRenderer {
     surface: vk::SurfaceKHR,
     physical_device: vk::PhysicalDevice,
     pub gpu_name: String,
+    pub rt_hw_enabled: bool,
     device: ash::Device,
     graphics_queue: vk::Queue,
     _queue_family_index: u32,
@@ -440,7 +448,38 @@ impl VulkanRenderer {
             let queue_info = [vk::DeviceQueueCreateInfo::default()
                 .queue_family_index(queue_family_index)
                 .queue_priorities(&priorities)];
-            let device_exts = [ash::khr::swapchain::NAME.as_ptr()];
+            let available_exts = instance
+                .enumerate_device_extension_properties(physical_device)
+                .unwrap_or_default();
+            let has_ext = |target: &CStr| {
+                available_exts.iter().any(|e| {
+                    CStr::from_ptr(e.extension_name.as_ptr()) == target
+                })
+            };
+            let rt_exts_present = has_ext(ash::khr::acceleration_structure::NAME)
+                && has_ext(ash::khr::deferred_host_operations::NAME)
+                && has_ext(ash::khr::ray_query::NAME);
+            let mut q_vk12 = vk::PhysicalDeviceVulkan12Features::default();
+            let mut q_as = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
+            let mut q_rq = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
+            let mut q_feats2 = vk::PhysicalDeviceFeatures2::default()
+                .push_next(&mut q_vk12)
+                .push_next(&mut q_as)
+                .push_next(&mut q_rq);
+            if rt_exts_present {
+                instance.get_physical_device_features2(physical_device, &mut q_feats2);
+            }
+            let rt_hw_enabled = rt_exts_present
+                && q_vk12.buffer_device_address == vk::TRUE
+                && q_as.acceleration_structure == vk::TRUE
+                && q_rq.ray_query == vk::TRUE;
+
+            let mut device_exts = vec![ash::khr::swapchain::NAME.as_ptr()];
+            if rt_hw_enabled {
+                device_exts.push(ash::khr::acceleration_structure::NAME.as_ptr());
+                device_exts.push(ash::khr::deferred_host_operations::NAME.as_ptr());
+                device_exts.push(ash::khr::ray_query::NAME.as_ptr());
+            }
             let supported_feats = instance.get_physical_device_features(physical_device);
             let aniso_ok = supported_feats.sampler_anisotropy == vk::TRUE;
             let mdi_ok = supported_feats.multi_draw_indirect == vk::TRUE;
@@ -450,10 +489,22 @@ impl VulkanRenderer {
                 .sampler_anisotropy(aniso_ok)
                 .multi_draw_indirect(mdi_ok)
                 .draw_indirect_first_instance(first_inst_ok);
-            let device_info = vk::DeviceCreateInfo::default()
+            let mut en_vk12 = vk::PhysicalDeviceVulkan12Features::default()
+                .buffer_device_address(true);
+            let mut en_as = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
+                .acceleration_structure(true);
+            let mut en_rq = vk::PhysicalDeviceRayQueryFeaturesKHR::default()
+                .ray_query(true);
+            let mut device_info = vk::DeviceCreateInfo::default()
                 .queue_create_infos(&queue_info)
                 .enabled_extension_names(&device_exts)
                 .enabled_features(&features);
+            if rt_hw_enabled {
+                device_info = device_info
+                    .push_next(&mut en_vk12)
+                    .push_next(&mut en_as)
+                    .push_next(&mut en_rq);
+            }
             let device = instance.create_device(physical_device, &device_info, None)?;
             let graphics_queue = device.get_device_queue(queue_family_index, 0);
 
@@ -706,7 +757,7 @@ impl VulkanRenderer {
                 (scene_ubo_stride as vk::DeviceSize) * (MAX_FRAMES_IN_FLIGHT as vk::DeviceSize),
                 vk::BufferUsageFlags::UNIFORM_BUFFER,
             )?;
-            let mem_mgr = VulkanMemoryManager::new(&instance, &device, physical_device)?;
+            let mem_mgr = VulkanMemoryManager::new(&instance, &device, physical_device, rt_hw_enabled)?;
             let ubo_info = [vk::DescriptorBufferInfo::default()
                 .buffer(scene_ubo.buffer)
                 .offset(0)
@@ -891,6 +942,7 @@ impl VulkanRenderer {
                 surface,
                 physical_device,
                 gpu_name,
+                rt_hw_enabled,
                 device,
                 graphics_queue,
                 _queue_family_index: queue_family_index,
@@ -1583,5 +1635,39 @@ impl VulkanRenderer {
         }
         pass.destroy(&self.device);
         Ok(res)
+    }
+
+    /// Executes a REAL Vulkan hardware BLAS + TLAS build (`vkCmdBuildAccelerationStructuresKHR`)
+    /// on this live `VkDevice` and returns GPU hardware timestamped timings + real GPU device addresses!
+    /// Gracefully returns `hw_rtx_executed = false` on non-RT GPUs (AMD/Intel/integrated fallback).
+    pub fn verify_and_benchmark_hw_rtx_blas_tlas(
+        &mut self,
+        triangle_count: u32,
+        instance_count: u32,
+    ) -> Result<rtx_accel::RtxHwBenchmarkResult> {
+        if !self.rt_hw_enabled {
+            return Ok(rtx_accel::RtxHwBenchmarkResult {
+                hw_rtx_executed: false,
+                gpu_name: self.gpu_name.clone(),
+                triangle_count,
+                instance_count,
+                blas_bytes: 0,
+                tlas_bytes: 0,
+                blas_device_address: 0,
+                tlas_device_address: 0,
+                gpu_blas_tlas_build_ms: 0.0,
+            });
+        }
+        rtx_accel::run_real_gpu_blas_tlas_build(
+            &self.instance,
+            &self.device,
+            self.graphics_queue,
+            self.command_pool,
+            &mut self.mem_mgr,
+            self.timestamp_period_ns,
+            &self.gpu_name,
+            triangle_count,
+            instance_count,
+        )
     }
 }

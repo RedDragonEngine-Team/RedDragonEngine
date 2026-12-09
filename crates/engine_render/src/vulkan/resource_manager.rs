@@ -78,13 +78,14 @@ impl VulkanMemoryManager {
         instance: &ash::Instance,
         device: &ash::Device,
         physical_device: vk::PhysicalDevice,
+        buffer_device_address: bool,
     ) -> Result<Self> {
         let allocator = Allocator::new(&AllocatorCreateDesc {
             instance: instance.clone(),
             device: device.clone(),
             physical_device,
             debug_settings: Default::default(),
-            buffer_device_address: false,
+            buffer_device_address,
             allocation_sizes: Default::default(),
         })
         .context("Failed to initialize Vulkan gpu-allocator")?;

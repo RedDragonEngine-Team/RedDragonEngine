@@ -7,6 +7,7 @@ pub mod gpu_driven;
 pub mod gpu_skinning;
 pub mod graphics_profiles;
 pub mod image_metrics;
+pub mod lighting_presets;
 pub mod meshlets;
 pub mod nextgen_pipeline;
 pub mod niagara;
