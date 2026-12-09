@@ -311,6 +311,11 @@ pub struct ComboGraphAsset {
     pub id: String,
     pub entry_light: String,
     pub entry_heavy: String,
+    /// Optional explicit entry node for `ComboInputKind::KickOrSpecial` (Mandato 11 P11).
+    /// When `None`, `resolve_entry_node()` routes `KickOrSpecial` to a dedicated kick/special node
+    /// or `entry_heavy` rather than aliasing `entry_light` (punch).
+    #[serde(default)]
+    pub entry_kick: Option<String>,
     pub nodes: HashMap<String, CombatAttackNode>,
 }
 
@@ -321,6 +326,52 @@ struct StoredComboGraph {
 }
 
 impl ComboGraphAsset {
+    /// Resolves the starting attack node for a combo input from idle (Mandato 11 P11).
+    /// Ensures `KickOrSpecial` never silently aliases `entry_light` when a kick or heavy node exists.
+    pub fn resolve_entry_node(&self, input: ComboInputKind) -> &str {
+        match input {
+            ComboInputKind::LightAttack => &self.entry_light,
+            ComboInputKind::HeavyAttack => &self.entry_heavy,
+            ComboInputKind::KickOrSpecial => {
+                if let Some(ref kick) = self.entry_kick {
+                    if self.nodes.contains_key(kick) {
+                        return kick;
+                    }
+                }
+                if let Some(light_node) = self.nodes.get(&self.entry_light) {
+                    if let Some((next_id, _)) = light_node.transitions.get(&ComboInputKind::KickOrSpecial) {
+                        if self.nodes.contains_key(next_id) {
+                            return next_id;
+                        }
+                    }
+                }
+                if let Some((id, _)) = self
+                    .nodes
+                    .iter()
+                    .find(|(k, n)| {
+                        *k != &self.entry_light
+                            && (k.to_lowercase().contains("kick")
+                                || n.display_name.to_lowercase().contains("kick")
+                                || n.display_name.to_lowercase().contains("calcio"))
+                    })
+                {
+                    return id;
+                }
+                if self.entry_heavy != self.entry_light && self.nodes.contains_key(&self.entry_heavy) {
+                    return &self.entry_heavy;
+                }
+                &self.entry_light
+            }
+            _ => {
+                if self.nodes.contains_key(&self.entry_heavy) {
+                    &self.entry_heavy
+                } else {
+                    &self.entry_light
+                }
+            }
+        }
+    }
+
     /// Validate references and attack windows before accepting authored data.
     pub fn validate(&self) -> Result<(), String> {
         if self.id.trim().is_empty() || self.nodes.is_empty() {
@@ -329,6 +380,11 @@ impl ComboGraphAsset {
         for entry in [&self.entry_light, &self.entry_heavy] {
             if !self.nodes.contains_key(entry) {
                 return Err(format!("Missing entry node '{entry}'"));
+            }
+        }
+        if let Some(ref kick) = self.entry_kick {
+            if !self.nodes.contains_key(kick) {
+                return Err(format!("Missing kick entry node '{kick}'"));
             }
         }
         let mut keys: Vec<_> = self.nodes.keys().collect();
@@ -518,6 +574,7 @@ impl ComboGraphAsset {
             id: "combo_unarmed_brawler".into(),
             entry_light: "unarmed_jab".into(),
             entry_heavy: "unarmed_roundhouse_kick".into(),
+            entry_kick: Some("unarmed_roundhouse_kick".into()),
             nodes,
         }
     }
@@ -639,6 +696,7 @@ impl ComboGraphAsset {
             id: "combo_heavy_weapon".into(),
             entry_light: "wpn_horizontal_slash".into(),
             entry_heavy: "wpn_overhead_slam".into(),
+            entry_kick: Some("wpn_overhead_slam".into()),
             nodes,
         }
     }
@@ -849,10 +907,7 @@ impl CombatController {
                 return None;
             }
         }
-        let entry = match input {
-            ComboInputKind::HeavyAttack => &graph.entry_heavy,
-            _ => &graph.entry_light,
-        };
+        let entry = graph.resolve_entry_node(input);
         self.start_node(entry, graph)
     }
 
@@ -1416,5 +1471,27 @@ mod tests {
         // NPC B counter-attacks with weapon combo
         assert!(npc_b.request_attack(ComboInputKind::LightAttack, &weapon).is_some());
         assert!(npc_b.active_attack_node(&weapon).is_some());
+    }
+
+    #[test]
+    fn kick_and_punch_resolve_to_distinct_attack_nodes() {
+        let mut graph = ComboGraphAsset::preset_unarmed_brawler();
+        let mut ctrl = CombatController::new(1);
+        let punch = ctrl
+            .request_attack(ComboInputKind::LightAttack, &graph)
+            .expect("punch must start");
+        ctrl.interrupt_attack();
+        let kick = ctrl
+            .request_attack(ComboInputKind::KickOrSpecial, &graph)
+            .expect("kick must start");
+        assert_ne!(punch, kick, "KickOrSpecial must not alias LightAttack");
+
+        // Even for legacy JSON graphs without `entry_kick`, KickOrSpecial must still pick a distinct kick/heavy node
+        graph.entry_kick = None;
+        ctrl.interrupt_attack();
+        let legacy_kick = ctrl
+            .request_attack(ComboInputKind::KickOrSpecial, &graph)
+            .expect("legacy kick must start");
+        assert_ne!(punch, legacy_kick, "Legacy graph KickOrSpecial must not alias LightAttack");
     }
 }
