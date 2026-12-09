@@ -108,6 +108,63 @@ fn dist_point_to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     p.distance(a + ab * t)
 }
 
+/// Hit-test the 3D gizmo with full tool & Local/World space awareness:
+/// - `GizmoTool::Rotate`: hit-tests ONLY the 3 projected 3D rotation rings (Red X, Green Y, Blue Z).
+/// - `GizmoTool::Translate` / `Scale`: hit-tests Center, Planar XY/XZ/YZ squares, and X/Y/Z axis shafts.
+#[allow(clippy::too_many_arguments)]
+pub fn hit_test_gizmo_ex(
+    camera: &Camera,
+    pos: Vec3,
+    rot: Quat,
+    vp: Rect,
+    mouse: Pos2,
+    tool: GizmoTool,
+    space: GizmoSpace,
+) -> Option<GizmoHandle> {
+    if tool == GizmoTool::Select {
+        return None;
+    }
+    if tool == GizmoTool::Rotate {
+        let s = gizmo_world_scale(camera, pos) * 0.96;
+        let basis = match space {
+            GizmoSpace::World => Quat::IDENTITY,
+            GizmoSpace::Local => rot,
+        };
+        let bx = (basis * Vec3::X).normalize_or_zero();
+        let by = (basis * Vec3::Y).normalize_or_zero();
+        let bz = (basis * Vec3::Z).normalize_or_zero();
+        let proj = |p: Vec3| -> Option<Pos2> {
+            camera
+                .project_to_screen(p, vp.width(), vp.height())
+                .map(|[x, y]| Pos2::new(vp.left() + x, vp.top() + y))
+        };
+        let rings = [
+            (by, bz, GizmoHandle::AxisX),
+            (bx, bz, GizmoHandle::AxisY),
+            (bx, by, GizmoHandle::AxisZ),
+        ];
+        let segs = 48;
+        let mut best: Option<(f32, GizmoHandle)> = None;
+        for (u, v, handle) in rings {
+            let mut prev: Option<Pos2> = None;
+            for i in 0..=segs {
+                let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                let pt = pos + (u * a.cos() + v * a.sin()) * s;
+                let cur = proj(pt);
+                if let (Some(p0), Some(p1)) = (prev, cur) {
+                    let d = dist_point_to_segment(mouse, p0, p1);
+                    if d < 14.0 && best.map(|(bd, _)| d < bd).unwrap_or(true) {
+                        best = Some((d, handle));
+                    }
+                }
+                prev = cur;
+            }
+        }
+        return best.map(|(_, h)| h);
+    }
+    hit_test_gizmo(camera, pos, vp, mouse)
+}
+
 /// Hit-test the multi-axis 3D gizmo (Center, Planar XY/XZ/YZ squares, and full X/Y/Z axis segments).
 pub fn hit_test_gizmo(camera: &Camera, pos: Vec3, vp: Rect, mouse: Pos2) -> Option<GizmoHandle> {
     let s = gizmo_world_scale(camera, pos);
@@ -234,7 +291,30 @@ pub fn apply_gizmo_drag_ex(
                 GizmoHandle::AxisZ | GizmoHandle::PlaneXY => bz,
                 GizmoHandle::CenterFree => cam_fwd,
             };
-            let angle = (dx - dy) * 0.012;
+            // Real circular angular drag around the projected 3D gizmo center!
+            let angle = if let Some([ox, oy]) = camera.project_to_screen(*position, vp.width(), vp.height()) {
+                let center = Pos2::new(vp.left() + ox, vp.top() + oy);
+                let v0 = prev_mouse - center;
+                let v1 = curr_mouse - center;
+                if v0.length_sq() > 16.0 && v1.length_sq() > 16.0 {
+                    let a0 = v0.y.atan2(v0.x);
+                    let a1 = v1.y.atan2(v1.x);
+                    let mut da = a1 - a0;
+                    if da > std::f32::consts::PI {
+                        da -= std::f32::consts::TAU;
+                    } else if da < -std::f32::consts::PI {
+                        da += std::f32::consts::TAU;
+                    }
+                    // Align rotation sign with whether the axis points toward or away from the camera
+                    let to_cam = (camera.position - *position).normalize_or_zero();
+                    let sign = if to_cam.dot(axis) >= 0.0 { -1.0 } else { 1.0 };
+                    da * sign
+                } else {
+                    (dx - dy) * 0.012
+                }
+            } else {
+                (dx - dy) * 0.012
+            };
             *rotation = (Quat::from_axis_angle(axis, angle) * *rotation).normalize();
             if snaps.rot_snap_deg > 0.1 {
                 let (yaw, pitch, roll) = rotation.to_euler(glam::EulerRot::YXZ);
@@ -373,7 +453,9 @@ pub fn draw_gizmo(
     }
 }
 
-/// Draw UE5 3D Gizmo with Local/World orientation + 3D Rotation Rings when `tool == GizmoTool::Rotate`.
+/// Draw UE5 3D Gizmo with Local/World orientation.
+/// In `GizmoTool::Rotate`, renders ONLY the 3 pure 3D rotation rings (Red X, Green Y, Blue Z)
+/// with front/back hemisphere depth shading and live degree HUD — no Translate arrows or plane quads!
 #[allow(clippy::too_many_arguments)]
 pub fn draw_gizmo_ex(
     painter: &egui::Painter,
@@ -385,8 +467,11 @@ pub fn draw_gizmo_ex(
     tool: GizmoTool,
     space: GizmoSpace,
 ) {
+    if tool == GizmoTool::Select {
+        return;
+    }
     if tool == GizmoTool::Rotate {
-        let s = gizmo_world_scale(camera, pos) * 0.92;
+        let s = gizmo_world_scale(camera, pos) * 0.96;
         let basis = match space {
             GizmoSpace::World => Quat::IDENTITY,
             GizmoSpace::Local => rot,
@@ -394,30 +479,91 @@ pub fn draw_gizmo_ex(
         let bx = (basis * Vec3::X).normalize_or_zero();
         let by = (basis * Vec3::Y).normalize_or_zero();
         let bz = (basis * Vec3::Z).normalize_or_zero();
+        let to_cam = (camera.position - pos).normalize_or_zero();
         let proj = |p: Vec3| -> Option<Pos2> {
             camera
                 .project_to_screen(p, vp.width(), vp.height())
                 .map(|[x, y]| Pos2::new(vp.left() + x, vp.top() + y))
         };
+        let Some(origin) = proj(pos) else { return };
+
         let rings = [
-            (by, bz, GizmoHandle::AxisX, theme::UE5_AXIS_X),
-            (bx, bz, GizmoHandle::AxisY, theme::UE5_AXIS_Y),
-            (bx, by, GizmoHandle::AxisZ, theme::UE5_AXIS_Z),
+            (by, bz, GizmoHandle::AxisX, theme::UE5_AXIS_X, "X"),
+            (bx, bz, GizmoHandle::AxisY, theme::UE5_AXIS_Y, "Y"),
+            (bx, by, GizmoHandle::AxisZ, theme::UE5_AXIS_Z, "Z"),
         ];
-        let segs = 36;
-        for (u, v, handle, col) in rings {
-            let draw_col = if active == Some(handle) { Color32::YELLOW } else { col };
-            let mut prev: Option<Pos2> = None;
+        let segs = 48;
+        for (u, v, handle, col, lbl) in rings {
+            let is_act = active == Some(handle);
+            let base_col = if is_act { Color32::from_rgb(255, 226, 68) } else { col };
+            let back_col = Color32::from_rgba_unmultiplied(base_col.r(), base_col.g(), base_col.b(), if is_act { 175 } else { 88 });
+            let mut prev: Option<(Pos2, bool)> = None;
+            let mut label_pt: Option<Pos2> = None;
+            let mut best_front = f32::NEG_INFINITY;
             for i in 0..=segs {
                 let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
-                let pt = pos + (u * a.cos() + v * a.sin()) * s;
+                let radial = u * a.cos() + v * a.sin();
+                let pt = pos + radial * s;
+                let facing = radial.dot(to_cam);
+                let is_front = facing >= -0.05;
                 let cur = proj(pt);
-                if let (Some(p0), Some(p1)) = (prev, cur) {
-                    painter.line_segment([p0, p1], Stroke::new(2.2_f32, draw_col));
+                if let (Some((p0, f0)), Some(p1)) = (prev, cur) {
+                    let front = f0 || is_front;
+                    let stroke_w = if is_act {
+                        if front { 3.8_f32 } else { 2.2_f32 }
+                    } else if front {
+                        2.8_f32
+                    } else {
+                        1.4_f32
+                    };
+                    painter.line_segment([p0, p1], Stroke::new(stroke_w, if front { base_col } else { back_col }));
                 }
-                prev = cur;
+                if let Some(sp) = cur {
+                    if facing > best_front {
+                        best_front = facing;
+                        label_pt = Some(sp);
+                    }
+                }
+                prev = cur.map(|p| (p, is_front));
+            }
+            if let Some(lp) = label_pt {
+                painter.text(
+                    lp + egui::vec2(6.0, -6.0),
+                    egui::Align2::LEFT_CENTER,
+                    lbl,
+                    egui::FontId::proportional(11.0),
+                    base_col,
+                );
             }
         }
+
+        // Subtle center pivot dot
+        painter.circle_filled(origin, 3.6, Color32::from_rgba_unmultiplied(24, 28, 36, 220));
+        painter.circle_stroke(origin, 4.2, Stroke::new(1.4_f32, Color32::from_rgb(215, 220, 230)));
+
+        // Live Euler Rotation HUD badge while dragging
+        if let Some(h) = active {
+            let (yaw, pitch, roll) = rot.to_euler(glam::EulerRot::YXZ);
+            let badge_pos = origin + egui::vec2(18.0, -30.0);
+            let text = format!(
+                "[{} Rotate] P:{:.1}° Y:{:.1}° R:{:.1}°",
+                h.label(),
+                pitch.to_degrees(),
+                yaw.to_degrees(),
+                roll.to_degrees(),
+            );
+            let bg_rect = Rect::from_min_size(badge_pos, egui::vec2(236.0, 22.0));
+            painter.rect_filled(bg_rect, 4.0, Color32::from_rgba_unmultiplied(15, 16, 20, 235));
+            painter.rect_stroke(bg_rect, 4.0, Stroke::new(1.0_f32, theme::UE5_ACCENT));
+            painter.text(
+                bg_rect.center(),
+                egui::Align2::CENTER_CENTER,
+                text,
+                egui::FontId::monospace(10.5),
+                Color32::WHITE,
+            );
+        }
+        return;
     }
     draw_gizmo(painter, camera, pos, vp, active, tool);
 }
