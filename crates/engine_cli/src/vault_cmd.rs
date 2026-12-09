@@ -144,31 +144,41 @@ pub fn run_vault_command(action: VaultAction) -> Result<()> {
                 let closure = resolve_selective_package_closure(&idx, &[target_id]);
                 let closure_ms = t_closure.elapsed().as_secs_f64() * 1000.0;
 
-                // Measure DragonVault 2.0 Persistent LZ4 Cache save & warm load on up to 100k records (§44)
-                let (cache_save_ms, cache_warm_load_ms, cache_mb) = if count <= 100_000 {
-                    let cache_path = std::env::temp_dir().join(format!("rde_dv2_bench_{}.bin", count));
+                // Measure DragonVault 3.0 RDEVB003 Binary Interned Cache save & warm load (all tiers up to 1M! §103)
+                let (bin3_save_ms, bin3_warm_load_ms, bin3_mb, bin3_lookup_us) = {
+                    let bin_path = std::env::temp_dir().join(format!("rde_dv3_bench_{}.rdevb3", count));
+                    let bin_vault = engine_assets::dragonvault::CompactBinaryVault::from_index(&idx, 3);
                     let ts = Instant::now();
-                    let bytes = idx.save_persistent_index(&cache_path, 2).unwrap_or(0);
+                    let bytes = bin_vault.save_binary_v3(&bin_path).unwrap_or(0);
                     let sm = ts.elapsed().as_secs_f64() * 1000.0;
                     let tl = Instant::now();
-                    let _ = DragonVaultIndex::load_persistent_index(&cache_path);
+                    let loaded = engine_assets::dragonvault::CompactBinaryVault::load_binary_v3(&bin_path);
                     let lm = tl.elapsed().as_secs_f64() * 1000.0;
-                    let _ = std::fs::remove_file(&cache_path);
+                    let _ = std::fs::remove_file(&bin_path);
+                    let mut lk_us = 0.0;
+                    if let Ok(lv) = loaded {
+                        let sample_id = idx.all_records()[count / 2].id.as_str();
+                        let tlk = Instant::now();
+                        for _ in 0..1000 {
+                            let _ = std::hint::black_box(lv.lookup_slot(sample_id));
+                        }
+                        lk_us = (tlk.elapsed().as_secs_f64() * 1_000_000.0) / 1000.0;
+                    }
                     (
                         (sm * 100.0).round() / 100.0,
                         (lm * 100.0).round() / 100.0,
                         ((bytes as f64 / (1024.0 * 1024.0)) * 1000.0).round() / 1000.0,
+                        (lk_us * 1000.0).round() / 1000.0,
                     )
-                } else {
-                    (0.0, 0.0, 0.0)
                 };
 
                 tiers.push(json!({
                     "record_count": count,
                     "index_build_ms": (index_ms * 100.0).round() / 100.0,
-                    "persistent_cache_save_ms": cache_save_ms,
-                    "persistent_cache_warm_load_ms": cache_warm_load_ms,
-                    "persistent_cache_mb": cache_mb,
+                    "binary_v3_save_ms": bin3_save_ms,
+                    "binary_v3_warm_load_ms": bin3_warm_load_ms,
+                    "binary_v3_cache_mb": bin3_mb,
+                    "binary_v3_lookup_avg_us": bin3_lookup_us,
                     "faceted_search_avg_ms": (search_avg_ms * 1000.0).round() / 1000.0,
                     "search_matches": total_matches,
                     "id_lookup_avg_us": (lookup_us * 1000.0).round() / 1000.0,

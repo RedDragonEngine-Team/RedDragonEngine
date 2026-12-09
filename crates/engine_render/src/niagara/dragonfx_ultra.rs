@@ -43,6 +43,11 @@ pub enum StatelessMotionKind {
     MagicCircleSpin,
     RisingEmbers,
     ProjectileStreak,
+    /// Mandato 17 Parte II (§88): Analytical spiral vortex, harmonic wave, cubic Bezier & attraction/repulsion!
+    SpiralVortex,
+    HarmonicWave,
+    CubicBezierPath,
+    AttractorCollapse,
 }
 
 /// Zero-persistent-buffer analytical VFX evaluator inspired by UE5.9 Niagara Stateless (§5).
@@ -159,6 +164,29 @@ impl StatelessVfxSystem {
             StatelessMotionKind::ProjectileStreak => {
                 let dist = t_local * self.expansion_speed * (0.7 + 0.3 * s1);
                 orig + Vec3::new((s0 - 0.5) * 0.3, (s2 - 0.5) * 0.3, dist)
+            }
+            StatelessMotionKind::SpiralVortex => {
+                let theta = angle + t_local * 5.2;
+                let r = (self.base_radius * (1.0 - 0.55 * u) + 0.15 * s1).max(0.05);
+                orig + Vec3::new(theta.cos() * r, u * self.expansion_speed * 0.6 + s2 * 0.2, theta.sin() * r)
+            }
+            StatelessMotionKind::HarmonicWave => {
+                let r = self.base_radius + u * self.expansion_speed;
+                let wave_y = (r * 3.5 - t_local * 10.0).sin() * 0.45 * (1.0 - u);
+                orig + Vec3::new(angle.cos() * r, wave_y, angle.sin() * r)
+            }
+            StatelessMotionKind::CubicBezierPath => {
+                let p0 = orig;
+                let p1 = orig + Vec3::new(angle.cos() * self.base_radius, 2.5, angle.sin() * self.base_radius);
+                let p2 = orig + Vec3::new(-angle.cos() * self.base_radius, 1.5, self.expansion_speed * 0.6);
+                let p3 = orig + Vec3::new(0.0, 0.5, self.expansion_speed);
+                let omt = 1.0 - u;
+                p0 * (omt * omt * omt) + p1 * (3.0 * omt * omt * u) + p2 * (3.0 * omt * u * u) + p3 * (u * u * u)
+            }
+            StatelessMotionKind::AttractorCollapse => {
+                let r = self.base_radius * (1.0 - u * u) * (0.5 + 0.5 * s1);
+                let swirl = angle + u * 4.5;
+                orig + Vec3::new(swirl.cos() * r, (s2 - 0.5) * r, swirl.sin() * r)
             }
         };
 
@@ -493,6 +521,80 @@ impl DynamicVfxBudgetController {
                 _ => QualityTier::High,
             },
             _ => self.current_tier,
+        }
+    }
+}
+
+// ============================================================================
+// 6. CINEMATIC IMPACT SYSTEM (§96) & 14-SURFACE-AWARE VFX ROUTER (§97)
+// ============================================================================
+
+/// Generic audiovisual cinematic impact event decoupled from authoritative combat logic (§96).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CinematicImpactSpec {
+    pub world_pos: [f32; 3],
+    pub normal: [f32; 3],
+    pub impulse_strength: f32, // 0.0..1.0+
+    pub camera_shake_amplitude: f32,
+    pub hit_stop_s: f32,
+    pub time_dilation_scale: f32,
+    pub time_dilation_duration_s: f32,
+    pub impact_flash_intensity: f32,
+    pub stylized_impact_frames: u8,
+    pub primary_vfx_id: String,
+    pub decal_material_id: Option<String>,
+    pub audio_event_id: Option<String>,
+}
+
+/// 14 physical surface families for force/angle-aware VFX routing (§97).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VfxPhysicalSurface {
+    Metal,
+    Wood,
+    Glass,
+    Concrete,
+    Asphalt,
+    Ground,
+    Sand,
+    Grass,
+    Water,
+    Ice,
+    Snow,
+    Plastic,
+    Fabric,
+    Custom(u16),
+}
+
+impl VfxPhysicalSurface {
+    pub fn resolve_impact_vfx(self, impulse: f32, impact_angle_deg: f32) -> CinematicImpactSpec {
+        let strength = impulse.clamp(0.1, 3.0);
+        let grazing = impact_angle_deg < 25.0;
+        let (vfx_id, audio_id, flash) = match self {
+            Self::Metal => ("rde.official.vfx.metal_sparks", "sfx.impact.metal", 1.2),
+            Self::Wood => ("rde.official.vfx.wood_impact", "sfx.impact.wood", 0.4),
+            Self::Glass => ("rde.official.vfx.glass_impact", "sfx.impact.glass", 0.9),
+            Self::Concrete | Self::Asphalt => ("rde.official.vfx.stone_impact", "sfx.impact.stone", 0.6),
+            Self::Ground | Self::Sand => ("rde.official.vfx.impact_dust", "sfx.impact.ground", 0.35),
+            Self::Grass => ("rde.official.vfx.dust_ring", "sfx.impact.foliage", 0.25),
+            Self::Water => ("rde.official.vfx.water_splash", "sfx.impact.water", 0.3),
+            Self::Ice => ("rde.official.vfx.ice_shard_burst", "sfx.impact.ice", 0.8),
+            Self::Snow => ("rde.official.vfx.snow_burst", "sfx.impact.snow", 0.2),
+            Self::Plastic | Self::Fabric => ("rde.official.vfx.thin_smoke", "sfx.impact.soft", 0.2),
+            Self::Custom(_) => ("rde.official.vfx.heavy_punch_impact", "sfx.impact.generic", 0.8),
+        };
+        CinematicImpactSpec {
+            world_pos: [0.0, 0.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            impulse_strength: strength,
+            camera_shake_amplitude: if grazing { 0.15 * strength } else { 0.45 * strength },
+            hit_stop_s: if strength > 1.2 { 0.055 } else { 0.0 },
+            time_dilation_scale: if strength > 1.8 { 0.35 } else { 1.0 },
+            time_dilation_duration_s: if strength > 1.8 { 0.18 } else { 0.0 },
+            impact_flash_intensity: flash * strength,
+            stylized_impact_frames: if strength > 1.8 { 2 } else { 0 },
+            primary_vfx_id: vfx_id.to_string(),
+            decal_material_id: Some("rde.official.vfx_material.dissolve_burn".to_string()),
+            audio_event_id: Some(audio_id.to_string()),
         }
     }
 }
