@@ -3,8 +3,10 @@
 pub mod adaptive_quality;
 pub mod color_grading;
 pub mod gi;
+pub mod gpu_driven;
 pub mod gpu_skinning;
 pub mod image_metrics;
+pub mod meshlets;
 pub mod nextgen_pipeline;
 pub mod niagara;
 pub mod particles;
@@ -14,5 +16,6 @@ pub mod shaders;
 pub mod shadow_cache;
 pub mod stylized_anime;
 pub mod view_mode;
+pub mod virtual_texture;
 pub mod vulkan_helpers;
 pub mod vulkan_renderer;

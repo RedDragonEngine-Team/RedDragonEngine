@@ -288,6 +288,7 @@ pub(crate) unsafe fn create_scene_pipelines(
     device: &ash::Device,
     render_pass: vk::RenderPass,
     desc_layout: vk::DescriptorSetLayout,
+    pipeline_cache: vk::PipelineCache,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline, vk::Pipeline, vk::Pipeline, vk::Pipeline)> {
     let vs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "vs_main", naga::ShaderStage::Vertex)?;
     let fs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "fs_main", naga::ShaderStage::Fragment)?;
@@ -416,7 +417,7 @@ pub(crate) unsafe fn create_scene_pipelines(
 
     let pipelines = device
         .create_graphics_pipelines(
-            vk::PipelineCache::null(),
+            pipeline_cache,
             &[info_fill, info_wire, info_vfx_alpha, info_vfx_additive],
             None,
         )
@@ -437,6 +438,7 @@ pub(crate) unsafe fn create_sky_pipeline(
     device: &ash::Device,
     render_pass: vk::RenderPass,
     desc_layout: vk::DescriptorSetLayout,
+    pipeline_cache: vk::PipelineCache,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
     let vs_spv = compile_wgsl_to_spirv(SKY_WGSL, "vs_sky", naga::ShaderStage::Vertex)?;
     let fs_spv = compile_wgsl_to_spirv(SKY_WGSL, "fs_sky", naga::ShaderStage::Fragment)?;
@@ -499,7 +501,7 @@ pub(crate) unsafe fn create_sky_pipeline(
         .layout(layout)
         .render_pass(render_pass);
     let pipeline = device
-        .create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
+        .create_graphics_pipelines(pipeline_cache, &[info], None)
         .map_err(|(_, e)| anyhow::anyhow!("Sky pipeline creation failed: {:?}", e))?[0];
     device.destroy_shader_module(vs_mod, None);
     device.destroy_shader_module(fs_mod, None);
@@ -510,6 +512,7 @@ pub(crate) unsafe fn create_ui_pipeline(
     device: &ash::Device,
     render_pass: vk::RenderPass,
     desc_layout: vk::DescriptorSetLayout,
+    pipeline_cache: vk::PipelineCache,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
     let vs_spv = compile_wgsl_to_spirv(EGUI_WGSL, "vs_ui", naga::ShaderStage::Vertex)?;
     let fs_spv = compile_wgsl_to_spirv(EGUI_WGSL, "fs_ui", naga::ShaderStage::Fragment)?;
@@ -601,7 +604,7 @@ pub(crate) unsafe fn create_ui_pipeline(
         .render_pass(render_pass);
 
     let pipeline = device
-        .create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
+        .create_graphics_pipelines(pipeline_cache, &[info], None)
         .map_err(|(_, e)| anyhow::anyhow!("UI pipeline creation failed: {:?}", e))?[0];
 
     device.destroy_shader_module(vs_mod, None);
@@ -613,6 +616,7 @@ pub(crate) unsafe fn create_shadow_resources(
     instance: &ash::Instance,
     pd: vk::PhysicalDevice,
     device: &ash::Device,
+    pipeline_cache: vk::PipelineCache,
 ) -> Result<ShadowResourceBundle> {
     let image = device.create_image(
         &vk::ImageCreateInfo::default()
@@ -788,7 +792,7 @@ pub(crate) unsafe fn create_shadow_resources(
         .layout(pipeline_layout)
         .render_pass(render_pass);
     let pipeline = device
-        .create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
+        .create_graphics_pipelines(pipeline_cache, &[info], None)
         .map_err(|(_, e)| anyhow::anyhow!("Shadow pipeline creation failed: {:?}", e))?[0];
     device.destroy_shader_module(vs_mod, None);
 

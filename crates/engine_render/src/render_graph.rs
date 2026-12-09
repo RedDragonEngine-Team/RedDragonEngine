@@ -5,6 +5,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PipelineViewKind {
+    EditorViewport,
+    Gameplay,
+    Preview,
+    ShadowOnly,
+    ReflectionPass,
+    SceneCapture,
+    Cinematic,
+    Offscreen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PassQueue {
     Graphics,
     AsyncCompute,
@@ -112,6 +124,58 @@ impl RenderGraph {
 
     pub fn add_pass(&mut self, pass: RenderPassNode) {
         self.passes.push(pass);
+    }
+
+    pub fn for_view_kind(kind: PipelineViewKind, width: u32, height: u32) -> Self {
+        let mut g = Self::default_pbr_pipeline(width, height);
+        match kind {
+            PipelineViewKind::ShadowOnly => {
+                for p in &mut g.passes {
+                    p.enabled = p.name == "ShadowAtlas";
+                }
+            }
+            PipelineViewKind::Gameplay | PipelineViewKind::Cinematic | PipelineViewKind::Offscreen => {
+                if let Some(ui) = g.passes.iter_mut().find(|p| p.name == "EditorUI_Overlay") {
+                    ui.enabled = false;
+                }
+            }
+            PipelineViewKind::Preview | PipelineViewKind::ReflectionPass | PipelineViewKind::SceneCapture => {
+                if let Some(ui) = g.passes.iter_mut().find(|p| p.name == "EditorUI_Overlay") {
+                    ui.enabled = false;
+                }
+                if let Some(post) = g.passes.iter_mut().find(|p| p.name == "PostFX_ToneMap") {
+                    post.enabled = kind != PipelineViewKind::ReflectionPass;
+                }
+            }
+            PipelineViewKind::EditorViewport => {}
+        }
+        g
+    }
+
+    /// Dead-pass culling: keeps only enabled passes reachable backward from `final_target` (§4).
+    pub fn compile_and_cull(&self, final_target: &str) -> Result<RenderGraphSummary, String> {
+        let mut needed: HashSet<String> = HashSet::new();
+        needed.insert(final_target.to_string());
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for p in self.passes.iter().rev().filter(|p| p.enabled) {
+                if p.writes.iter().any(|w| needed.contains(w)) {
+                    for r in &p.reads {
+                        if needed.insert(r.clone()) {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        let mut pruned = self.clone();
+        for p in &mut pruned.passes {
+            if !p.writes.iter().any(|w| needed.contains(w)) {
+                p.enabled = false;
+            }
+        }
+        pruned.compile()
     }
 
     /// Compiles the graph: validates dependencies, computes execution order, and estimates transient aliasing savings.

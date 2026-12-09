@@ -202,6 +202,7 @@ pub(crate) unsafe fn create_prerendered_pipeline(
     device: &ash::Device,
     render_pass: vk::RenderPass,
     desc_layout: vk::DescriptorSetLayout,
+    pipeline_cache: vk::PipelineCache,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
     let vs_spv = compile_wgsl_to_spirv(PRERENDERED_WGSL, "vs_prerendered", naga::ShaderStage::Vertex)?;
     let fs_spv = compile_wgsl_to_spirv(PRERENDERED_WGSL, "fs_prerendered", naga::ShaderStage::Fragment)?;
@@ -247,7 +248,7 @@ pub(crate) unsafe fn create_prerendered_pipeline(
         .layout(layout)
         .render_pass(render_pass);
     let pipeline = device
-        .create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
+        .create_graphics_pipelines(pipeline_cache, &[info], None)
         .map_err(|(_, e)| anyhow::anyhow!("Prerendered pipeline creation failed: {:?}", e))?[0];
     device.destroy_shader_module(vs_mod, None);
     device.destroy_shader_module(fs_mod, None);
