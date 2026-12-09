@@ -851,14 +851,13 @@ impl EditorApp {
             ("blueprint.play_animation", "bp_play_animation"),
             ("blueprint.ai_move_to", "bp_ai_move_to"),
             ("blueprint.ui_set_text", "bp_ui_set_text"),
-            ("vfx.command", "vfx_command"),
-            ("niagara.spawn_at_location", "niagara_spawn_at_location"),
-            ("niagara.set_user_param", "niagara_set_user_param"),
-            ("niagara.surface_impact", "niagara_surface_impact"),
             ("vfx.register_generated", "vfx_register_generated"),
             ("vfx.open_lab", "vfx_open_lab"),
             ("locomotion.control", "locomotion_control"),
-        ] {
+        ]
+        .into_iter()
+        .chain(engine_render::niagara::commands::HOOK_ACTIONS)
+        {
             let coord_h = Arc::clone(&ai_coord);
             ctx.hooks.add_action(hook_name, 10, act_name, move |_, payload| {
                 let mut p = payload.clone();
