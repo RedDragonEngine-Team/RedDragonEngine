@@ -1210,19 +1210,20 @@ impl VulkanRenderer {
         self.swapchain_images.clear();
     }
 
-    /// Executes REAL Vulkan 1.3 persistent GPU particle compute dispatches (`vkCmdDispatch`) with
-    /// hardware GPU timestamp queries on the host GPU (Mandato 15 §4 & §38).
-    /// Returns `(avg_gpu_ms, workgroups, vram_bytes, per_frame_upload_bytes)`.
+    /// Executes REAL end-to-end Vulkan 1.3 GPU Particle Compute + Alive Compaction + `vkCmdDrawIndirect`
+    /// Additive HDR Billboard Graphics Pass with separate hardware GPU timestamps (Mandato 15B P0 §4 & §56).
+    /// Returns `(avg_compute_ms, avg_graphics_ms, workgroups, vram_bytes, per_frame_upload_bytes)`.
     pub fn benchmark_gpu_vfx_compute(
         &self,
         particle_count: usize,
         warmup: usize,
         iterations: usize,
-    ) -> Result<(f64, u32, usize, usize)> {
+    ) -> Result<(f64, f64, u32, usize, usize)> {
         let mut pass = gpu_vfx_pass::GpuVfxComputePass::new(
             &self.instance,
             self.physical_device,
             &self.device,
+            Some(self.render_pass),
             particle_count,
         )?;
         let cmd_alloc = vk::CommandBufferAllocateInfo::default()
@@ -1238,7 +1239,7 @@ impl VulkanRenderer {
             self.device.create_query_pool(
                 &vk::QueryPoolCreateInfo::default()
                     .query_type(vk::QueryType::TIMESTAMP)
-                    .query_count(2),
+                    .query_count(3),
                 None,
             )?
         };
@@ -1247,17 +1248,41 @@ impl VulkanRenderer {
                 .get_physical_device_properties(self.physical_device)
         };
         let ns_per_tick = props.limits.timestamp_period as f64;
+        let fb = self.framebuffers[0];
+        let aspect = (self.extent.width as f32 / self.extent.height.max(1) as f32).max(0.1);
+        let view = Mat4::look_at_rh(glam::Vec3::new(0.0, 3.0, 9.0), glam::Vec3::new(0.0, 1.5, 0.0), glam::Vec3::Y);
+        let mut proj = Mat4::perspective_rh(60.0_f32.to_radians(), aspect, 0.1, 200.0);
+        proj.y_axis.y *= -1.0;
+        let draw_push = gpu_vfx_pass::GpuVfxDrawPush {
+            view_proj: (proj * view).to_cols_array_2d(),
+            cam_right: [1.0, 0.0, 0.0, 0.0],
+            cam_up: [0.0, 1.0, 0.0, 0.0],
+        };
+        let clears = [
+            vk::ClearValue { color: vk::ClearColorValue { float32: [0.02, 0.02, 0.04, 1.0] } },
+            vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } },
+        ];
+        let viewport = vk::Viewport {
+            x: 0.0,
+            y: 0.0,
+            width: self.extent.width as f32,
+            height: self.extent.height as f32,
+            min_depth: 0.0,
+            max_depth: 1.0,
+        };
+        let scissor = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: self.extent };
 
-        let mut total_gpu_ms = 0.0f64;
+        let mut total_compute_ms = 0.0f64;
+        let mut total_gfx_ms = 0.0f64;
         let total_runs = warmup + iterations.max(1);
         for i in 0..total_runs {
             let uniforms = gpu_vfx_pass::GpuVfxSimUniforms {
-                dt_time_count_spawn: [1.0 / 60.0, i as f32 * (1.0 / 60.0), particle_count as f32, 1.5],
-                emitter_origin_height: [0.0, 0.2, 0.0, 2.5],
-                gravity_drag: [0.0, -9.81, 0.0, 0.25],
-                vortex_turb_bounce: [4.0, 1.8, 0.0, 0.45],
-                color_start_hdr: [4.5, 3.6, 0.5, 1.0],
-                color_end_hdr: [1.5, 0.5, 0.05, 0.0],
+                dt_time_count_spawn: [1.0 / 60.0, i as f32 * (1.0 / 60.0), particle_count as f32, 1.8],
+                emitter_origin_height: [0.0, 0.2, 0.0, 2.8],
+                gravity_drag: [0.0, -4.5, 0.0, 0.25],
+                vortex_turb_bounce: [4.2, 1.8, 0.0, 0.45],
+                color_start_hdr: [4.5, 3.6, 0.5, 0.9],
+                color_end_hdr: [1.5, 0.4, 0.05, 0.0],
             };
             unsafe {
                 self.device.reset_fences(&[fence])?;
@@ -1267,12 +1292,25 @@ impl VulkanRenderer {
                     &vk::CommandBufferBeginInfo::default()
                         .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )?;
-                self.device.cmd_reset_query_pool(cmd, query_pool, 0, 2);
+                self.device.cmd_reset_query_pool(cmd, query_pool, 0, 3);
                 self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, query_pool, 0);
             }
             pass.record_dispatch(&self.device, cmd, &uniforms, particle_count)?;
             unsafe {
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, query_pool, 1);
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, query_pool, 1);
+                let rp_info = vk::RenderPassBeginInfo::default()
+                    .render_pass(self.render_pass)
+                    .framebuffer(fb)
+                    .render_area(scissor)
+                    .clear_values(&clears);
+                self.device.cmd_begin_render_pass(cmd, &rp_info, vk::SubpassContents::INLINE);
+                self.device.cmd_set_viewport(cmd, 0, &[viewport]);
+                self.device.cmd_set_scissor(cmd, 0, &[scissor]);
+            }
+            pass.record_indirect_draw(&self.device, cmd, &draw_push);
+            unsafe {
+                self.device.cmd_end_render_pass(cmd);
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, query_pool, 2);
                 self.device.end_command_buffer(cmd)?;
                 let cmds = [cmd];
                 let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
@@ -1280,7 +1318,7 @@ impl VulkanRenderer {
                 self.device.wait_for_fences(&[fence], true, u64::MAX)?;
             }
             if i >= warmup {
-                let mut ts = [0u64; 2];
+                let mut ts = [0u64; 3];
                 let ok = unsafe {
                     self.device.get_query_pool_results(
                         query_pool,
@@ -1289,13 +1327,20 @@ impl VulkanRenderer {
                         vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
                     )
                 };
-                if ok.is_ok() && ts[1] >= ts[0] {
-                    total_gpu_ms += ((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                if ok.is_ok() && ts[2] >= ts[1] && ts[1] >= ts[0] {
+                    total_compute_ms += ((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                    total_gfx_ms += ((ts[2] - ts[1]) as f64 * ns_per_tick) / 1_000_000.0;
                 }
             }
         }
-        let avg_gpu_ms = total_gpu_ms / iterations.max(1) as f64;
-        let result = (avg_gpu_ms, pass.last_workgroups, pass.vram_bytes(), pass.last_upload_bytes);
+        let n = iterations.max(1) as f64;
+        let result = (
+            total_compute_ms / n,
+            total_gfx_ms / n,
+            pass.last_workgroups,
+            pass.vram_bytes(),
+            pass.last_upload_bytes,
+        );
         unsafe {
             self.device.destroy_query_pool(query_pool, None);
             self.device.destroy_fence(fence, None);

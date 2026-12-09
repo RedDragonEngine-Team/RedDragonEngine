@@ -66,17 +66,20 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
             .expect("VulkanRenderer init for bench-vfx");
         self.gpu_name = renderer.gpu_name.clone();
 
-        // 1. REAL Vulkan 1.3 Persistent GPU Particle Compute Scaling (1k -> 1M particles, ZERO per-frame CPU particle upload!)
+        // 1. REAL End-to-End Vulkan 1.3 GPU Particle Compute + Alive Compaction + vkCmdDrawIndirect Graphics Pass!
         for &count in &[1_000usize, 10_000, 100_000, 500_000, 1_000_000] {
             let iters = if count >= 500_000 { 15 } else { 30 };
-            if let Ok((avg_gpu_ms, workgroups, vram_bytes, upload_bytes)) =
+            if let Ok((avg_compute_ms, avg_gfx_ms, workgroups, vram_bytes, upload_bytes)) =
                 renderer.benchmark_gpu_vfx_compute(count, 5, iters)
             {
                 self.gpu_scaling.push(json!({
                     "particles": count,
-                    "gpu_compute_avg_ms": avg_gpu_ms,
-                    "gpu_throughput_m_particles_per_sec": (count as f64 / (avg_gpu_ms / 1000.0).max(1e-6)) / 1_000_000.0,
+                    "gpu_compute_avg_ms": avg_compute_ms,
+                    "gpu_indirect_draw_avg_ms": avg_gfx_ms,
+                    "gpu_total_end_to_end_ms": avg_compute_ms + avg_gfx_ms,
+                    "gpu_compute_throughput_m_particles_per_sec": (count as f64 / (avg_compute_ms / 1000.0).max(1e-6)) / 1_000_000.0,
                     "workgroups_x": workgroups,
+                    "indirect_draw_calls": 1,
                     "persistent_vram_mb": vram_bytes as f64 / (1024.0 * 1024.0),
                     "per_frame_cpu_upload_bytes": upload_bytes,
                 }));
@@ -425,11 +428,17 @@ pub fn run_vfx_benchmarks() -> Result<()> {
     report.insert("showcase_screenshot".into(), json!(vk_vfx.showcase_screenshot));
 
     let json_str = serde_json::to_string_pretty(&serde_json::Value::Object(report))?;
-    let out_path = std::path::Path::new("docs/benchmarks/mandato15_vfx_bench.json");
+    let out_path = std::path::Path::new("docs/benchmarks/mandato15b_vfx_bench.json");
     if let Some(p) = out_path.parent() {
         let _ = std::fs::create_dir_all(p);
     }
     let _ = std::fs::write(out_path, &json_str);
+    // Also export & validate the demo Content Pack (Mandato 15B §59)
+    let demo_pack = engine_render::niagara::skill_pack::build_demo_content_pack();
+    let reg = engine_render::niagara::vfx_studio::VfxModuleRegistry::with_builtin_modules();
+    let pack_json = demo_pack.to_json()?;
+    let _ = engine_render::niagara::skill_pack::ContentPackArchive::from_json_validated(&pack_json, &reg)?;
+    let _ = std::fs::write("docs/benchmarks/mandato15b_demo_content_pack.json", &pack_json);
     println!("{}", json_str);
     Ok(())
 }

@@ -10,9 +10,12 @@ pub mod graph;
 pub mod interop;
 pub mod nextgen_vfx;
 pub mod preset_catalog;
+pub mod procedural_shape;
 pub mod sim;
+pub mod skill_pack;
 pub mod soa_sim;
 pub mod stylized_presets;
+pub mod vfx_studio;
 #[cfg(test)]
 mod tests_vfx;
 
