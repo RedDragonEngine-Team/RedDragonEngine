@@ -484,8 +484,8 @@ impl ZombieEnemyRig {
         self.anim_lod_cache.curr_pose = poses;
         self.anim_lod_cache.cached_skin_matrices = skin_mats.clone();
         if let Some(r) = renderer.as_mut() {
-            // Feed live GPU skinning bone UBO (binding 8) alongside CPU fallback vertex update (Mandato 11B §8)
-            let _ = r.upload_skin_matrices(&skin_mats, true);
+            // Mandato 11C §6: Multi-character CPU vertex fallback — disable global GPU skin UBO so vertices are NEVER double-skinned!
+            let _ = r.upload_skin_matrices(&[], false);
             for (mesh_key, base_mesh, _) in &self.parts {
                 let verts = engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
                 r.update_mesh_vertices_in_place(mesh_key, &verts);

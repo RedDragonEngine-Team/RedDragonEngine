@@ -594,26 +594,34 @@ impl VulkanRenderer {
             let frustum_planes = extract_frustum_planes(view_proj);
             let frustum_planes_arr: [[f32; 4]; 6] = std::array::from_fn(|i| frustum_planes[i].to_array());
 
-            // Compile live RenderGraph for this frame (Mandato 11B §9)
-            let rg_plan = {
+            // Cached authoritative RenderGraph compilation (Mandato 11C §5):
+            // Only recompiles when viewport extent or pipeline topology changes (0 recompiles in steady state!).
+            let rg_key = (
+                self.extent.width,
+                self.extent.height,
+                self.gpu_driven_indirect_enabled,
+                self.prerendered_mode,
+            );
+            if self.cached_render_graph_key != Some(rg_key) {
                 let rg = crate::render_graph::RenderGraph::default_pbr_pipeline(
                     self.extent.width,
                     self.extent.height,
                 );
-                rg.compile()
-            };
-            if let Ok(plan) = rg_plan {
-                self.last_render_graph_passes = plan.execution_order;
+                if let Ok(plan) = rg.compile() {
+                    self.last_render_graph_passes = plan.execution_order;
+                    self.cached_render_graph_key = Some(rg_key);
+                    self.render_graph_compilations += 1;
+                }
             }
 
             // Populate RenderSceneCache & Indirect Command templates BEFORE main render pass
-            // so GPU compute frustum culling executes with a Compute -> DrawIndirect barrier (Mandato 11B §1)
+            // Dynamic capacity: NEVER truncates or drops objects beyond 2,048 or 16,384 (Mandato 11C §2)!
             self.scene_cache.clear_frame_instances();
             let mut indirect_templates: Vec<crate::gpu_driven::DrawIndexedIndirectCmd> =
-                Vec::with_capacity(draw_list.len().min(super::gpu_driven_pass::MAX_INDIRECT_COMMANDS));
+                Vec::with_capacity(draw_list.len());
             let mut draw_cmd_slots: Vec<Option<u32>> = Vec::with_capacity(draw_list.len());
             for (idx, item) in draw_list.iter().enumerate() {
-                let mesh_id = self.scene_cache.intern_mesh(&item.mesh_name);
+                let _mesh_id = self.scene_cache.intern_mesh(&item.mesh_name);
                 let mat_id = self.scene_cache.intern_material(&item.mat_name);
                 if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
                     let dist = item.world_center.distance(cam_pos);
@@ -621,29 +629,24 @@ impl VulkanRenderer {
                     let prev_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
                     let (chosen_lod, lod_range) = gm.select_lod_with_hysteresis(dist * fov_scale, prev_lod);
                     self.entity_lod_state.insert(item.entity_id, chosen_lod);
-                    if indirect_templates.len() < super::gpu_driven_pass::MAX_INDIRECT_COMMANDS {
-                        let cmd_slot = indirect_templates.len() as u32;
-                        indirect_templates.push(crate::gpu_driven::DrawIndexedIndirectCmd {
-                            index_count: lod_range.index_count,
-                            instance_count: 0, // populated by GPU compute shader `cs_cull_compact`!
-                            first_index: lod_range.first_index,
-                            vertex_offset: 0,
-                            first_instance: 0,
-                        });
-                        // Store `cmd_slot` in `mesh_id` field so `cs_cull_compact` increments `indirect_cmds[cmd_slot].instance_count`
-                        self.scene_cache.push_gpu_instance(
-                            item.model,
-                            item.world_center.to_array(),
-                            item.world_radius,
-                            super::MeshId(cmd_slot),
-                            mat_id,
-                            idx as u32,
-                        );
-                        draw_cmd_slots.push(Some(cmd_slot));
-                    } else {
-                        let _ = mesh_id;
-                        draw_cmd_slots.push(None);
-                    }
+                    let cmd_slot = indirect_templates.len() as u32;
+                    indirect_templates.push(crate::gpu_driven::DrawIndexedIndirectCmd {
+                        index_count: lod_range.index_count,
+                        instance_count: 0, // populated by GPU compute shader `cs_cull_compact`!
+                        first_index: lod_range.first_index,
+                        vertex_offset: 0,
+                        first_instance: 0,
+                    });
+                    // Store `cmd_slot` in `mesh_id` field so `cs_cull_compact` increments `indirect_cmds[cmd_slot].instance_count`
+                    self.scene_cache.push_gpu_instance(
+                        item.model,
+                        item.world_center.to_array(),
+                        item.world_radius,
+                        super::MeshId(cmd_slot),
+                        mat_id,
+                        idx as u32,
+                    );
+                    draw_cmd_slots.push(Some(cmd_slot));
                 } else {
                     draw_cmd_slots.push(None);
                 }
@@ -655,6 +658,8 @@ impl VulkanRenderer {
                     let _ = gdp.readback_visible_count(&self.device);
                     if gdp
                         .record_compute_cull(
+                            &self.instance,
+                            self.physical_device,
                             &self.device,
                             cmd,
                             frustum_planes_arr,
@@ -934,7 +939,8 @@ impl VulkanRenderer {
                 }
             }
             if gpu_driven_active {
-                if let Some(ref gdp) = self.gpu_driven_pass {
+                if let Some(ref mut gdp) = self.gpu_driven_pass {
+                    gdp.last_state_binds = state_binds;
                     culled_entities = gdp
                         .last_dispatched_instances
                         .saturating_sub(gdp.last_gpu_visible_instances);

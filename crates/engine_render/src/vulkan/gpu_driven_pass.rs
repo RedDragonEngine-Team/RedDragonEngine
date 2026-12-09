@@ -11,8 +11,34 @@ use crate::vulkan_renderer::GpuBuffer;
 use anyhow::Result;
 use ash::vk;
 
-pub const MAX_GPU_INSTANCES: usize = 16_384;
-pub const MAX_INDIRECT_COMMANDS: usize = 2_048;
+pub const INITIAL_GPU_INSTANCES: usize = 16_384;
+pub const INITIAL_INDIRECT_COMMANDS: usize = 4_096;
+/// Backwards-compatible aliases (buffers now grow dynamically on demand — zero dropped objects!).
+pub const MAX_GPU_INSTANCES: usize = INITIAL_GPU_INSTANCES;
+pub const MAX_INDIRECT_COMMANDS: usize = INITIAL_INDIRECT_COMMANDS;
+
+/// Exact CPU reference matching `GPU_CULL_COMPACT_WGSL` (`cs_cull_compact`) for GPU vs CPU culling parity validation (Mandato 11C §4).
+pub fn cpu_frustum_visible_count(
+    frustum_planes: [[f32; 4]; 6],
+    instances: &[GpuInstanceRecord],
+) -> u32 {
+    let mut visible = 0u32;
+    'inst: for inst in instances {
+        if (inst.flags & 1) == 0 {
+            continue;
+        }
+        let c = [inst.bound_sphere[0], inst.bound_sphere[1], inst.bound_sphere[2]];
+        let r = inst.bound_sphere[3];
+        for pl in &frustum_planes {
+            let dist = pl[0] * c[0] + pl[1] * c[1] + pl[2] * c[2] + pl[3] + r;
+            if dist < 0.0 {
+                continue 'inst;
+            }
+        }
+        visible += 1;
+    }
+    visible
+}
 
 /// Live Vulkan compute-cull & indirect-draw pass owned by `VulkanRenderer`.
 pub struct GpuDrivenVulkanPass {
@@ -27,10 +53,15 @@ pub struct GpuDrivenVulkanPass {
     instance_ssbo: GpuBuffer,
     pub(crate) indirect_cmd_ssbo: GpuBuffer,
     visible_indices_ssbo: GpuBuffer,
+    pub instance_capacity: usize,
+    pub indirect_cmd_capacity: usize,
+    pub buffer_resizes: u64,
     last_uploaded_instance_hash: u64,
     pub last_dispatched_instances: u32,
     pub last_indirect_cmds: u32,
     pub last_gpu_visible_instances: u32,
+    pub last_cpu_visible_instances: u32,
+    pub last_state_binds: u32,
     pub total_dispatches: u64,
     pub total_indirect_draws: u64,
 }
@@ -124,18 +155,20 @@ impl GpuDrivenVulkanPass {
             std::mem::size_of::<GpuCullUniforms>() as vk::DeviceSize,
             vk::BufferUsageFlags::UNIFORM_BUFFER,
         )?;
+        let instance_capacity = INITIAL_GPU_INSTANCES;
+        let indirect_cmd_capacity = INITIAL_INDIRECT_COMMANDS;
         let instance_ssbo = create_buffer(
             instance,
             physical_device,
             device,
-            (MAX_GPU_INSTANCES * std::mem::size_of::<GpuInstanceRecord>()) as vk::DeviceSize,
+            (instance_capacity * std::mem::size_of::<GpuInstanceRecord>()) as vk::DeviceSize,
             vk::BufferUsageFlags::STORAGE_BUFFER,
         )?;
         let indirect_cmd_ssbo = create_buffer(
             instance,
             physical_device,
             device,
-            (MAX_INDIRECT_COMMANDS * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
+            (indirect_cmd_capacity * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
             vk::BufferUsageFlags::STORAGE_BUFFER
                 | vk::BufferUsageFlags::INDIRECT_BUFFER
                 | vk::BufferUsageFlags::TRANSFER_DST,
@@ -144,7 +177,7 @@ impl GpuDrivenVulkanPass {
             instance,
             physical_device,
             device,
-            (MAX_GPU_INSTANCES * std::mem::size_of::<u32>()) as vk::DeviceSize,
+            (instance_capacity * std::mem::size_of::<u32>()) as vk::DeviceSize,
             vk::BufferUsageFlags::STORAGE_BUFFER,
         )?;
 
@@ -202,13 +235,86 @@ impl GpuDrivenVulkanPass {
             instance_ssbo,
             indirect_cmd_ssbo,
             visible_indices_ssbo,
+            instance_capacity,
+            indirect_cmd_capacity,
+            buffer_resizes: 0,
             last_uploaded_instance_hash: 0,
             last_dispatched_instances: 0,
             last_indirect_cmds: 0,
             last_gpu_visible_instances: 0,
+            last_cpu_visible_instances: 0,
+            last_state_binds: 0,
             total_dispatches: 0,
             total_indirect_draws: 0,
         })
+    }
+
+    /// Dynamically grows GPU SSBOs whenever a scene exceeds current capacity (Mandato 11C §2 — zero dropped objects!).
+    pub unsafe fn ensure_capacity(
+        &mut self,
+        instance: &ash::Instance,
+        physical_device: vk::PhysicalDevice,
+        device: &ash::Device,
+        needed_instances: usize,
+        needed_cmds: usize,
+    ) -> Result<()> {
+        let grow_inst = needed_instances > self.instance_capacity;
+        let grow_cmds = needed_cmds > self.indirect_cmd_capacity;
+        if !grow_inst && !grow_cmds {
+            return Ok(());
+        }
+        let _ = device.device_wait_idle();
+        if grow_inst {
+            let new_cap = needed_instances.next_power_of_two().max(INITIAL_GPU_INSTANCES);
+            let old_inst = GpuBuffer { buffer: self.instance_ssbo.buffer, memory: self.instance_ssbo.memory, size: self.instance_ssbo.size };
+            let old_vis = GpuBuffer { buffer: self.visible_indices_ssbo.buffer, memory: self.visible_indices_ssbo.memory, size: self.visible_indices_ssbo.size };
+            self.instance_ssbo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                (new_cap * std::mem::size_of::<GpuInstanceRecord>()) as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?;
+            self.visible_indices_ssbo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                (new_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?;
+            destroy_buffer(device, old_inst);
+            destroy_buffer(device, old_vis);
+            self.instance_capacity = new_cap;
+            self.last_uploaded_instance_hash = 0;
+        }
+        if grow_cmds {
+            let new_cmd_cap = needed_cmds.next_power_of_two().max(INITIAL_INDIRECT_COMMANDS);
+            let old_cmd = GpuBuffer { buffer: self.indirect_cmd_ssbo.buffer, memory: self.indirect_cmd_ssbo.memory, size: self.indirect_cmd_ssbo.size };
+            self.indirect_cmd_ssbo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                (new_cmd_cap * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::INDIRECT_BUFFER
+                    | vk::BufferUsageFlags::TRANSFER_DST,
+            )?;
+            destroy_buffer(device, old_cmd);
+            self.indirect_cmd_capacity = new_cmd_cap;
+        }
+        let b1 = [vk::DescriptorBufferInfo::default().buffer(self.instance_ssbo.buffer).offset(0).range(self.instance_ssbo.size)];
+        let b2 = [vk::DescriptorBufferInfo::default().buffer(self.indirect_cmd_ssbo.buffer).offset(0).range(self.indirect_cmd_ssbo.size)];
+        let b3 = [vk::DescriptorBufferInfo::default().buffer(self.visible_indices_ssbo.buffer).offset(0).range(self.visible_indices_ssbo.size)];
+        device.update_descriptor_sets(
+            &[
+                vk::WriteDescriptorSet::default().dst_set(self.desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b1),
+                vk::WriteDescriptorSet::default().dst_set(self.desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b2),
+                vk::WriteDescriptorSet::default().dst_set(self.desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b3),
+            ],
+            &[],
+        );
+        self.buffer_resizes += 1;
+        Ok(())
     }
 
     /// Reads back the GPU-computed visible instance sum from the previous completed frame's `indirect_cmd_ssbo`.
@@ -216,7 +322,7 @@ impl GpuDrivenVulkanPass {
         if self.last_indirect_cmds == 0 {
             return 0;
         }
-        let n = (self.last_indirect_cmds as usize).min(MAX_INDIRECT_COMMANDS);
+        let n = (self.last_indirect_cmds as usize).min(self.indirect_cmd_capacity);
         let byte_len = (n * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize;
         if let Ok(ptr) = device.map_memory(self.indirect_cmd_ssbo.memory, 0, byte_len, vk::MemoryMapFlags::empty()) {
             let slice = std::slice::from_raw_parts(ptr as *const DrawIndexedIndirectCmd, n);
@@ -229,10 +335,12 @@ impl GpuDrivenVulkanPass {
         }
     }
 
-    /// Uploads incremental scene instances + indirect command templates, dispatches `cs_cull_compact` on GPU,
-    /// and inserts the `COMPUTE_SHADER -> DRAW_INDIRECT | VERTEX_SHADER` barrier.
+    /// Uploads incremental scene instances + indirect command templates, dynamically growing buffers if needed,
+    /// dispatches `cs_cull_compact` on GPU, and inserts the `COMPUTE_SHADER -> DRAW_INDIRECT | VERTEX_SHADER` barrier.
     pub unsafe fn record_compute_cull(
         &mut self,
+        instance: &ash::Instance,
+        physical_device: vk::PhysicalDevice,
         device: &ash::Device,
         cmd: vk::CommandBuffer,
         frustum_planes: [[f32; 4]; 6],
@@ -243,10 +351,13 @@ impl GpuDrivenVulkanPass {
         if !self.enabled || instances.is_empty() || indirect_templates.is_empty() {
             self.last_dispatched_instances = 0;
             self.last_indirect_cmds = 0;
+            self.last_cpu_visible_instances = 0;
             return Ok(());
         }
-        let inst_count = instances.len().min(MAX_GPU_INSTANCES);
-        let cmd_count = indirect_templates.len().min(MAX_INDIRECT_COMMANDS);
+        self.ensure_capacity(instance, physical_device, device, instances.len(), indirect_templates.len())?;
+        let inst_count = instances.len();
+        let cmd_count = indirect_templates.len();
+        self.last_cpu_visible_instances = cpu_frustum_visible_count(frustum_planes, instances);
 
         // Incremental SSBO upload: hash instance buffer so static scenes avoid redundant memcpy every frame
         let inst_bytes: &[u8] = bytemuck::cast_slice(&instances[..inst_count]);

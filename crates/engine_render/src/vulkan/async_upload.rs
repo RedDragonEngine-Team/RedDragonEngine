@@ -36,6 +36,8 @@ pub struct VulkanStagingRing {
     pub total_async_submits: u64,
     pub total_bytes_staged: u64,
     pub backpressure_waits: u64,
+    pub oversized_chunked_submits: u64,
+    pub peak_in_flight_bytes: u64,
     pub last_wait_ms: f64,
 }
 
@@ -90,8 +92,31 @@ impl VulkanStagingRing {
             total_async_submits: 0,
             total_bytes_staged: 0,
             backpressure_waits: 0,
+            oversized_chunked_submits: 0,
+            peak_in_flight_bytes: 0,
             last_wait_ms: 0.0,
         })
+    }
+
+    /// Drains all in-flight async transfers safely (e.g. during scene switch or shutdown, Mandato 11C §8).
+    pub unsafe fn flush_all(&mut self, device: &ash::Device) -> Result<()> {
+        let pending: Vec<vk::Fence> = self
+            .slots
+            .iter()
+            .filter(|s| s.in_flight)
+            .map(|s| s.fence)
+            .collect();
+        if !pending.is_empty() {
+            let t0 = std::time::Instant::now();
+            device.wait_for_fences(&pending, true, u64::MAX)?;
+            self.last_wait_ms += t0.elapsed().as_secs_f64() * 1000.0;
+            for s in &mut self.slots {
+                s.in_flight = false;
+            }
+        }
+        self.head = 0;
+        self.tail = 0;
+        Ok(())
     }
 
     /// Non-blocking poll via `vkGetFenceStatus`: reclaims completed transfer slots & ring memory without stalling CPU!
@@ -127,7 +152,19 @@ impl VulkanStagingRing {
             .map(|(b, _)| align_up_u64(b.len().max(16) as u64, 16))
             .sum();
         if total_aligned > self.capacity / 2 {
-            return Ok(false);
+            // Chunked streaming fallback for oversized assets (> 8 MiB / > 16 MiB ring capacity, Mandato 11C §8):
+            // Never allocates huge extra staging buffers; slices into 4 MiB chunks with dst_offset!
+            let max_chunk = (self.capacity / 4) as usize;
+            for &(bytes, dst_buf) in copies {
+                let mut dst_off = 0usize;
+                while dst_off < bytes.len() {
+                    let len = (bytes.len() - dst_off).min(max_chunk);
+                    self.submit_single_chunk(device, queue, &bytes[dst_off..dst_off + len], dst_buf, dst_off as vk::DeviceSize)?;
+                    dst_off += len;
+                }
+            }
+            self.oversized_chunked_submits += 1;
+            return Ok(true);
         }
 
         // Acquire an idle transfer slot (only wait if all 4 slots are still in flight)
@@ -211,8 +248,74 @@ impl VulkanStagingRing {
         device.queue_submit(queue, &submit, fence)?;
         self.slots[slot_idx].in_flight = true;
         self.slots[slot_idx].ring_end = self.head;
+        let in_flight_bytes = self.head.saturating_sub(self.tail);
+        if in_flight_bytes > self.peak_in_flight_bytes {
+            self.peak_in_flight_bytes = in_flight_bytes;
+        }
         self.total_async_submits += 1;
         Ok(true)
+    }
+
+    /// Internal helper: submits a single slice at `dst_offset` through the persistent ring buffer.
+    unsafe fn submit_single_chunk(
+        &mut self,
+        device: &ash::Device,
+        queue: vk::Queue,
+        bytes: &[u8],
+        dst_buf: vk::Buffer,
+        dst_offset: vk::DeviceSize,
+    ) -> Result<()> {
+        self.poll_completed(device);
+        let aligned = align_up_u64(bytes.len().max(16) as u64, 16);
+        let slot_idx = self.next_slot % self.slots.len();
+        self.next_slot = (slot_idx + 1) % self.slots.len();
+        if self.slots[slot_idx].in_flight {
+            let t0 = std::time::Instant::now();
+            device.wait_for_fences(&[self.slots[slot_idx].fence], true, u64::MAX)?;
+            self.last_wait_ms += t0.elapsed().as_secs_f64() * 1000.0;
+            self.backpressure_waits += 1;
+            self.slots[slot_idx].in_flight = false;
+            self.tail = self.slots[slot_idx].ring_end;
+        }
+        if self.head + aligned > self.capacity {
+            let pending: Vec<vk::Fence> = self.slots.iter().filter(|s| s.in_flight).map(|s| s.fence).collect();
+            if !pending.is_empty() {
+                let t0 = std::time::Instant::now();
+                device.wait_for_fences(&pending, true, u64::MAX)?;
+                self.last_wait_ms += t0.elapsed().as_secs_f64() * 1000.0;
+                self.backpressure_waits += 1;
+                for s in &mut self.slots { s.in_flight = false; }
+            }
+            self.head = 0;
+            self.tail = 0;
+        }
+        let cmd = self.slots[slot_idx].cmd;
+        let fence = self.slots[slot_idx].fence;
+        device.reset_fences(&[fence])?;
+        device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+        device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+        let offset = self.head;
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped_ptr.add(offset as usize), bytes.len());
+        let region = [vk::BufferCopy::default().src_offset(offset).dst_offset(dst_offset).size(bytes.len() as vk::DeviceSize)];
+        device.cmd_copy_buffer(cmd, self.buffer.buffer, dst_buf, &region);
+        self.head += aligned;
+        self.total_bytes_staged += bytes.len() as u64;
+        let barrier = vk::MemoryBarrier::default()
+            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+            .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ | vk::AccessFlags::INDEX_READ);
+        device.cmd_pipeline_barrier(cmd, vk::PipelineStageFlags::TRANSFER, vk::PipelineStageFlags::VERTEX_INPUT, vk::DependencyFlags::empty(), &[barrier], &[], &[]);
+        device.end_command_buffer(cmd)?;
+        let cmds = [cmd];
+        let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
+        device.queue_submit(queue, &submit, fence)?;
+        self.slots[slot_idx].in_flight = true;
+        self.slots[slot_idx].ring_end = self.head;
+        let in_flight_bytes = self.head.saturating_sub(self.tail);
+        if in_flight_bytes > self.peak_in_flight_bytes {
+            self.peak_in_flight_bytes = in_flight_bytes;
+        }
+        self.total_async_submits += 1;
+        Ok(())
     }
 
     pub unsafe fn destroy(&mut self, device: &ash::Device) {
