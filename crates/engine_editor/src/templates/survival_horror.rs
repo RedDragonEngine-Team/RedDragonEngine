@@ -61,7 +61,7 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
                 app.blueprints.write().insert(ctrl_menu);
             }
 
-            // Resident Evil Remake (GameCube / HD Remaster) Inventory exposed as BOTH:
+            // Survival horror inventory exposed through both paths:
             // - UMG Widget Blueprint (`WBP_Inventory` + full EventGraph & Functions)
             // - Standalone Blueprint Controller (`BP_REmakeInventoryController` in `Blueprints` folder!)
             let inv_bp = crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint();
@@ -131,7 +131,7 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
     }
 }
 
-/// Builds and loads the dedicated Resident Evil Remake (GameCube) **Victorian Library** level
+/// Builds and loads the **Victorian Library** level
 /// powered by `PreRenderedBgPlugin` with 3 fixed-camera angles, automatic zone switching,
 /// real-time Vulkan dynamic Shadow-Catcher floor, flickering lantern/fireplace lights, and Zombie encounters!
 #[allow(dead_code)]

@@ -538,3 +538,48 @@ fn test_shapes_nineslice_responsive_and_custom_sdk() {
     let cw = sdk.instantiate("radar_scanner", "MainRadar", [10.0, 10.0], &mut custom_tree).unwrap();
     assert_eq!(custom_tree.widgets.get(&cw).unwrap().semantic_tag.as_deref(), Some("UI.Custom.radar_scanner"));
 }
+
+#[test]
+fn retained_ui_rebuilds_after_transform_and_parent_opacity_changes() {
+    let mut child = None;
+    let mut builder = UiBuilder::new();
+    let parent = builder.hud_layer("Root", |ui| {
+        child = Some(ui.progress_bar("Bar", 1.0, 100.0, UiColor::ACCENT, UiRect {
+            x: 8.0, y: 9.0, width: 120.0, height: 24.0,
+        }));
+    });
+    let child = child.unwrap();
+    let mut tree = builder.build();
+    let mut cache = UiLayoutCache::default();
+    let commands = cache.get_or_build(&tree, 1280.0, 720.0);
+    let initial_x = commands.iter().find(|command| command.widget_id == child).unwrap().resolved_rect.x;
+
+    tree.widgets.get_mut(&child).unwrap().rect.x += 20.0;
+    cache.invalidate_widget(child, UiDirtyFlags::TRANSFORM);
+    let commands = cache.get_or_build(&tree, 1280.0, 720.0);
+    let bar = commands.iter().find(|command| command.widget_id == child).unwrap();
+    assert_eq!(bar.resolved_rect.x, initial_x + 20.0);
+
+    tree.widgets.get_mut(&parent).unwrap().style.opacity = 0.5;
+    cache.invalidate_widget(parent, UiDirtyFlags::STYLE);
+    cache.invalidate_widget(child, UiDirtyFlags::DATA);
+    let commands = cache.get_or_build(&tree, 1280.0, 720.0);
+    let bar = commands.iter().find(|command| command.widget_id == child).unwrap();
+    assert_eq!(bar.opacity, 0.5);
+}
+
+#[test]
+fn retained_paint_revision_is_stable_when_empty_and_invalidated_by_viewport_changes() {
+    let viewport = UiRect { x: 0.0, y: 0.0, width: 320.0, height: 240.0 };
+    let mut paint = UiPaintCompiler::new();
+    paint.compile(&[], viewport, 1);
+    let initial = paint.geometry_revision();
+    assert!(initial.is_some());
+
+    let stats = paint.compile(&[], viewport, 1);
+    assert_eq!(stats.cache_hits, 1);
+    assert_eq!(paint.geometry_revision(), initial);
+
+    paint.compile(&[], UiRect { width: 320.1, ..viewport }, 1);
+    assert_ne!(paint.geometry_revision(), initial);
+}

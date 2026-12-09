@@ -73,6 +73,7 @@ pub struct PersistentGpuBatch {
     pub is_transparent: bool,
     pub ds: vk::DescriptorSet,
     pub vb: vk::Buffer,
+    pub(crate) skinned_mesh: Option<String>,
     pub ib: vk::Buffer,
     pub index_type: vk::IndexType,
     pub index_count: u32,
@@ -95,6 +96,7 @@ pub struct RenderSceneCache {
 
     // ── Mandato 11E Persistent Incremental Scene State ──
     pub synced_world_revision: u64,
+    pub(crate) synced_world_instance_id: u64,
     pub synced_entity_count: usize,
     pub synced_material_revision: u64,
     pub synced_mesh_version: u64,
@@ -167,6 +169,7 @@ impl RenderSceneCache {
     /// Invalidates cached mesh bounds & forces a clean full rebuild on next frame (e.g., on asset hot-reload).
     pub fn invalidate_all(&mut self) {
         self.synced_world_revision = 0;
+        self.synced_world_instance_id = 0;
         self.cached_mesh_bounds.clear();
         self.cached_batches.clear();
         self.cached_gpu_objects.clear();

@@ -1,7 +1,7 @@
 //! UE5-Style Project & Engine Settings Window (`engine_settings_window.rs`).
 //! Centralizes EVERY engine subsystem in a clean, categorized, live-synced UI:
 //! - Gameplay & Controls (MovementMode: Modern/Tank, GameplayCameraMode: ThirdPerson/FirstPerson/FixedCamera)
-//! - Rendering & Vulkan 1.3 (GI, Bloom, Exposure, Saturation, Vignette, Fog, PS1 Retro)
+//! - Rendering & Vulkan 1.3 (GI, bloom, exposure, saturation, vignette, fog and video effects)
 //! - Physics (Rapier3D Gravity, Time Scale, Water Buoyancy)
 //! - Audio (WASAPI / MetaSound Submix Master, SFX, Ambient, Mute)
 //! - AI & MCP Bridge (Combat Coordinator Attack Tokens, AI Toggle, MCP Port)
@@ -9,7 +9,7 @@
 
 use crate::{theme, EditorApp};
 use engine_audio::AudioBus;
-use engine_core::settings::{EngineSettings, GameplayCameraMode, MovementMode};
+use engine_core::settings::{EngineSettings, GameplayCameraMode, MovementMode, VideoEffects};
 use engine_physics::materials::{ImpactEffectProfile, MaterialInteractionMatrix, MaterialKind};
 use engine_render::view_mode::RenderSettings;
 use glam::Vec3;
@@ -74,25 +74,7 @@ impl EditorApp {
         // 2. Rendering & Vulkan 1.3 (Atmosphere Director + Live Slider Overrides + Scene Light Sync!)
         let (sun_dir, sun_col, _) = self.atmosphere_director.compute_sun_light();
         if let Some(r) = self.renderer.as_mut() {
-            self.atmosphere_director.apply_to_render_settings(&mut r.settings);
-            r.settings.gi_intensity = s.gi_intensity;
-            r.settings.gi_bounce_strength = s.gi_bounce_strength;
-            r.settings.gi_ao_strength = s.gi_ao_strength;
-            r.settings.sun_intensity = s.sun_intensity;
-            r.settings.bloom_intensity = s.bloom_intensity;
-            r.settings.exposure = s.exposure;
-            r.settings.saturation = s.saturation;
-            r.settings.vignette = s.vignette;
-            r.settings.fog_density = s.fog_density;
-            if s.retro_ps1_mode {
-                r.settings.ps1_vertex_snap = 160.0;
-                r.settings.ps1_color_levels = 32.0;
-                r.settings.crt_scanlines = 0.25;
-            } else {
-                r.settings.ps1_vertex_snap = 0.0;
-                r.settings.ps1_color_levels = 0.0;
-                r.settings.crt_scanlines = 0.0;
-            }
+            apply_render_settings(&mut r.settings, s, &self.atmosphere_director);
         }
         // Sync scene DirectionalLight & SkyLight actors so `render_frame.rs` never overwrites Settings!
         {
@@ -186,7 +168,7 @@ impl EditorApp {
             if ui.button("🎮 Modern TPS Preset").clicked() {
                 self.engine_settings = EngineSettings::default();
                 if let Some(r) = self.renderer.as_mut() {
-                    r.settings = RenderSettings::modern_ps5_preset();
+                    r.settings = RenderSettings::default();
                 }
                 dirty = true;
             }
@@ -255,6 +237,14 @@ impl EditorApp {
                             }
                             SettingsCategory::Rendering => {
                                 dirty |= draw_rendering_tab(ui, &mut self.engine_settings, &mut self.atmosphere_director);
+                                ui.separator();
+                                ui.heading("Presentazione e frequenza dei fotogrammi");
+                                ui.checkbox(&mut self.engine_settings.frame_pacing.vsync, "Sincronizzazione verticale (VSync)")
+                                    .on_hover_text("Si applica quando la modalità di presentazione è automatica.");
+                                ui.horizontal(|ui| {
+                                    ui.label("Limite FPS (0 = illimitato)");
+                                    ui.add(egui::DragValue::new(&mut self.engine_settings.frame_pacing.fps_cap).range(0..=u32::MAX));
+                                });
                             }
                             SettingsCategory::Physics => {
                                 dirty |= draw_physics_tab(
@@ -582,19 +572,13 @@ fn draw_rendering_tab(
     ui.add_space(6.0);
 
     egui::Grid::new("settings_render_grid").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
-        ui.strong("Scalability Profile");
+        ui.strong("Qualità illuminazione globale");
         ui.horizontal(|ui| {
             for tier in NextGenScalabilityProfile::ALL {
                 if ui.selectable_value(&mut director.scalability, tier, format!("{:?}", tier)).changed() {
                     dirty = true;
                 }
             }
-            ui.small(format!(
-                "(TSR {:.0}% · VSM {}px · {} Lights)",
-                director.scalability.tsr_screen_percentage(),
-                director.scalability.vsm_resolution(),
-                director.scalability.megalights_budget()
-            ));
         });
         ui.end_row();
 
@@ -631,11 +615,11 @@ fn draw_rendering_tab(
         ui.end_row();
 
         ui.label("Dynamic GI Intensity");
-        dirty |= ui.add(egui::Slider::new(&mut s.gi_intensity, 0.0..=2.0)).changed();
+        dirty |= ui.add(egui::DragValue::new(&mut s.gi_intensity).speed(0.01).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
         ui.label("GI Multi-Bounce Strength");
-        dirty |= ui.add(egui::Slider::new(&mut s.gi_bounce_strength, 0.0..=2.0)).changed();
+        dirty |= ui.add(egui::DragValue::new(&mut s.gi_bounce_strength).speed(0.01).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
         ui.label("Ambient Occlusion Strength");
@@ -643,19 +627,19 @@ fn draw_rendering_tab(
         ui.end_row();
 
         ui.label("Sun Intensity");
-        dirty |= ui.add(egui::Slider::new(&mut s.sun_intensity, 0.0..=6.0)).changed();
+        dirty |= ui.add(egui::DragValue::new(&mut s.sun_intensity).speed(0.01).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
         ui.label("Bloom Intensity");
-        dirty |= ui.add(egui::Slider::new(&mut s.bloom_intensity, 0.0..=1.5)).changed();
+        dirty |= ui.add(egui::DragValue::new(&mut s.bloom_intensity).speed(0.01).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
         ui.label("ACES / AgX Exposure");
-        dirty |= ui.add(egui::Slider::new(&mut s.exposure, 0.2..=2.5)).changed();
+        dirty |= ui.add(egui::DragValue::new(&mut s.exposure).speed(0.01).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
         ui.label("Color Saturation");
-        dirty |= ui.add(egui::Slider::new(&mut s.saturation, 0.0..=2.0)).changed();
+        dirty |= ui.add(egui::DragValue::new(&mut s.saturation).speed(0.01).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
         ui.label("Cinematic Vignette");
@@ -663,14 +647,44 @@ fn draw_rendering_tab(
         ui.end_row();
 
         ui.label("Volumetric Fog Density");
-        dirty |= ui.add(egui::Slider::new(&mut s.fog_density, 0.0..=0.05)).changed();
+        dirty |= ui.add(egui::DragValue::new(&mut s.fog_density).speed(0.001).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
-        ui.label("Retro PS1 Pipeline");
-        dirty |= ui.checkbox(&mut s.retro_ps1_mode, "Enable PS1 vertex snap + 15-bit quantization + CRT scanlines").changed();
-        ui.end_row();
+        dirty |= draw_video_effect_controls(ui, &mut s.video_effects);
     });
     dirty
+}
+
+pub(crate) fn apply_render_settings(
+    renderer: &mut RenderSettings,
+    settings: &EngineSettings,
+    atmosphere: &engine_render::nextgen_pipeline::AtmosphereAndLightingDirector,
+) {
+    atmosphere.apply_to_render_settings(renderer);
+    renderer.gi_intensity = settings.gi_intensity;
+    renderer.gi_bounce_strength = settings.gi_bounce_strength;
+    renderer.gi_ao_strength = settings.gi_ao_strength;
+    renderer.sun_intensity = settings.sun_intensity;
+    renderer.bloom_intensity = settings.bloom_intensity;
+    renderer.exposure = settings.exposure;
+    renderer.saturation = settings.saturation;
+    renderer.vignette = settings.vignette;
+    renderer.fog_density = settings.fog_density;
+    renderer.apply_video_effects(&settings.video_effects);
+}
+
+pub(crate) fn draw_video_effect_controls(ui: &mut egui::Ui, effects: &mut VideoEffects) -> bool {
+    let mut changed = false;
+    ui.label("Griglia di snap dei vertici").on_hover_text("0 disattiva lo snap");
+    changed |= ui.add(egui::DragValue::new(&mut effects.vertex_snap_grid).speed(1.0).range(0.0..=f32::MAX)).changed();
+    ui.end_row();
+    ui.label("Livelli di colore").on_hover_text("0 disattiva la quantizzazione");
+    changed |= ui.add(egui::DragValue::new(&mut effects.color_levels).speed(1.0).range(0.0..=f32::MAX)).changed();
+    ui.end_row();
+    ui.label("Intensità scanline CRT").on_hover_text("0 disattiva le scanline");
+    changed |= ui.add(egui::DragValue::new(&mut effects.crt_scanlines).speed(0.01).range(0.0..=1.0)).changed();
+    ui.end_row();
+    changed
 }
 
 fn draw_physics_tab(

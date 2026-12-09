@@ -9,7 +9,7 @@ use plugin_survival_horror::ui::icons::{
 use plugin_survival_horror::{HealthStatus, RemakeInventory, RemakeItemKind};
 use serde_json::json;
 /// Builds the real UMG Widget Blueprint (`WBP_Inventory`) with authentic Resident Evil Remake hierarchy
-/// matching the in-game GameCube layout 1:1 so the UMG Widget Blueprint Designer is 100% WYSIWYG.
+/// matching the in-game inventory layout in the Widget Blueprint Designer.
 pub fn build_remake_inventory_widget_blueprint() -> UiTree {
     let mut tree = UiTree::new();
     tree.data.floats.insert("player.hp".into(), 100.0);
@@ -197,7 +197,7 @@ pub fn build_remake_inventory_widget_blueprint() -> UiTree {
 }
 
 /// WYSIWYG Designer Renderer for Resident Evil Remake Widget Blueprint nodes:
-/// draws the exact same GameCube REmake graphics inside the UMG Widget Blueprint Designer!
+/// draws the in-game inventory graphics inside the Widget Blueprint Designer.
 pub fn try_draw_remake_designer_widget(
     painter: &egui::Painter,
     cmd: &engine_ui::UiDrawCommand,

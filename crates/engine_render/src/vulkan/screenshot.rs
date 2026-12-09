@@ -1,130 +1,186 @@
-//! Vulkan Live Framebuffer Screenshot Capture & Clean GPU Resource Teardown (Drop).
+//! Screenshot requests, frame-owned GPU readback, and renderer teardown.
 
 use super::*;
+use engine_core::{logging::Logger, EngineContext};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+const MAX_PENDING_SCREENSHOTS: usize = 8;
+
+pub(super) struct ScreenshotRequest {
+    path: PathBuf,
+    logger: Arc<Logger>,
+}
+
+impl ScreenshotRequest {
+    fn report(self, result: Result<()>) {
+        match result {
+            Ok(()) => self.logger.info("Screenshot", format!("Saved {}", self.path.display())),
+            Err(error) => self.logger.error(
+                "Screenshot", format!("Failed to save {}: {error:#}", self.path.display()),
+            ),
+        }
+    }
+}
+
+pub(super) struct ScreenshotReadback {
+    request: ScreenshotRequest,
+    staging: GpuBuffer,
+    extent: vk::Extent2D,
+    byte_count: usize,
+    bgra: bool,
+}
+
+impl ScreenshotReadback {
+    /// The frame fence (or device idle) has completed the transfer and its host barrier.
+    unsafe fn write_png(&self, device: &ash::Device) -> Result<()> {
+        let ptr = device.map_memory(
+            self.staging.memory, 0, self.byte_count as u64, vk::MemoryMapFlags::empty(),
+        )?;
+        let mut pixels = std::slice::from_raw_parts(ptr.cast::<u8>(), self.byte_count).to_vec();
+        device.unmap_memory(self.staging.memory);
+        for pixel in pixels.chunks_exact_mut(4) {
+            if self.bgra {
+                pixel.swap(0, 2);
+            }
+            pixel[3] = 255;
+        }
+        if let Some(parent) = self.request.path.parent().filter(|path| !path.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)?;
+        }
+        image::save_buffer_with_format(
+            &self.request.path, &pixels, self.extent.width, self.extent.height,
+            image::ColorType::Rgba8, image::ImageFormat::Png,
+        )?;
+        Ok(())
+    }
+}
 
 impl VulkanRenderer {
-    pub fn capture_screenshot_png(&self, path: &std::path::Path) -> Result<()> {
-        let w = self.extent.width;
-        let h = self.extent.height;
-        if w == 0 || h == 0 || self.swapchain_images.is_empty() {
-            anyhow::bail!("Swapchain not ready for screenshot");
-        }
-        let src_image = self.swapchain_images[self.last_presented_image.min(self.swapchain_images.len() - 1)];
-        let byte_size = (w * h * 4) as vk::DeviceSize;
-
-        unsafe {
-            self.device.device_wait_idle()?;
-            let staging = create_buffer(
-                &self.instance,
-                self.physical_device,
-                &self.device,
-                byte_size,
-                vk::BufferUsageFlags::TRANSFER_DST,
-            )?;
-
-            let cmd = self.device.allocate_command_buffers(
-                &vk::CommandBufferAllocateInfo::default()
-                    .command_pool(self.command_pool)
-                    .level(vk::CommandBufferLevel::PRIMARY)
-                    .command_buffer_count(1),
-            )?[0];
-            self.device.begin_command_buffer(
-                cmd,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
-            )?;
-            let sub = vk::ImageSubresourceRange::default()
-                .aspect_mask(vk::ImageAspectFlags::COLOR)
-                .level_count(1)
-                .layer_count(1);
-            let to_src = vk::ImageMemoryBarrier::default()
-                .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
-                .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-                .image(src_image)
-                .subresource_range(sub)
-                .dst_access_mask(vk::AccessFlags::TRANSFER_READ);
-            self.device.cmd_pipeline_barrier(
-                cmd,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::DependencyFlags::empty(),
-                &[],
-                &[],
-                &[to_src],
-            );
-            let region = vk::BufferImageCopy::default()
-                .image_subresource(
-                    vk::ImageSubresourceLayers::default()
-                        .aspect_mask(vk::ImageAspectFlags::COLOR)
-                        .layer_count(1),
-                )
-                .image_extent(vk::Extent3D { width: w, height: h, depth: 1 });
-            self.device.cmd_copy_image_to_buffer(
-                cmd,
-                src_image,
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                staging.buffer,
-                &[region],
-            );
-            let to_present = vk::ImageMemoryBarrier::default()
-                .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-                .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
-                .image(src_image)
-                .subresource_range(sub)
-                .src_access_mask(vk::AccessFlags::TRANSFER_READ);
-            self.device.cmd_pipeline_barrier(
-                cmd,
-                vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
-                vk::DependencyFlags::empty(),
-                &[],
-                &[],
-                &[to_present],
-            );
-            self.device.end_command_buffer(cmd)?;
-            let cmds = [cmd];
-            self.device
-                .queue_submit(self.graphics_queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], vk::Fence::null())?;
-            self.device.queue_wait_idle(self.graphics_queue)?;
-            self.device.free_command_buffers(self.command_pool, &[cmd]);
-
-            let ptr = self.device.map_memory(staging.memory, 0, byte_size, vk::MemoryMapFlags::empty())?;
-            let raw = std::slice::from_raw_parts(ptr as *const u8, byte_size as usize);
-            let mut rgba = vec![0u8; byte_size as usize];
-            let is_bgra = matches!(
-                self.swapchain_format,
-                vk::Format::B8G8R8A8_UNORM | vk::Format::B8G8R8A8_SRGB
-            );
-            for i in (0..rgba.len()).step_by(4) {
-                if is_bgra {
-                    rgba[i] = raw[i + 2];
-                    rgba[i + 1] = raw[i + 1];
-                    rgba[i + 2] = raw[i];
-                    rgba[i + 3] = 255;
-                } else {
-                    rgba[i..i + 4].copy_from_slice(&raw[i..i + 4]);
-                }
-            }
-            self.device.unmap_memory(staging.memory);
-            destroy_buffer(&self.device, staging);
-
-            if let Some(parent) = path.parent() {
-                if !parent.as_os_str().is_empty() {
-                    std::fs::create_dir_all(parent)?;
-                }
-            }
-            image::save_buffer(path, &rgba, w, h, image::ColorType::Rgba8)?;
-        }
+    /// Queues a PNG from the next rendered image. Completion is reported to the engine logger.
+    pub fn request_screenshot_png(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
+        anyhow::ensure!(!self.frame_recovery_required, "Recreate the Vulkan renderer before requesting a screenshot");
+        anyhow::ensure!(!path.as_os_str().is_empty(), "Screenshot path is empty");
+        anyhow::ensure!(self.screenshot_requests.len() < MAX_PENDING_SCREENSHOTS, "Screenshot queue is full");
+        anyhow::ensure!(
+            matches!(self.swapchain_format,
+                vk::Format::B8G8R8A8_UNORM | vk::Format::B8G8R8A8_SRGB |
+                vk::Format::R8G8B8A8_UNORM | vk::Format::R8G8B8A8_SRGB),
+            "Screenshot requires an 8-bit RGBA or BGRA swapchain",
+        );
+        anyhow::ensure!(
+            !self.screenshot_requests.iter().any(|request| request.path.as_path() == path)
+                && !self.frames.iter().any(|frame| frame.screenshot.as_ref()
+                    .is_some_and(|readback| readback.request.path.as_path() == path)),
+            "Screenshot already pending for {}", path.display(),
+        );
+        self.screenshot_requests.push_back(ScreenshotRequest {
+            path: path.into(), logger: Arc::clone(&ctx.logger),
+        });
         Ok(())
+    }
+
+    /// Called after the render pass ends, while this command buffer still owns the acquired image.
+    pub(super) unsafe fn record_screenshot_copy(
+        &mut self, cmd: vk::CommandBuffer, image_index: usize,
+    ) -> Option<ScreenshotReadback> {
+        let request = self.screenshot_requests.pop_front()?;
+        let extent = self.extent;
+        let byte_count = u64::from(extent.width).checked_mul(u64::from(extent.height))
+            .and_then(|pixels| pixels.checked_mul(4))
+            .and_then(|bytes| usize::try_from(bytes).ok())
+            .filter(|&bytes| bytes > 0 && bytes <= isize::MAX as usize);
+        let Some(byte_count) = byte_count else {
+            request.report(Err(anyhow::anyhow!("Invalid screenshot extent {extent:?}")));
+            return None;
+        };
+        let staging = match create_buffer(
+            &self.instance, self.physical_device, &self.device,
+            byte_count as u64, vk::BufferUsageFlags::TRANSFER_DST,
+        ) {
+            Ok(buffer) => buffer,
+            Err(error) => {
+                request.report(Err(error));
+                return None;
+            }
+        };
+        let image = self.swapchain_images[image_index];
+        let subresource = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1);
+        let image_barrier = vk::ImageMemoryBarrier::default()
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .image(image).subresource_range(subresource);
+        let to_transfer = image_barrier
+            .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+            .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+            .src_access_mask(vk::AccessFlags::MEMORY_WRITE)
+            .dst_access_mask(vk::AccessFlags::TRANSFER_READ);
+        self.device.cmd_pipeline_barrier(
+            cmd, vk::PipelineStageFlags::ALL_COMMANDS, vk::PipelineStageFlags::TRANSFER,
+            vk::DependencyFlags::empty(), &[], &[], &[to_transfer],
+        );
+        let copy = vk::BufferImageCopy::default()
+            .image_subresource(vk::ImageSubresourceLayers::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
+            .image_extent(vk::Extent3D { width: extent.width, height: extent.height, depth: 1 });
+        self.device.cmd_copy_image_to_buffer(
+            cmd, image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, staging.buffer, &[copy],
+        );
+        let to_present = image_barrier
+            .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+            .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+            .src_access_mask(vk::AccessFlags::TRANSFER_READ);
+        let to_host = vk::BufferMemoryBarrier::default()
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .buffer(staging.buffer).size(byte_count as u64)
+            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+            .dst_access_mask(vk::AccessFlags::HOST_READ);
+        self.device.cmd_pipeline_barrier(
+            cmd, vk::PipelineStageFlags::TRANSFER,
+            vk::PipelineStageFlags::HOST | vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+            vk::DependencyFlags::empty(), &[], &[to_host], &[to_present],
+        );
+        let bgra = matches!(self.swapchain_format, vk::Format::B8G8R8A8_UNORM | vk::Format::B8G8R8A8_SRGB);
+        Some(ScreenshotReadback { request, staging, extent, byte_count, bgra })
+    }
+
+    pub(super) unsafe fn finish_screenshot(
+        &self, readback: ScreenshotReadback, completed: std::result::Result<(), vk::Result>,
+    ) {
+        let result = completed.map_err(anyhow::Error::from).and_then(|_| readback.write_png(&self.device));
+        destroy_buffer(&self.device, readback.staging);
+        readback.request.report(result);
+    }
+
+    pub(super) unsafe fn finish_all_screenshots(
+        &mut self, completed: std::result::Result<(), vk::Result>,
+    ) {
+        for index in 0..self.frames.len() {
+            if let Some(readback) = self.frames[index].screenshot.take() {
+                self.finish_screenshot(readback, completed);
+            }
+        }
     }
 }
 
 impl Drop for VulkanRenderer {
     fn drop(&mut self) {
         unsafe {
-            let _ = self.device.device_wait_idle();
+            let completed = self.device.device_wait_idle();
+            self.finish_all_screenshots(completed);
+            for request in self.screenshot_requests.drain(..) {
+                request.report(Err(anyhow::anyhow!("Renderer closed before a screenshot frame was acquired")));
+            }
             for (_, m) in self.mesh_cache.drain() {
                 self.mem_mgr.free_buffer_immediate(&self.device, m.vb);
                 self.mem_mgr.free_buffer_immediate(&self.device, m.ib);
+                if let Some(skin) = m.skin {
+                    for buffer in skin.buffers.into_iter().flatten() {
+                        self.mem_mgr.free_buffer_immediate(&self.device, buffer);
+                    }
+                }
             }
             for (_, img) in self.managed_pbr_images.drain() {
                 self.mem_mgr.free_image_immediate(&self.device, img);
@@ -252,21 +308,9 @@ impl Drop for VulkanRenderer {
                 self.device.destroy_fence(f.in_flight, None);
                 self.device.destroy_semaphore(f.image_available, None);
             }
-            for sem in self.render_finished_sems.drain(..) {
-                self.device.destroy_semaphore(sem, None);
-            }
             self.device.destroy_command_pool(self.command_pool, None);
-            for fb in self.framebuffers.drain(..) {
-                self.device.destroy_framebuffer(fb, None);
-            }
+            self.destroy_swapchain_targets();
             self.device.destroy_render_pass(self.render_pass, None);
-            self.device.destroy_image_view(self.depth_view, None);
-            self.device.destroy_image(self.depth_image, None);
-            self.device.free_memory(self.depth_memory, None);
-            for iv in self.swapchain_views.drain(..) {
-                self.device.destroy_image_view(iv, None);
-            }
-            self.swapchain_loader.destroy_swapchain(self.swapchain, None);
             self.device.destroy_device(None);
             self.surface_loader.destroy_surface(self.surface, None);
             self.instance.destroy_instance(None);

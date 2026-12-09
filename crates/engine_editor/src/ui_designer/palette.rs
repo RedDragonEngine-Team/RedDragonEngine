@@ -89,7 +89,7 @@ pub(super) fn draw_umg_palette(
                         action = PaletteAction::SpawnWidget(Widget::new("SpinBox", WidgetKind::SpinBox { value: 75.0, min: 0.0, max: 120.0, step: 5.0, on_change_hook: "ui.spinbox_changed".into() }, UiRect { x: 40.0, y: 238.0, width: 145.0, height: 30.0 }).with_z(20));
                     }
                     if show("Combo Box", "dropdown select") && palette_item(ui, "Cmb", theme::UE5_ASSET_MESH, "Combo Box (Dropdown)") {
-                        action = PaletteAction::SpawnWidget(Widget::new("ComboBox", WidgetKind::ComboBox { options: vec!["Ultra".into(), "High".into(), "Medium".into(), "Retro PS1".into()], selected_index: 0, on_change_hook: "ui.combo_change".into() }, UiRect { x: 40.0, y: 274.0, width: 190.0, height: 30.0 }).with_z(20));
+                        action = PaletteAction::SpawnWidget(Widget::new("ComboBox", WidgetKind::ComboBox { options: vec!["Ultra".into(), "High".into(), "Medium".into(), "Low".into()], selected_index: 0, on_change_hook: "ui.combo_change".into() }, UiRect { x: 40.0, y: 274.0, width: 190.0, height: 30.0 }).with_z(20));
                     }
                     if show("Input Key Selector", "keybind controls") && palette_item(ui, "Key", Color32::from_rgb(235, 168, 72), "Input Key Selector") {
                         action = PaletteAction::SpawnWidget(Widget::new("KeybindSelector", WidgetKind::KeybindButton { action_name: "Interact".into(), key_label: "E".into(), on_rebind_hook: "ui.keybind_rebind".into() }, UiRect { x: 40.0, y: 310.0, width: 220.0, height: 32.0 }).with_z(20));

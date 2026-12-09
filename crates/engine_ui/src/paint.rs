@@ -10,10 +10,25 @@ use crate::{ShapeKind, UiColor, UiDrawCommand, UiRect, WidgetKind};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::num::NonZeroU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Compact 20-byte GPU UI vertex (matches Vulkan `UiVertex` / egui vertex layout).
+static NEXT_GEOMETRY_REVISION: AtomicU64 = AtomicU64::new(1);
+
+fn next_geometry_revision() -> NonZeroU64 {
+    let mut revision = NEXT_GEOMETRY_REVISION.load(Ordering::Relaxed);
+    loop {
+        let next = revision.checked_add(1).expect("UI geometry revision exhausted");
+        match NEXT_GEOMETRY_REVISION.compare_exchange_weak(revision, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return NonZeroU64::new(revision).expect("UI geometry revision must be nonzero"),
+            Err(current) => revision = current,
+        }
+    }
+}
+
+/// Compact GPU UI vertex with gamma-encoded premultiplied RGBA8 color.
 #[repr(C)]
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct UiPaintVertex {
     pub pos: [f32; 2],
     pub uv: [f32; 2],
@@ -38,6 +53,7 @@ pub struct UiPaintStats {
     pub batch_merges: usize,
     pub vertex_count: usize,
     pub index_count: usize,
+    /// Bytes emitted into CPU geometry for this compile. GPU writes are measured by the renderer.
     pub upload_bytes: usize,
     pub paint_us: u64,
     pub cache_hits: u64,
@@ -85,22 +101,22 @@ pub fn subdivide_nine_slice(
 
 #[inline]
 fn pack_color(c: UiColor, opacity: f32) -> [u8; 4] {
-    [
-        (c.r.clamp(0.0, 1.0) * 255.0) as u8,
-        (c.g.clamp(0.0, 1.0) * 255.0) as u8,
-        (c.b.clamp(0.0, 1.0) * 255.0) as u8,
-        ((c.a * opacity).clamp(0.0, 1.0) * 255.0) as u8,
-    ]
+    let quantize = |channel: f32| (channel.clamp(0.0, 1.0) * 255.0) as u8;
+    ecolor::Color32::from_rgba_unmultiplied(
+        quantize(c.r), quantize(c.g), quantize(c.b), quantize(c.a * opacity),
+    ).to_array()
 }
 
 /// Retained batched UI paint compiler with reusable vertex/index buffers and dirty-skipping cache.
 #[derive(Debug, Default)]
 pub struct UiPaintCompiler {
-    pub vertices: Vec<UiPaintVertex>,
-    pub indices: Vec<u32>,
-    pub batches: Vec<UiPaintBatch>,
+    vertices: Vec<UiPaintVertex>,
+    indices: Vec<u32>,
+    batches: Vec<UiPaintBatch>,
     pub stats: UiPaintStats,
     last_revision: u64,
+    last_viewport: Option<UiRect>,
+    geometry_revision: Option<NonZeroU64>,
     dirty: bool,
 }
 
@@ -113,6 +129,23 @@ impl UiPaintCompiler {
         self.dirty = true;
     }
 
+    pub fn vertices(&self) -> &[UiPaintVertex] {
+        &self.vertices
+    }
+
+    pub fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+
+    pub fn batches(&self) -> &[UiPaintBatch] {
+        &self.batches
+    }
+
+    /// Identifies this compiled geometry across compiler instances and renderer frame slots.
+    pub fn geometry_revision(&self) -> Option<NonZeroU64> {
+        self.geometry_revision
+    }
+
     /// Compiles `commands` into coalesced GPU draw batches, culling off-screen widgets and reusing
     /// vertex/index buffers. When `revision` matches the last compiled revision and `!dirty`,
     /// skips tessellation completely in O(1) (`paint_us == 0`, `upload_bytes == 0`).
@@ -122,7 +155,7 @@ impl UiPaintCompiler {
         viewport: UiRect,
         revision: u64,
     ) -> UiPaintStats {
-        if !self.dirty && revision == self.last_revision && !self.batches.is_empty() {
+        if !self.dirty && revision == self.last_revision && self.last_viewport == Some(viewport) {
             self.stats.paint_us = 0;
             self.stats.upload_bytes = 0;
             self.stats.cache_hits += 1;
@@ -220,6 +253,8 @@ impl UiPaintCompiler {
             + self.indices.len() * std::mem::size_of::<u32>();
 
         self.last_revision = revision;
+        self.last_viewport = Some(viewport);
+        self.geometry_revision = Some(next_geometry_revision());
         self.dirty = false;
         self.stats = UiPaintStats {
             input_commands: commands.len(),

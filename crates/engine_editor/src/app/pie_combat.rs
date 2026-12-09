@@ -353,6 +353,8 @@ impl EditorApp {
         #[cfg(feature = "plugin_survival_horror")]
         if self.current_project.template == "SurvivalHorror" {
             self.load_horror_saves_and_options();
+            self.restore_horror_window_for_play();
+            self.apply_horror_controls();
         }
         let placed_bp_names: std::collections::HashSet<String> = {
             let w = self.ctx.world.read();

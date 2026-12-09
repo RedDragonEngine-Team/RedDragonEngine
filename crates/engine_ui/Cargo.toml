@@ -6,6 +6,8 @@ edition.workspace = true
 [dependencies]
 engine_core.workspace = true
 anyhow.workspace = true
+bytemuck.workspace = true
+ecolor = "0.29"
 serde.workspace = true
 serde_json.workspace = true
 ron.workspace = true

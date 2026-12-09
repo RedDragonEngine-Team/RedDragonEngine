@@ -67,6 +67,8 @@ pub struct FrameMetrics {
     pub gpu_frame_ms: f64,
     #[serde(default)]
     pub ui_gpu_ms: f64,
+    #[serde(default)]
+    pub ui_geometry_upload: UiGeometryUpload,
     pub fps: f64,
     pub draw_calls: u32,
     #[serde(default)]
@@ -83,6 +85,16 @@ pub struct FrameMetrics {
     pub active_particles: usize,
     pub scopes: Vec<ScopeSample>,
     pub bottlenecks: Vec<String>,
+}
+
+/// Host writes into the Vulkan UI vertex and index buffers for the current frame.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct UiGeometryUpload {
+    pub vertex_bytes: usize,
+    pub index_bytes: usize,
+    pub bytes_avoided: usize,
+    pub copies: usize,
+    pub allocations: usize,
 }
 
 struct ScopeAccum {
@@ -118,6 +130,11 @@ pub struct Profiler {
     frame_limiter_sleep_ms_bits: AtomicU64,
     gpu_frame_ms_bits: AtomicU64,
     ui_gpu_ms_bits: AtomicU64,
+    ui_vertex_bytes: AtomicUsize,
+    ui_index_bytes: AtomicUsize,
+    ui_bytes_avoided: AtomicUsize,
+    ui_copies: AtomicUsize,
+    ui_allocations: AtomicUsize,
     vram_allocated_mb_bits: AtomicU64,
     vram_device_local_mb_bits: AtomicU64,
     entity_count: AtomicUsize,
@@ -150,6 +167,11 @@ impl Profiler {
             frame_limiter_sleep_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             gpu_frame_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             ui_gpu_ms_bits: AtomicU64::new(0.0f64.to_bits()),
+            ui_vertex_bytes: AtomicUsize::new(0),
+            ui_index_bytes: AtomicUsize::new(0),
+            ui_bytes_avoided: AtomicUsize::new(0),
+            ui_copies: AtomicUsize::new(0),
+            ui_allocations: AtomicUsize::new(0),
             vram_allocated_mb_bits: AtomicU64::new(0.0f64.to_bits()),
             vram_device_local_mb_bits: AtomicU64::new(0.0f64.to_bits()),
             entity_count: AtomicUsize::new(0),
@@ -213,6 +235,11 @@ impl Profiler {
         self.acquire_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
         self.present_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
         self.upload_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.ui_vertex_bytes.store(0, Ordering::Relaxed);
+        self.ui_index_bytes.store(0, Ordering::Relaxed);
+        self.ui_bytes_avoided.store(0, Ordering::Relaxed);
+        self.ui_copies.store(0, Ordering::Relaxed);
+        self.ui_allocations.store(0, Ordering::Relaxed);
         self.frame_limiter_sleep_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
     }
 
@@ -308,6 +335,14 @@ impl Profiler {
             .store(ui_gpu_ms.to_bits(), Ordering::Relaxed);
     }
 
+    pub fn record_ui_geometry_upload(&self, upload: UiGeometryUpload) {
+        self.ui_vertex_bytes.fetch_add(upload.vertex_bytes, Ordering::Relaxed);
+        self.ui_index_bytes.fetch_add(upload.index_bytes, Ordering::Relaxed);
+        self.ui_bytes_avoided.fetch_add(upload.bytes_avoided, Ordering::Relaxed);
+        self.ui_copies.fetch_add(upload.copies, Ordering::Relaxed);
+        self.ui_allocations.fetch_add(upload.allocations, Ordering::Relaxed);
+    }
+
     pub fn set_world_stats(&self, entity_count: usize, physics_bodies: usize, active_particles: usize) {
         self.entity_count.store(entity_count, Ordering::Relaxed);
         self.physics_bodies.store(physics_bodies, Ordering::Relaxed);
@@ -379,6 +414,13 @@ impl Profiler {
             frame_limiter_sleep_ms,
             gpu_frame_ms: f64::from_bits(self.gpu_frame_ms_bits.load(Ordering::Relaxed)),
             ui_gpu_ms: f64::from_bits(self.ui_gpu_ms_bits.load(Ordering::Relaxed)),
+            ui_geometry_upload: UiGeometryUpload {
+                vertex_bytes: self.ui_vertex_bytes.load(Ordering::Relaxed),
+                index_bytes: self.ui_index_bytes.load(Ordering::Relaxed),
+                bytes_avoided: self.ui_bytes_avoided.load(Ordering::Relaxed),
+                copies: self.ui_copies.load(Ordering::Relaxed),
+                allocations: self.ui_allocations.load(Ordering::Relaxed),
+            },
             fps: if total_ms > 0.0001 { 1000.0 / total_ms } else { 0.0 },
             draw_calls,
             state_binds: self.state_binds.load(Ordering::Relaxed),

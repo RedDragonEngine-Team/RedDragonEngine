@@ -96,6 +96,7 @@ fn populate_scene(ctx: &EngineContext, entity_count: usize, urban_synthetic: boo
 struct VulkanBenchRunner {
     out_path: Option<std::path::PathBuf>,
     report: Option<Value>,
+    validation_smoke: bool,
 }
 
 impl ApplicationHandler for VulkanBenchRunner {
@@ -152,7 +153,7 @@ impl ApplicationHandler for VulkanBenchRunner {
             background_fps_cap: 0,
             frames_in_flight: fif,
         };
-        let scenarios = vec![
+        let mut scenarios = vec![
             ScenarioSpec { name: "minimal_vsync_fifo_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(true, PresentModePreference::Fifo, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 10, measure_frames: 60 },
             ScenarioSpec { name: "minimal_unlimited_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
             ScenarioSpec { name: "minimal_custom_cap_120fps_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 120, false, 2), gpu_driven_indirect: true, warmup_frames: 10, measure_frames: 90 },
@@ -170,6 +171,16 @@ impl ApplicationHandler for VulkanBenchRunner {
             ScenarioSpec { name: "synthetic_urban_2500_traditional", entity_count: 2_500, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: false, warmup_frames: 8, measure_frames: 60 },
             ScenarioSpec { name: "synthetic_urban_2500_gpu_driven", entity_count: 2_500, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 8, measure_frames: 60 },
         ];
+        if self.validation_smoke {
+            scenarios.retain(|scenario| matches!(scenario.name,
+                "minimal_vsync_fifo_2fif" | "scene_1000_traditional_cpu_cull_2fif"
+                | "scene_1000_gpu_driven_1fif" | "scene_1000_gpu_driven_3fif"
+                | "dynamic_10000_1pct_dirty_gpu_driven"));
+            for scenario in &mut scenarios {
+                scenario.warmup_frames = 4;
+                scenario.measure_frames = 8;
+            }
+        }
 
         let mut results = Vec::new();
         let mut last_scene_key: (usize, bool) = (usize::MAX, false);
@@ -182,7 +193,7 @@ impl ApplicationHandler for VulkanBenchRunner {
                 scene_entity_ids = ctx.world.read().entities.keys().copied().collect();
                 last_scene_key = (spec.entity_count, is_urban);
             }
-            let _ = renderer.set_frame_pacing(spec.pacing.clone());
+            renderer.set_frame_pacing(spec.pacing.clone()).expect("configure Vulkan frame pacing");
             renderer.gpu_driven_indirect_enabled = spec.gpu_driven_indirect;
             renderer.render_path_mode = if spec.gpu_driven_indirect {
                 engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode::GpuDrivenInstanced
@@ -223,7 +234,8 @@ impl ApplicationHandler for VulkanBenchRunner {
                 camera.position = Vec3::new(angle.sin() * 28.0, 16.0, angle.cos() * 28.0);
                 ctx.profiler.begin_frame();
                 ctx.profiler.set_sim_dt_ms(16.666);
-                let _ = renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0);
+                renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)
+                    .expect("render Vulkan benchmark frame");
                 let sleep_ms = pace_frame_limiter(f_t0, spec.pacing.effective_fps_cap(true));
                 ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
                 let fm = ctx.profiler.end_frame();
@@ -341,7 +353,8 @@ impl ApplicationHandler for VulkanBenchRunner {
             );
             w.prepare_indexes();
         }
-        let _ = renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0);
+        renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)
+            .expect("render Vulkan staging stress frame");
         let stress_ms = stress_t0.elapsed().as_secs_f64() * 1000.0;
         let bytes_staged = renderer.staging_ring.total_bytes_staged.saturating_sub(bytes_before);
         let mb_staged = bytes_staged as f64 / (1024.0 * 1024.0);
@@ -358,7 +371,33 @@ impl ApplicationHandler for VulkanBenchRunner {
             "throughput_mb_s": throughput_mb_s,
         });
 
-        let report = json!({
+        let screenshot_validation = self.validation_smoke.then(|| {
+            let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default().as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "red-dragon-vulkan-screenshot-{}-{nonce}.png", std::process::id(),
+            ));
+            let expected = (renderer.extent.width, renderer.extent.height);
+            renderer.request_screenshot_png(&ctx, &path).expect("queue screenshot from an acquired frame");
+            assert!(!path.exists(), "PNG must wait for a rendered frame");
+            for _ in 0..(2 * renderer.active_frames_in_flight() + 3) {
+                renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)
+                    .expect("render frame for screenshot validation");
+                if path.is_file() {
+                    break;
+                }
+            }
+            let png_bytes = std::fs::metadata(&path).map(|metadata| metadata.len());
+            let decoded = image::open(&path);
+            let _ = std::fs::remove_file(&path);
+            let png_bytes = png_bytes.expect("frame screenshot was not written");
+            let image = decoded.expect("decode frame screenshot PNG").to_rgba8();
+            assert_eq!(image.dimensions(), expected);
+            let first = *image.get_pixel(0, 0);
+            assert!(image.pixels().any(|pixel| *pixel != first), "frame screenshot is uniform");
+            json!({ "saved": true, "width": expected.0, "height": expected.1, "png_bytes": png_bytes })
+        });
+        let mut report = json!({
             "benchmark": "live_vulkan_1_3_gpu_11e_persistent_incremental_scene",
             "gpu_name": gpu_name,
             "resolution": format!("{}x{}", renderer.extent.width, renderer.extent.height),
@@ -366,10 +405,14 @@ impl ApplicationHandler for VulkanBenchRunner {
             "multi_draw_indirect_supported": mdi_supported,
             "draw_indirect_first_instance_supported": renderer.gpu_driven_pass.as_ref().map(|p| p.draw_indirect_first_instance_supported).unwrap_or(false),
             "validation_layers_active": renderer.validation_layers_active,
+            "validation_smoke": self.validation_smoke,
             "render_graph_total_compilations": renderer.render_graph_compilations,
             "staging_ring_stress_test": staging_stress,
             "scenarios": results,
         });
+        if let Some(screenshot) = screenshot_validation {
+            report["screenshot"] = screenshot;
+        }
 
         let pretty = serde_json::to_string_pretty(&report).unwrap_or_default();
         println!("{}", pretty);
@@ -390,13 +433,15 @@ impl ApplicationHandler for VulkanBenchRunner {
     }
 }
 
-pub fn run_vulkan_live_benchmark(out_path: Option<&Path>) -> Result<()> {
+pub fn run_vulkan_live_benchmark(out_path: Option<&Path>, validation_smoke: bool) -> Result<()> {
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = VulkanBenchRunner {
         out_path: out_path.map(|p| p.to_path_buf()),
         report: None,
+        validation_smoke,
     };
     event_loop.run_app(&mut app)?;
+    anyhow::ensure!(app.report.is_some(), "Vulkan benchmark exited before rendering");
     Ok(())
 }

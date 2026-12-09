@@ -785,7 +785,7 @@ pub(super) fn draw_material_details_panel(
                         }
                     });
                 ui.checkbox(&mut m.double_sided, "Two-Sided");
-                ui.checkbox(&mut m.retro_nearest_filter, "PS1 Nearest Filter");
+                ui.checkbox(&mut m.retro_nearest_filter, "Filtro texture Nearest");
             });
 
             egui::CollapsingHeader::new("PBR Direct Values").default_open(false).show(ui, |ui| {

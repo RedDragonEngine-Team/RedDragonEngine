@@ -1,7 +1,8 @@
-//! Unreal-style Viewport Modes & Unified PS1-to-PS5 Render Settings.
+//! Viewport visualization modes and video settings for the shared renderer.
 
 use crate::color_grading::{ColorGradingSettings, ToneMapperKind};
 use crate::gi::GiQuality;
+use engine_core::settings::{EngineSettings, VideoEffects};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
@@ -59,14 +60,16 @@ impl ViewportMode {
     }
 }
 
-/// Unified Visual Style settings (no split HD/SD backends — seamlessly spans PS1 to PS5/PC!).
+/// Scene lighting, viewport visualization and independent video effects.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RenderSettings {
     pub view_mode: ViewportMode,
-    /// 0.0 = Modern PS5/PC smooth vertices; > 0.0 (e.g. 160.0) = Classic PS1 vertex snapping!
-    pub ps1_vertex_snap: f32,
-    /// 0.0 = Full HDR + ACES tone mapping; 32.0 = PS1 15-bit color quantization!
-    pub ps1_color_levels: f32,
+    /// Screen-space vertex grid density. Zero disables vertex snapping.
+    #[serde(default, alias = "ps1_vertex_snap")]
+    pub vertex_snap_grid: f32,
+    /// Number of quantized output levels per channel. Values below two disable quantization.
+    #[serde(default, alias = "ps1_color_levels")]
+    pub color_levels: f32,
     /// Dynamic Global Illumination bounce strength (0.0..2.0).
     pub gi_intensity: f32,
     #[serde(default)]
@@ -102,16 +105,10 @@ pub struct RenderSettings {
 
 impl Default for RenderSettings {
     fn default() -> Self {
-        Self::modern_ps5_preset()
-    }
-}
-
-impl RenderSettings {
-    pub fn modern_ps5_preset() -> Self {
         Self {
             view_mode: ViewportMode::Lit,
-            ps1_vertex_snap: 0.0,
-            ps1_color_levels: 0.0,
+            vertex_snap_grid: 0.0,
+            color_levels: 0.0,
             gi_intensity: 0.95,
             gi_quality: GiQuality::High,
             gi_bounce_strength: 1.15,
@@ -133,32 +130,26 @@ impl RenderSettings {
             render_scale: 1.0,
         }
     }
+}
 
-    pub fn retro_ps1_preset() -> Self {
-        Self {
-            view_mode: ViewportMode::Lit,
-            ps1_vertex_snap: 160.0,
-            ps1_color_levels: 24.0,
-            gi_intensity: 0.45,
-            gi_quality: GiQuality::Low,
-            gi_bounce_strength: 0.5,
-            gi_ao_strength: 0.35,
-            fog_density: 0.004,
-            sun_direction: Vec3::new(0.4, 0.85, 0.35).normalize(),
-            sun_color: [0.95, 0.92, 0.85],
-            sun_intensity: 1.6,
-            sky_color: [0.18, 0.22, 0.30],
-            ground_bounce_color: [0.10, 0.09, 0.10],
-            exposure: 1.0,
-            bloom_intensity: 0.05,
-            vignette: 0.28,
-            saturation: 0.92,
-            crt_scanlines: 0.32,
-            tone_mapper: ToneMapperKind::Filmic,
-            color_grading: ColorGradingSettings::default(),
-            auto_exposure: false,
-            render_scale: 1.0,
-        }
+impl RenderSettings {
+    pub fn apply_video_effects(&mut self, effects: &VideoEffects) {
+        self.vertex_snap_grid = effects.vertex_snap_grid;
+        self.color_levels = effects.color_levels;
+        self.crt_scanlines = effects.crt_scanlines;
+    }
+
+    pub fn apply_engine_video_settings(&mut self, settings: &EngineSettings) {
+        self.gi_intensity = settings.gi_intensity;
+        self.gi_bounce_strength = settings.gi_bounce_strength;
+        self.gi_ao_strength = settings.gi_ao_strength;
+        self.sun_intensity = settings.sun_intensity;
+        self.bloom_intensity = settings.bloom_intensity;
+        self.exposure = settings.exposure;
+        self.saturation = settings.saturation;
+        self.vignette = settings.vignette;
+        self.fog_density = settings.fog_density;
+        self.apply_video_effects(&settings.video_effects);
     }
 }
 

@@ -233,8 +233,7 @@ pub fn solve_flex_layout(
 /// Granular dirty flags distinguishing layout, style, paint, data, text, geometry, transform,
 /// visibility, interaction, and resource invalidation.
 ///
-/// Compositing-only changes (`TRANSFORM | PAINT | STYLE | DATA`) bypass layout completely and
-/// patch cached draw commands in `O(dirty_widgets)`.
+/// Local paint and data changes can patch cached draw commands without rebuilding layout.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct UiDirtyFlags(u16);
 
@@ -254,7 +253,7 @@ impl UiDirtyFlags {
 
     /// Flags that require re-running the layout pass.
     pub const LAYOUT_MASK: Self = Self(
-        Self::LAYOUT.0 | Self::GEOMETRY.0 | Self::VISIBILITY.0 | Self::TEXT.0,
+        Self::LAYOUT.0 | Self::GEOMETRY.0 | Self::TRANSFORM.0 | Self::VISIBILITY.0 | Self::TEXT.0,
     );
 
     pub const fn is_clean(self) -> bool { self.0 == 0 }
@@ -266,11 +265,12 @@ impl UiDirtyFlags {
 }
 
 /// Retained incremental draw-list cache avoiding full tree rebuilds when static UI hasn't changed,
-/// and supporting O(dirty_widgets) partial patching when only data/style/transform/paint changed!
+/// and supporting O(dirty_widgets) patches for changes that leave layout intact.
 #[derive(Debug, Default)]
 pub struct UiLayoutCache {
-    last_viewport: (u32, u32),
+    last_viewport: Option<[f32; 2]>,
     dirty: UiDirtyFlags,
+    global_dirty: bool,
     dirty_widgets: HashMap<WidgetId, UiDirtyFlags>,
     cached_commands: Vec<UiDrawCommand>,
     command_index: HashMap<WidgetId, usize>,
@@ -285,12 +285,14 @@ pub struct UiLayoutCache {
 impl UiLayoutCache {
     pub fn invalidate(&mut self, flags: UiDirtyFlags) {
         self.dirty.mark(flags);
+        self.global_dirty |= !flags.is_clean();
     }
 
-    /// Marks a single widget dirty with granular flags. If only `DATA`, `STYLE`, `PAINT`,
-    /// `TRANSFORM`, `INTERACTION`, or `RESOURCE` are set, the next frame patches only the
-    /// affected widget(s) in-place without re-running layout!
+    /// Marks a single widget dirty. Local visual changes may be patched in place.
     pub fn invalidate_widget(&mut self, id: WidgetId, flags: UiDirtyFlags) {
+        if flags.is_clean() {
+            return;
+        }
         self.dirty.mark(flags);
         self.dirty_widgets.entry(id).or_default().mark(flags);
     }
@@ -305,11 +307,12 @@ impl UiLayoutCache {
 
     /// Returns the cached draw list in O(1) when clean, patches dirty widgets in O(k) when
     /// compositing-only flags are set, or rebuilds layout when structural/layout flags are set.
+    /// Call `invalidate(UiDirtyFlags::ALL)` before using a cache with a different tree.
     pub fn get_or_build(&mut self, tree: &UiTree, viewport_w: f32, viewport_h: f32) -> &[UiDrawCommand] {
-        let vp_key = (viewport_w.round() as u32, viewport_h.round() as u32);
-        let resized = self.last_viewport != vp_key;
+        let vp_key = [viewport_w, viewport_h];
+        let resized = self.last_viewport != Some(vp_key);
 
-        if self.dirty.is_clean() && !resized && !self.cached_commands.is_empty() {
+        if self.dirty.is_clean() && !resized {
             self.cache_hits += 1;
             self.last_layout_us = 0;
             return &self.cached_commands;
@@ -319,22 +322,25 @@ impl UiLayoutCache {
 
         // Fast path: compositing/data/style-only invalidation on specific widgets -> O(dirty_widgets)!
         if !resized
-            && !self.cached_commands.is_empty()
+            && !self.global_dirty
             && self.dirty.is_compositing_only()
             && !self.dirty_widgets.is_empty()
         {
-            let mut z_changed = false;
-            for (&wid, &_wflags) in &self.dirty_widgets {
-                if let (Some(&idx), Some(w)) = (self.command_index.get(&wid), tree.widgets.get(&wid)) {
-                    let cmd = &mut self.cached_commands[idx];
-                    if cmd.z_index != w.style.z_index {
-                        z_changed = true;
+            let patched = self.dirty_widgets.keys().all(|id| {
+                self.command_index.get(id).zip(tree.widgets.get(id)).is_some_and(|(&index, widget)| {
+                    // A parent can affect child coordinates and opacity. Full layout also
+                    // preserves tree order when a changed z-index creates a tie.
+                    let command = &mut self.cached_commands[index];
+                    if !widget.visible || !widget.children.is_empty()
+                        || widget.style.opacity != command.style.opacity
+                        || widget.style.z_index != command.z_index
+                    {
+                        return false;
                     }
-                    cmd.z_index = w.style.z_index;
-                    cmd.opacity = w.style.opacity.clamp(0.0, 1.0);
-                    cmd.style = w.style.clone();
-                    let mut kind = w.kind.clone();
-                    if let Some(key) = &w.binding_key {
+                    command.name.clone_from(&widget.name);
+                    command.style = widget.style.clone();
+                    let mut kind = widget.kind.clone();
+                    if let Some(key) = &widget.binding_key {
                         match &mut kind {
                             crate::WidgetKind::ProgressBar { value, .. }
                             | crate::WidgetKind::RadialGauge { value, .. }
@@ -353,21 +359,17 @@ impl UiLayoutCache {
                             _ => {}
                         }
                     }
-                    cmd.kind = kind;
-                }
+                    command.kind = kind;
+                    true
+                })
+            });
+            if patched {
+                self.dirty.clear();
+                self.dirty_widgets.clear();
+                self.partial_patches += 1;
+                self.last_layout_us = t0.elapsed().as_micros() as u64;
+                return &self.cached_commands;
             }
-            if z_changed {
-                self.cached_commands.sort_by_key(|c| c.z_index);
-                self.command_index.clear();
-                for (i, c) in self.cached_commands.iter().enumerate() {
-                    self.command_index.insert(c.widget_id, i);
-                }
-            }
-            self.dirty.clear();
-            self.dirty_widgets.clear();
-            self.partial_patches += 1;
-            self.last_layout_us = t0.elapsed().as_micros() as u64;
-            return &self.cached_commands;
         }
 
         // Full layout pass (structural change, resize, or first build)
@@ -378,8 +380,9 @@ impl UiLayoutCache {
             self.cached_rects.insert(cmd.widget_id, cmd.resolved_rect);
             self.command_index.insert(cmd.widget_id, i);
         }
-        self.last_viewport = vp_key;
+        self.last_viewport = Some(vp_key);
         self.dirty.clear();
+        self.global_dirty = false;
         self.dirty_widgets.clear();
         self.cache_misses += 1;
         self.layout_rebuilds += 1;

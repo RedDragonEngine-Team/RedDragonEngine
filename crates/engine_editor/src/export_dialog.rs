@@ -1,12 +1,13 @@
 //! UE5-Style Game Export, Packaging & Distribution Settings Modal (`Esporta Gioco Standalone Windows`).
 
 use crate::packager::{
-    self, BuildProfile, ExportSettings, ExportStatus, GraphicsPreset, SharedExportProgress,
+    self, BuildProfile, ExportSettings, ExportStatus, SharedExportProgress,
     WindowMode,
 };
 use crate::theme;
 use egui::{Color32, RichText, Rounding, Vec2};
-use std::path::Path;
+use engine_core::perf_budget::FramePacingConfig;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ExportTab {
@@ -24,15 +25,24 @@ pub struct ExportDialogState {
     pub job: Option<SharedExportProgress>,
     pub launch_error: Option<String>,
     pub preset_status: Option<String>,
+    project_dir: Option<PathBuf>,
 }
 
 impl ExportDialogState {
     /// Opens the Export modal, auto-loading any saved `export_preset.json` for this project.
-    pub fn open_for_project(&mut self, project_name: &str, project_dir: &Path) {
+    pub fn open_for_project(
+        &mut self,
+        project_name: &str,
+        project_dir: &Path,
+        project_frame_pacing: &FramePacingConfig,
+    ) {
         if let Some(loaded) = ExportSettings::load_preset_from(project_dir) {
             self.settings = loaded;
             self.preset_status = Some("Preset progetto caricato".to_string());
         } else {
+            if self.project_dir.as_deref() != Some(project_dir) {
+                self.settings.frame_pacing = project_frame_pacing.clone();
+            }
             if !project_name.trim().is_empty()
                 && (self.settings.game_name.is_empty() || self.settings.game_name == "RedDragonGame")
             {
@@ -40,6 +50,7 @@ impl ExportDialogState {
             }
             self.preset_status = None;
         }
+        self.project_dir = Some(project_dir.to_path_buf());
         self.launch_error = None;
         self.open = true;
     }
@@ -482,6 +493,8 @@ fn draw_tab_general(ui: &mut egui::Ui, s: &mut ExportSettings) {
 }
 
 fn draw_tab_display_audio(ui: &mut egui::Ui, s: &mut ExportSettings) {
+    use engine_core::perf_budget::PresentModePreference;
+
     section_header(ui, "Finestra & Risoluzione di Avvio");
     egui::Grid::new("export_grid_display")
         .num_columns(2)
@@ -499,57 +512,62 @@ fn draw_tab_display_audio(ui: &mut egui::Ui, s: &mut ExportSettings) {
             });
             ui.end_row();
 
-            ui.label("Risoluzione Avvio:");
+            ui.label("Risoluzione di avvio in pixel");
             ui.horizontal(|ui| {
-                for (lbl, w, h) in [
-                    ("720p", 1280, 720),
-                    ("1080p", 1920, 1080),
-                    ("1440p", 2560, 1440),
-                    ("4K", 3840, 2160),
-                ] {
-                    let active = s.window_width == w && s.window_height == h;
-                    if ui.selectable_label(active, lbl).clicked() {
-                        s.window_width = w;
-                        s.window_height = h;
-                    }
-                }
-                ui.add_space(6.0);
-                ui.add(egui::DragValue::new(&mut s.window_width).range(640..=7680).speed(16));
+                ui.add(egui::DragValue::new(&mut s.window_width).range(1..=u32::MAX).speed(16));
                 ui.label("×");
-                ui.add(egui::DragValue::new(&mut s.window_height).range(360..=4320).speed(16));
+                ui.add(egui::DragValue::new(&mut s.window_height).range(1..=u32::MAX).speed(16));
             });
             ui.end_row();
 
-            ui.label("Preset Qualità Grafica:");
+            ui.label("Limite FPS");
             ui.horizontal(|ui| {
-                for q in [
-                    GraphicsPreset::Low,
-                    GraphicsPreset::Medium,
-                    GraphicsPreset::High,
-                    GraphicsPreset::Ultra,
-                ] {
-                    ui.selectable_value(&mut s.graphics_preset, q, q.label());
-                }
+                ui.add(egui::DragValue::new(&mut s.frame_pacing.fps_cap).range(0..=u32::MAX));
+                ui.small("0 = illimitato");
             });
             ui.end_row();
 
-            ui.label("Limite FPS (FPS Cap):");
-            ui.horizontal(|ui| {
-                for (lbl, cap) in [
-                    ("Illimitati", 0),
-                    ("30", 30),
-                    ("60", 60),
-                    ("120", 120),
-                    ("144", 144),
-                ] {
-                    ui.selectable_value(&mut s.fps_cap, cap, lbl);
-                }
+            ui.label("Modalità di presentazione");
+            egui::ComboBox::from_id_salt("export_present_mode")
+                .selected_text(s.frame_pacing.present_mode.label())
+                .show_ui(ui, |ui| {
+                    for mode in [
+                        PresentModePreference::Auto,
+                        PresentModePreference::Fifo,
+                        PresentModePreference::FifoRelaxed,
+                        PresentModePreference::Mailbox,
+                        PresentModePreference::Immediate,
+                    ] {
+                        ui.selectable_value(&mut s.frame_pacing.present_mode, mode, mode.label());
+                    }
+                });
+            ui.end_row();
+
+            ui.label("Sincronizzazione");
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut s.frame_pacing.vsync, "VSync in modalità automatica");
+                ui.checkbox(&mut s.frame_pacing.low_latency, "Bassa latenza");
+            });
+            ui.end_row();
+
+            ui.label("Frame in volo");
+            ui.add(egui::DragValue::new(&mut s.frame_pacing.frames_in_flight).range(1..=3));
+            ui.end_row();
+
+            ui.label("Finestra inattiva");
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut s.frame_pacing.background_throttling, "Limita FPS");
+                ui.add_enabled(
+                    s.frame_pacing.background_throttling,
+                    egui::DragValue::new(&mut s.frame_pacing.background_fps_cap)
+                        .range(0..=u32::MAX)
+                        .suffix(" FPS"),
+                );
             });
             ui.end_row();
 
             ui.label("Opzioni Runtime:");
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut s.vsync, "VSync");
                 ui.checkbox(&mut s.lock_cursor, "Blocca Cursore");
                 ui.checkbox(&mut s.show_fps_overlay, "Mostra FPS & Frame-Time");
             });
@@ -592,7 +610,7 @@ fn draw_tab_distribution(ui: &mut egui::Ui, s: &mut ExportSettings) {
     ui.checkbox(&mut s.include_blueprints, "Compila ed esporta tutti i Blueprint del progetto");
     ui.checkbox(
         &mut s.include_custom_meshes,
-        "Esporta Mesh personalizzate e modelli 3D importati (game.meshes.json)",
+        "Esporta mesh personalizzate e modelli 3D importati (Content/Cooked/Meshes)",
     );
     ui.checkbox(
         &mut s.include_all_assets,

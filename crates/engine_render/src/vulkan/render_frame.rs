@@ -10,7 +10,9 @@ use anyhow::Result;
 use ash::vk;
 use engine_core::camera::Camera;
 use engine_core::mesh::MeshData;
+use engine_core::profiler::UiGeometryUpload;
 use engine_core::EngineContext;
+use engine_ui::paint::UiPaintCompiler;
 use glam::Mat4;
 
 /// Typed local light entry collected per frame from the `World` (replaces raw 8-tuple).
@@ -25,6 +27,35 @@ struct LocalLightEntry {
     cast_shadows: bool,
 }
 
+enum UiFrame<'a> {
+    Egui(&'a [egui::ClippedPrimitive]),
+    Retained {
+        paint: &'a UiPaintCompiler,
+        textures: &'a [(u32, egui::TextureId)],
+    },
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct UiDraw {
+    clip: [f32; 4],
+    texture: egui::TextureId,
+    index_count: u32,
+    first_index: u32,
+    vertex_offset: i32,
+}
+
+fn ui_scissor(clip: [f32; 4], scale: f32, extent: vk::Extent2D) -> vk::Rect2D {
+    let [min_x, min_y, max_x, max_y] = clip;
+    let x = (min_x * scale).clamp(0.0, extent.width as f32) as u32;
+    let y = (min_y * scale).clamp(0.0, extent.height as f32) as u32;
+    let right = (max_x * scale).clamp(0.0, extent.width as f32) as u32;
+    let bottom = (max_y * scale).clamp(0.0, extent.height as f32) as u32;
+    vk::Rect2D {
+        offset: vk::Offset2D { x: x as i32, y: y as i32 },
+        extent: vk::Extent2D { width: right.saturating_sub(x), height: bottom.saturating_sub(y) },
+    }
+}
+
 impl VulkanRenderer {
     #[allow(clippy::too_many_arguments)]
     pub fn render_frame(
@@ -37,6 +68,36 @@ impl VulkanRenderer {
         pixels_per_point: f32,
         dt: f32,
     ) -> Result<()> {
+        self.render_frame_internal(ctx, camera, viewport_rect, niagara_mesh, UiFrame::Egui(egui_primitives), pixels_per_point, dt)
+    }
+
+    /// Renders compiled UI geometry directly using the same Vulkan pass as the egui adapter.
+    /// Draw batches with unresolved texture bindings are skipped.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_frame_with_paint(
+        &mut self,
+        ctx: &EngineContext,
+        camera: &Camera,
+        paint: &UiPaintCompiler,
+        textures: &[(u32, egui::TextureId)],
+        pixels_per_point: f32,
+        dt: f32,
+    ) -> Result<()> {
+        self.render_frame_internal(ctx, camera, None, None, UiFrame::Retained { paint, textures }, pixels_per_point, dt)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_frame_internal(
+        &mut self,
+        ctx: &EngineContext,
+        camera: &Camera,
+        viewport_rect: Option<[f32; 4]>,
+        niagara_mesh: Option<&MeshData>,
+        ui: UiFrame<'_>,
+        pixels_per_point: f32,
+        dt: f32,
+    ) -> Result<()> {
+        anyhow::ensure!(!self.frame_recovery_required, "A previous Vulkan frame failed after acquiring a swapchain image. Recreate the renderer.");
         // Guard against Windows minimized 0x0 swapchain (prevents VK_ERROR_OUT_OF_DATE_KHR)
         if self.extent.width == 0 || self.extent.height == 0 {
             return Ok(());
@@ -48,21 +109,22 @@ impl VulkanRenderer {
         // Static frames: O(1) (~0.01 ms) — ZERO World.entities scans, ZERO light scans, ZERO AABB loops, ZERO sorts!
         // Dynamic frames (1%-10% dirty): O(dirty) in-place update + partial GPU SSBO upload!
         let extract_t0 = std::time::Instant::now();
-        let (world_rev, entity_count, mat_rev, mesh_ver) = {
+        let (world_id, world_rev, entity_count, mat_rev, mesh_ver) = {
             let w = ctx.world.read();
             let m = ctx.materials.read();
             let r = ctx.asset_registry.read();
-            (w.effective_scene_revision(), w.entities.len(), m.revision(), r.mesh_version())
+            (w.instance_id(), w.effective_scene_revision(), w.entities.len(), m.revision(), r.mesh_version())
         };
+        let world_changed = self.scene_cache.synced_world_instance_id != world_id;
         let mesh_assets_changed = self.scene_cache.synced_mesh_version != mesh_ver;
-        if mesh_assets_changed {
+        if mesh_assets_changed || world_changed {
             self.scene_cache.cached_mesh_bounds.clear();
         }
         let scene_unchanged = self.scene_cache.synced_world_revision == world_rev
             && self.scene_cache.synced_entity_count == entity_count
             && self.scene_cache.synced_material_revision == mat_rev
-            && !mesh_assets_changed
-            && self.scene_cache.synced_world_revision != 0;
+            && !world_changed
+            && !mesh_assets_changed;
 
         self.scene_cache.dirty_gpu_slots.clear();
 
@@ -72,9 +134,9 @@ impl VulkanRenderer {
         } else {
             let (dirty_ids, removed_ids, force_full) = ctx.world.read().drain_render_journal();
             let can_incremental = !force_full
+                && !world_changed
                 && !mesh_assets_changed
                 && removed_ids.is_empty()
-                && self.scene_cache.synced_world_revision != 0
                 && self.scene_cache.synced_entity_count == entity_count
                 && self.scene_cache.synced_material_revision == mat_rev
                 && !dirty_ids.is_empty()
@@ -311,16 +373,31 @@ impl VulkanRenderer {
                         }
                     }
                 }
-                // Upload only unique meshes referenced by the scene (e.g. 5 meshes instead of 100,000 lookups!)
-                {
+                // Sync native residency after registry changes. Outstanding submissions can
+                // still reference the old buffers and keep them alive through the retirement queue.
+                if mesh_assets_changed || world_changed {
                     let registry = ctx.asset_registry.read();
-                    for mname in &seen_meshes {
-                        if let Some(md_arc) = registry.peek_mesh_by_name(mname) {
-                            self.ensure_mesh_uploaded(mname, &md_arc)?;
-                        }
+                    let removed: Vec<_> = self.mesh_cache.keys()
+                        .filter(|name| !registry.contains_mesh(name))
+                        .cloned()
+                        .collect();
+                    for name in removed {
+                        self.invalidate_mesh(&name);
                     }
                 }
+                // Snapshot the unique payloads before starting uploads so Vulkan queue work
+                // never holds the registry lock.
+                let meshes: Vec<_> = {
+                    let registry = ctx.asset_registry.read();
+                    seen_meshes.into_iter().filter_map(|name| {
+                        registry.peek_mesh_by_name(&name).map(|data| (name, data))
+                    }).collect()
+                };
+                for (name, data) in meshes {
+                    self.ensure_mesh_uploaded(&name, &data)?;
+                }
                 self.scene_cache.cached_lights = lights;
+                self.scene_cache.synced_world_instance_id = world_id;
                 self.scene_cache.synced_world_revision = world_rev;
                 self.scene_cache.synced_entity_count = entity_count;
                 self.scene_cache.synced_material_revision = mat_rev;
@@ -396,47 +473,33 @@ impl VulkanRenderer {
 
         let cam_pos = camera.position;
 
-        // Flatten egui vertices/indices into single host-visible buffers for this frame
-        let mut ui_verts = Vec::<UiVertex>::new();
-        let mut ui_indices = Vec::<u32>::new();
-        let mut ui_draws = Vec::<(vk::Rect2D, egui::TextureId, u32, u32, i32)>::new();
-        for prim in egui_primitives {
-            if let egui::epaint::Primitive::Mesh(mesh) = &prim.primitive {
+        // Adapt editor and existing runtime egui meshes into the shared compact GPU format.
+        // Retained native paint already owns these slices, so it bypasses this step.
+        self.ui_scratch_vertices.clear();
+        self.ui_scratch_indices.clear();
+        self.ui_scratch_draws.clear();
+        if let UiFrame::Egui(primitives) = &ui {
+            for primitive in *primitives {
+                let egui::epaint::Primitive::Mesh(mesh) = &primitive.primitive else { continue };
                 if mesh.vertices.is_empty() || mesh.indices.is_empty() {
                     continue;
                 }
-                let v_offset = ui_verts.len() as i32;
-                let i_offset = ui_indices.len() as u32;
-                for v in &mesh.vertices {
-                    let c = v.color;
-                    ui_verts.push(UiVertex {
-                        pos: [v.pos.x, v.pos.y],
-                        uv: [v.uv.x, v.uv.y],
-                        color: [
-                            c.r() as f32 / 255.0,
-                            c.g() as f32 / 255.0,
-                            c.b() as f32 / 255.0,
-                            c.a() as f32 / 255.0,
-                        ],
-                    });
-                }
-                ui_indices.extend_from_slice(&mesh.indices);
-                let clip = prim.clip_rect;
-                let x = (clip.min.x * pixels_per_point).max(0.0) as i32;
-                let y = (clip.min.y * pixels_per_point).max(0.0) as i32;
-                let w = ((clip.max.x - clip.min.x) * pixels_per_point).max(0.0) as u32;
-                let h = ((clip.max.y - clip.min.y) * pixels_per_point).max(0.0) as u32;
-                let scissor = vk::Rect2D {
-                    offset: vk::Offset2D { x, y },
-                    extent: vk::Extent2D {
-                        width: w.min(self.extent.width.saturating_sub(x as u32)),
-                        height: h.min(self.extent.height.saturating_sub(y as u32)),
-                    },
-                };
-                ui_draws.push((scissor, mesh.texture_id, mesh.indices.len() as u32, i_offset, v_offset));
+                let clip = primitive.clip_rect;
+                self.ui_scratch_draws.push(UiDraw {
+                    clip: [clip.min.x, clip.min.y, clip.max.x, clip.max.y],
+                    texture: mesh.texture_id,
+                    index_count: mesh.indices.len() as u32,
+                    first_index: self.ui_scratch_indices.len() as u32,
+                    vertex_offset: self.ui_scratch_vertices.len() as i32,
+                });
+                self.ui_scratch_vertices.extend(mesh.vertices.iter().map(|vertex| UiVertex {
+                    pos: [vertex.pos.x, vertex.pos.y],
+                    uv: [vertex.uv.x, vertex.uv.y],
+                    color: vertex.color.to_array(),
+                }));
+                self.ui_scratch_indices.extend_from_slice(&mesh.indices);
             }
         }
-
         unsafe {
             let active_fif = self.active_frames_in_flight.max(1).min(self.frames.len());
             let slot = self.current_frame % active_fif;
@@ -448,8 +511,14 @@ impl VulkanRenderer {
             let fence_t0 = std::time::Instant::now();
             self.device.wait_for_fences(&[in_flight_fence], true, u64::MAX)?;
             let mut fence_wait_ms = fence_t0.elapsed().as_secs_f64() * 1000.0;
+            if let Some(readback) = self.frames[slot].screenshot.take() {
+                self.finish_screenshot(readback, Ok(()));
+            }
+            self.apply_skin_vertex_updates(slot)?;
+            self.apply_skin_uniform(slot)?;
 
-            if self.frames[slot].submitted_once && self.timestamp_period_ns > 0.0 {
+            let completed_frame = self.frames[slot].submission_frame;
+            if completed_frame != 0 && self.timestamp_period_ns > 0.0 {
                 let mut ts = [0u64; 3];
                 if self
                     .device
@@ -467,24 +536,22 @@ impl VulkanRenderer {
                 }
             }
             self.frame_counter = self.frame_counter.wrapping_add(1);
-            self.mem_mgr.drain_deferred(&self.device, self.frame_counter);
+            self.mem_mgr.drain_deferred(&self.device, completed_frame);
             self.upload_scheduler.poll_completions(self.frame_counter);
             self.staging_ring.poll_completed(&self.device);
             ctx.profiler.add_upload_wait_ms(self.staging_ring.last_wait_ms);
-            // Drain deferred egui UI textures safely after all in-flight frames have completed
-            let cur_fc = self.frame_counter;
-            let mut still_pending_ui = Vec::new();
-            for (retire_at, old_tex) in self.deferred_ui_textures.drain(..) {
-                if cur_fc >= retire_at {
+            // A signaled graphics fence proves completion of earlier work on the same queue.
+            // Acquire retries can advance frame_counter without submitting any work.
+            self.deferred_ui_textures.retain(|(retire_at, old_tex)| {
+                if completed_frame >= *retire_at {
                     let _ = self.device.free_descriptor_sets(self.ui_desc_pool, &[old_tex.descriptor_set]);
                     self.device.destroy_image_view(old_tex.view, None);
                     self.device.destroy_image(old_tex.image, None);
                     self.device.free_memory(old_tex.memory, None);
-                } else {
-                    still_pending_ui.push((retire_at, old_tex));
+                    return false;
                 }
-            }
-            self.deferred_ui_textures = still_pending_ui;
+                true
+            });
             let mem_stats = self.mem_mgr.stats();
             ctx.profiler.set_gpu_stats(
                 self.last_gpu_frame_ms,
@@ -514,11 +581,40 @@ impl VulkanRenderer {
                 }
             }
 
-            if !ui_verts.is_empty() && !ui_indices.is_empty() {
-                let vb_bytes = bytemuck::cast_slice(&ui_verts);
-                let ib_bytes = bytemuck::cast_slice(&ui_indices);
-                self.frames[slot].ui_vb.upload(&self.instance, self.physical_device, &self.device, vb_bytes)?;
-                self.frames[slot].ui_ib.upload(&self.instance, self.physical_device, &self.device, ib_bytes)?;
+            let (ui_vertices, ui_indices, ui_revision) = match &ui {
+                UiFrame::Egui(_) => (&self.ui_scratch_vertices[..], &self.ui_scratch_indices[..], None),
+                UiFrame::Retained { paint, .. } => (paint.vertices(), paint.indices(), paint.geometry_revision()),
+            };
+            let has_ui_geometry = !ui_vertices.is_empty() && !ui_indices.is_empty();
+            if has_ui_geometry {
+                let frame = &mut self.frames[slot];
+                let vertices = bytemuck::cast_slice(ui_vertices);
+                let indices = bytemuck::cast_slice(ui_indices);
+                let total_bytes = vertices.len() + indices.len();
+                let mut upload = UiGeometryUpload { bytes_avoided: total_bytes, ..Default::default() };
+                if ui_revision.is_none() || ui_revision != frame.ui_geometry_revision {
+                    // This slot's fence has signaled. Other slots never use these buffers.
+                    // Clear the stamp before either operation so a partial failure cannot hit it.
+                    frame.ui_geometry_revision = None;
+                    let _upload_scope = ctx.profiler.scope("vulkan.ui_geometry_upload", "Render");
+                    let vertex_delta = frame.ui_vb.upload_delta(
+                        &self.instance, self.physical_device, &self.device,
+                        &mut frame.ui_vertex_shadow, vertices,
+                    )?;
+                    let index_delta = frame.ui_ib.upload_delta(
+                        &self.instance, self.physical_device, &self.device,
+                        &mut frame.ui_index_shadow, indices,
+                    )?;
+                    frame.ui_geometry_revision = ui_revision;
+                    upload = UiGeometryUpload {
+                        vertex_bytes: vertex_delta.bytes,
+                        index_bytes: index_delta.bytes,
+                        bytes_avoided: total_bytes - vertex_delta.bytes - index_delta.bytes,
+                        copies: vertex_delta.copies + index_delta.copies,
+                        allocations: usize::from(vertex_delta.allocation) + usize::from(index_delta.allocation),
+                    };
+                }
+                ctx.profiler.record_ui_geometry_upload(upload);
             }
 
             let acquire_t0 = std::time::Instant::now();
@@ -530,11 +626,11 @@ impl VulkanRenderer {
             ) {
                 Ok(v) => v,
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                    let _ = self.resize(self.extent.width, self.extent.height);
-                    return Ok(());
+                    return self.resize(self.extent.width, self.extent.height);
                 }
                 Err(e) => return Err(e.into()),
             };
+            self.frame_recovery_required = true;
             let acquire_wait_ms = acquire_t0.elapsed().as_secs_f64() * 1000.0;
 
             let img_idx = image_index as usize;
@@ -545,10 +641,7 @@ impl VulkanRenderer {
                     self.device.wait_for_fences(&[prev_fence], true, u64::MAX)?;
                     fence_wait_ms += t_img.elapsed().as_secs_f64() * 1000.0;
                 }
-                self.images_in_flight[img_idx] = in_flight_fence;
             }
-
-            self.device.reset_fences(&[in_flight_fence])?;
 
             let [vp_x, vp_y, vp_w, vp_h] = viewport_rect.unwrap_or([
                 0.0,
@@ -656,7 +749,7 @@ impl VulkanRenderer {
                     self.settings.sun_intensity,
                 ],
                 sky_gi: [gi_up.x, gi_up.y, gi_up.z, self.settings.gi_intensity],
-                ground_ps1: [gi_down.x, gi_down.y, gi_down.z, self.settings.ps1_color_levels],
+                ground_and_color_levels: [gi_down.x, gi_down.y, gi_down.z, self.settings.color_levels],
                 cam_pos_exp: [
                     camera.position.x,
                     camera.position.y,
@@ -665,7 +758,7 @@ impl VulkanRenderer {
                 ],
                 mode_snap: [
                     self.settings.view_mode as u32 as f32,
-                    self.settings.ps1_vertex_snap,
+                    self.settings.vertex_snap_grid,
                     self.elapsed_time,
                     pl_count as f32,
                 ],
@@ -776,6 +869,7 @@ impl VulkanRenderer {
                         is_transparent: bool,
                         ds: vk::DescriptorSet,
                         vb: vk::Buffer,
+                        skinned_mesh: Option<String>,
                         ib: vk::Buffer,
                         index_type: vk::IndexType,
                         index_count: u32,
@@ -814,6 +908,7 @@ impl VulkanRenderer {
                                 is_transparent,
                                 ds,
                                 vb: gm.vb.buffer,
+                                skinned_mesh: gm.skin.is_some().then(|| item.mesh_name.clone()),
                                 ib: gm.ib.buffer,
                                 index_type: gm.index_type,
                                 index_count: lod_range.index_count,
@@ -847,6 +942,7 @@ impl VulkanRenderer {
                             is_transparent: tb.is_transparent,
                             ds: tb.ds,
                             vb: tb.vb,
+                            skinned_mesh: tb.skinned_mesh,
                             ib: tb.ib,
                             index_type: tb.index_type,
                             index_count: tb.index_count,
@@ -973,10 +1069,11 @@ impl VulkanRenderer {
                                 0,
                                 bytemuck::bytes_of(&light_mvp),
                             );
-                            if last_shadow_vb != Some(gm.vb.buffer) {
-                                self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
+                            let vb = gm.vertex_buffer(slot);
+                            if last_shadow_vb != Some(vb) {
+                                self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
                                 self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
-                                last_shadow_vb = Some(gm.vb.buffer);
+                                last_shadow_vb = Some(vb);
                             }
                             let sh_lod = gm.lod_ranges.first().copied().unwrap_or(super::GpuLodRange {
                                 first_index: 0,
@@ -1044,7 +1141,7 @@ impl VulkanRenderer {
             self.device.cmd_set_viewport(cmd, 0, &[scene_viewport]);
             self.device.cmd_set_scissor(cmd, 0, &[scene_scissor]);
 
-            // 0b. Draw either Resident Evil GameCube Pre-Rendered Background + Z-Depth Mask OR Atmospheric Sky Dome
+            // Draw the pre-rendered plate with its depth mask, or draw the atmospheric sky.
             if self.prerendered_mode {
                 self.device
                     .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.pre_pipeline);
@@ -1168,10 +1265,12 @@ impl VulkanRenderer {
                             last_bound_ds = b.ds;
                             state_binds += 1;
                         }
-                        if last_bound_vb != Some(b.vb) {
-                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[b.vb], &[0]);
+                        let vb = b.skinned_mesh.as_ref().and_then(|name| self.mesh_cache.get(name))
+                            .map_or(b.vb, |mesh| mesh.vertex_buffer(slot));
+                        if last_bound_vb != Some(vb) {
+                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
                             self.device.cmd_bind_index_buffer(cmd, b.ib, 0, b.index_type);
-                            last_bound_vb = Some(b.vb);
+                            last_bound_vb = Some(vb);
                             state_binds += 1;
                         }
                         gdp.record_draw_indexed_indirect(&self.device, cmd, slot, bi as u32, run_len);
@@ -1215,10 +1314,11 @@ impl VulkanRenderer {
                         };
                         self.device.cmd_push_constants(cmd, self.scene_pipeline_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&pc));
                         let lod_range = gm.select_lod_with_hysteresis(0.0, 0).1;
-                        if last_bound_vb != Some(gm.vb.buffer) {
-                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
+                        let vb = gm.vertex_buffer(slot);
+                        if last_bound_vb != Some(vb) {
+                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
                             self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
-                            last_bound_vb = Some(gm.vb.buffer);
+                            last_bound_vb = Some(vb);
                             state_binds += 1;
                         }
                         self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
@@ -1270,10 +1370,11 @@ impl VulkanRenderer {
                         let (chosen_lod, lod_range) = gm.select_lod_with_hysteresis(dist * fov_scale, prev_lod);
                         self.entity_lod_state.insert(item.entity_id, chosen_lod);
 
-                        if last_bound_vb != Some(gm.vb.buffer) {
-                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
+                        let vb = gm.vertex_buffer(slot);
+                        if last_bound_vb != Some(vb) {
+                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
                             self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
-                            last_bound_vb = Some(gm.vb.buffer);
+                            last_bound_vb = Some(vb);
                             state_binds += 1;
                         }
                         self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
@@ -1346,7 +1447,7 @@ impl VulkanRenderer {
             }
             ctx.profiler.set_render_batch_stats(draw_calls, triangles, state_binds, culled_entities);
 
-            // 2. Draw egui Unreal-style Editor UI Overlay natively on Vulkan (full window viewport)
+            // 2. Draw UI overlays through the shared Vulkan pipeline (full window viewport).
             self.device.cmd_write_timestamp(
                 cmd,
                 vk::PipelineStageFlags::BOTTOM_OF_PIPE,
@@ -1354,7 +1455,9 @@ impl VulkanRenderer {
                 query_base + 1,
             );
             self.device.cmd_set_viewport(cmd, 0, &[full_viewport]);
-            if let (Some(vb), Some(ib)) = (self.frames[slot].ui_vb.raw(), self.frames[slot].ui_ib.raw()) {
+            if let (true, Some(vb), Some(ib)) = (
+                has_ui_geometry, self.frames[slot].ui_vb.raw(), self.frames[slot].ui_ib.raw(),
+            ) {
                 self.device
                     .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.ui_pipeline);
                 self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
@@ -1370,11 +1473,29 @@ impl VulkanRenderer {
                     0,
                     bytemuck::bytes_of(&screen),
                 );
-                for (scissor, tex_id, count, first_index, v_offset) in ui_draws {
+                let retained_draws = match ui {
+                    UiFrame::Egui(_) => None,
+                    UiFrame::Retained { paint, textures } => Some((paint.batches(), textures)),
+                };
+                let native_draws = retained_draws.into_iter().flat_map(|(batches, textures)| {
+                    batches.iter().filter_map(move |batch| {
+                        let &(_, texture) = textures.iter().find(|&(id, _)| *id == batch.texture_id)?;
+                        let clip = batch.clip_rect;
+                        Some(UiDraw {
+                            clip: [clip.x, clip.y, clip.x + clip.width, clip.y + clip.height],
+                            texture,
+                            index_count: batch.index_count,
+                            first_index: batch.index_offset,
+                            vertex_offset: 0,
+                        })
+                    })
+                });
+                for draw in self.ui_scratch_draws.iter().copied().chain(native_draws) {
+                    let scissor = ui_scissor(draw.clip, pixels_per_point, self.extent);
                     if scissor.extent.width == 0 || scissor.extent.height == 0 {
                         continue;
                     }
-                    if let Some(tex) = self.ui_textures.get(&tex_id) {
+                    if let Some(tex) = self.ui_textures.get(&draw.texture) {
                         self.device.cmd_set_scissor(cmd, 0, &[scissor]);
                         self.device.cmd_bind_descriptor_sets(
                             cmd,
@@ -1384,7 +1505,7 @@ impl VulkanRenderer {
                             &[tex.descriptor_set],
                             &[],
                         );
-                        self.device.cmd_draw_indexed(cmd, count, 1, first_index, v_offset, 0);
+                        self.device.cmd_draw_indexed(cmd, draw.index_count, 1, draw.first_index, draw.vertex_offset, 0);
                     }
                 }
             }
@@ -1396,7 +1517,7 @@ impl VulkanRenderer {
                 self.timestamp_query_pool,
                 query_base + 2,
             );
-            self.device.end_command_buffer(cmd)?;
+            let screenshot = self.record_screenshot_copy(cmd, img_idx);
 
             let render_finished_sem = self.render_finished_sems[img_idx % self.render_finished_sems.len()];
             let wait_sems = [image_available_sem];
@@ -1408,9 +1529,19 @@ impl VulkanRenderer {
                 .wait_dst_stage_mask(&wait_stages)
                 .command_buffers(&cmds)
                 .signal_semaphores(&sig_sems);
-            self.device
-                .queue_submit(self.graphics_queue, &[submit], in_flight_fence)?;
-            self.frames[slot].submitted_once = true;
+            // Only a submit can signal this fence again. Recording failures leave it signaled.
+            let submit_result = self.device.end_command_buffer(cmd)
+                .and_then(|_| self.device.reset_fences(&[in_flight_fence]))
+                .and_then(|_| self.device.queue_submit(self.graphics_queue, &[submit], in_flight_fence));
+            if let Err(error) = submit_result {
+                if let Some(readback) = screenshot {
+                    self.finish_screenshot(readback, Err(error));
+                }
+                return Err(error.into());
+            }
+            self.frames[slot].screenshot = screenshot;
+            self.frames[slot].submission_frame = self.frame_counter;
+            self.images_in_flight[img_idx] = in_flight_fence;
 
             let swapchains = [self.swapchain];
             let indices = [image_index];
@@ -1426,20 +1557,20 @@ impl VulkanRenderer {
             self.last_acquire_wait_ms = acquire_wait_ms;
             self.last_present_wait_ms = present_wait_ms;
             ctx.profiler.set_vulkan_wait_timings(fence_wait_ms, acquire_wait_ms, present_wait_ms);
-            self.last_presented_image = img_idx;
             self.current_frame = (slot + 1) % active_fif;
 
             match present_res {
                 Ok(present_suboptimal) => {
                     if present_suboptimal || acquire_suboptimal {
-                        let _ = self.resize(self.extent.width, self.extent.height);
+                        self.resize(self.extent.width, self.extent.height)?;
                     }
                 }
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) | Err(vk::Result::SUBOPTIMAL_KHR) => {
-                    let _ = self.resize(self.extent.width, self.extent.height);
+                    self.resize(self.extent.width, self.extent.height)?;
                 }
-                Err(_) => {}
+                Err(error) => return Err(error.into()),
             }
+            self.frame_recovery_required = false;
         }
         Ok(())
     }

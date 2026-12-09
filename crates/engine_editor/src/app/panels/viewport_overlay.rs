@@ -998,8 +998,8 @@ impl EditorApp {
                     // 8. UE5 STARTUP PROJECT BROWSER MODAL (Create Real Disk Project or Open Saved Project!)
                     if let Some(launch) = project_browser::draw_project_browser(ui_ctx, &mut self.project_browser) {
                         match launch {
-                            project_browser::ProjectLaunchAction::Create { project_name, template, retro_ps1 } => {
-                                self.apply_project_template(project_name, template, retro_ps1);
+                            project_browser::ProjectLaunchAction::Create { project_name, template } => {
+                                self.apply_project_template(project_name, template);
                             }
                             project_browser::ProjectLaunchAction::OpenProject(manifest) => {
                                 self.load_project(manifest);

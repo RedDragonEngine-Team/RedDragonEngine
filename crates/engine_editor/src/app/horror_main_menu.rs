@@ -44,6 +44,8 @@ pub enum HorrorMenuAction {
     SaveToSlot(usize),
     /// User deleted a save slot from the bank.
     DeleteSlot(usize),
+    /// User opened the video settings and should see the project's current values.
+    OpenOptions,
     /// User applied options: apply live to renderer/audio/controls and persist `game_options.json`.
     ApplyOptions,
     /// User closed Save/Pause overlay to return directly to active gameplay.
@@ -302,7 +304,7 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
     add_var("MusicVolume", PinType::Float, json!(0.75), "Options | Audio", "Volume musica (0.0..1.0)");
     add_var("SfxVolume", PinType::Float, json!(0.90), "Options | Audio", "Volume effetti sonori (0.0..1.0)");
     add_var("Resolution", PinType::String, json!("1920x1080"), "Options | Video", "Risoluzione schermo");
-    add_var("QualityPreset", PinType::String, json!("High"), "Options | Video", "Preset qualità: Low / Medium / High / Ultra / RetroPs1");
+    add_var("QualityPreset", PinType::String, json!("High"), "Options | Video", "Preset qualità: Low / Medium / High / Ultra");
     add_var("Brightness", PinType::Float, json!(1.0), "Options | Video", "Esposizione / Luminosità (0.5..1.6)");
     add_var("TankControls", PinType::Bool, json!(true), "Options | Controls", "Tank Controls classici Resident Evil");
     add_var("FixedCameras", PinType::Bool, json!(true), "Options | Controls", "Telecamere Fisse / Semi-Moventi");
@@ -1152,6 +1154,7 @@ fn draw_title_screen(
             2 => {
                 state.return_to_gameplay_on_back = false;
                 state.screen = HorrorMenuScreen::Options;
+                action = HorrorMenuAction::OpenOptions;
             }
             3 => action = HorrorMenuAction::ExitToEditor,
             _ => {}
@@ -1465,15 +1468,14 @@ fn draw_options_screen(
                     HorrorOptionsTab::Video => {
                         ui.horizontal(|ui| {
                             ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Risoluzione Schermo").color(Color32::from_rgb(222, 216, 214))));
-                            let cur_res = format!("{} × {}", state.options.resolution[0], state.options.resolution[1]);
-                            egui::ComboBox::from_id_salt("re_opt_resolution")
-                                .selected_text(cur_res)
-                                .show_ui(ui, |ui| {
-                                    for res in HorrorGameOptions::RESOLUTIONS {
-                                        let txt = format!("{} × {}", res[0], res[1]);
-                                        ui.selectable_value(&mut state.options.resolution, res, txt);
-                                    }
-                                });
+                            if state.options.window_mode == WindowDisplayMode::Borderless {
+                                ui.label("Risoluzione del monitor");
+                            } else {
+                                let [width, height] = &mut state.options.resolution;
+                                ui.add(egui::DragValue::new(width).range(1..=u32::MAX));
+                                ui.label("×");
+                                ui.add(egui::DragValue::new(height).range(1..=u32::MAX));
+                            }
                         });
                         ui.add_space(6.0);
 
@@ -1504,7 +1506,6 @@ fn draw_options_screen(
                                         HorrorQualityPreset::Medium,
                                         HorrorQualityPreset::High,
                                         HorrorQualityPreset::Ultra,
-                                        HorrorQualityPreset::RetroPs1,
                                     ] {
                                         ui.selectable_value(&mut state.options.quality_preset, q, q.label_it());
                                     }
@@ -1514,15 +1515,23 @@ fn draw_options_screen(
 
                         ui.horizontal(|ui| {
                             ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Luminosità (Esposizione)").color(Color32::from_rgb(222, 216, 214))));
-                            ui.add(egui::Slider::new(&mut state.options.brightness, 0.5..=1.6));
+                            ui.add(egui::DragValue::new(&mut state.options.brightness).speed(0.01).range(0.0..=f32::MAX));
                         });
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
                             ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Vignetta Cinema Horror").color(Color32::from_rgb(222, 216, 214))));
-                            ui.add(egui::Slider::new(&mut state.options.vignette_intensity, 0.0..=0.85));
+                            ui.add(egui::Slider::new(&mut state.options.vignette_intensity, 0.0..=1.0));
                         });
                         ui.add_space(6.0);
-                        ui.checkbox(&mut state.options.vsync, "Sincronizzazione Verticale (V-Sync)");
+                        ui.checkbox(&mut state.options.vsync, "Sincronizzazione verticale (VSync)")
+                            .on_hover_text("Si applica quando la modalità di presentazione è automatica.");
+                        ui.horizontal(|ui| {
+                            ui.label("Limite FPS (0 = illimitato)");
+                            ui.add(egui::DragValue::new(&mut state.options.fps_cap).range(0..=u32::MAX));
+                        });
+                        egui::Grid::new("horror_video_effect_controls").show(ui, |ui| {
+                            super::panels::engine_settings_window::draw_video_effect_controls(ui, &mut state.options.video_effects);
+                        });
                     }
                     HorrorOptionsTab::Controls => {
                         ui.checkbox(&mut state.options.tank_controls, "Tank Controls Classici (A/D ruota, W avanza — stile RE1/RE2)");
@@ -1712,6 +1721,25 @@ impl crate::EditorApp {
         self.horror_main_menu.options = HorrorGameOptions::load_from_file(&self.horror_options_path());
     }
 
+    pub(crate) fn sync_horror_video_options(&mut self) {
+        let settings = &self.engine_settings;
+        let options = &mut self.horror_main_menu.options;
+        options.video_effects = settings.video_effects;
+        options.vsync = settings.frame_pacing.vsync;
+        options.fps_cap = settings.frame_pacing.fps_cap;
+        options.brightness = settings.exposure;
+        options.vignette_intensity = settings.vignette;
+    }
+
+    pub(crate) fn restore_horror_window_for_play(&mut self) {
+        self.sync_horror_video_options();
+        if self.horror_options_path().is_file() {
+            if let Err(message) = self.apply_horror_window_options() {
+                self.ctx.logger.warn("Video", message);
+            }
+        }
+    }
+
     /// Returns the designated gameplay start map:
     /// 1. `WBP_MainMenu` / `BP_MainMenuController` (`StartMapName`)
     /// 2. `BP_HorrorGameMode` (`StartLevelName`)
@@ -1830,55 +1858,74 @@ impl crate::EditorApp {
             .sum()
     }
 
-    /// Applies `HorrorGameOptions` live to Renderer, EngineSettings, Audio & PlayerController,
-    /// and persists them to `projects/<Name>/Saved/game_options.json`.
-    pub(crate) fn apply_horror_game_options(&mut self) {
+    /// Applies explicitly selected game options to the active renderer and settings.
+    fn apply_horror_game_options(&mut self) {
         let opt = self.horror_main_menu.options.clone();
-        self.engine_settings.exposure = opt.brightness.clamp(0.5, 1.6);
-        self.engine_settings.mouse_sensitivity = opt.mouse_sensitivity.clamp(0.25, 2.5);
-        self.engine_settings.invert_y = opt.invert_y;
-        self.re_fixed_camera_mode = opt.fixed_cameras;
-        self.player_ctrl.scheme = if opt.tank_controls {
+        self.engine_settings.exposure = opt.brightness.max(0.0);
+        self.engine_settings.vignette = opt.vignette_intensity.clamp(0.0, 1.0);
+        self.engine_settings.video_effects = opt.video_effects;
+        self.engine_settings.frame_pacing.vsync = opt.vsync;
+        self.engine_settings.frame_pacing.fps_cap = opt.fps_cap;
+        let (gi, bloom) = match opt.quality_preset {
+            HorrorQualityPreset::Low => (0.20, 0.08),
+            HorrorQualityPreset::Medium => (0.35, 0.16),
+            HorrorQualityPreset::High => (0.50, 0.24),
+            HorrorQualityPreset::Ultra => (0.72, 0.30),
+        };
+        self.engine_settings.gi_intensity = gi;
+        self.engine_settings.bloom_intensity = bloom;
+        self.apply_horror_controls();
+
+        if let Some(r) = self.renderer.as_mut() {
+            r.settings.exposure = self.engine_settings.exposure;
+            r.settings.vignette = self.engine_settings.vignette;
+            r.settings.apply_video_effects(&opt.video_effects);
+            r.settings.gi_intensity = gi;
+            r.settings.bloom_intensity = bloom;
+        }
+    }
+
+    pub(crate) fn apply_horror_controls(&mut self) {
+        let options = &self.horror_main_menu.options;
+        self.engine_settings.mouse_sensitivity = options.mouse_sensitivity.clamp(0.25, 2.5);
+        self.engine_settings.invert_y = options.invert_y;
+        self.re_fixed_camera_mode = options.fixed_cameras;
+        self.player_ctrl.scheme = if options.tank_controls {
             engine_gameplay::player_controller::ControlScheme::TankSurvivalHorror
         } else {
             engine_gameplay::player_controller::ControlScheme::ThirdPerson
         };
-        self.player_ctrl.mouse_sensitivity = opt.mouse_sensitivity.clamp(0.25, 2.5);
-        self.player_ctrl.invert_y = opt.invert_y;
+        self.player_ctrl.mouse_sensitivity = self.engine_settings.mouse_sensitivity;
+        self.player_ctrl.invert_y = options.invert_y;
+    }
 
-        if let Some(r) = self.renderer.as_mut() {
-            r.settings.exposure = opt.brightness.clamp(0.5, 1.6);
-            r.settings.vignette = opt.vignette_intensity.clamp(0.0, 0.85);
-            match opt.quality_preset {
-                HorrorQualityPreset::Low => {
-                    r.settings.gi_intensity = 0.20;
-                    r.settings.bloom_intensity = 0.08;
-                    r.settings.ps1_vertex_snap = 0.0;
-                }
-                HorrorQualityPreset::Medium => {
-                    r.settings.gi_intensity = 0.35;
-                    r.settings.bloom_intensity = 0.16;
-                    r.settings.ps1_vertex_snap = 0.0;
-                }
-                HorrorQualityPreset::High => {
-                    r.settings.gi_intensity = 0.50;
-                    r.settings.bloom_intensity = 0.24;
-                    r.settings.ps1_vertex_snap = 0.0;
-                }
-                HorrorQualityPreset::Ultra => {
-                    r.settings.gi_intensity = 0.72;
-                    r.settings.bloom_intensity = 0.30;
-                    r.settings.ps1_vertex_snap = 0.0;
-                }
-                HorrorQualityPreset::RetroPs1 => {
-                    r.settings = engine_render::view_mode::RenderSettings::retro_ps1_preset();
-                    r.settings.exposure = opt.brightness.clamp(0.5, 1.6);
-                    r.settings.vignette = opt.vignette_intensity.clamp(0.0, 0.85);
-                }
+    fn apply_horror_window_options(&self) -> Result<(), String> {
+        use winit::{dpi::PhysicalSize, window::Fullscreen};
+
+        let window = self.window.as_ref().ok_or("Finestra di gioco non disponibile")?;
+        let options = &self.horror_main_menu.options;
+        let [width, height] = options.resolution;
+        let requested_size = PhysicalSize::new(width.max(1), height.max(1));
+        match options.window_mode {
+            WindowDisplayMode::Windowed => {
+                window.set_fullscreen(None);
+                window.set_decorations(true);
+                let _ = window.request_inner_size(requested_size);
+            }
+            WindowDisplayMode::Borderless => {
+                window.set_fullscreen(Some(Fullscreen::Borderless(window.current_monitor())));
+            }
+            WindowDisplayMode::Fullscreen => {
+                let monitor = window.current_monitor().or_else(|| window.primary_monitor())
+                    .ok_or("Monitor non disponibile per lo schermo intero")?;
+                let mode = monitor.video_modes()
+                    .filter(|mode| mode.size() == requested_size)
+                    .max_by_key(|mode| mode.refresh_rate_millihertz())
+                    .ok_or_else(|| format!("Il monitor non supporta {width} × {height} a schermo intero"))?;
+                window.set_fullscreen(Some(Fullscreen::Exclusive(mode)));
             }
         }
-        let _ = opt.save_to_file(&self.horror_options_path());
-        self.horror_main_menu.set_banner("✓ Opzioni applicate e salvate");
+        Ok(())
     }
 
     /// Dispatches any action emitted by the Resident Evil Main Menu, Loading Screen,
@@ -1934,7 +1981,6 @@ impl crate::EditorApp {
                 self.horror_main_menu.close();
                 self.active_widget_name = "WBP_MainHUD".into();
                 self.show_hud_overlay = true;
-                self.apply_horror_game_options();
                 self.enter_pie_at_player_start();
                 // Ensure menu stays closed after re-entering at PlayerStart
                 self.horror_main_menu.close();
@@ -2081,8 +2127,21 @@ impl crate::EditorApp {
                     self.horror_main_menu.set_banner(format!("🗑 Eliminato FILE {:02}", slot_idx + 1));
                 }
             }
+            HorrorMenuAction::OpenOptions => self.sync_horror_video_options(),
             HorrorMenuAction::ApplyOptions => {
+                if let Err(message) = self.apply_horror_window_options() {
+                    self.horror_main_menu.set_banner(message);
+                    return;
+                }
                 self.apply_horror_game_options();
+                let settings_path = self.current_project.saved_dir().join("engine_settings.json");
+                let save = self.engine_settings.save_to_file(&settings_path).and_then(|_| {
+                    self.horror_main_menu.options.save_to_file(&self.horror_options_path()).map_err(Into::into)
+                });
+                match save {
+                    Ok(()) => self.horror_main_menu.set_banner("✓ Opzioni applicate e salvate"),
+                    Err(error) => self.horror_main_menu.set_banner(format!("Opzioni applicate. Salvataggio non riuscito: {error}")),
+                }
             }
             HorrorMenuAction::ResumeGameplay => {
                 self.horror_main_menu.close();

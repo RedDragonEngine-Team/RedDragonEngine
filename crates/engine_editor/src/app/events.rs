@@ -425,7 +425,7 @@ impl ApplicationHandler for EditorApp {
                 win.as_ref(),
                 size.width,
                 size.height,
-                self.frame_pacing.clone(),
+                self.engine_settings.frame_pacing.clone(),
             )
                 .expect("Failed to initialize Vulkan 1.3 Renderer");
             Self::load_remy_gpu_textures(&self.ctx, &mut renderer);
@@ -436,17 +436,11 @@ impl ApplicationHandler for EditorApp {
             if !pbr_batch.is_empty() {
                 let _ = renderer.load_material_pbr_maps_batch(&pbr_batch);
             }
-            // Apply night atmosphere automatically if the opened scene has a NightAtmosphere marker/light
-            let is_night = self.ctx.world.read().entities.values().any(|e| e.tags.contains("NightAtmosphere") || e.name.contains("Night"));
-            if is_night {
-                renderer.settings.sun_direction = glam::Vec3::new(-0.35, 0.45, -0.55).normalize();
-                renderer.settings.sun_intensity = 0.26;
-                renderer.settings.sky_color = [0.02, 0.025, 0.08];
-                renderer.settings.gi_intensity = 0.16;
-                renderer.settings.fog_density = 0.0;
-                renderer.settings.bloom_intensity = 0.36;
-                renderer.settings.exposure = 0.92;
-            }
+            super::panels::engine_settings_window::apply_render_settings(
+                &mut renderer.settings,
+                &self.engine_settings,
+                &self.atmosphere_director,
+            );
             self.ctx
                 .logger
                 .info("Vulkan", format!("Initialized Vulkan 1.3 on {}", renderer.gpu_name));
@@ -1168,8 +1162,10 @@ impl ApplicationHandler for EditorApp {
 
                 if let Some(r) = self.renderer.as_mut() {
                     // Sync FramePacingConfig (V-Sync, PresentMode, Frames-in-Flight) live if modified
-                    if r.frame_pacing != self.frame_pacing {
-                        let _ = r.set_frame_pacing(self.frame_pacing.clone());
+                    if r.frame_pacing != self.engine_settings.frame_pacing {
+                        if let Err(error) = r.set_frame_pacing(self.engine_settings.frame_pacing.clone()) {
+                            self.ctx.logger.warn("Render", format!("Impostazioni di presentazione: {error}"));
+                        }
                     }
                     r.vfx_additive_mesh = vfx_add_mesh;
                     r.vfx_dynamic_lights = vfx_lights;
@@ -1180,7 +1176,7 @@ impl ApplicationHandler for EditorApp {
                         self.ctx.logger.error("Vulkan", format!("render_frame error: {}", e));
                     }
                 }
-                let effective_cap = self.frame_pacing.effective_fps_cap(self.window_focused);
+                let effective_cap = self.engine_settings.frame_pacing.effective_fps_cap(self.window_focused);
                 let sleep_ms = engine_core::perf_budget::pace_frame_limiter(now, effective_cap);
                 self.ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
                 self.ctx.profiler.end_frame();

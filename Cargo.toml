@@ -38,7 +38,7 @@ ash = "0.38"
 ash-window = "0.13"
 winit = "0.30"
 raw-window-handle = { version = "0.6", features = ["std"] }
-naga = { version = "23.1", features = ["wgsl-in", "spv-out"] }
+naga = { version = "28.0", features = ["wgsl-in", "spv-out"] }
 egui = "0.29"
 rapier3d = { version = "0.22", features = ["serde-serialize"] }
 gltf = "1.4"

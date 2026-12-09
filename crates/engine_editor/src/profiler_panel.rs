@@ -217,6 +217,11 @@ impl ProfilerPanelState {
             }
             ProfilerTab::GpuAndRender => {
                 ui.label(format!("Draw Calls: {} | Triangles: {} | Dynamic Pipeline Timing: {:.2} ms", m.draw_calls, m.triangles, m.total_frame_ms));
+                let upload = m.ui_geometry_upload;
+                ui.label(format!(
+                    "UI geometry: {} vertex bytes, {} index bytes, {} bytes reused, {} copies, {} buffer allocations",
+                    upload.vertex_bytes, upload.index_bytes, upload.bytes_avoided, upload.copies, upload.allocations,
+                ));
             }
             ProfilerTab::MemoryAndAssets => {
                 let reg_count = ctx.asset_registry.read().stats().mesh_count;

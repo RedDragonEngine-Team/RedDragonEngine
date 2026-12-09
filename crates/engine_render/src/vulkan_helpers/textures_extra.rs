@@ -255,7 +255,7 @@ pub(crate) unsafe fn create_prerendered_pipeline(
     Ok((layout, pipeline))
 }
 
-/// Generate a procedural Resident Evil GameCube-style Mansion Hallway color plate + matching foreground pillar Z-depth mask!
+/// Generate a procedural mansion hallway plate and a matching depth mask for the foreground pillar.
 pub(crate) fn generate_demo_prerendered_mansion_plates(w: u32, h: u32) -> (Vec<u8>, Vec<u8>) {
     let mut color = vec![0u8; (w * h * 4) as usize];
     let mut depth = vec![255u8; (w * h * 4) as usize];

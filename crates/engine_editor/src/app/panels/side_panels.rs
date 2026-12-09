@@ -370,15 +370,9 @@ impl EditorApp {
                         }
                         if ui.button("◯ Round / Smooth Selected Mesh").clicked() {
                             if let Some(sel) = self.selected_entity {
-                                let mesh_name = self.ctx.world.read().get(sel).and_then(|e| e.mesh.clone());
-                                if let Some(mn) = mesh_name {
-                                    self.ctx.with_mesh_mut(&mn, |m| {
-                                        round_mesh_vertices(m, 2, 0.35);
-                                    });
-                                    if let Some(r) = self.renderer.as_mut() {
-                                        r.invalidate_mesh(&mn);
-                                    }
-                                }
+                                let _ = self.ctx.with_entity_mesh_mut(sel, |mesh| {
+                                    round_mesh_vertices(mesh, 2, 0.35);
+                                });
                             }
                         }
                         if ui.button("⛰ Import LiDAR Cloud (Sample)").clicked() {
@@ -393,7 +387,7 @@ impl EditorApp {
                                 let mesh_name = self.ctx.world.read().get(sel).and_then(|e| e.mesh.clone());
                                 if let Some(mn) = mesh_name {
                                     let mut lod_msg = None;
-                                    self.ctx.with_mesh_mut(&mn, |m| {
+                                    let _ = self.ctx.with_entity_mesh_mut(sel, |m| {
                                         let lod0 = m.triangle_count();
                                         engine_assets::mesh_opt::optimize_mesh_topology(m);
                                         engine_assets::mesh_opt::generate_qem_lods(m, &[(15.0, 0.50), (35.0, 0.22)]);
@@ -404,9 +398,6 @@ impl EditorApp {
                                     if let Some(msg) = lod_msg {
                                         self.lod_report = msg;
                                         self.ctx.logger.info("Optimizer", self.lod_report.clone());
-                                    }
-                                    if let Some(r) = self.renderer.as_mut() {
-                                        r.invalidate_mesh(&mn);
                                     }
                                 }
                             }
@@ -1890,7 +1881,7 @@ impl EditorApp {
                         .as_ref()
                         .is_some_and(|l| matches!(l.kind, LightKind::Directional | LightKind::SkyLight));
                     if (cat_tab == 0 || cat_tab == 2)
-                        && matches_q("ambiente globale lumen gi sole bloom saturazione post-fx retrò ps1")
+                        && matches_q("ambiente globale illuminazione gi sole bloom saturazione effetti video")
                     {
                         egui::CollapsingHeader::new(
                             egui::RichText::new("☀ Ambiente Globale e Effetti Visivi (Scena)").color(Color32::from_rgb(195, 205, 220)),
@@ -1909,17 +1900,25 @@ impl EditorApp {
                                             r.settings.sun_direction = new_dir;
                                             sync_sun_dir = Some(new_dir);
                                         }
-                                        if ui.add(egui::Slider::new(&mut r.settings.gi_intensity, 0.0..=2.0).text("Luce Indiretta (GI)")).changed() {
+                                        if ui.add(egui::DragValue::new(&mut r.settings.gi_intensity).range(0.0..=f32::MAX).speed(0.01).prefix("Luce indiretta (GI) ")).changed() {
+                                            self.engine_settings.gi_intensity = r.settings.gi_intensity;
                                             sync_gi_intensity = Some(r.settings.gi_intensity);
                                         }
-                                        ui.add(egui::Slider::new(&mut r.settings.bloom_intensity, 0.0..=1.2).text("Bagliore Luci (Bloom)"));
-                                        ui.add(egui::Slider::new(&mut r.settings.saturation, 0.0..=2.0).text("Saturazione Colori"));
-                                        egui::CollapsingHeader::new(egui::RichText::new("Effetti Retrò (CRT / PS1)").small())
+                                        if ui.add(egui::DragValue::new(&mut r.settings.bloom_intensity).range(0.0..=f32::MAX).speed(0.01).prefix("Bagliore luci (Bloom) ")).changed() {
+                                            self.engine_settings.bloom_intensity = r.settings.bloom_intensity;
+                                        }
+                                        if ui.add(egui::DragValue::new(&mut r.settings.saturation).range(0.0..=f32::MAX).speed(0.01).prefix("Saturazione colori ")).changed() {
+                                            self.engine_settings.saturation = r.settings.saturation;
+                                        }
+                                        egui::CollapsingHeader::new(egui::RichText::new("Effetti video").small())
                                             .default_open(false)
                                             .show(ui, |ui| {
-                                                ui.add(egui::Slider::new(&mut r.settings.crt_scanlines, 0.0..=0.8).text("Linee TV CRT"));
-                                                ui.add(egui::Slider::new(&mut r.settings.ps1_vertex_snap, 0.0..=240.0).text(" Effetto Vertici PS1"));
-                                                ui.add(egui::Slider::new(&mut r.settings.ps1_color_levels, 0.0..=64.0).text("Dithering Colori PS1"));
+                                                egui::Grid::new("viewport_video_effect_controls").show(ui, |ui| {
+                                                    let effects = &mut self.engine_settings.video_effects;
+                                                    if super::engine_settings_window::draw_video_effect_controls(ui, effects) {
+                                                        r.settings.apply_video_effects(effects);
+                                                    }
+                                                });
                                             });
                                     }
                                 });

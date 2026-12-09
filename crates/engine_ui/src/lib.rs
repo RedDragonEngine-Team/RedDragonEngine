@@ -919,7 +919,7 @@ impl UiTree {
             Widget::new(
                 "QualitySelector",
                 WidgetKind::ComboBox {
-                    options: vec!["PS5 Ultra".into(), "High 60FPS".into(), "PS1 Retro".into()],
+                    options: vec!["Ultra".into(), "High".into(), "Medium".into()],
                     selected_index: 0,
                     on_change_hook: "ui.quality_changed".into(),
                 },

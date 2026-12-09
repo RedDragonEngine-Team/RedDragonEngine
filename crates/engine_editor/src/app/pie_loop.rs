@@ -107,12 +107,6 @@ impl EditorApp {
         }
     }
 
-    fn process_fracture_events(&mut self, dt: f32) {
-        self.game_session
-            .process_fracture_events(&self.ctx, &mut self.physics, &self.fracture_queue, dt);
-        self.game_session.tick_scheduler(&self.ctx, dt);
-    }
-
     pub(crate) fn build_mannequin_masks(skeleton: &engine_animation::Skeleton) -> (Vec<f32>, Vec<f32>) {
         let upper = upper_body_bone_mask(skeleton);
         let full = skeleton.bones.iter().map(|b| if b.parent.is_none() { 0.65 } else { 1.0 }).collect();
@@ -2344,7 +2338,12 @@ impl EditorApp {
             if self.pie_active {
                 self.physics.step(&self.ctx, dt);
                 self.process_impact_vfx_events();
-                self.process_fracture_events(dt);
+                self.game_session.step_after_physics(
+                    &self.ctx,
+                    &mut self.physics,
+                    &self.fracture_queue,
+                    dt,
+                );
                 self.blueprints.write().tick_all(dt, &self.ctx);
             }
             // Sync socket-attached VFX instances to their live World entity / character bone transforms (§13)

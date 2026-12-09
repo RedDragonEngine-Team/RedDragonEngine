@@ -1,10 +1,10 @@
 //! Standalone Windows Game Packager, Compiler & Distribution Suite.
 //! Exports a complete, self-contained, portable game folder (and optional `.zip` release archive):
 //! - `<GameName>.exe` (compiled Vulkan 1.3 `engine_runtime` executable)
-//! - `game.config.json` (title, version, studio, window mode, resolution, graphics preset, FPS cap, splash, audio, EngineSettings)
+//! - `game.config.json` (title, version, studio, display settings, frame pacing, splash, audio, EngineSettings)
 //! - `game.icon.png` (optional custom window icon)
 //! - `game.scene.json` (World + Entities)
-//! - `game.meshes.json` (Cooked custom/imported 3D meshes, Sponza, sculpted terrain)
+//! - `Content/Cooked/Meshes` (verified custom/imported 3D meshes) and `game.meshes.json` (fallback)
 //! - `game.materials.json` (Custom PBR Materials with portable relative texture paths)
 //! - `game.material_interactions.json` (Project-authored physical material pair overrides)
 //! - `game.blueprints.json` (Compiled Blueprints)
@@ -75,25 +75,6 @@ impl WindowMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum GraphicsPreset {
-    Low,
-    Medium,
-    High,
-    Ultra,
-}
-
-impl GraphicsPreset {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Low => "Bassa",
-            Self::Medium => "Media",
-            Self::High => "Alta",
-            Self::Ultra => "Ultra (Lumen GI)",
-        }
-    }
-}
-
 /// Complete, serializable Game Export & Distribution Settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -112,14 +93,8 @@ pub struct ExportSettings {
     pub window_mode: WindowMode,
     pub window_width: u32,
     pub window_height: u32,
-    pub graphics_preset: GraphicsPreset,
-    pub fps_cap: u32, // 0 = Unlimited
-    pub vsync: bool,
-    pub present_mode: engine_core::perf_budget::PresentModePreference,
-    pub low_latency: bool,
-    pub background_throttling: bool,
-    pub background_fps_cap: u32,
-    pub frames_in_flight: u32,
+    #[serde(flatten)]
+    pub frame_pacing: engine_core::perf_budget::FramePacingConfig,
     pub lock_cursor: bool,
     pub show_fps_overlay: bool,
     pub enable_splash_screen: bool,
@@ -156,14 +131,7 @@ impl Default for ExportSettings {
             window_mode: WindowMode::ResizableWindow,
             window_width: 1920,
             window_height: 1080,
-            graphics_preset: GraphicsPreset::High,
-            fps_cap: 0,
-            vsync: false,
-            present_mode: engine_core::perf_budget::PresentModePreference::Auto,
-            low_latency: false,
-            background_throttling: true,
-            background_fps_cap: 15,
-            frames_in_flight: 2,
+            frame_pacing: engine_core::perf_budget::FramePacingConfig::default(),
             lock_cursor: true,
             show_fps_overlay: false,
             enable_splash_screen: true,
@@ -263,14 +231,8 @@ struct ExportedRuntimeConfig {
     window_height: u32,
     fullscreen: bool,
     resizable: bool,
-    vsync: bool,
-    fps_cap: u32,
-    present_mode: engine_core::perf_budget::PresentModePreference,
-    low_latency: bool,
-    background_throttling: bool,
-    background_fps_cap: u32,
-    frames_in_flight: u32,
-    graphics_preset: String,
+    #[serde(flatten)]
+    frame_pacing: engine_core::perf_budget::FramePacingConfig,
     lock_cursor: bool,
     show_fps_overlay: bool,
     enable_splash_screen: bool,
@@ -744,6 +706,8 @@ fn run_export_worker(
             .map_err(|e| format!("Errore serializzazione mesh personalizzate: {}", e))?;
         std::fs::write(export_dir.join("game.meshes.json"), meshes_json)
             .map_err(|e| format!("Errore scrittura game.meshes.json: {}", e))?;
+        engine_assets::cooked::write_packaged_meshes(&export_dir, &custom_meshes)
+            .map_err(|e| format!("Errore compilazione mesh personalizzate: {e:#}"))?;
         progress.lock().log(format!(
             "✓ Mesh personalizzate/importate esportate ({})",
             custom_meshes.len()
@@ -770,47 +734,45 @@ fn run_export_worker(
     }
 
     let show_fps = settings.show_fps_overlay || settings.build_profile == BuildProfile::Development;
+    let frame_pacing = engine_core::perf_budget::FramePacingConfig {
+        frames_in_flight: settings.frame_pacing.clamped_frames_in_flight() as u32,
+        ..settings.frame_pacing.clone()
+    };
+    let mut exported_engine_settings = engine_settings.clone();
+    exported_engine_settings.frame_pacing = frame_pacing.clone();
     let runtime_cfg = ExportedRuntimeConfig {
         game_title: settings.game_name.clone(),
         version: settings.version.clone(),
         company_name: settings.company_name.clone(),
         description: settings.description.clone(),
         project_template: project_template.to_string(),
-        window_width: settings.window_width.max(640),
-        window_height: settings.window_height.max(360),
+        window_width: settings.window_width.max(1),
+        window_height: settings.window_height.max(1),
         fullscreen: settings.window_mode == WindowMode::BorderlessFullscreen,
         resizable: settings.window_mode == WindowMode::ResizableWindow,
-        vsync: settings.vsync,
-        fps_cap: settings.fps_cap,
-        present_mode: settings.present_mode,
-        low_latency: settings.low_latency,
-        background_throttling: settings.background_throttling,
-        background_fps_cap: settings.background_fps_cap,
-        frames_in_flight: settings.frames_in_flight.clamp(1, 3),
-        graphics_preset: format!("{:?}", settings.graphics_preset),
+        frame_pacing,
         lock_cursor: settings.lock_cursor,
         show_fps_overlay: show_fps,
         enable_splash_screen: settings.enable_splash_screen,
         splash_duration_secs: settings.splash_duration_secs.clamp(0.5, 5.0),
         master_volume: settings.master_volume.clamp(0.0, 1.0),
         icon_file: exported_icon_name,
-        engine_settings: engine_settings.clone(),
+        engine_settings: exported_engine_settings,
     };
     let cfg_json = serde_json::to_string_pretty(&runtime_cfg)
         .map_err(|e| format!("Errore serializzazione config: {}", e))?;
     std::fs::write(export_dir.join("game.config.json"), cfg_json)
         .map_err(|e| format!("Errore scrittura game.config.json: {}", e))?;
     progress.lock().log(format!(
-        "✓ Configurazione runtime scritta ({}x{}, {:?}, FPS cap={}, qualità={:?})",
+        "✓ Configurazione runtime scritta ({}x{}, {:?}, limite FPS {})",
         runtime_cfg.window_width,
         runtime_cfg.window_height,
         settings.window_mode,
-        if runtime_cfg.fps_cap == 0 {
+        if runtime_cfg.frame_pacing.fps_cap == 0 {
             "Illimitati".to_string()
         } else {
-            runtime_cfg.fps_cap.to_string()
-        },
-        settings.graphics_preset
+            runtime_cfg.frame_pacing.fps_cap.to_string()
+        }
     ));
 
     let bp_count = if settings.include_blueprints {
@@ -1019,29 +981,6 @@ fn run_export_worker(
             progress
                 .lock()
                 .log(format!("✓ Texture della scena copiate e rese portabili ({})", custom_tex_count));
-        }
-        // Incrementally cook custom meshes into Content/Cooked/<name>.emesh
-        if !custom_meshes.is_empty() {
-            let cooked_dir = export_dir.join("Content").join("Cooked");
-            let _ = std::fs::create_dir_all(&cooked_dir);
-            let mut cooked_n = 0usize;
-            for (mesh_name, mesh_data) in &custom_meshes {
-                let safe_name: String = mesh_name
-                    .chars()
-                    .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
-                    .collect();
-                if let Ok(bytes) = engine_assets::cooked::cook_mesh_to_bytes(mesh_data) {
-                    if std::fs::write(cooked_dir.join(format!("{}.emesh", safe_name)), bytes).is_ok() {
-                        cooked_n += 1;
-                    }
-                }
-            }
-            if cooked_n > 0 {
-                progress.lock().log(format!(
-                    "✓ Mesh custom cucite in Content/Cooked/*.emesh ({})",
-                    cooked_n
-                ));
-            }
         }
         if !license_notices.is_empty() {
             let _ = std::fs::write(export_dir.join("THIRD_PARTY_NOTICES.txt"), license_notices);

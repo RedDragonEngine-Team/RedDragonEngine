@@ -109,7 +109,6 @@ pub struct ProjectBrowserState {
     tab: BrowserTab,
     pub project_name: String,
     pub selected_template: ProjectTemplate,
-    pub retro_ps1_quality: bool,
     pub existing_projects: Vec<ProjectManifest>,
     search_query: String,
     confirm_delete_project: Option<String>,
@@ -128,7 +127,6 @@ impl Default for ProjectBrowserState {
             tab,
             project_name: "MyGameProject".into(),
             selected_template: ProjectTemplate::StarterBase,
-            retro_ps1_quality: false,
             existing_projects: existing,
             search_query: String::new(),
             confirm_delete_project: None,
@@ -175,7 +173,6 @@ pub enum ProjectLaunchAction {
     Create {
         project_name: String,
         template: ProjectTemplate,
-        retro_ps1: bool,
     },
     OpenProject(ProjectManifest),
     ExitEngine,
@@ -375,7 +372,6 @@ pub fn draw_project_browser(
                                                         action = Some(ProjectLaunchAction::Create {
                                                             project_name: name,
                                                             template: tpl,
-                                                            retro_ps1: state.retro_ps1_quality,
                                                         });
                                                     }
                                                     if idx % 2 == 1 {
@@ -500,13 +496,6 @@ pub fn draw_project_browser(
                                                     .color(Color32::from_rgb(135, 145, 160)),
                                             );
 
-                                            ui.add_space(8.0);
-                                            ui.small("Target Quality Preset:");
-                                            ui.add_space(2.0);
-                                            ui.horizontal(|ui| {
-                                                ui.selectable_value(&mut state.retro_ps1_quality, false, "🖥 Modern PS5 (PBR)");
-                                                ui.selectable_value(&mut state.retro_ps1_quality, true, "📼 Retro PS1");
-                                            });
                                             ui.add_space(6.0);
                                         });
 
@@ -522,7 +511,6 @@ pub fn draw_project_browser(
                                         action = Some(ProjectLaunchAction::Create {
                                             project_name: preview_name,
                                             template: state.selected_template,
-                                            retro_ps1: state.retro_ps1_quality,
                                         });
                                     }
                                 });
@@ -639,12 +627,6 @@ pub fn draw_project_browser(
                                                                                 .color(Color32::WHITE),
                                                                         );
                                                                     });
-                                                                let qual = if proj.retro_ps1 { "PS1" } else { "PS5 PBR" };
-                                                                ui.label(
-                                                                    egui::RichText::new(qual)
-                                                                        .size(9.5)
-                                                                        .color(Color32::from_rgb(150, 162, 180)),
-                                                                );
                                                             });
                                                             ui.add_space(2.0);
                                                             ui.label(

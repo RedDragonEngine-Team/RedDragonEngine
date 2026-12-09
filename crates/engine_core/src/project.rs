@@ -3,6 +3,7 @@
 //! and real dynamic `Content/` folders with an automatic TTL + mutation-invalidated VFS cache
 //! so UI drawers never block the main thread on per-frame `std::fs::read_dir` syscalls.
 
+use crate::settings::{deserialize_project_video_effects, VideoEffects};
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,8 @@ fn content_folder_cache() -> &'static Mutex<HashMap<PathBuf, (Instant, Vec<Strin
 pub struct ProjectManifest {
     pub name: String,
     pub template: String,
-    pub retro_ps1: bool,
+    #[serde(flatten, deserialize_with = "deserialize_project_video_effects")]
+    pub video_effects: VideoEffects,
     pub level_name: String,
     pub created_at: DateTime<Utc>,
     pub last_saved_at: DateTime<Utc>,
@@ -42,14 +44,14 @@ pub struct ProjectManifest {
 }
 
 impl ProjectManifest {
-    pub fn new(name: impl Into<String>, template: impl Into<String>, retro_ps1: bool) -> Self {
+    pub fn new(name: impl Into<String>, template: impl Into<String>) -> Self {
         let name = sanitize_name(&name.into());
         let now = Utc::now();
         Self {
             level_name: format!("{}_Main", name),
             name,
             template: template.into(),
-            retro_ps1,
+            video_effects: VideoEffects::default(),
             created_at: now,
             last_saved_at: now,
             enabled_plugins: None,
@@ -380,7 +382,7 @@ mod tests {
 
     #[test]
     fn test_project_manifest_and_dynamic_folders() {
-        let mut proj = ProjectManifest::new("TestUnitProj_Tmp", "Blank", false);
+        let mut proj = ProjectManifest::new("TestUnitProj_Tmp", "Blank");
         let dir = proj.project_dir();
         let _ = std::fs::remove_dir_all(&dir);
 
@@ -419,5 +421,28 @@ mod tests {
         assert_eq!(reloaded.name, "TestUnitProj_Tmp");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_project_video_settings_migrate_to_independent_effects() {
+        let mut serialized = serde_json::to_value(ProjectManifest::new("LegacyProject", "Blank")).unwrap();
+        assert!(serialized.get("retro_ps1").is_none());
+        let object = serialized.as_object_mut().unwrap();
+        object.remove("vertex_snap_grid");
+        object.remove("color_levels");
+        object.remove("crt_scanlines");
+        object.insert("retro_ps1".into(), serde_json::json!(true));
+
+        let migrated: ProjectManifest = serde_json::from_value(serialized.clone()).unwrap();
+        assert_eq!(migrated.video_effects, VideoEffects {
+            vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.32,
+        });
+        serialized["crt_scanlines"] = serde_json::json!(0.0);
+        let restored: ProjectManifest = serde_json::from_value(serialized).unwrap();
+        assert_eq!(restored.video_effects, VideoEffects {
+            vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.0,
+        });
+        let round_trip: ProjectManifest = serde_json::from_value(serde_json::to_value(&restored).unwrap()).unwrap();
+        assert_eq!(round_trip.video_effects, restored.video_effects);
     }
 }

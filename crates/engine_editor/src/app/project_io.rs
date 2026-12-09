@@ -222,6 +222,19 @@ fn attach_hd_car_cockpit_children(
 }
 
 impl EditorApp {
+    fn save_entity_mesh_variants(&self) -> anyhow::Result<()> {
+        let json = {
+            let registry = self.ctx.asset_registry.read();
+            let variants: std::collections::BTreeMap<_, _> = registry.entity_mesh_variants().collect();
+            if variants.is_empty() {
+                return Ok(());
+            }
+            serde_json::to_string(&variants)?
+        };
+        write_atomic_str(&self.current_project.saved_dir().join("entity_mesh_variants.json"), &json)?;
+        Ok(())
+    }
+
     /// Completely wipes ALL in-memory state from any previous project so zero files, classes,
     /// Blueprints, Widgets, or Actors can ever leak into a newly created or loaded project.
     pub(crate) fn reset_project_state(&mut self) {
@@ -265,6 +278,7 @@ impl EditorApp {
         self.action_rpg.reset();
         self.bt_editor = crate::behavior_tree_editor::BehaviorTreeEditorState::default();
         self.engine_settings = engine_core::settings::EngineSettings::default();
+        self.atmosphere_director = Default::default();
         self.apply_engine_settings_live();
         self.content_folders.clear();
         self.selected_folder = "All Content".into();
@@ -376,6 +390,10 @@ impl EditorApp {
         }
         let saved = self.current_project.saved_dir();
         let scene_path = self.current_project.scene_path();
+        if let Err(error) = self.save_entity_mesh_variants() {
+            self.show_toast(format!("Errore salvataggio varianti mesh: {error}"));
+            return;
+        }
 
         // 1. Rolling Backup (keep last 5 snapshots in Saved/Backups/ before overwriting)
         if scene_path.exists() {
@@ -533,6 +551,10 @@ impl EditorApp {
 
     /// Saves a lightweight crash-recovery autosave snapshot into `Saved/Autosave/autosave.scene.json`.
     pub(crate) fn run_background_autosave(&mut self) {
+        if let Err(error) = self.save_entity_mesh_variants() {
+            self.ctx.logger.error("AutoSave", format!("Varianti mesh: {error}"));
+            return;
+        }
         let autosave_path = self.current_project.saved_dir().join("Autosave").join("autosave.scene.json");
         let json_res = serde_json::to_string_pretty(&*self.ctx.world.read());
         if let Ok(json) = json_res {
@@ -595,12 +617,24 @@ impl EditorApp {
         self.reset_project_state();
         self.project_name = manifest.name.clone();
         self.current_project = manifest.clone();
+        let variants_path = manifest.saved_dir().join("entity_mesh_variants.json");
+        if variants_path.exists() {
+            let variants = std::fs::read_to_string(&variants_path)
+                .map_err(anyhow::Error::from)
+                .and_then(|json| serde_json::from_str::<std::collections::BTreeMap<String, MeshData>>(&json)
+                    .map_err(anyhow::Error::from));
+            match variants {
+                Ok(variants) => {
+                    let mut registry = self.ctx.asset_registry.write();
+                    for (name, mesh) in variants {
+                        registry.restore_entity_mesh_variant(name, mesh);
+                    }
+                }
+                Err(error) => self.ctx.logger.error("Assets", format!("{}: {error}", variants_path.display())),
+            }
+        }
         if let Some(r) = self.renderer.as_mut() {
-            r.settings = if manifest.retro_ps1 {
-                RenderSettings::retro_ps1_preset()
-            } else {
-                RenderSettings::modern_ps5_preset()
-            };
+            r.settings = RenderSettings::default();
         }
 
         let interaction_asset = manifest
@@ -1828,16 +1862,6 @@ impl EditorApp {
                 self.ctx.materials.read().list(),
             );
             let _ = r.load_material_pbr_maps_batch(&batch);
-            let is_night = self.ctx.world.read().entities.values().any(|e| e.tags.contains("NightAtmosphere") || e.name.contains("Night"));
-            if is_night {
-                r.settings.sun_direction = Vec3::new(-0.35, 0.45, -0.55).normalize();
-                r.settings.sun_intensity = 0.26;
-                r.settings.sky_color = [0.02, 0.025, 0.08];
-                r.settings.gi_intensity = 0.16;
-                r.settings.fog_density = 0.0;
-                r.settings.bloom_intensity = 0.36;
-                r.settings.exposure = 0.92;
-            }
         }
 
         // 5b. Load saved MetaSound Audio Middleware patches if present
@@ -1876,35 +1900,63 @@ impl EditorApp {
 
         // 5d. Load persistent Engine & Project Settings (`Saved/engine_settings.json`)
         let settings_path = manifest.saved_dir().join("engine_settings.json");
-        let has_saved_settings = settings_path.exists();
-        self.engine_settings = engine_core::settings::EngineSettings::load_from_file(&settings_path)
-            .unwrap_or_else(|_| match manifest.template.as_str() {
-                "SurvivalHorror" => engine_core::settings::EngineSettings::survival_horror_preset(),
-                "FirstPerson" => engine_core::settings::EngineSettings::first_person_preset(),
-                _ => engine_core::settings::EngineSettings::default(),
+        let saved_settings = engine_core::settings::EngineSettings::load_from_file(&settings_path).ok();
+        let has_saved_settings = saved_settings.is_some();
+        self.engine_settings = saved_settings
+            .unwrap_or_else(|| {
+                let mut settings = match manifest.template.as_str() {
+                    "SurvivalHorror" => engine_core::settings::EngineSettings::survival_horror_preset(),
+                    "FirstPerson" => engine_core::settings::EngineSettings::first_person_preset(),
+                    _ => engine_core::settings::EngineSettings::default(),
+                };
+                settings.video_effects = manifest.video_effects;
+                settings
             });
         // Preserve the scene's own DirectionalLight / SkyLight / NightAtmosphere settings when no explicit
         // `engine_settings.json` overrides them (prevents default daytime sun_intensity=2.4 from clobbering night scenes!).
-        if !has_saved_settings {
+        {
             let w = self.ctx.world.read();
             let is_night = w.entities.values().any(|e| e.tags.contains("NightAtmosphere") || e.name.contains("Notte") || e.name.contains("Night"));
-            for e in w.entities.values() {
-                if let Some(ref lc) = e.light {
-                    match lc.kind {
-                        engine_core::world::LightKind::Directional => {
-                            self.engine_settings.sun_intensity = lc.intensity;
+            if is_night {
+                self.atmosphere_director.current.time_of_day_hours = 22.0;
+                self.atmosphere_director.current.sky_tint = [0.02, 0.025, 0.08];
+                if !has_saved_settings {
+                    self.engine_settings.sun_intensity = 0.26;
+                    self.engine_settings.gi_intensity = 0.16;
+                    self.engine_settings.exposure = 0.92;
+                    self.engine_settings.fog_density = 0.0;
+                    self.engine_settings.bloom_intensity = 0.34;
+                }
+            }
+            if !has_saved_settings {
+                for e in w.entities.values() {
+                    if let Some(ref lc) = e.light {
+                        match lc.kind {
+                            engine_core::world::LightKind::Directional => {
+                                self.engine_settings.sun_intensity = lc.intensity;
+                            }
+                            engine_core::world::LightKind::SkyLight => {
+                                self.engine_settings.gi_intensity = lc.intensity;
+                            }
+                            _ => {}
                         }
-                        engine_core::world::LightKind::SkyLight => {
-                            self.engine_settings.gi_intensity = lc.intensity;
-                        }
-                        _ => {}
                     }
                 }
             }
-            if is_night {
-                self.engine_settings.exposure = 0.92;
-                self.engine_settings.bloom_intensity = 0.34;
+        }
+        #[cfg(feature = "plugin_survival_horror")]
+        if self.current_project.template == "SurvivalHorror" {
+            if !has_saved_settings {
+                if let Some(options) = plugin_survival_horror::HorrorGameOptions::try_load_from_file(&self.horror_options_path()) {
+                    // Legacy horror projects saved video choices only in player options.
+                    self.engine_settings.video_effects = options.video_effects;
+                    self.engine_settings.frame_pacing.vsync = options.vsync;
+                    self.engine_settings.frame_pacing.fps_cap = options.fps_cap;
+                    self.engine_settings.exposure = options.brightness.max(0.0);
+                    self.engine_settings.vignette = options.vignette_intensity.clamp(0.0, 1.0);
+                }
             }
+            self.sync_horror_video_options();
         }
         self.apply_engine_settings_live();
 
@@ -1939,11 +1991,10 @@ impl EditorApp {
         &mut self,
         project_name: String,
         template: project_browser::ProjectTemplate,
-        retro_ps1: bool,
     ) {
         self.reset_project_state();
 
-        let mut manifest = ProjectManifest::new(&project_name, template.id_str(), retro_ps1);
+        let mut manifest = ProjectManifest::new(&project_name, template.id_str());
         // Clean previous Content/ and Saved/ if creating fresh over same project name
         let _ = std::fs::remove_dir_all(manifest.content_dir());
         let _ = std::fs::remove_dir_all(manifest.saved_dir());
@@ -1952,11 +2003,7 @@ impl EditorApp {
         self.current_project = manifest.clone();
 
         if let Some(r) = self.renderer.as_mut() {
-            r.settings = if retro_ps1 {
-                RenderSettings::retro_ps1_preset()
-            } else {
-                RenderSettings::modern_ps5_preset()
-            };
+            r.settings = RenderSettings::default();
         }
         crate::templates::apply_modular_template(self, template);
         // Persist the initial template map as a real `.scene.json` inside this project's `Content/<Template>/Maps/`
@@ -2009,6 +2056,10 @@ impl EditorApp {
 
     /// Saves the currently open level into its `.scene.json` file (if tracked in `Content/`) before switching maps.
     pub(crate) fn save_active_level_file(&mut self) {
+        if let Err(error) = self.save_entity_mesh_variants() {
+            self.show_toast(format!("Errore salvataggio varianti mesh: {error}"));
+            return;
+        }
         let json_opt = {
             let world = self.ctx.world.read();
             serde_json::to_string_pretty(&*world).ok()

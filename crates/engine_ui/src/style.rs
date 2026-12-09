@@ -307,9 +307,9 @@ impl ThemeTokens {
         t
     }
 
-    pub fn retro_ps1() -> Self {
+    pub fn low_resolution_horror() -> Self {
         let mut t = Self::ue5_dark();
-        t.name = "Retro PS1 Horror".into();
+        t.name = "Low-Resolution Horror".into();
         t.background = UiColor::from_hex("#090B10").unwrap();
         t.surface = UiColor::from_hex("#141822").unwrap();
         t.primary = UiColor::from_hex("#B8292F").unwrap();
@@ -360,7 +360,7 @@ impl ThemeTokens {
     }
 
     pub fn horror_minimal() -> Self {
-        let mut t = Self::retro_ps1();
+        let mut t = Self::low_resolution_horror();
         t.name = "Horror".into();
         t.background = UiColor::from_hex("#060608").unwrap();
         t.surface = UiColor::from_hex("#111014").unwrap();
@@ -500,7 +500,7 @@ impl ThemeRegistry {
             ThemeTokens::fantasy_parchment(),
             ThemeTokens::horror_minimal(),
             ThemeTokens::scifi_holo(),
-            ThemeTokens::retro_ps1(),
+            ThemeTokens::low_resolution_horror(),
             ThemeTokens::minimal_clean(),
             ThemeTokens::industrial_steel(),
             ThemeTokens::high_contrast(),
