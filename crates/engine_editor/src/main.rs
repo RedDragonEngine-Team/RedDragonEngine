@@ -515,6 +515,40 @@ impl EditorApp {
                 .unwrap_or(PhysicalSurfaceType::Wood);
             mixer_bp.play_surface_impact(st);
         });
+        let mixer_3d = Arc::clone(&audio_mixer);
+        ctx.hooks.add_action("audio.play_3d", 10, "spatial_blueprint", move |_, payload| {
+            let preset_name = payload
+                .get("sound")
+                .and_then(|v| v.as_str())
+                .unwrap_or("MS_Impact_Metal");
+            let patch = engine_audio::MetaSoundPatch::preset_by_name(preset_name)
+                .unwrap_or_else(|| engine_audio::MetaSoundPatch::preset_surface_impact(PhysicalSurfaceType::Metal));
+            let pos = Vec3::new(
+                payload.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
+                payload.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
+                payload.get("z").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
+            );
+            let spatial = engine_audio::SpatialAudioEngine::default();
+            let params = engine_audio::SpatialParams {
+                position: pos,
+                max_distance: payload.get("max_distance").and_then(|v| v.as_f64()).unwrap_or(35.0) as f32,
+                ..Default::default()
+            };
+            let _ = mixer_3d.play_patch_spatial(&patch, &std::collections::HashMap::new(), &spatial, &params);
+        });
+        let ctx_portal = ctx.clone();
+        ctx.hooks.add_action("audio.set_portal", 10, "portal_blueprint", move |_, payload| {
+            let portal_name = payload
+                .get("portal")
+                .and_then(|v| v.as_str())
+                .unwrap_or("MainDoor")
+                .to_string();
+            let openness = payload.get("openness").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+            ctx_portal.audio_commands.push(engine_core::audio_types::AudioCommand::SetPortalOpenness {
+                portal_name,
+                openness,
+            });
+        });
 
         let mut plugins = PluginManager::new();
         let _ = plugins.register(Box::new(PreRenderedBgPlugin::new()), &ctx);

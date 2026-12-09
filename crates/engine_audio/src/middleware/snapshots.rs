@@ -122,6 +122,7 @@ impl AudioSnapshot {
             AudioBus::Ambient => self.ambient_mult,
             AudioBus::Ui => self.ui_mult,
             AudioBus::Voice => self.voice_mult,
+            AudioBus::Foley | AudioBus::Vehicle => self.sfx_mult,
         }
     }
 }

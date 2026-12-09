@@ -4,6 +4,7 @@
 mod bench;
 mod bench_anim;
 mod bench_arch;
+mod bench_audio;
 mod bench_bp;
 mod bench_camera;
 mod bench_collision;
@@ -21,6 +22,7 @@ mod validate_pipeline;
 mod validate_projects;
 mod validate_decision_asset;
 mod validate_ai_world;
+mod validate_audio;
 
 use clap::{Parser, Subcommand};
 use engine_ai::{integrations, McpServer, MultiAgentCoordinator};
@@ -309,6 +311,16 @@ enum Commands {
     },
     /// Run End-to-End Professional Editor, Asset Pipeline & AI-Native Workflow validation (`PipelineShowcase` + on-disk projects) (§11).
     ValidatePipeline {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run Release Advanced Audio Engine benchmark suite (RT Mixer, Acoustic LOD, Streaming/Cooking) (§21, §24).
+    BenchAudio {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run 11-scene Advanced Audio Engine & Perceptual Validation suite + dynamic project discovery (§23, §24).
+    ValidateAudio {
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -785,6 +797,12 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::ValidatePipeline { out } => {
             validate_pipeline::run_pipeline_validation(out.as_deref())?;
+        }
+        Commands::BenchAudio { out } => {
+            bench_audio::run_audio_benchmarks(out.as_deref())?;
+        }
+        Commands::ValidateAudio { out } => {
+            validate_audio::run_audio_validation(out.as_deref())?;
         }
     }
     Ok(())

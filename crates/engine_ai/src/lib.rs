@@ -845,10 +845,15 @@ impl McpServer {
                 Ok(json!({
                     "default_patches": [
                         "MS_Impact_Rock", "MS_Impact_Metal", "MS_Impact_Wood", "MS_Impact_Glass",
+                        "MS_Footstep_Concrete", "MS_Footstep_Wood", "MS_Footstep_Metal", "MS_Footstep_Grass", "MS_Footstep_Water",
+                        "MS_Glass_Shatter", "MS_Door_Creak", "MS_Tire_Skid",
+                        "MS_Wind_Gust", "MS_Rain_Loop", "MS_Thunder_Clap", "MS_Ocean_Waves", "MS_Fire_Crackle", "MS_Ambience_Urban",
+                        "MS_Combat_Punch", "MS_Combat_Kick", "MS_Energy_Blast", "MS_Shockwave", "MS_Projectile_Whiz",
                         "MS_SciFi_Laser", "MS_Ambient_Cathedral_Pad", "MS_Explosion_Cinematic",
-                        "MS_Horror_Drone", "MS_UI_Click"
+                        "MS_Horror_Drone", "MS_Gothic_Bell", "MS_Plucked_String", "MS_Analog_Sub_Bass",
+                        "MS_UI_Click", "MS_UI_Notify"
                     ],
-                    "buses": ["Master", "SFX", "Music", "Ambient", "UI", "Voice"],
+                    "buses": ["Master", "SFX", "Music", "Ambient", "UI", "Voice", "Foley", "Vehicle"],
                     "snapshots": ["Default", "Combat", "Stealth", "Underwater", "Cathedral", "PauseMenu"],
                     "music_states": ["Explore", "Tension", "Combat", "Boss"]
                 }))
@@ -858,6 +863,14 @@ impl McpServer {
                 payload["action"] = json!("audio_play_patch");
                 self.coordinator.pending_editor_actions.write().push_back(payload);
                 let p = args.get("patch").and_then(|v| v.as_str()).unwrap_or("MS_SciFi_Laser");
+                self.ctx.audio_commands.push(engine_core::audio_types::AudioCommand::PlayEvent {
+                    event_id: p.to_string(),
+                    position: None,
+                    velocity: Vec3::ZERO,
+                    gain: args.get("gain").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
+                    pitch: args.get("pitch").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
+                    tag: None,
+                });
                 self.coordinator.record_activity(agent_id, name, format!("Played MetaSound '{}'", p), &self.ctx);
                 Ok(json!({ "queued": true, "patch": p }))
             }
@@ -873,6 +886,10 @@ impl McpServer {
                 payload["action"] = json!("audio_set_snapshot");
                 self.coordinator.pending_editor_actions.write().push_back(payload);
                 let pr = args.get("preset").and_then(|v| v.as_str()).unwrap_or("Default");
+                self.ctx.audio_commands.push(engine_core::audio_types::AudioCommand::SetSnapshot {
+                    name: pr.to_string(),
+                    blend_time_s: 0.4,
+                });
                 self.coordinator.record_activity(agent_id, name, format!("Switched Audio Snapshot -> {}", pr), &self.ctx);
                 Ok(json!({ "queued": true, "preset": pr }))
             }
@@ -880,6 +897,10 @@ impl McpServer {
                 let mut payload = args.clone();
                 payload["action"] = json!("audio_set_music_state");
                 self.coordinator.pending_editor_actions.write().push_back(payload);
+                let st = args.get("state").and_then(|v| v.as_str()).unwrap_or("Explore");
+                self.ctx.audio_commands.push(engine_core::audio_types::AudioCommand::SetMusicState {
+                    state: st.to_string(),
+                });
                 self.coordinator.record_activity(agent_id, name, "Updated Interactive Music Director", &self.ctx);
                 Ok(json!({ "queued": true }))
             }

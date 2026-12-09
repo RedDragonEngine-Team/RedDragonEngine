@@ -34,17 +34,49 @@ pub enum AudioBus {
     Ambient,
     Ui,
     Voice,
+    Foley,
+    Vehicle,
 }
 
 impl AudioBus {
-    pub const ALL: [AudioBus; 6] = [
+    pub const COUNT: usize = 8;
+    pub const ALL: [AudioBus; 8] = [
         AudioBus::Master,
         AudioBus::Sfx,
         AudioBus::Music,
         AudioBus::Ambient,
         AudioBus::Ui,
         AudioBus::Voice,
+        AudioBus::Foley,
+        AudioBus::Vehicle,
     ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            AudioBus::Master => 0,
+            AudioBus::Sfx => 1,
+            AudioBus::Music => 2,
+            AudioBus::Ambient => 3,
+            AudioBus::Ui => 4,
+            AudioBus::Voice => 5,
+            AudioBus::Foley => 6,
+            AudioBus::Vehicle => 7,
+        }
+    }
+
+    pub fn from_core(bus: &engine_core::audio_types::AudioBusId) -> Self {
+        match bus {
+            engine_core::audio_types::AudioBusId::Master => AudioBus::Master,
+            engine_core::audio_types::AudioBusId::Sfx => AudioBus::Sfx,
+            engine_core::audio_types::AudioBusId::Music => AudioBus::Music,
+            engine_core::audio_types::AudioBusId::Ambient => AudioBus::Ambient,
+            engine_core::audio_types::AudioBusId::Ui => AudioBus::Ui,
+            engine_core::audio_types::AudioBusId::Voice => AudioBus::Voice,
+            engine_core::audio_types::AudioBusId::Foley => AudioBus::Foley,
+            engine_core::audio_types::AudioBusId::Vehicle => AudioBus::Vehicle,
+            engine_core::audio_types::AudioBusId::Custom(_) => AudioBus::Sfx,
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -54,6 +86,8 @@ impl AudioBus {
             AudioBus::Ambient => "Ambient",
             AudioBus::Ui => "UI",
             AudioBus::Voice => "Voice",
+            AudioBus::Foley => "Foley",
+            AudioBus::Vehicle => "Vehicle",
         }
     }
 }
