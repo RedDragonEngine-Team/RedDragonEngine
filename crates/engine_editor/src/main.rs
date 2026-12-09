@@ -263,6 +263,8 @@ pub(crate) struct ExternalPanelWindow {
 
 struct PieSceneSnapshot {
     world: engine_core::world::World,
+    active_level_path: Option<std::path::PathBuf>,
+    level_name: String,
     cam_pos: Vec3,
     cam_target: Vec3,
     cam_fov: f32,

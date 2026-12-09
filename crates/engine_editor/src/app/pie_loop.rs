@@ -3131,7 +3131,10 @@ impl EditorApp {
             }
 
             // Ground-Adaptive Foot IK + Pelvis Lowering + Slope Ankle Alignment + Stance Anti-Slide Lock (§5)
+            // Disabled in Survival Horror (`horror_weapon_enabled`) where Remy uses handcrafted REmake clips +
+            // damped sole alignment so 2-bone Foot IK never twists Mixamo's legs/hips on indoor furniture!
             if self.character_debug.foot_ik_enabled
+                && !self.horror_weapon_enabled
                 && !gameplay_pose_locked
                 && !self.character_debug.preview_active
                 && !self.character_debug.foot_ik.legs.is_empty()
@@ -3147,13 +3150,14 @@ impl EditorApp {
                     actor_world,
                 );
                 let has_colliders = self.physics.metrics().total_colliders > 0;
+                let foot_ik_exclude = resolve_player_entity(&self.ctx.world.read()).map(|e| e.id);
                 let mut contacts = Vec::with_capacity(self.character_debug.foot_ik.legs.len());
                 for leg in &self.character_debug.foot_ik.legs {
                     let foot_w = pre_foot_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
                     let probe_origin = Vec3::new(foot_w.x, actor_pos.y + 0.65, foot_w.z);
                     let (gy, gn) = if has_colliders {
                         self.physics
-                            .probe_ground_surface(probe_origin, 0.06, 1.25, None)
+                            .probe_ground_surface(probe_origin, 0.06, 1.25, foot_ik_exclude)
                             .map(|hit| (hit.point.y, hit.normal))
                             .unwrap_or((actor_pos.y, self.character_debug.last_ground_normal))
                     } else {
@@ -3435,7 +3439,7 @@ impl EditorApp {
             }
             // Damped ground-contact sole alignment (disabled when FootPlacementIkSolver owns ground height
             // so the two systems never fight each other!)
-            let target_foot_align = if !self.character_debug.foot_ik_enabled
+            let target_foot_align = if (!self.character_debug.foot_ik_enabled || self.horror_weapon_enabled)
                 && self.player_ctrl.grounded
                 && matches!(
                     self.mannequin_sm.current_state.as_str(),

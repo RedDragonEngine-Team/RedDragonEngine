@@ -1907,6 +1907,8 @@ impl crate::EditorApp {
                     });
                     if let Some(lp) = resolved {
                         self.open_project_level(&lp);
+                        self.player_ctrl.apply_engine_settings(&self.engine_settings);
+                        self.invalidate_collision_cache();
                     }
                 }
                 self.pie_active = true;
