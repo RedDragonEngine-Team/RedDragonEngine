@@ -33,6 +33,8 @@ mod resource_manager;
 pub mod rtx_accel;
 #[path = "vulkan/rtx_pipeline.rs"]
 pub mod rtx_pipeline;
+#[path = "vulkan/rtx_production.rs"]
+pub mod rtx_production;
 #[path = "vulkan/scene_cache.rs"]
 pub mod scene_cache;
 #[path = "vulkan/textures.rs"]
@@ -217,6 +219,7 @@ pub struct VulkanRenderer {
     physical_device: vk::PhysicalDevice,
     pub gpu_name: String,
     pub rt_hw_enabled: bool,
+    pub prod_rtx: Option<rtx_production::PersistentRtxEngine>,
     device: ash::Device,
     graphics_queue: vk::Queue,
     _queue_family_index: u32,
@@ -945,6 +948,7 @@ impl VulkanRenderer {
                 physical_device,
                 gpu_name,
                 rt_hw_enabled,
+                prod_rtx: None,
                 device,
                 graphics_queue,
                 _queue_family_index: queue_family_index,
@@ -1175,6 +1179,65 @@ impl VulkanRenderer {
 
     pub fn swapchain_extent(&self) -> (u32, u32) {
         (self.extent.width, self.extent.height)
+    }
+
+    /// Returns the last steady-state GPU metrics from the Production `DEVICE_LOCAL` RTX Engine.
+    pub fn last_rtx_production_metrics(&self) -> Option<&rtx_production::RtxProductionFrameMetrics> {
+        self.prod_rtx.as_ref().map(|p| &p.last_metrics)
+    }
+
+    /// Resets temporal SVGF-lite history (call on scene switch or camera teleport).
+    pub fn reset_rtx_temporal_history(&mut self) {
+        if let Some(ref mut p) = self.prod_rtx {
+            p.reset_temporal_history();
+        }
+    }
+
+    /// Executes 1 steady-state frame of the Production `DEVICE_LOCAL` Hybrid RTX Engine
+    /// (zero per-frame allocations, persistent BLAS/TLAS cache, FP16 HDR, Temporal SVGF-lite,
+    /// GPU atomic ray counter, and mathematically exact GPU timestamps).
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_production_rtx_frame(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+        camera: &engine_core::camera::Camera,
+        width: u32,
+        height: u32,
+        budget: rtx_production::RayBudgetPreset,
+        temporal_enabled: bool,
+        force_tlas_refit: bool,
+        save_png_path: Option<&std::path::Path>,
+    ) -> Result<rtx_production::RtxProductionFrameMetrics> {
+        anyhow::ensure!(
+            self.rt_hw_enabled,
+            "Hardware Vulkan Ray Query is not enabled on this GPU ({})",
+            self.gpu_name
+        );
+        if self.prod_rtx.is_none() {
+            self.prod_rtx = Some(rtx_production::PersistentRtxEngine::new(
+                &self.device,
+                self.command_pool,
+                &mut self.mem_mgr,
+            )?);
+        }
+        let eng = self.prod_rtx.as_mut().unwrap();
+        eng.render_frame_device_local(
+            &self.instance,
+            &self.device,
+            self.graphics_queue,
+            self.command_pool,
+            &mut self.mem_mgr,
+            self.timestamp_period_ns,
+            ctx,
+            camera,
+            &self.settings,
+            width,
+            height,
+            budget,
+            temporal_enabled,
+            force_tlas_refit,
+            save_png_path,
+        )
     }
 
     /// Executes the REAL per-pixel Hardware Vulkan Ray Query pipeline (`VK_KHR_ray_query` +

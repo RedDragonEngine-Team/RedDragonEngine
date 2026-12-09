@@ -271,6 +271,10 @@ pub(crate) unsafe fn create_swapchain(
         preferred_image_count
     });
 
+    let mut img_usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC;
+    if caps.supported_usage_flags.contains(vk::ImageUsageFlags::TRANSFER_DST) {
+        img_usage |= vk::ImageUsageFlags::TRANSFER_DST;
+    }
     let sc_info = vk::SwapchainCreateInfoKHR::default()
         .surface(surface)
         .min_image_count(image_count)
@@ -278,7 +282,7 @@ pub(crate) unsafe fn create_swapchain(
         .image_color_space(fmt.color_space)
         .image_extent(extent)
         .image_array_layers(1)
-        .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC)
+        .image_usage(img_usage)
         .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
         .pre_transform(caps.current_transform)
         .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)

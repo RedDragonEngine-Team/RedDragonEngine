@@ -2024,6 +2024,75 @@ impl EditorApp {
                                                 r.settings.ab_comparison.enabled = !ab_on;
                                                 ui.close_menu();
                                             }
+                                            draw_dropdown_section(
+                                                ui,
+                                                if r.rt_hw_enabled { "PRODUCTION RTX (HW RAY QUERY)" } else { "RTX (FALLBACK RASTER)" },
+                                                Color32::from_rgb(76, 214, 184),
+                                            );
+                                            draw_menu_submenu(
+                                                ui,
+                                                MenuIcon::Gauge,
+                                                Color32::from_rgb(76, 214, 184),
+                                                &format!("Renderer: {}", r.settings.rtx_production_mode.label()),
+                                                |ui| {
+                                                    configure_dropdown_ui(ui, 260.0, 290.0);
+                                                    for mode in engine_render::vulkan_renderer::rtx_production::RtxProductionMode::ALL {
+                                                        let active = r.settings.rtx_production_mode == mode;
+                                                        let avail = mode == engine_render::vulkan_renderer::rtx_production::RtxProductionMode::Raster || r.rt_hw_enabled;
+                                                        if draw_menu_row(
+                                                            ui,
+                                                            MenuIcon::Gauge,
+                                                            Color32::from_rgb(76, 214, 184),
+                                                            mode.label(),
+                                                            if active { Some("✓") } else if !avail { Some("N/A") } else { None },
+                                                            "",
+                                                        ) && avail {
+                                                            r.settings.rtx_production_mode = mode;
+                                                            r.settings.rt_enabled = mode != engine_render::vulkan_renderer::rtx_production::RtxProductionMode::Raster;
+                                                            ui.close_menu();
+                                                        }
+                                                    }
+                                                },
+                                            );
+                                            draw_menu_submenu(
+                                                ui,
+                                                MenuIcon::Gauge,
+                                                Color32::from_rgb(122, 184, 245),
+                                                &format!("Ray Budget: {}", r.settings.rtx_ray_budget.label()),
+                                                |ui| {
+                                                    configure_dropdown_ui(ui, 250.0, 280.0);
+                                                    for b in engine_render::vulkan_renderer::rtx_production::RayBudgetPreset::ALL {
+                                                        let active = r.settings.rtx_ray_budget == b;
+                                                        if draw_menu_row(ui, MenuIcon::Gauge, Color32::from_rgb(122, 184, 245), b.label(), if active { Some("✓") } else { None }, "") {
+                                                            r.settings.rtx_ray_budget = b;
+                                                            ui.close_menu();
+                                                        }
+                                                    }
+                                                },
+                                            );
+                                            let td_on = r.settings.rtx_temporal_denoise;
+                                            if draw_menu_row(
+                                                ui,
+                                                MenuIcon::LabVisual,
+                                                Color32::from_rgb(168, 138, 245),
+                                                "Temporal SVGF-Lite Denoising",
+                                                if td_on { Some("ON") } else { Some("OFF") },
+                                                "",
+                                            ) {
+                                                r.settings.rtx_temporal_denoise = !td_on;
+                                                ui.close_menu();
+                                            }
+                                            if let Some(m) = r.last_rtx_production_metrics() {
+                                                ui.small(format!(
+                                                    "RTX Live: {:.2} ms | {:.1}M raggi ({:.2}/px) | BLAS {:.1} MB | {}x{}",
+                                                    m.gpu_total_ms,
+                                                    m.gpu_actual_rays_traced as f64 / 1_000_000.0,
+                                                    m.actual_rays_per_pixel,
+                                                    m.blas_tlas_vram_bytes as f64 / (1024.0 * 1024.0),
+                                                    m.width,
+                                                    m.height
+                                                ));
+                                            }
                                         }
                                     });
                                     ui.menu_button("Layout", |ui| {

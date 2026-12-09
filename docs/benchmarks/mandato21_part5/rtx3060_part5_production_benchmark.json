@@ -1,0 +1,171 @@
+{
+  "coherent_device_local_resolution_scaling": [
+    {
+      "actual_rays_per_pixel": 4.721870659722223,
+      "avg_gpu_total_ms": 1.7369151999999999,
+      "avg_hdr_resolve_ms": 0.061991466666666675,
+      "avg_rayquery_ms": 1.4755904,
+      "avg_temporal_svgf_ms": 0.19925013333333333,
+      "blas_tlas_vram_mb": 0.508544921875,
+      "device_local_vram_mb": 75.41923522949219,
+      "dispatch_groups": [
+        160,
+        90
+      ],
+      "effective_gpu_fps": 575.7333461069372,
+      "gpu_actual_rays_traced": 4351676,
+      "hdr_format": "FP16_PACKED_DEVICE_LOCAL (8 B/px)",
+      "height": 720,
+      "pixel_count": 921600,
+      "resolution": "720p",
+      "steady_state_blas_tlas_ms": 0.0000832,
+      "sum_of_passes_ms": 1.7369151999999997,
+      "width": 1280
+    },
+    {
+      "actual_rays_per_pixel": 4.720810667438272,
+      "avg_gpu_total_ms": 3.7437919999999996,
+      "avg_hdr_resolve_ms": 0.13354133333333326,
+      "avg_rayquery_ms": 3.1462709333333327,
+      "avg_temporal_svgf_ms": 0.46389119999999995,
+      "blas_tlas_vram_mb": 0.508544921875,
+      "device_local_vram_mb": 167.7043914794922,
+      "dispatch_groups": [
+        240,
+        135
+      ],
+      "effective_gpu_fps": 267.1088564749324,
+      "gpu_actual_rays_traced": 9789073,
+      "hdr_format": "FP16_PACKED_DEVICE_LOCAL (8 B/px)",
+      "height": 1080,
+      "pixel_count": 2073600,
+      "resolution": "1080p",
+      "steady_state_blas_tlas_ms": 0.00008853333333333335,
+      "sum_of_passes_ms": 3.743791999999999,
+      "width": 1920
+    },
+    {
+      "actual_rays_per_pixel": 4.721421983506945,
+      "avg_gpu_total_ms": 6.720542933333334,
+      "avg_hdr_resolve_ms": 0.23935466666666666,
+      "avg_rayquery_ms": 5.668925866666668,
+      "avg_temporal_svgf_ms": 0.8121770666666669,
+      "blas_tlas_vram_mb": 0.508544921875,
+      "device_local_vram_mb": 296.9036102294922,
+      "dispatch_groups": [
+        320,
+        180
+      ],
+      "effective_gpu_fps": 148.797501916115,
+      "gpu_actual_rays_traced": 17405050,
+      "hdr_format": "FP16_PACKED_DEVICE_LOCAL (8 B/px)",
+      "height": 1440,
+      "pixel_count": 3686400,
+      "resolution": "1440p",
+      "steady_state_blas_tlas_ms": 0.00008533333333333332,
+      "sum_of_passes_ms": 6.720542933333335,
+      "width": 2560
+    },
+    {
+      "actual_rays_per_pixel": 4.721165485146605,
+      "avg_gpu_total_ms": 14.560177066666666,
+      "avg_hdr_resolve_ms": 0.5211488,
+      "avg_rayquery_ms": 12.175972266666665,
+      "avg_temporal_svgf_ms": 1.8629674666666665,
+      "blas_tlas_vram_mb": 0.508544921875,
+      "device_local_vram_mb": 666.0442352294922,
+      "dispatch_groups": [
+        480,
+        270
+      ],
+      "effective_gpu_fps": 68.68048344613538,
+      "gpu_actual_rays_traced": 39159235,
+      "hdr_format": "FP16_PACKED_DEVICE_LOCAL (8 B/px)",
+      "height": 2160,
+      "pixel_count": 8294400,
+      "resolution": "4K",
+      "steady_state_blas_tlas_ms": 0.00008853333333333333,
+      "sum_of_passes_ms": 14.560177066666665,
+      "width": 3840
+    }
+  ],
+  "dragonvault_manifest": "Saved/DragonVault/OfficialPBR20/dragonvault_pbr20_manifest.json",
+  "gpu_name": "NVIDIA GeForce RTX 3060",
+  "mandato": "MANDATO_21_PART5_REALTIME_PRODUCTION",
+  "metallari_vs_truzzi_gameplay_benchmark": {
+    "entities": 71,
+    "hybrid_rtx_1080p_actual_rays": 2401891,
+    "hybrid_rtx_1080p_fps": 1034.1860542078962,
+    "hybrid_rtx_1080p_gpu_total_ms": 0.966944,
+    "level": "Palermo_LaNoce_VerticalSlice.json",
+    "loaded": true,
+    "raster_2000f_0_1pct_low_fps": 1064.6225912913872,
+    "raster_2000f_1pct_low_fps": 1736.714136853074,
+    "raster_2000f_avg_fps": 4405.144680369316,
+    "raster_2000f_avg_frame_ms": 0.2270072999999997,
+    "raster_2000f_avg_gpu_ms": 0.09388687999999995,
+    "raster_2000f_p50_ms": 0.19440000000000002,
+    "raster_2000f_p95_ms": 0.43600000000000005,
+    "raster_2000f_p99_9_ms": 0.9393,
+    "raster_2000f_p99_ms": 0.5758,
+    "raster_2000f_swapchain_extent": [
+      1440,
+      860
+    ]
+  },
+  "official_20_textured_pbr_materials": 20,
+  "rt_hw_enabled": true,
+  "scalable_geometry_10k_to_1m_tris": [
+    {
+      "blas_tlas_vram_mb": 0.6549072265625,
+      "dynamic_tlas_refit_ms": 0.043968,
+      "gpu_actual_rays_traced": 2889022,
+      "initial_blas_tlas_build_ms": 1.225856,
+      "scene_entities": 15,
+      "scene_triangles": 10764,
+      "steady_state_blas_tlas_ms": 0.000192,
+      "steady_state_gpu_total_ms": 7.324832,
+      "tier": "10K_tris"
+    },
+    {
+      "blas_tlas_vram_mb": 6.122314453125,
+      "dynamic_tlas_refit_ms": 0.043456,
+      "gpu_actual_rays_traced": 2969925,
+      "initial_blas_tlas_build_ms": 3.17088,
+      "scene_entities": 133,
+      "scene_triangles": 101388,
+      "steady_state_blas_tlas_ms": 0.00016,
+      "steady_state_gpu_total_ms": 5.97744,
+      "tier": "100K_tris"
+    },
+    {
+      "blas_tlas_vram_mb": 30.2032470703125,
+      "dynamic_tlas_refit_ms": 0.044256,
+      "gpu_actual_rays_traced": 3179597,
+      "initial_blas_tlas_build_ms": 17.875232,
+      "scene_entities": 653,
+      "scene_triangles": 500748,
+      "steady_state_blas_tlas_ms": 0.00016,
+      "steady_state_gpu_total_ms": 7.837536,
+      "tier": "500K_tris"
+    },
+    {
+      "blas_tlas_vram_mb": 60.4017333984375,
+      "dynamic_tlas_refit_ms": 0.042208,
+      "gpu_actual_rays_traced": 3205385,
+      "initial_blas_tlas_build_ms": 34.715936,
+      "scene_entities": 1305,
+      "scene_triangles": 1001484,
+      "steady_state_blas_tlas_ms": 0.000192,
+      "steady_state_gpu_total_ms": 7.869376,
+      "tier": "1M_tris"
+    }
+  ],
+  "status": "MANDATO_21_PART5_PRODUCTION_VERIFIED",
+  "stress_test_20_switches": {
+    "no_unbounded_vram_growth": true,
+    "switches_completed": 20,
+    "vram_end_mb": 74.14759826660156,
+    "vram_start_mb": 167.7043914794922
+  }
+}

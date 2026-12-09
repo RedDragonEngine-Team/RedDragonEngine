@@ -186,6 +186,9 @@ impl Drop for VulkanRenderer {
             for (_, img) in self.managed_pbr_images.drain() {
                 self.mem_mgr.free_image_immediate(&self.device, img);
             }
+            if let Some(rtx) = self.prod_rtx.take() {
+                rtx.destroy(&self.instance, &self.device, self.command_pool, &mut self.mem_mgr);
+            }
             self.mem_mgr.shutdown(&self.device);
             for f in &mut self.frames {
                 f.particle_vb.destroy(&self.device);

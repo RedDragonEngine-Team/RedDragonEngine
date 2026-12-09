@@ -41,7 +41,7 @@ pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::Sha
         .map_err(|e| anyhow::anyhow!("WGSL parse error: {}", e.emit_to_string(wgsl_src)))?;
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::IMMEDIATES,
+        naga::valid::Capabilities::IMMEDIATES | naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32,
     )
     .validate(&module)
     .map_err(|e| anyhow::anyhow!("WGSL validation error: {:?}", e))?;
@@ -91,6 +91,7 @@ pub fn compile_wgsl_to_spirv_rtx(
     let caps = naga::valid::Capabilities::IMMEDIATES
         | naga::valid::Capabilities::RAY_QUERY
         | naga::valid::Capabilities::SHADER_INT64
+        | naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32
         | naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS;
     let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), caps)
         .validate(&module)
