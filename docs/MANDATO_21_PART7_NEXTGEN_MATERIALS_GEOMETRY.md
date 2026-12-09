@@ -72,6 +72,14 @@ Raster e RTX caricano ora la stessa catena mip RGBA8 per l'albedo mascherata. Og
 
 `cargo test -p engine_render --release --lib` ha superato tutti i 56 test. La suite si ripete con `cargo run --release -p dragon_graphics_ultimate -- --mandato21-alpha-cutout`.
 
+## Import dei materiali glTF e GLB
+
+L'importatore assegna al materiale le mappe base color, normal, metallic/roughness ed emissive. Conserva `alphaMode`, `alphaCutoff`, opacità e il flag `doubleSided`. Usa il set UV del primo slot assegnato e segnala le altre mappe che richiedono un set diverso. La copia dell'editor in Content riscrive i riferimenti a immagini e buffer esterni verso file locali deduplicati per contenuto. L'editor carica subito le mappe nel renderer Raster e il runtime include metallic/roughness ed emissive nel batch di avvio.
+
+Il test di import verifica glTF e GLB con dipendenze esterne dopo aver spostato la cartella sorgente. Verifica anche il riuso dello stesso PNG per più slot, l'alpha della texture, l'alpha per vertice e la selezione di UV1. La suite cutout usa ora un [materiale glTF](benchmarks/mandato21_alpha_cutout/alpha_cutout_material.gltf) come sorgente del cutoff e dell'albedo.
+
+Restano da verificare la resa delle mesh reali con più set UV, i sampler authored, la conversione cromatica dei fattori glTF e la trasparenza `BLEND` in RTX. Il flag `doubleSided` è importato come dato del materiale.
+
 ## Limiti noti e prossimi passi
 
 Il benchmark carica ora i descriptor delle texture dei materiali di scena anche prima della cattura Raster. Il resolver condiviso cerca prima nella root del progetto quando è disponibile, poi nella directory di lavoro, poi in un solo progetto compatibile. Le mappe mancanti o ambigue sono riportate come fallback senza interrompere il caricamento delle altre.

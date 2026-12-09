@@ -10,6 +10,8 @@ pub mod content_packs;
 pub mod cooked;
 pub mod ddc;
 pub mod dragonvault;
+mod gltf_images;
+pub use gltf_images::copy_gltf_with_dependencies;
 pub mod interchange;
 pub mod mesh_opt;
 pub mod opt_analyzer;
@@ -18,7 +20,7 @@ pub mod texture_bcn;
 
 use anyhow::{Context, Result};
 use engine_animation::{AnimationClip, Bone, BoneTransform, Keyframe, Skeleton};
-use engine_core::material::{Material, PhysicalSurfaceType};
+use engine_core::material::{Material, MaterialBlendMode, PhysicalSurfaceType};
 use engine_core::mesh::{MeshData, SkinWeight, Vertex};
 use engine_core::EngineContext;
 use glam::{Mat4, Quat, Vec3};
@@ -117,6 +119,20 @@ pub fn import_model_with_options(
     opts: &ImportOptions,
     ctx: &EngineContext,
 ) -> Result<ImportedAssetBundle> {
+    import_model_with_texture_options(path, opts, ctx, None)
+}
+
+/// Use a project-local destination for decoded textures when the editor copies the source.
+pub fn import_model_with_texture_options(
+    path: &Path,
+    opts: &ImportOptions,
+    ctx: &EngineContext,
+    texture_dir: Option<&Path>,
+) -> Result<ImportedAssetBundle> {
+    let import_gltf_model = |source| match texture_dir {
+        Some(directory) => import_gltf_with_texture_dir(source, directory),
+        None => import_gltf(source),
+    };
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -129,12 +145,14 @@ pub fn import_model_with_options(
             _ => {
                 // Binary FBX or empty ASCII -> convert via local Blender CLI!
                 let glb = convert_fbx_via_blender(path)?;
-                let mut b = import_gltf(&glb)?;
+                let mut b = import_gltf_model(&glb)?;
                 b.source_path = path.display().to_string();
                 b.warnings.push(format!("Auto-converted Binary FBX via Blender -> {}", glb.display()));
                 b
             }
         }
+    } else if matches!(ext.as_str(), "gltf" | "glb") {
+        import_gltf_model(path)?
     } else {
         import_model(path)?
     };
@@ -251,10 +269,19 @@ pub fn import_model_into_context(path: &Path, ctx: &EngineContext) -> Result<Imp
 }
 
 pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
-    let (doc, buffers, _images) = gltf::import(path)
+    let directory = cooked::DerivedDataCache::default_local().root_dir.join("gltf_images");
+    import_gltf_with_texture_dir(path, &directory)
+}
+
+/// Import a glTF/GLB and place its decoded textures in the caller's asset directory.
+pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<ImportedAssetBundle> {
+    let (doc, buffers, images) = gltf::import(path)
         .with_context(|| format!("Failed to import glTF/GLB '{}'", path.display()))?;
 
+    let mut images = gltf_images::GltfImages::new(&images, texture_dir.to_path_buf());
+    let mut warnings = Vec::new();
     let mut materials = Vec::new();
+    let mut material_uv_sets = Vec::new();
     for (i, mat) in doc.materials().enumerate() {
         let pbr = mat.pbr_metallic_roughness();
         let name = mat.name().map(String::from).unwrap_or_else(|| format!("gltf_mat_{}", i));
@@ -270,6 +297,43 @@ pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
         let mut m = Material::preset(name, PhysicalSurfaceType::Custom);
         m.base_color = pbr.base_color_factor();
         m.emissive = mat.emissive_factor();
+        m.emissive_strength = if m.emissive.iter().any(|&value| value > 0.0) { 1.0 } else { 0.0 };
+        m.alpha_cutoff = mat.alpha_cutoff().unwrap_or(0.5).clamp(0.0, 1.0);
+        m.double_sided = mat.double_sided();
+        m.blend_mode = match mat.alpha_mode() {
+            gltf::material::AlphaMode::Opaque => MaterialBlendMode::Opaque,
+            gltf::material::AlphaMode::Mask => MaterialBlendMode::Masked,
+            gltf::material::AlphaMode::Blend => MaterialBlendMode::Translucent,
+        };
+        m.opacity = if m.blend_mode == MaterialBlendMode::Opaque { 1.0 } else { m.base_color[3] };
+
+        let mut selected_uv = None;
+        let mut bind = |texture: gltf::Texture<'_>, uv, semantic, force_opaque| {
+            if let Some(selected) = selected_uv.filter(|&selected| uv != selected) {
+                warnings.push(format!(
+                    "Material '{}' {semantic} uses TEXCOORD_{uv}; the single UV stream uses TEXCOORD_{selected}. The map was skipped.",
+                    m.name
+                ));
+                return Ok(None);
+            }
+            selected_uv = Some(uv);
+            images.texture_path(texture.source().index(), force_opaque).map(Some)
+        };
+        if let Some(info) = pbr.base_color_texture() {
+            let force_opaque = m.blend_mode == MaterialBlendMode::Opaque;
+            m.albedo_texture = bind(info.texture(), info.tex_coord(), "base color", force_opaque)?;
+        }
+        if let Some(info) = mat.normal_texture() {
+            m.normal_texture = bind(info.texture(), info.tex_coord(), "normal", false)?;
+        }
+        if let Some(info) = pbr.metallic_roughness_texture() {
+            m.metallic_roughness_texture = bind(info.texture(), info.tex_coord(), "metallic/roughness", false)?;
+        }
+        if let Some(info) = mat.emissive_texture() {
+            m.emissive_texture = bind(info.texture(), info.tex_coord(), "emissive", false)?;
+        }
+        material_uv_sets.push(selected_uv.unwrap_or(0));
+
 
         // Prevent glTF 2.0 default metallicFactor=1.0 / Phong-converted plastic sheen on character skin, hair & clothes!
         if low.contains("skin") || low.contains("body") || low.contains("face") || low.contains("head") {
@@ -319,23 +383,31 @@ pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
                 .read_normals()
                 .map(|it| it.collect())
                 .unwrap_or_else(|| vec![[0.0, 1.0, 0.0]; positions.len()]);
-            let uvs: Vec<[f32; 2]> = reader
-                .read_tex_coords(0)
+            let uv_set = prim.material().index().and_then(|i| material_uv_sets.get(i)).copied().unwrap_or(0);
+            let tex_coords = reader.read_tex_coords(uv_set);
+            if tex_coords.is_none() && uv_set != 0 {
+                warnings.push(format!("Mesh '{base_name}' primitive {pi} is missing TEXCOORD_{uv_set}"));
+            }
+            let uvs: Vec<[f32; 2]> = tex_coords
                 .map(|t| t.into_f32().collect())
                 .unwrap_or_else(|| vec![[0.0, 0.0]; positions.len()]);
             let colors: Option<Vec<[f32; 4]>> = reader
                 .read_colors(0)
                 .map(|c| c.into_rgba_f32().collect());
 
+            let force_opaque = prim.material().alpha_mode() == gltf::material::AlphaMode::Opaque;
             let vertices: Vec<Vertex> = (0..positions.len())
-                .map(|i| Vertex {
-                    position: positions[i],
-                    normal: *normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]),
-                    uv: *uvs.get(i).unwrap_or(&[0.0, 0.0]),
-                    color: colors
-                        .as_ref()
-                        .and_then(|c| c.get(i).copied())
-                        .unwrap_or([1.0; 4]),
+                .map(|i| {
+                    let mut color = colors.as_ref().and_then(|c| c.get(i).copied()).unwrap_or([1.0; 4]);
+                    if force_opaque {
+                        color[3] = 1.0;
+                    }
+                    Vertex {
+                        position: positions[i],
+                        normal: *normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]),
+                        uv: *uvs.get(i).unwrap_or(&[0.0, 0.0]),
+                        color,
+                    }
                 })
                 .collect();
 
@@ -539,7 +611,7 @@ pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
         materials,
         skeletons,
         animations,
-        warnings: Vec::new(),
+        warnings,
     })
 }
 

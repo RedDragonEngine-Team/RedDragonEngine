@@ -844,13 +844,21 @@ impl ApplicationHandler for StandaloneGame {
                                         mat.normal_texture = Some(p.to_string_lossy().to_string());
                                     }
                                 }
-                                pbr_batch.push((mname.clone(), alb_opt, norm_opt, None, None, mats.get(&mname).map_or(0, engine_render::vulkan_renderer::alpha_coverage_cutoff)));
+                                let mat = mats.get(&mname).expect("material exists in the batch");
+                                pbr_batch.push((
+                                    mname,
+                                    alb_opt,
+                                    norm_opt,
+                                    mat.metallic_roughness_texture.as_ref().map(PathBuf::from),
+                                    mat.emissive_texture.as_ref().map(PathBuf::from),
+                                    engine_render::vulkan_renderer::alpha_coverage_cutoff(mat),
+                                ));
                                 continue;
                             }
                         }
                     }
 
-                    // 2) Zombie or any other material with relative/absolute albedo/normal paths
+                    // 2) Packaged PBR materials and legacy Zombie texture names.
                     if let Some(mat) = mats.get(&mname) {
                         let resolve_tex = |opt: &Option<String>| -> Option<PathBuf> {
                             let s = opt.as_deref()?;
@@ -882,8 +890,15 @@ impl ApplicationHandler for StandaloneGame {
                                 }
                             }
                         }
-                        if alb_opt.is_some() || norm_opt.is_some() {
-                            pbr_batch.push((mname.clone(), alb_opt, norm_opt, None, None, mats.get(&mname).map_or(0, engine_render::vulkan_renderer::alpha_coverage_cutoff)));
+                        let mr_opt = resolve_tex(&mat.metallic_roughness_texture);
+                        let emissive_opt = resolve_tex(&mat.emissive_texture);
+                        if [alb_opt.as_ref(), norm_opt.as_ref(), mr_opt.as_ref(), emissive_opt.as_ref()]
+                            .into_iter().any(|map| map.is_some())
+                        {
+                            pbr_batch.push((
+                                mname, alb_opt, norm_opt, mr_opt, emissive_opt,
+                                engine_render::vulkan_renderer::alpha_coverage_cutoff(mat),
+                            ));
                         }
                     }
                 }

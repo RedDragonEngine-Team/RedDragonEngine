@@ -1,0 +1,29 @@
+{
+  "asset": {
+    "version": "2.0"
+  },
+  "images": [
+    {
+      "uri": "alpha_checker_rgba.png"
+    }
+  ],
+  "materials": [
+    {
+      "alphaCutoff": 0.65,
+      "alphaMode": "MASK",
+      "name": "mandato21_alpha_cutout_masked",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.6
+      }
+    }
+  ],
+  "textures": [
+    {
+      "source": 0
+    }
+  ]
+}
