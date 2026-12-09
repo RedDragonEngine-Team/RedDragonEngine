@@ -82,7 +82,7 @@ fn duplicate_entity_with_offset(world: &mut World, id: EntityId, offset: Vec3) -
 /// Computes the exact world-space AABB `(min, max)` of an entity (including its mesh or child meshes).
 pub fn entity_world_aabb(
     world: &World,
-    meshes: &std::collections::HashMap<String, engine_core::mesh::MeshData>,
+    meshes: &engine_core::asset_registry::AssetRegistry,
     id: EntityId,
 ) -> Option<(Vec3, Vec3)> {
     let root = world.get(id)?;
@@ -94,7 +94,7 @@ pub fn entity_world_aabb(
             Some("cube") | Some("sphere") => (Vec3::splat(-0.5), Vec3::splat(0.5)),
             Some("plane") => (Vec3::new(-0.5, -0.02, -0.5), Vec3::new(0.5, 0.02, 0.5)),
             Some(mname) => {
-                if let Some(md) = meshes.get(mname).filter(|m| !m.vertices.is_empty()) {
+                if let Some(md) = meshes.peek_mesh_by_name(mname).filter(|m| !m.vertices.is_empty()) {
                     let a = md.aabb();
                     (a.min, a.max)
                 } else {
@@ -134,7 +134,7 @@ pub fn entity_world_aabb(
 /// of any Actor underneath (floor, table, platform, stairs, box, imported mesh) — or `Y = 0.0` if none.
 pub fn snap_entity_to_floor(
     world: &mut World,
-    meshes: &std::collections::HashMap<String, engine_core::mesh::MeshData>,
+    meshes: &engine_core::asset_registry::AssetRegistry,
     id: EntityId,
 ) -> Option<(Vec3, glam::Quat, String, String)> {
     let (sel_min, sel_max) = entity_world_aabb(world, meshes, id)?;
@@ -665,7 +665,7 @@ pub fn draw_ue5_selection_outline(
     camera: &Camera,
     vp_rect: egui::Rect,
     world: &World,
-    meshes: &std::collections::HashMap<String, engine_core::mesh::MeshData>,
+    meshes: &engine_core::asset_registry::AssetRegistry,
     selected_entity: Option<EntityId>,
 ) {
     use egui::{Color32, Pos2, Stroke};
@@ -808,7 +808,7 @@ pub fn draw_ue5_selection_outline(
 
         // 3. Real 3D MeshData (including high-poly Skinned Characters like Zombies & Remy!):
         // true mesh silhouette contour edges (quantized so flat-shaded / UV-split faces share edges!)
-        if let Some(mdata) = meshes.get(mesh_name) {
+        if let Some(mdata) = meshes.peek_mesh_by_name(mesh_name) {
             if !mdata.vertices.is_empty() && mdata.indices.len() >= 3 && mdata.indices.len() <= 150_000 {
                 let qkey = |p: Vec3| -> (i32, i32, i32) {
                     (

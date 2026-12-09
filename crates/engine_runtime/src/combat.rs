@@ -16,16 +16,12 @@ impl StandaloneGame {
     /// Registers the survival-horror pistol content mesh and `pistol_metal` material, and ensures the `Remy_Pistol`
     /// entity exists in the runtime World.
     pub(crate) fn ensure_pistol_entity(&self) {
-        {
-            let mut meshes = self.ctx.meshes.write();
+        if !self.ctx.contains_mesh("Remy_Pistol") {
             #[cfg(feature = "plugin_survival_horror")]
-            meshes
-                .entry("Remy_Pistol".into())
-                .or_insert_with(plugin_survival_horror::weapons::procedural_tactical_pistol_mesh);
+            let pistol_mesh = plugin_survival_horror::weapons::procedural_tactical_pistol_mesh();
             #[cfg(not(feature = "plugin_survival_horror"))]
-            meshes
-                .entry("Remy_Pistol".into())
-                .or_insert_with(|| engine_core::mesh::MeshData::cube(0.18));
+            let pistol_mesh = engine_core::mesh::MeshData::cube(0.18);
+            self.ctx.insert_mesh("Remy_Pistol", pistol_mesh);
         }
         {
             let mut mats = self.ctx.materials.write();

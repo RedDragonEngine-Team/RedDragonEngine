@@ -1238,7 +1238,7 @@ impl PhysicsWorld {
     pub fn sync_world_static_colliders(
         &mut self,
         world: &engine_core::world::World,
-        meshes: &HashMap<String, MeshData>,
+        meshes: &engine_core::asset_registry::AssetRegistry,
     ) -> CollisionValidationReport {
         self.sync_world_static_colliders_impl(world, meshes, None)
     }
@@ -1246,7 +1246,7 @@ impl PhysicsWorld {
     pub fn sync_world_static_colliders_with_materials(
         &mut self,
         world: &engine_core::world::World,
-        meshes: &HashMap<String, MeshData>,
+        meshes: &engine_core::asset_registry::AssetRegistry,
         materials: &engine_core::material::MaterialLibrary,
     ) -> CollisionValidationReport {
         self.sync_world_static_colliders_impl(world, meshes, Some(materials))
@@ -1255,7 +1255,7 @@ impl PhysicsWorld {
     fn sync_world_static_colliders_impl(
         &mut self,
         world: &engine_core::world::World,
-        meshes: &HashMap<String, MeshData>,
+        meshes: &engine_core::asset_registry::AssetRegistry,
         materials: Option<&engine_core::material::MaterialLibrary>,
     ) -> CollisionValidationReport {
         let mut rep = CollisionValidationReport::default();
@@ -1294,7 +1294,8 @@ impl PhysicsWorld {
             }
             rep.entities_checked += 1;
             let Some(mname) = ent.mesh.as_deref() else { continue; };
-            let Some(mesh) = meshes.get(mname) else { continue; };
+            let Some(mesh_arc) = meshes.peek_mesh_by_name(mname) else { continue; };
+            let mesh: &MeshData = &mesh_arc;
             let surface = ent.material.as_deref()
                 .and_then(|name| materials.and_then(|library| library.get(name)));
 
@@ -1891,8 +1892,8 @@ mod tests {
         let ctx = EngineContext::new();
         let entity = ctx.world.write().spawn(Entity::new("IcePlatform"));
         ctx.world.write().get_mut(entity).unwrap().material = Some("test_ice".into());
-        ctx.meshes.write().insert(
-            "ice_platform_mesh".into(),
+        ctx.insert_mesh(
+            "ice_platform_mesh",
             MeshData::new(
                 "ice_platform_mesh",
                 vec![
@@ -1912,7 +1913,7 @@ mod tests {
 
         let mut physics = PhysicsWorld::default();
         physics.sync_world_static_colliders_with_materials(
-            &ctx.world.read(), &ctx.meshes.read(), &ctx.materials.read(),
+            &ctx.world.read(), &ctx.asset_registry.read(), &ctx.materials.read(),
         );
         let body = &physics.rigid_body_set[physics.entity_to_body[&entity]];
         let collider = &physics.collider_set[body.colliders()[0]];
@@ -2331,13 +2332,12 @@ mod tests {
             let _ = (e1, e2, e3);
         }
         {
-            let mut ms = ctx.meshes.write();
-            ms.insert(wall_mesh.name.clone(), wall_mesh);
-            ms.insert(thin_wall_mesh.name.clone(), thin_wall_mesh);
-            ms.insert(curb_mesh.name.clone(), curb_mesh);
+            ctx.insert_mesh(wall_mesh.name.clone(), wall_mesh);
+            ctx.insert_mesh(thin_wall_mesh.name.clone(), thin_wall_mesh);
+            ctx.insert_mesh(curb_mesh.name.clone(), curb_mesh);
         }
 
-        let rep = phys.sync_world_static_colliders(&ctx.world.read(), &ctx.meshes.read());
+        let rep = phys.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read());
         assert_eq!(rep.missing_colliders_repaired, 3);
         assert!(rep.trimesh_triangles >= 36);
 
@@ -2370,7 +2370,7 @@ mod tests {
 
         let ctx = EngineContext::new();
         let mut physics = PhysicsWorld::default();
-        ctx.meshes.write().insert("role_test_cube".into(), MeshData::cube(1.0));
+        ctx.insert_mesh("role_test_cube", MeshData::cube(1.0));
         let (root_id, visual_id, wall_id) = {
             let mut world = ctx.world.write();
             let root = world.spawn(
@@ -2387,7 +2387,7 @@ mod tests {
             (root, visual, wall)
         };
 
-        physics.sync_world_static_colliders(&ctx.world.read(), &ctx.meshes.read());
+        physics.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read());
 
         assert!(!physics.has_body(root_id), "character roots need their dedicated controller/body path");
         assert!(!physics.has_body(visual_id), "skeletal render parts must not become duplicate static colliders");

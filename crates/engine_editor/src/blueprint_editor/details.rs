@@ -474,8 +474,8 @@ impl BpPickerContext {
             "cylinder".into(),
             "cone".into(),
         ];
-        for k in ctx.meshes.read().keys() {
-            if !meshes.contains(k) {
+        for k in ctx.list_mesh_names() {
+            if !meshes.contains(&k) {
                 meshes.push(k.clone());
             }
         }

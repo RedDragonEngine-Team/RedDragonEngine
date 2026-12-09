@@ -847,7 +847,7 @@ impl ApplicationHandler for EditorApp {
                                 if let Some(sel) = self.selected_entity {
                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                                     let snapped = {
-                                        let meshes = self.ctx.meshes.read();
+                                        let meshes = self.ctx.asset_registry.read();
                                         let mut w = self.ctx.world.write();
                                         viewport_helpers::snap_entity_to_floor(&mut w, &meshes, sel)
                                     };

@@ -221,7 +221,7 @@ impl ProfilerPanelState {
             ProfilerTab::MemoryAndAssets => {
                 let reg_count = ctx.asset_registry.read().stats().mesh_count;
                 let cat_count = ctx.asset_catalog.read().len();
-                let mesh_count = ctx.meshes.read().len();
+                let mesh_count = ctx.named_mesh_count();
                 let mat_count = ctx.materials.read().list().len();
                 ui.label(format!("AssetCatalog Records: {} | AssetRegistry Meshes: {} | Loaded Meshes: {} | Materials: {}", cat_count, reg_count, mesh_count, mat_count));
             }

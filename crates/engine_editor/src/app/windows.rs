@@ -121,7 +121,7 @@ impl EditorApp {
                 if pbr.clear_coat > 0.1 {
                     mat.shading_model = engine_core::material::MaterialShadingModel::ClearCoat;
                 }
-                self.ctx.meshes.write().insert(mesh_key.clone(), mesh);
+                self.ctx.insert_mesh(mesh_key.clone(), mesh);
                 self.ctx.materials.write().insert(mat);
                 let cam_fwd = (self.camera.target - self.camera.position).normalize_or_zero();
                 let spawn_pos = self.camera.position + cam_fwd * 6.5;
@@ -483,7 +483,7 @@ impl EditorApp {
                                 // mapping does not include its positive-edge neighbour.
                                 let max = min + Vec3::new(tile_size - 0.001, 0.0, tile_size - 0.001);
                                 let world = self.ctx.world.read();
-                                let meshes = self.ctx.meshes.read();
+                                let meshes = self.ctx.asset_registry.read();
                                 self.tiled_nav_mesh.rebuild_region_from_geometry(&world, &meshes, min, max, coord.layer, 45.0);
                             }
                         });

@@ -49,7 +49,6 @@ use parking_lot::RwLock;
 use persistence::PersistenceManager;
 use prefab::PrefabLibrary;
 use profiler::Profiler;
-use std::collections::HashMap;
 use std::sync::Arc;
 use world::{UndoHistory, World};
 
@@ -66,7 +65,6 @@ pub struct EngineContext {
     pub materials: Arc<RwLock<MaterialLibrary>>,
     pub prefabs: Arc<RwLock<PrefabLibrary>>,
     pub classes: Arc<RwLock<ClassRegistry>>,
-    pub meshes: Arc<RwLock<HashMap<String, MeshData>>>,
     pub asset_registry: Arc<RwLock<AssetRegistry>>,
     pub asset_catalog: Arc<RwLock<AssetCatalog>>,
     pub input_router: Arc<RwLock<input::InputRouter>>,
@@ -84,14 +82,10 @@ pub struct EngineContext {
 
 impl EngineContext {
     pub fn new() -> Self {
-        let mut meshes = HashMap::new();
         let mut asset_registry = AssetRegistry::default();
         let cube = MeshData::cube(1.0);
         let plane = MeshData::plane(20.0, 20.0, 4);
         let sphere = MeshData::sphere(0.5, 16, 24);
-        asset_registry.register_mesh("cube", cube.clone(), true);
-        asset_registry.register_mesh("plane", plane.clone(), true);
-        asset_registry.register_mesh("sphere", sphere.clone(), true);
         let mut asset_catalog = AssetCatalog::default();
         for (prim_name, prim_mesh) in [("cube", &cube), ("plane", &plane), ("sphere", &sphere)] {
             let hash = asset_registry::ContentHash::for_mesh(prim_mesh);
@@ -109,9 +103,9 @@ impl EngineContext {
                 package_id: Some("engine.core".into()),
             });
         }
-        meshes.insert("cube".into(), cube);
-        meshes.insert("plane".into(), plane);
-        meshes.insert("sphere".into(), sphere);
+        asset_registry.register_mesh("cube", cube, true);
+        asset_registry.register_mesh("plane", plane, true);
+        asset_registry.register_mesh("sphere", sphere, true);
 
         Self {
             hooks: HookRegistry::new(),
@@ -123,7 +117,6 @@ impl EngineContext {
             materials: Arc::new(RwLock::new(MaterialLibrary::with_defaults())),
             prefabs: Arc::new(RwLock::new(PrefabLibrary::with_defaults())),
             classes: Arc::new(RwLock::new(ClassRegistry::with_builtin_classes())),
-            meshes: Arc::new(RwLock::new(meshes)),
             asset_registry: Arc::new(RwLock::new(asset_registry)),
             asset_catalog: Arc::new(RwLock::new(asset_catalog)),
             input_router: Arc::new(RwLock::new(input::InputRouter::new())),
@@ -173,43 +166,49 @@ impl EngineContext {
         handle
     }
 
-    /// Resolves a mesh by name from the authoritative `AssetRegistry` first (zero-copy `Arc`),
-    /// falling back to the legacy `ctx.meshes` map for unmigrated callers (Mandato 11 P10).
-    pub fn get_mesh_shared(&self, name: &str) -> Option<Arc<MeshData>> {
-        if let Some(arc) = self.asset_registry.read().peek_mesh_by_name(name) {
-            return Some(arc);
-        }
-        self.meshes.read().get(name).cloned().map(Arc::new)
+    /// Inserts a shared, content-deduplicated mesh into the single authoritative `AssetRegistry`.
+    pub fn insert_mesh(&self, name: impl Into<String>, mesh: MeshData) -> asset_registry::MeshHandle {
+        self.asset_registry.write().register_mesh(name, mesh, false)
     }
 
+    /// Inserts a dedicated mutable/dynamic mesh (e.g. skinned character, sculpted terrain) into `AssetRegistry`.
+    pub fn insert_mutable_mesh(&self, name: impl Into<String>, mesh: MeshData) -> asset_registry::MeshHandle {
+        self.asset_registry.write().register_mutable_mesh(name, mesh)
+    }
+
+    /// Resolves a mesh by name from the single authoritative `AssetRegistry` (zero-copy `Arc`).
+    pub fn get_mesh_shared(&self, name: &str) -> Option<Arc<MeshData>> {
+        self.asset_registry.read().peek_mesh_by_name(name)
+    }
+
+    pub fn contains_mesh(&self, name: &str) -> bool {
+        self.asset_registry.read().contains_mesh(name)
+    }
+
+    pub fn remove_mesh(&self, name: &str) -> bool {
+        self.asset_registry.write().remove_mesh_by_name(name)
+    }
+
+    pub fn with_mesh_mut(&self, name: &str, f: impl FnOnce(&mut MeshData)) -> bool {
+        self.asset_registry.write().with_mesh_mut(name, f)
+    }
+
+    pub fn list_mesh_names(&self) -> Vec<String> {
+        self.asset_registry.read().mesh_names()
+    }
+
+    pub fn named_mesh_count(&self) -> usize {
+        self.asset_registry.read().named_mesh_count()
+    }
+
+    /// Registers a mesh in the single authoritative `AssetRegistry` + `AssetCatalog` (ZERO RAM duplication).
     pub fn register_mesh_shared(
         &self,
         name: impl Into<String>,
         mesh: MeshData,
         pinned: bool,
     ) -> asset_registry::MeshHandle {
-        let name_str = name.into();
-        let hash = asset_registry::ContentHash::for_mesh(&mesh);
-        let mem = AssetRegistry::estimate_mesh_bytes(&mesh) as u64;
-        let handle = self
-            .asset_registry
-            .write()
-            .register_mesh(name_str.clone(), mesh.clone(), pinned);
-        self.asset_catalog.write().register(AssetRecord {
-            guid: AssetGuid::deterministic("game", &format!("/Game/Meshes/{}", name_str)),
-            logical_path: format!("/Game/Meshes/{}", name_str),
-            source_path: None,
-            asset_type: AssetTypeId::StaticMesh,
-            content_hash_hex: hash.short_hex(),
-            version: 1,
-            estimated_memory_bytes: mem,
-            tags: vec!["mesh".into(), name_str.clone()],
-            dependencies: Vec::new(),
-            license: LicenseInfo::proprietary_internal("Project"),
-            package_id: None,
-        });
-        self.meshes.write().insert(name_str, mesh);
-        handle
+        self.register_mesh_authoritative(name, mesh, pinned)
     }
 }
 
@@ -231,23 +230,25 @@ mod tests {
         let h2 = ctx.register_mesh_shared("gate_cube_b", MeshData::cube(2.0), false);
         assert_eq!(h1, h2, "Identical geometry must deduplicate to the same MeshHandle");
         assert_eq!(ctx.asset_registry.read().stats().mesh_count, initial_unique + 1);
-        assert!(ctx.meshes.read().contains_key("gate_cube_a"));
-        assert!(ctx.meshes.read().contains_key("gate_cube_b"));
+        assert!(ctx.contains_mesh("gate_cube_a"));
+        assert!(ctx.contains_mesh("gate_cube_b"));
     }
 
     #[test]
     fn authoritative_asset_store_deduplicates_without_legacy_ram_copy_and_preserves_aliases() {
         let ctx = EngineContext::new();
-        let initial_legacy_len = ctx.meshes.read().len();
         let h1 = ctx.register_mesh_authoritative("auth_cube_a", MeshData::cube(3.0), false);
         let h2 = ctx.register_mesh_authoritative("auth_cube_b", MeshData::cube(3.0), false);
         assert_eq!(h1, h2);
-        // Zero RAM duplication into legacy `ctx.meshes` map!
-        assert_eq!(ctx.meshes.read().len(), initial_legacy_len);
         assert!(ctx.get_mesh_shared("auth_cube_a").is_some());
         assert!(ctx.get_mesh_shared("auth_cube_b").is_some());
 
-        // Re-registering alias A with new geometry must NOT break alias B (Mandato 11 P10 alias bug fix)
+        // Copy-on-write mutation on alias A must NOT mutate alias B
+        assert!(ctx.with_mesh_mut("auth_cube_a", |m| m.material_name = "mutated".into()));
+        assert_eq!(ctx.get_mesh_shared("auth_cube_a").unwrap().material_name, "mutated");
+        assert_ne!(ctx.get_mesh_shared("auth_cube_b").unwrap().material_name, "mutated");
+
+        // Re-registering alias A with new geometry must NOT break alias B
         let h3 = ctx.register_mesh_authoritative("auth_cube_a", MeshData::cube(5.0), false);
         assert_ne!(h3, h2);
         assert!(ctx.get_mesh_shared("auth_cube_b").is_some());

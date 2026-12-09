@@ -302,7 +302,7 @@ impl McpServer {
             (w.entities.len(), lights, w.level_name.clone())
         };
         let mat_count = self.ctx.materials.read().list().len();
-        let mesh_count = self.ctx.meshes.read().len();
+        let mesh_count = self.ctx.named_mesh_count();
         let bp_count = self.blueprints.read().graphs.len();
         let hooks_recent = self.ctx.hooks.recent_hooks().len();
         let agents = self.coordinator.agents.read().len();

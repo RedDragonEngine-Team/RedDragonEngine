@@ -402,23 +402,24 @@ pub fn draw_blueprint_3d_viewport(
                 .find(|e| e.class_name == bp_name || e.name == bp_name)
                 .and_then(|e| e.mesh.clone())
         };
-        let meshes = ctx.meshes.read();
+        let reg = ctx.asset_registry.read();
         if mc.kind == BlueprintComponentKind::SkeletalMesh && is_zombie {
-            let prefix = meshes
-                .keys()
+            let names = reg.mesh_names();
+            let prefix = names
+                .iter()
                 .find(|k| k.starts_with("Zombie_"))
                 .and_then(|k| {
                     let mut parts = k.splitn(3, '_');
                     Some(format!("{}_{}_", parts.next()?, parts.next()?))
                 })
                 .unwrap_or_else(|| "Zombie_1_".to_string());
-            for (k, m) in meshes.iter() {
+            for (k, m) in reg.iter_named_meshes() {
                 if k.starts_with(&prefix) {
-                    preview_meshes.push((m.clone(), Color32::from_rgb(138, 152, 128)));
+                    preview_meshes.push(((*m).clone(), Color32::from_rgb(138, 152, 128)));
                 }
             }
         } else if mc.kind == BlueprintComponentKind::SkeletalMesh && is_third_person {
-            for (k, m) in meshes.iter() {
+            for (k, m) in reg.iter_named_meshes() {
                 if k.starts_with("Remy_") {
                     let col = if k.to_lowercase().contains("top") {
                         Color32::from_rgb(185, 130, 88)
@@ -429,21 +430,21 @@ pub fn draw_blueprint_3d_viewport(
                     } else {
                         Color32::from_rgb(208, 174, 148)
                     };
-                    preview_meshes.push((m.clone(), col));
+                    preview_meshes.push(((*m).clone(), col));
                 }
             }
         } else if !mc.asset_path.is_empty() {
-            if let Some(m) = meshes.get(&mc.asset_path) {
-                preview_meshes.push((m.clone(), color32_from_rgb(mc.color, 255)));
+            if let Some(m) = reg.peek_mesh_by_name(&mc.asset_path) {
+                preview_meshes.push(((*m).clone(), color32_from_rgb(mc.color, 255)));
             }
         } else if let Some(ref wm) = world_mesh_match {
-            if let Some(m) = meshes.get(wm) {
-                preview_meshes.push((m.clone(), Color32::from_rgb(132, 168, 212)));
+            if let Some(m) = reg.peek_mesh_by_name(wm) {
+                preview_meshes.push(((*m).clone(), Color32::from_rgb(132, 168, 212)));
             }
         }
         if preview_meshes.is_empty() && mc.kind == BlueprintComponentKind::StaticMesh {
-            if let Some(m) = meshes.get("cube") {
-                preview_meshes.push((m.clone(), Color32::from_rgb(112, 158, 212)));
+            if let Some(m) = reg.peek_mesh_by_name("cube") {
+                preview_meshes.push(((*m).clone(), Color32::from_rgb(112, 158, 212)));
             }
         }
     }

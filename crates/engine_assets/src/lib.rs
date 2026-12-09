@@ -166,10 +166,8 @@ pub fn import_model_with_options(
         }
     }
     {
-        let mut meshes = ctx.meshes.write();
         let mut reg = ctx.asset_registry.write();
         for mesh in &bundle.meshes {
-            meshes.insert(mesh.name.clone(), mesh.clone());
             reg.register_mesh(mesh.name.clone(), mesh.clone(), false);
         }
     }
@@ -233,9 +231,9 @@ pub fn import_model_into_context(path: &Path, ctx: &EngineContext) -> Result<Imp
         }
     }
     {
-        let mut meshes = ctx.meshes.write();
+        let mut reg = ctx.asset_registry.write();
         for mesh in &bundle.meshes {
-            meshes.insert(mesh.name.clone(), mesh.clone());
+            reg.register_mesh(mesh.name.clone(), mesh.clone(), false);
         }
     }
     ctx.logger.info(

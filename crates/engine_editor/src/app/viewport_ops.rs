@@ -1,4 +1,4 @@
-﻿//! Viewport Operations: PIE Mouse Capture, Light/Actor Spawning, Terrain Sculpting & 3D Ray Picking.
+//! Viewport Operations: PIE Mouse Capture, Light/Actor Spawning, Terrain Sculpting & 3D Ray Picking.
 
 use crate::EditorApp;
 use engine_core::world::{Entity, EntityId, LightComponent, Transform};
@@ -153,7 +153,7 @@ impl EditorApp {
         }
         let hit = origin + dir * t;
         self.terrain.apply_brush(self.brush_kind, hit.x, hit.z, self.brush_radius, self.brush_strength * 0.15);
-        self.ctx.meshes.write().insert("terrain".into(), self.terrain.to_mesh());
+        self.ctx.insert_mutable_mesh("terrain", self.terrain.to_mesh());
         if let Some(r) = self.renderer.as_mut() {
             r.invalidate_mesh("terrain");
         }
@@ -203,7 +203,7 @@ impl EditorApp {
         }
 
         let world = self.ctx.world.read();
-        let meshes = self.ctx.meshes.read();
+        let meshes = self.ctx.asset_registry.read();
 
         // 1) First check clickable UE5 3D Billboard Sprites in screen space (Lights, Cameras,
         //    PlayerStart, TriggerVolumes, Niagara, AmbientSound, Empty Actors — just like UE5!)
@@ -269,7 +269,7 @@ impl EditorApp {
                 || ent.name.contains("Floor")
                 || ent.name == "Floor_Terrain";
 
-            let hit_t = if let Some(m) = ent.mesh.as_deref().and_then(|n| meshes.get(n)) {
+            let hit_t = if let Some(m) = ent.mesh.as_deref().and_then(|n| meshes.peek_mesh_by_name(n)) {
                 let mut aabb = m.aabb();
                 // Ensure flat planes/thin parts have slight local thickness for reliable picking
                 let ext = aabb.extents();

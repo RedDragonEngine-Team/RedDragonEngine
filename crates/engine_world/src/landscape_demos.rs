@@ -208,13 +208,13 @@ pub fn spawn_landscape_demo_into_world(kind: LandscapeDemoKind, ctx: &EngineCont
         foliage_color: [0.18, 0.46, 0.20, 1.0],
         seed: 7,
     });
-    ctx.meshes.write().insert("demo_proc_tree".into(), tree_mesh);
+    ctx.insert_mesh("demo_proc_tree", tree_mesh);
 
     let mut tile_count = 0usize;
     for (coord, tile) in &demo.landscape.tiles {
         let mesh = tile.build_lod_mesh(tile.lod_level);
         let mesh_name = format!("demo_land_{}_{}", coord.x, coord.y);
-        ctx.meshes.write().insert(mesh_name.clone(), mesh);
+        ctx.insert_mesh(mesh_name.clone(), mesh);
         ctx.world.write().spawn(
             Entity::new(format!("{}_Tile_{}_{}", kind.display_name(), coord.x, coord.y))
                 .with_class("LandscapeTileActor")
@@ -229,7 +229,7 @@ pub fn spawn_landscape_demo_into_world(kind: LandscapeDemoKind, ctx: &EngineCont
     for body in &demo.water.bodies {
         let mesh = demo.water.build_adaptive_ocean_clipmap(body, Vec3::new(64.0, 0.0, 64.0), 0.0, 3);
         let mesh_name = format!("demo_water_{}", body.id);
-        ctx.meshes.write().insert(mesh_name.clone(), mesh);
+        ctx.insert_mesh(mesh_name.clone(), mesh);
         ctx.world.write().spawn(
             Entity::new(format!("Water_{}", body.name))
                 .with_class("WaterBodyActor")

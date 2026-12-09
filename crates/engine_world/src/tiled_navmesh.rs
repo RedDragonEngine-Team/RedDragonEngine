@@ -5,7 +5,6 @@
 //! searches cells inside the resulting corridor. Missing tiles and blocked endpoints are
 //! reported as path failures instead of silently clamping a request to an unrelated edge.
 
-use engine_core::mesh::MeshData;
 use engine_core::world::World;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -770,7 +769,7 @@ impl TiledNavMesh {
     pub fn rebuild_region_from_geometry(
         &mut self,
         world: &World,
-        meshes: &HashMap<String, MeshData>,
+        meshes: &engine_core::asset_registry::AssetRegistry,
         min: Vec3,
         max: Vec3,
         layer: i16,
@@ -812,7 +811,7 @@ impl TiledNavMesh {
         let cells_per_tile = usize::from(self.config.cells_per_tile);
         for entity in world.entities.values().filter(|entity| entity.active) {
             let Some(mesh_name) = &entity.mesh else { continue };
-            let Some(mesh) = meshes.get(mesh_name) else { continue };
+            let Some(mesh) = meshes.peek_mesh_by_name(mesh_name) else { continue };
             if mesh.indices.len() < 3 { continue; }
             let transform = entity.transform.matrix();
             for triangle in mesh.indices.chunks_exact(3) {
@@ -1559,14 +1558,13 @@ mod tests {
     fn geometry_baker_rasterizes_walkable_mesh_and_carves_tagged_obstacles() {
         use engine_core::mesh::{MeshData, Vertex};
         use engine_core::world::{Entity, World};
-        use std::collections::HashMap;
 
         let vertex = |x: f32, y: f32, z: f32| Vertex {
             position: [x, y, z], normal: [0.0, 1.0, 0.0], uv: [0.0; 2], color: [1.0; 4],
         };
         let floor = MeshData::new("floor", vec![vertex(0.0,0.0,0.0),vertex(4.0,0.0,0.0),vertex(4.0,0.0,4.0),vertex(0.0,0.0,4.0)], vec![0,2,1,0,3,2]);
-        let mut meshes = HashMap::new();
-        meshes.insert("floor".to_owned(), floor);
+        let mut meshes = engine_core::asset_registry::AssetRegistry::default();
+        meshes.register_mesh("floor", floor, true);
         let mut world = World::default();
         let mut floor_entity = Entity::new("walkable floor");
         floor_entity.mesh = Some("floor".into());

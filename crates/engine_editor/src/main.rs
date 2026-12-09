@@ -568,8 +568,8 @@ impl EditorApp {
         let mut terrain = Terrain::new("Minimal_Floor", 36, 36, 0.8);
         terrain.apply_brush(TerrainBrush::Raise, -7.5, -6.5, 5.5, 1.8);
         terrain.apply_brush(TerrainBrush::Smooth, -7.5, -6.5, 6.0, 0.5);
-        ctx.meshes.write().insert("terrain".into(), terrain.to_mesh());
-        ctx.meshes.write().insert("stairs".into(), blockout_stairs(2.4, 1.8, 3.6, 7));
+        ctx.insert_mutable_mesh("terrain", terrain.to_mesh());
+        ctx.insert_mesh("stairs", blockout_stairs(2.4, 1.8, 3.6, 7));
 
         let initial_sel;
         {
@@ -954,7 +954,7 @@ impl EditorApp {
         let tiled_region_max = Vec3::new(16.0, 0.0, 16.0);
         {
             let world = ctx.world.read();
-            let meshes = ctx.meshes.read();
+            let meshes = ctx.asset_registry.read();
             tiled_nav_mesh.rebuild_region_from_geometry(
                 &world, &meshes, tiled_region_min, tiled_region_max, 0, 45.0,
             );
@@ -1350,7 +1350,7 @@ impl EditorApp {
             vp.height().max(1.0),
         );
         let world = self.ctx.world.read();
-        let meshes = self.ctx.meshes.read();
+        let meshes = self.ctx.asset_registry.read();
         let mut best_hit: Option<(f32, Vec3)> = None;
 
         for ent in world.entities.values() {
@@ -1362,7 +1362,7 @@ impl EditorApp {
             {
                 continue;
             }
-            let Some(m) = ent.mesh.as_deref().and_then(|n| meshes.get(n)) else {
+            let Some(m) = ent.mesh.as_deref().and_then(|n| meshes.peek_mesh_by_name(n)) else {
                 continue;
             };
             let mut aabb = m.aabb();

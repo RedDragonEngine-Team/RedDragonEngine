@@ -863,7 +863,7 @@ impl EditorApp {
                             ) {
                                 if let Some(id) = self.selected_entity {
                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                    let meshes = self.ctx.meshes.read();
+                                    let meshes = self.ctx.asset_registry.read();
                                     let _ = crate::viewport_helpers::snap_entity_to_floor(&mut self.ctx.world.write(), &meshes, id);
                                 }
                                 ui.close_menu();

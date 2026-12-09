@@ -171,8 +171,8 @@ impl EditorApp {
         });
         ui.separator();
 
-        // Read mesh stats & vertices once (read lock dropped immediately)
-        let mesh_opt = self.ctx.meshes.read().get(mesh_name).cloned();
+        // Read mesh stats & vertices once from authoritative AssetRegistry (zero-copy Arc!)
+        let mesh_opt = self.ctx.get_mesh_shared(mesh_name);
         let mat_names: Vec<String> = self.ctx.materials.read().list().into_iter().map(|m| m.name.clone()).collect();
 
         // 2. MAIN SPLIT: Left 3D Preview Viewport (~70%) + Right Details/Socket Manager (~30%)
@@ -187,7 +187,7 @@ impl EditorApp {
                 ui,
                 &mut self.sm_editor,
                 mesh_name,
-                mesh_opt.as_ref(),
+                mesh_opt.as_deref(),
                 &cfg,
                 left_w,
                 h,
@@ -217,7 +217,7 @@ impl EditorApp {
                         ui.separator();
 
                         egui::ScrollArea::vertical().id_salt("sm_details_scroll").show(ui, |ui| {
-                            if let Some(m) = mesh_opt.as_ref() {
+                            if let Some(m) = mesh_opt.as_deref() {
                                 let vrep = engine_world::parametric::validate_mesh(m);
                                 let qrep = engine_assets::mesh_opt::evaluate_quantization_quality(m);
                                 ui.horizontal_wrapped(|ui| {
@@ -253,15 +253,14 @@ impl EditorApp {
             self.save_current_project();
         }
         if run_qem_lods {
-            let report = if let Some(m) = self.ctx.meshes.write().get_mut(mesh_name) {
+            let mut report = None;
+            self.ctx.with_mesh_mut(mesh_name, |m| {
                 let lod0 = m.triangle_count();
                 engine_assets::mesh_opt::optimize_mesh_topology(m);
                 engine_assets::mesh_opt::generate_qem_lods(m, &[(15.0, 0.50), (35.0, 0.22), (70.0, 0.10)]);
                 let counts: Vec<usize> = m.lod_meshes.iter().map(|(_, idx)| idx.len() / 3).collect();
-                Some(format!("⚡ QEM LODs '{}': LOD0={}t -> {:?}t", mesh_name, lod0, counts))
-            } else {
-                None
-            };
+                report = Some(format!("⚡ QEM LODs '{}': LOD0={}t -> {:?}t", mesh_name, lod0, counts));
+            });
             if let Some(msg) = report {
                 if let Some(r) = self.renderer.as_mut() {
                     r.invalidate_mesh(mesh_name);
@@ -270,7 +269,7 @@ impl EditorApp {
             }
         }
         if cook_emesh {
-            let cooked_mesh = self.ctx.meshes.read().get(mesh_name).cloned();
+            let cooked_mesh = self.ctx.get_mesh_shared(mesh_name);
             if let Some(m) = cooked_mesh {
                 if let Ok(bytes) = engine_assets::cooked::cook_mesh_to_bytes(&m) {
                     let ddc_dir = std::path::PathBuf::from("Saved").join("DDC");
@@ -308,8 +307,7 @@ impl EditorApp {
                     ..Default::default()
                 };
                 self.sm_editor.asset_settings.insert(mname.clone(), sm_cfg);
-                self.ctx.asset_registry.write().register_mesh(mname.clone(), mesh.clone(), false);
-                self.ctx.meshes.write().insert(mname.clone(), mesh);
+                self.ctx.register_mesh_authoritative(mname.clone(), mesh, false);
                 self.open_editor_tab(crate::app::editor_tabs::EditorTab::StaticMeshEditor(mname.clone()));
                 self.show_toast(format!(
                     "🏗 Built Recipe '{}' ({} tris, {} sockets, clean={})",
