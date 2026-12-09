@@ -25,6 +25,7 @@ use anyhow::{Context, Result};
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
 use engine_core::camera::Camera;
+use engine_core::material::MaterialBlendMode;
 use engine_core::mesh::MeshData;
 use engine_core::world::LightKind;
 use engine_core::EngineContext;
@@ -142,6 +143,8 @@ pub struct RtxProductionFrameMetrics {
     pub gpu_total_ms: f64,
     pub gpu_actual_rays_traced: u64,
     pub gpu_texture_samples: u64,
+    #[serde(default)]
+    pub gpu_rejected_alpha_candidates: u64,
     pub gpu_texture_vram_bytes: u64,
     pub actual_rays_per_pixel: f64,
     pub device_local_vram_bytes: u64,
@@ -154,9 +157,9 @@ pub struct RtxProductionFrameMetrics {
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct ProdTriGpu {
-    n0: [f32; 4],
-    n1: [f32; 4],
-    n2: [f32; 4],
+    n0: [f32; 4], // xyz = normal, w = material opacity
+    n1: [f32; 4], // xyz = normal, w = alpha cutoff
+    n2: [f32; 4], // xyz = normal, w = material ambient occlusion
     // UVs and vertex colors stay per-vertex so ray hits can interpolate them
     // with the same barycentrics as the shading normal. uv01 packs v0.xy/v1.xy.
     uv01: [f32; 4],
@@ -202,6 +205,7 @@ struct ProdParamsGpu {
     grading_gam_vig: [f32; 4],
     grading_gain_tm: [f32; 4],
     dims_flags: [u32; 4],      // x=w, y=h, z=frame_idx, w=flags (bit0=GI, bit1=Refl, bit2=Sh, bit3=AO, bit4=Temporal, bit5=IBL)
+    geometry_bases: [u32; 4],
     budget_cfg: [u32; 4],      // x=gi_spp, y=sh_spp, z=ao_spp, w=refl_rough_max_x1000
 }
 
@@ -246,6 +250,7 @@ struct ProdParams {
     grading_gam_vig: vec4<f32>,
     grading_gain_tm: vec4<f32>,
     dims_flags: vec4<u32>,
+    geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
 };
 
@@ -398,6 +403,7 @@ struct RtMaterialSample {
     metallic: f32,
     emissive: vec3<f32>,
     normal: vec3<f32>,
+    occlusion: f32,
 };
 
 fn sample_rt_material(tri: ProdTri, bary: vec2<f32>, geom_normal: vec3<f32>, footprint: f32) -> RtMaterialSample {
@@ -418,6 +424,7 @@ fn sample_rt_material(tri: ProdTri, bary: vec2<f32>, geom_normal: vec3<f32>, foo
         clamp(tri.albedo_met.w * mr_tex.b, 0.0, 1.0),
         base_emissive,
         normal,
+        clamp(tri.n2.w, 0.1, 1.0),
     );
 }
 
@@ -482,14 +489,42 @@ fn apply_procedural_pbr_detail(
     return vec4<f32>(clamp(alb, vec3<f32>(0.01), vec3<f32>(0.98)), rgh);
 }
 
+fn hit_triangle_index(hit: RayIntersection) -> u32 {
+    return params.geometry_bases[hit.geometry_index] + hit.primitive_index;
+}
+
+// Opaque geometry commits in hardware. Only the masked geometry yields candidates.
+fn query_intersection(
+    origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_max: f32,
+    ray_flags: u32, cone_width: f32, cone_spread: f32,
+) -> RayIntersection {
+    var query: ray_query;
+    rayQueryInitialize(&query, tlas, RayDesc(ray_flags, 0xFFu, t_min, t_max, origin, dir));
+    while (rayQueryProceed(&query)) {
+        let candidate = rayQueryGetCandidateIntersection(&query);
+        if (candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE) {
+            let tri = tris[hit_triangle_index(candidate)];
+            let bary = candidate.barycentrics;
+            let vertex_alpha = tri.color0.a * (1.0 - bary.x - bary.y)
+                + tri.color1.a * bary.x + tri.color2.a * bary.y;
+            let uv = interpolate_uv(tri, bary);
+            let footprint = cone_width + candidate.t * cone_spread;
+            let lod = texture_lod_for_hit(tri, tri.tex_indices.x, footprint);
+            let texture_alpha = sample_pbr_texture(tri.tex_indices.x, uv, lod).a;
+            if (tri.n0.w * vertex_alpha * texture_alpha >= tri.n1.w) {
+                rayQueryConfirmIntersection(&query);
+            } else {
+                atomicAdd(&ray_counter[2], 1u);
+            }
+        }
+    }
+    return rayQueryGetCommittedIntersection(&query);
+}
+
 fn trace_any_hit(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_max: f32, local_rays: ptr<function, u32>) -> bool {
     *local_rays = *local_rays + 1u;
-    var rq: ray_query;
-    let desc = RayDesc(0x5u, 0xFFu, t_min, t_max, origin, dir);
-    rayQueryInitialize(&rq, tlas, desc);
-    while (rayQueryProceed(&rq)) {}
-    let hit = rayQueryGetCommittedIntersection(&rq);
-    return hit.kind != 0u;
+    let hit = query_intersection(origin, dir, t_min, t_max, RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0.0, 0.0);
+    return hit.kind != RAY_QUERY_INTERSECTION_NONE;
 }
 
 fn eval_direct(
@@ -615,15 +650,11 @@ fn trace_secondary(
     local_rays: ptr<function, u32>,
 ) -> vec3<f32> {
     *local_rays = *local_rays + 1u;
-    var rq: ray_query;
-    let desc = RayDesc(0x1u, 0xFFu, 0.004, max_dist, origin, dir);
-    rayQueryInitialize(&rq, tlas, desc);
-    while (rayQueryProceed(&rq)) {}
-    let hit = rayQueryGetCommittedIntersection(&rq);
+    let hit = query_intersection(origin, dir, 0.004, max_dist, RAY_FLAG_NONE, cone_width, cone_spread);
     if (hit.kind == 0u) {
         return select(vec3<f32>(0.0), eval_physical_sky(dir), enable_ibl);
     }
-    let tri = tris[hit.primitive_index];
+    let tri = tris[hit_triangle_index(hit)];
     let b = hit.barycentrics;
     let w0 = 1.0 - b.x - b.y;
     var hn = normalize(tri.n0.xyz * w0 + tri.n1.xyz * b.x + tri.n2.xyz * b.y);
@@ -634,7 +665,7 @@ fn trace_secondary(
     let d_res = eval_direct(hpos, hn, -dir, material.albedo, material.metallic, max(material.roughness, 0.28), tri.inst_mat.z != 0u, 1u, true, seed, local_rays);
     let sky_fill = select(vec3<f32>(0.0), material.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
     // Firefly suppression on secondary bounces (§8): prevents extreme 1-SPP emissive/specular spikes!
-    return clamp_secondary_firefly(d_res + material.emissive + sky_fill, 3.8);
+    return clamp_secondary_firefly(d_res + material.emissive + sky_fill * material.occlusion, 3.8);
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -664,11 +695,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ray_orig = params.cam_pos.xyz;
     let primary_ray_spread = 2.0 * params.cam_pos.w / f32(max(h, 1u));
 
-    var rq: ray_query;
-    let desc = RayDesc(0x1u, 0xFFu, 0.005, 500.0, ray_orig, ray_dir);
-    rayQueryInitialize(&rq, tlas, desc);
-    while (rayQueryProceed(&rq)) {}
-    let hit = rayQueryGetCommittedIntersection(&rq);
+    let hit = query_intersection(ray_orig, ray_dir, 0.005, 500.0, RAY_FLAG_NONE, 0.0, primary_ray_spread);
 
     if (hit.kind == 0u) {
         gbuf_curr[idx] = vec4<f32>(0.0, 0.0, 0.0, -1.0);
@@ -679,7 +706,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    let tri = tris[hit.primitive_index];
+    let tri = tris[hit_triangle_index(hit)];
     let b = hit.barycentrics;
     let w0 = 1.0 - b.x - b.y;
     var n = normalize(tri.n0.xyz * w0 + tri.n1.xyz * b.x + tri.n2.xyz * b.y);
@@ -725,6 +752,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         contact_ao = mix(1.0, ao_unocc / f32(ao_spp), clamp(params.ground_col_ao.w, 0.0, 1.0));
     }
+    contact_ao *= material.occlusion;
 
     // 3. 1-Bounce RT Diffuse GI (R2 low-discrepancy + firefly-clamped real Color Bleeding!)
     var indirect_diff = vec3<f32>(0.0);
@@ -792,6 +820,7 @@ struct ProdParams {
     grading_gam_vig: vec4<f32>,
     grading_gain_tm: vec4<f32>,
     dims_flags: vec4<u32>,
+    geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
 };
 
@@ -947,6 +976,7 @@ struct ProdParams {
     grading_gam_vig: vec4<f32>,
     grading_gain_tm: vec4<f32>,
     dims_flags: vec4<u32>,
+    geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
 };
 
@@ -1073,8 +1103,41 @@ fn material_pattern_id(mat_name: Option<&str>) -> u32 {
     }
 }
 
+/// Keep opaque and masked triangles in separate geometries within one BLAS.
+/// Within each geometry Vulkan reports primitive indices relative to its vertex address.
+fn triangle_geometries(
+    vertex_address: vk::DeviceAddress,
+    opaque_count: u32,
+    total_count: u32,
+) -> (Vec<vk::AccelerationStructureGeometryKHR<'static>>, Vec<vk::AccelerationStructureBuildRangeInfoKHR>) {
+    let vertex_stride = std::mem::size_of::<[f32; 3]>() as u64;
+    let mut geometries = Vec::with_capacity(2);
+    let mut ranges = Vec::with_capacity(2);
+    for (first, count, flags) in [
+        (0, opaque_count, vk::GeometryFlagsKHR::OPAQUE),
+        (opaque_count, total_count - opaque_count, vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION),
+    ] {
+        if count == 0 { continue; }
+        let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
+            .vertex_format(vk::Format::R32G32B32_SFLOAT)
+            .vertex_data(vk::DeviceOrHostAddressConstKHR {
+                device_address: vertex_address + u64::from(first) * 3 * vertex_stride,
+            })
+            .vertex_stride(vertex_stride)
+            .max_vertex(count * 3 - 1)
+            .index_type(vk::IndexType::NONE_KHR);
+        geometries.push(vk::AccelerationStructureGeometryKHR::default()
+            .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
+            .flags(flags)
+            .geometry(vk::AccelerationStructureGeometryDataKHR { triangles }));
+        ranges.push(vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(count));
+    }
+    (geometries, ranges)
+}
+
 struct PersistentAccel {
     scene_sig: u64,
+    opaque_tri_count: u32,
     tri_count: u32,
     ent_count: u32,
     parity: SceneParityDiagnostics,
@@ -1266,8 +1329,9 @@ impl PersistentRtxEngine {
                 for byte in material_id.as_bytes() { h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(*byte); }
                 if let Some(material) = materials.get(material_id) {
                     h = h.wrapping_mul(0x0100_0000_01b3) ^ material.shading_model as u64;
+                    h = h.wrapping_mul(0x0100_0000_01b3) ^ material.blend_mode as u64;
                     for value in material.base_color.into_iter()
-                        .chain([material.metallic, material.effective_roughness(), material.opacity, material.emissive_strength])
+                        .chain([material.metallic, material.effective_roughness(), material.opacity, material.emissive_strength, material.alpha_cutoff, material.ambient_occlusion])
                         .chain(material.emissive)
                     {
                         h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(value.to_bits());
@@ -1373,7 +1437,7 @@ impl PersistentRtxEngine {
         let cube_m = MeshData::cube(1.0);
         let sphere_m = MeshData::sphere(0.5, 16, 24);
         let plane_m = MeshData::plane(1.0, 1.0, 1);
-        let mut positions: Vec<[f32; 3]> = Vec::new();
+        let mut masked_tris = Vec::new();
         let mut tris: Vec<ProdTriGpu> = Vec::new();
         let mut raster_mesh_entities = 0u32;
         let mut ent_count = 0u32;
@@ -1506,6 +1570,10 @@ impl PersistentRtxEngine {
                 ([0.75, 0.75, 0.75, 1.0], 0.0, 0.5, [0.0; 3], 0.0)
             };
             let clear_coat = mat.is_some_and(|m| m.shading_model == engine_core::material::MaterialShadingModel::ClearCoat);
+            let masked = mat.is_some_and(|m| m.blend_mode == MaterialBlendMode::Masked);
+            let opacity = mat.map_or(1.0, |m| m.opacity.clamp(0.0, 1.0));
+            let alpha_cutoff = mat.map_or(0.5, |m| m.alpha_cutoff.clamp(0.0, 1.0));
+            let occlusion = mat.map_or(1.0, |m| m.ambient_occlusion);
             let alb = [alb_srgb[0], alb_srgb[1], alb_srgb[2]];
             let em = [srgb_to_lin(emiss_srgb[0]) * emiss_str, srgb_to_lin(emiss_srgb[1]) * emiss_str, srgb_to_lin(emiss_srgb[2]) * emiss_str];
             let model = w.world_matrix(eid);
@@ -1524,9 +1592,6 @@ impl PersistentRtxEngine {
                 let p0 = model.transform_point3(Vec3::from_array(v0.position));
                 let p1 = model.transform_point3(Vec3::from_array(v1.position));
                 let p2 = model.transform_point3(Vec3::from_array(v2.position));
-                positions.push(p0.to_array());
-                positions.push(p1.to_array());
-                positions.push(p2.to_array());
                 let n0 = (nmat * Vec3::from_array(v0.normal)).normalize_or_zero();
                 let n1 = (nmat * Vec3::from_array(v1.normal)).normalize_or_zero();
                 let n2 = (nmat * Vec3::from_array(v2.normal)).normalize_or_zero();
@@ -1539,10 +1604,11 @@ impl PersistentRtxEngine {
                         color[3].clamp(0.0, 1.0),
                     ]
                 };
-                tris.push(ProdTriGpu {
-                    n0: [n0.x, n0.y, n0.z, 0.0],
-                    n1: [n1.x, n1.y, n1.z, 0.0],
-                    n2: [n2.x, n2.y, n2.z, 0.0],
+                let group = if masked { &mut masked_tris } else { &mut tris };
+                group.push(ProdTriGpu {
+                    n0: [n0.x, n0.y, n0.z, opacity],
+                    n1: [n1.x, n1.y, n1.z, alpha_cutoff],
+                    n2: [n2.x, n2.y, n2.z, occlusion],
                     uv01: [v0.uv[0], v0.uv[1], v1.uv[0], v1.uv[1]],
                     uv2: [v2.uv[0], v2.uv[1], 0.0, 0.0],
                     color0: vertex_color(v0.color),
@@ -1601,10 +1667,9 @@ impl PersistentRtxEngine {
                 && missing_texture_paths.is_empty()
                 && texture_descriptor_overflow == 0,
         };
-        if tris.is_empty() {
-            positions.extend_from_slice(&[[-1.0, 0.0, -1.0], [1.0, 0.0, -1.0], [0.0, 0.0, 1.0]]);
+        if tris.is_empty() && masked_tris.is_empty() {
             tris.push(ProdTriGpu {
-                n0: [0.0, 1.0, 0.0, 0.0], n1: [0.0, 1.0, 0.0, 0.0], n2: [0.0, 1.0, 0.0, 0.0],
+                n0: [0.0, 1.0, 0.0, 0.0], n1: [0.0, 1.0, 0.0, 0.0], n2: [0.0, 1.0, 0.0, 1.0],
                 uv01: [0.0; 4], uv2: [0.0; 4],
                 color0: [1.0; 4], color1: [1.0; 4], color2: [1.0; 4],
                 p0: [-1.0, 0.0, -1.0, 0.0], p1: [1.0, 0.0, -1.0, 0.0], p2: [0.0, 0.0, 1.0, 0.0],
@@ -1612,7 +1677,13 @@ impl PersistentRtxEngine {
                 tex_indices: [0; 4],
             });
         }
+        let opaque_tri_count = tris.len() as u32;
+        tris.append(&mut masked_tris);
+        drop(masked_tris);
         let tri_count = tris.len() as u32;
+        let positions: Vec<[f32; 3]> = tris.iter().flat_map(|tri| {
+            [tri.p0, tri.p1, tri.p2].map(|p| [p[0], p[1], p[2]])
+        }).collect();
 
         // Upload vertex & triangle buffers into DEVICE_LOCAL VRAM!
         let vbuf = unsafe {
@@ -1631,16 +1702,8 @@ impl PersistentRtxEngine {
         };
         let vbuf_addr = unsafe { bda(device, vbuf.buffer) };
 
-        let triangles_g = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
-            .vertex_format(vk::Format::R32G32B32_SFLOAT)
-            .vertex_data(vk::DeviceOrHostAddressConstKHR { device_address: vbuf_addr })
-            .vertex_stride(std::mem::size_of::<[f32; 3]>() as u64)
-            .max_vertex(tri_count * 3 - 1)
-            .index_type(vk::IndexType::NONE_KHR);
-        let blas_geom = [vk::AccelerationStructureGeometryKHR::default()
-            .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
-            .flags(vk::GeometryFlagsKHR::OPAQUE)
-            .geometry(vk::AccelerationStructureGeometryDataKHR { triangles: triangles_g })];
+        let (blas_geom, blas_ranges) = triangle_geometries(vbuf_addr, opaque_tri_count, tri_count);
+        let blas_counts: Vec<_> = blas_ranges.iter().map(|range| range.primitive_count).collect();
         let blas_q = vk::AccelerationStructureBuildGeometryInfoKHR::default()
             .ty(vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL)
             .flags(vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE | vk::BuildAccelerationStructureFlagsKHR::ALLOW_UPDATE)
@@ -1648,7 +1711,7 @@ impl PersistentRtxEngine {
             .geometries(&blas_geom);
         let mut blas_sz = vk::AccelerationStructureBuildSizesInfoKHR::default();
         unsafe {
-            as_loader.get_acceleration_structure_build_sizes(vk::AccelerationStructureBuildTypeKHR::DEVICE, &blas_q, &[tri_count], &mut blas_sz);
+            as_loader.get_acceleration_structure_build_sizes(vk::AccelerationStructureBuildTypeKHR::DEVICE, &blas_q, &blas_counts, &mut blas_sz);
         }
         let blas_buf = unsafe {
             mem.create_device_local_empty_buffer(device, "prod_blas", blas_sz.acceleration_structure_size.max(256), vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS)?
@@ -1699,7 +1762,7 @@ impl PersistentRtxEngine {
 
         let vram_bytes = blas_buf.size + tlas_buf.size + vbuf.size + tris_buf.size + inst_buf.size + blas_scratch.size + tlas_scratch.size;
         self.accel = Some(PersistentAccel {
-            scene_sig: sig, tri_count, ent_count, parity, blas, tlas,
+            scene_sig: sig, opaque_tri_count, tri_count, ent_count, parity, blas, tlas,
             blas_buf, tlas_buf, vbuf, inst_buf, tris_buf, blas_scratch, tlas_scratch, vram_bytes,
         });
         self.frame_index = 0;
@@ -1808,6 +1871,7 @@ impl PersistentRtxEngine {
             grading_gam_vig: [settings.color_grading.gamma[0], settings.color_grading.gamma[1], settings.color_grading.gamma[2], settings.vignette],
             grading_gain_tm: [settings.color_grading.gain[0], settings.color_grading.gain[1], settings.color_grading.gain[2], settings.tone_mapper as u32 as f32],
             dims_flags: [width, height, self.frame_index, flags],
+            geometry_bases: [0, accel.opaque_tri_count, 0, 0],
             budget_cfg: [gi_spp, sh_spp, ao_spp, (refl_rough_max * 1000.0) as u32],
         };
         self.params_buf.write_mapped(bytemuck::bytes_of(&params));
@@ -1879,16 +1943,7 @@ impl PersistentRtxEngine {
             if need_build || did_tlas_update {
                 if need_build {
                     let vaddr = bda(device, accel.vbuf.buffer);
-                    let triangles_g = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
-                        .vertex_format(vk::Format::R32G32B32_SFLOAT)
-                        .vertex_data(vk::DeviceOrHostAddressConstKHR { device_address: vaddr })
-                        .vertex_stride(std::mem::size_of::<[f32; 3]>() as u64)
-                        .max_vertex(accel.tri_count * 3 - 1)
-                        .index_type(vk::IndexType::NONE_KHR);
-                    let bg = [vk::AccelerationStructureGeometryKHR::default()
-                        .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
-                        .flags(vk::GeometryFlagsKHR::OPAQUE)
-                        .geometry(vk::AccelerationStructureGeometryDataKHR { triangles: triangles_g })];
+                    let (bg, br) = triangle_geometries(vaddr, accel.opaque_tri_count, accel.tri_count);
                     let bsc = (bda(device, accel.blas_scratch.buffer) + 255) & !255;
                     let bi = [vk::AccelerationStructureBuildGeometryInfoKHR::default()
                         .ty(vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL)
@@ -1897,7 +1952,6 @@ impl PersistentRtxEngine {
                         .dst_acceleration_structure(accel.blas)
                         .geometries(&bg)
                         .scratch_data(vk::DeviceOrHostAddressKHR { device_address: bsc })];
-                    let br = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(accel.tri_count)];
                     as_loader.cmd_build_acceleration_structures(self.cmd, &bi, &[&br]);
                     let as_b = [vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR).dst_access_mask(vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR | vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR)];
                     device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR, vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR, vk::DependencyFlags::empty(), &as_b, &[], &[]);
@@ -1974,6 +2028,11 @@ impl PersistentRtxEngine {
             .map(|s| u32::from_le_bytes([s[4], s[5], s[6], s[7]]) as u64)
             .unwrap_or(0);
 
+        let rejected_alpha_candidates = self.ray_counter_buf.allocation.as_ref()
+            .and_then(|a| a.mapped_slice())
+            .map(|s| u32::from_le_bytes([s[8], s[9], s[10], s[11]]) as u64)
+            .unwrap_or(0);
+
         // Optional diagnostic PNG capture (only allocates staging when explicitly requested!)
         if let Some(out_path) = save_png_path {
             let byte_len = (width as usize) * (height as usize) * 4;
@@ -2020,6 +2079,7 @@ impl PersistentRtxEngine {
             gpu_total_ms: total_ms,
             gpu_actual_rays_traced: actual_rays,
             gpu_texture_samples: actual_texture_samples,
+            gpu_rejected_alpha_candidates: rejected_alpha_candidates,
             gpu_texture_vram_bytes: self.texture_images.values().map(|texture| texture.size_bytes).sum(),
             actual_rays_per_pixel: actual_rays as f64 / ((width as f64) * (height as f64)).max(1.0),
             device_local_vram_bytes: targets.vram_bytes + accel.vram_bytes + self.texture_images.values().map(|texture| texture.size_bytes).sum::<u64>(),
@@ -2086,6 +2146,23 @@ impl PersistentRtxEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masked_blas_geometry_has_local_primitive_indices() {
+        let (geometry, ranges) = triangle_geometries(4096, 3, 5);
+        assert_eq!(ranges.iter().map(|r| r.primitive_count).collect::<Vec<_>>(), [3, 2]);
+        assert!(geometry[0].flags.contains(vk::GeometryFlagsKHR::OPAQUE));
+        assert!(!geometry[1].flags.contains(vk::GeometryFlagsKHR::OPAQUE));
+        let masked = unsafe { geometry[1].geometry.triangles };
+        assert_eq!(unsafe { masked.vertex_data.device_address }, 4096 + 3 * 3 * 12);
+        assert_eq!(masked.max_vertex, 5);
+
+        let (geometry, ranges) = triangle_geometries(4096, 0, 2);
+        assert_eq!(ranges.len(), 1);
+        assert!(!geometry[0].flags.contains(vk::GeometryFlagsKHR::OPAQUE));
+        let masked = unsafe { geometry[0].geometry.triangles };
+        assert_eq!(unsafe { masked.vertex_data.device_address }, 4096);
+    }
 
     #[test]
     fn test_production_rtx_device_local_shaders_compile_spirv() {

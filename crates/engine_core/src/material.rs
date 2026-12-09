@@ -921,6 +921,10 @@ pub struct Material {
     pub emissive_strength: f32,
     pub ambient_occlusion: f32,
     pub opacity: f32,
+    /// Alpha threshold used by `MaterialBlendMode::Masked` after combining material,
+    /// vertex, and albedo-texture alpha. Defaults to glTF's standard 0.5 cutoff.
+    #[serde(default = "default_material_alpha_cutoff")]
+    pub alpha_cutoff: f32,
     pub double_sided: bool,
     /// UE5 Blend Mode & Shading Model
     #[serde(default)]
@@ -947,6 +951,10 @@ pub struct Material {
     pub graph: MaterialGraph,
 }
 
+const fn default_material_alpha_cutoff() -> f32 {
+    0.5
+}
+
 #[derive(Deserialize)]
 struct MaterialSerde {
     id: Uuid,
@@ -958,6 +966,8 @@ struct MaterialSerde {
     emissive_strength: f32,
     ambient_occlusion: f32,
     opacity: f32,
+    #[serde(default = "default_material_alpha_cutoff")]
+    alpha_cutoff: f32,
     double_sided: bool,
     #[serde(default)]
     blend_mode: MaterialBlendMode,
@@ -992,6 +1002,7 @@ impl From<MaterialSerde> for Material {
             emissive_strength: value.emissive_strength,
             ambient_occlusion: value.ambient_occlusion,
             opacity: value.opacity,
+            alpha_cutoff: value.alpha_cutoff.clamp(0.0, 1.0),
             double_sided: value.double_sided,
             blend_mode: value.blend_mode,
             shading_model: value.shading_model,
@@ -1168,6 +1179,7 @@ impl Material {
             emissive_strength: 0.0,
             ambient_occlusion: 1.0,
             opacity: base_color[3],
+            alpha_cutoff: default_material_alpha_cutoff(),
             double_sided: false,
             blend_mode: if base_color[3] < 0.99 {
                 MaterialBlendMode::Translucent

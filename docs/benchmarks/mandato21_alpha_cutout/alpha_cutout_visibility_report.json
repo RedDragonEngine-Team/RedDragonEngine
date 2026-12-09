@@ -1,0 +1,87 @@
+{
+  "alpha_cutoff": 0.5,
+  "command": "cargo run --release --example dragon_graphics_ultimate -- --mandato21-alpha-cutout",
+  "gpu_name": "NVIDIA GeForce RTX 3060",
+  "material_blend_mode": "Masked",
+  "opaque_backing_rgba": [
+    9,
+    184,
+    240,
+    255
+  ],
+  "passed": true,
+  "pattern": {
+    "grid_cells": 7,
+    "opaque_cell_rgba": [
+      244,
+      30,
+      18,
+      255
+    ],
+    "transparent_cell_rgba": [
+      244,
+      30,
+      18,
+      0
+    ]
+  },
+  "production_rtx": {
+    "gpu_rejected_alpha_candidates": 176768,
+    "gpu_texture_samples": 457326,
+    "gpu_total_ms": 5.654336,
+    "pixels": {
+      "height": 720,
+      "min_required_rgb_distance": 24.0,
+      "opaque_rgb_mean": [
+        250.72,
+        101.2,
+        106.72
+      ],
+      "opaque_transparent_rgb_distance": 206.2701490763993,
+      "opaque_uv": [
+        0.5,
+        0.5
+      ],
+      "passed": true,
+      "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_production_rtx.png",
+      "transparent_rgb_mean": [
+        48.4,
+        100.12,
+        146.88
+      ],
+      "transparent_uv": [
+        0.5,
+        0.6428571343421936
+      ],
+      "width": 1280
+    },
+    "scene_triangles": 4
+  },
+  "raster": {
+    "height": 860,
+    "min_required_rgb_distance": 24.0,
+    "opaque_rgb_mean": [
+      255.0,
+      83.92,
+      84.88
+    ],
+    "opaque_transparent_rgb_distance": 265.0558129903964,
+    "opaque_uv": [
+      0.5,
+      0.5
+    ],
+    "passed": true,
+    "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_raster.png",
+    "transparent_rgb_mean": [
+      0.0,
+      12.6,
+      72.92
+    ],
+    "transparent_uv": [
+      0.5,
+      0.6428571343421936
+    ],
+    "width": 1440
+  },
+  "texture": "\\\\?\\C:\\Users\\Marco\\RedDragonEngine\\docs\\benchmarks\\mandato21_alpha_cutout\\alpha_checker_rgba.png"
+}
