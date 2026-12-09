@@ -1049,19 +1049,47 @@ impl EditorApp {
                                                         });
                                                     }
 
-                                                    // Right-aligned Colored Type Pill Badge
+                                                    // Right-aligned High-Contrast Colored Type Pill Badge (crisp black text, clean non-truncated labels)
                                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                        let short_typ = if ent.typ.len() > 10 { format!("{}…", &ent.typ[..9]) } else { ent.typ.clone() };
+                                                        let clean_typ: String = match ent.typ.as_str() {
+                                                            "StaticMeshActor" => "StaticMesh".into(),
+                                                            "DirectionalLight" => "DirLight".into(),
+                                                            "CameraActor" => "Camera".into(),
+                                                            "TriggerVolume" => "Trigger".into(),
+                                                            "CutsceneActor" => "Cutscene".into(),
+                                                            "AmbientSound" | "AudioActor" => "Audio".into(),
+                                                            "NiagaraActor" => "Niagara".into(),
+                                                            "BP_HorrorSurvivor" => "Survivor".into(),
+                                                            "BP_ZombieEnemy" => "Enemy".into(),
+                                                            other => {
+                                                                let trimmed = other.strip_prefix("BP_").unwrap_or(other);
+                                                                if trimmed.len() > 11 {
+                                                                    format!("{}…", &trimmed[..10])
+                                                                } else {
+                                                                    trimmed.to_string()
+                                                                }
+                                                            }
+                                                        };
+                                                        let badge_fill = if ent.active {
+                                                            Color32::from_rgb(
+                                                                ((icon_col.r() as u16 * 3 + 235) / 4) as u8,
+                                                                ((icon_col.g() as u16 * 3 + 235) / 4) as u8,
+                                                                ((icon_col.b() as u16 * 3 + 235) / 4) as u8,
+                                                            )
+                                                        } else {
+                                                            Color32::from_rgb(132, 138, 148)
+                                                        };
                                                         egui::Frame::none()
-                                                            .fill(icon_col.linear_multiply(0.18))
-                                                            .stroke(egui::Stroke::new(0.8_f32, icon_col.linear_multiply(0.55)))
-                                                            .rounding(egui::Rounding::same(3.0))
-                                                            .inner_margin(egui::Margin::symmetric(4.0, 0.5))
+                                                            .fill(badge_fill)
+                                                            .stroke(egui::Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(0, 0, 0, 90)))
+                                                            .rounding(egui::Rounding::same(3.5))
+                                                            .inner_margin(egui::Margin::symmetric(5.0, 1.0))
                                                             .show(ui, |ui| {
                                                                 ui.label(
-                                                                    egui::RichText::new(short_typ)
-                                                                        .size(9.0)
-                                                                        .color(if sel { Color32::WHITE } else { icon_col }),
+                                                                    egui::RichText::new(clean_typ)
+                                                                        .size(9.2)
+                                                                        .strong()
+                                                                        .color(Color32::from_rgb(12, 14, 18)),
                                                                 );
                                                             });
                                                     });
