@@ -290,7 +290,10 @@ impl EditorApp {
                     self.universal_undo.widgets_ui.entry(wname).or_default().sync(snap);
                 }
             }
-            EditorTab::Level | EditorTab::StaticMeshEditor(_) => {}
+            EditorTab::Level
+            | EditorTab::StaticMeshEditor(_)
+            | EditorTab::InputActionEditor(_)
+            | EditorTab::InputMappingContextEditor(_) => {}
         }
     }
 
@@ -523,6 +526,7 @@ impl EditorApp {
                     self.show_toast("Nulla da annullare nella Scena");
                 }
             }
+            EditorTab::InputActionEditor(_) | EditorTab::InputMappingContextEditor(_) => {}
         }
     }
 
@@ -706,6 +710,7 @@ impl EditorApp {
                     self.show_toast("Nulla da ripristinare nella Scena");
                 }
             }
+            EditorTab::InputActionEditor(_) | EditorTab::InputMappingContextEditor(_) => {}
         }
     }
 }

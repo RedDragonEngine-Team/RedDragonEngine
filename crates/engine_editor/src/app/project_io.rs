@@ -1150,8 +1150,36 @@ impl EditorApp {
             }
         }
 
-        // Re-hydrate any user-imported 3D models saved inside `projects/<Name>/Content/`
+        // Re-hydrate any user-imported 3D models & UE5 Enhanced Input assets (`.ia.json` / `.imc.json`) inside `projects/<Name>/Content/`
         let content_root = manifest.content_dir();
+        {
+            let mut ei_stack = vec![content_root.clone()];
+            let mut ei_guard = self.ctx.enhanced_input.write();
+            while let Some(dir) = ei_stack.pop() {
+                if let Ok(rd) = std::fs::read_dir(&dir) {
+                    for ent in rd.flatten() {
+                        let p = ent.path();
+                        if p.is_dir() {
+                            ei_stack.push(p);
+                        } else if let Some(fname) = p.file_name().and_then(|s| s.to_str()) {
+                            if fname.ends_with(".ia.json") {
+                                if let Ok(txt) = std::fs::read_to_string(&p) {
+                                    if let Ok(ia) = serde_json::from_str::<engine_core::enhanced_input::InputAction>(&txt) {
+                                        ei_guard.register_action(ia);
+                                    }
+                                }
+                            } else if fname.ends_with(".imc.json") {
+                                if let Ok(txt) = std::fs::read_to_string(&p) {
+                                    if let Ok(imc) = serde_json::from_str::<engine_core::enhanced_input::InputMappingContext>(&txt) {
+                                        ei_guard.register_context(imc);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if let Ok(folders) = std::fs::read_dir(&content_root) {
             for f_entry in folders.flatten() {
                 if f_entry.path().is_dir() {

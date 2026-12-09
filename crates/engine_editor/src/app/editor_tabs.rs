@@ -18,6 +18,8 @@ pub(crate) enum EditorTab {
     AnimBlueprint,
     StaticMeshEditor(String),
     BehaviorTree,
+    InputActionEditor(String),
+    InputMappingContextEditor(String),
 }
 
 impl EditorTab {
@@ -33,6 +35,8 @@ impl EditorTab {
             Self::AnimBlueprint => "🦴 ABP_BaseCharacter".into(),
             Self::StaticMeshEditor(name) => format!("🧊 {}", name),
             Self::BehaviorTree => "🧠 Behavior Tree".into(),
+            Self::InputActionEditor(name) => format!("🎮 {}", name),
+            Self::InputMappingContextEditor(name) => format!("🗺 {}", name),
         }
     }
 
@@ -361,6 +365,28 @@ impl EditorApp {
                 }
                 EditorTab::BehaviorTree => {
                     self.draw_behavior_tree_editor_body(ui);
+                }
+                EditorTab::InputActionEditor(ref action_name) => {
+                    let cdir = self.current_project.content_dir();
+                    if let Some(msg) = crate::enhanced_input_editor::draw_input_action_editor(
+                        ui,
+                        action_name,
+                        &self.ctx,
+                        &cdir,
+                    ) {
+                        self.show_toast(msg);
+                    }
+                }
+                EditorTab::InputMappingContextEditor(ref ctx_name) => {
+                    let cdir = self.current_project.content_dir();
+                    if let Some(msg) = crate::enhanced_input_editor::draw_input_mapping_context_editor(
+                        ui,
+                        ctx_name,
+                        &self.ctx,
+                        &cdir,
+                    ) {
+                        self.show_toast(msg);
+                    }
                 }
             }
             });

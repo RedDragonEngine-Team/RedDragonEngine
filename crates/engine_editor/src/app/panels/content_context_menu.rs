@@ -68,6 +68,8 @@ enum MenuAction {
     SoundSubmix,
     BehaviorTree,
     WidgetBlueprint,
+    InputAction,
+    InputMappingContext,
     CreateDataAsset(&'static str, &'static str),
 }
 
@@ -498,6 +500,17 @@ impl EditorApp {
                         }
                         if draw_ue5_menu_row(ui, "CMP", Color32::from_rgb(234, 140, 58), "Actor Component").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("ActorComponent"));
+                        }
+                    });
+
+                    draw_ue5_category_menu(ui, "INP", Color32::from_rgb(72, 166, 232), "Input", |ui| {
+                        ui.set_min_width(225.0);
+                        draw_section_header(ui, "ENHANCED INPUT (UE5)");
+                        if draw_ue5_menu_row(ui, "IA", Color32::from_rgb(72, 166, 232), "Input Action").clicked() {
+                            chosen = Some(MenuAction::InputAction);
+                        }
+                        if draw_ue5_menu_row(ui, "IMC", Color32::from_rgb(52, 188, 178), "Input Mapping Context").clicked() {
+                            chosen = Some(MenuAction::InputMappingContext);
                         }
                     });
 
@@ -969,6 +982,30 @@ impl EditorApp {
             MenuAction::BehaviorTree => {
                 self.show_bt_window = true;
             }
+            MenuAction::InputAction => {
+                let idx = self.ctx.enhanced_input.read().actions.len() + 1;
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::InputAction,
+                    "Input Action",
+                    "IA",
+                    Color32::from_rgb(72, 166, 232),
+                    "Input",
+                    format!("IA_NewAction_{}", idx),
+                );
+            }
+            MenuAction::InputMappingContext => {
+                let idx = self.ctx.enhanced_input.read().contexts.len() + 1;
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::InputMappingContext,
+                    "Input Mapping Context",
+                    "IMC",
+                    Color32::from_rgb(52, 188, 178),
+                    "Input",
+                    format!("IMC_NewContext_{}", idx),
+                );
+            }
             MenuAction::CreateDataAsset(default_folder, prefix) => {
                 self.open_create_asset_dialog(
                     ui_ctx,
@@ -1002,6 +1039,8 @@ fn build_searchable_catalog() -> Vec<MenuItem> {
         MenuItem { label: "Import to Current Folder", category: "GET", badge: "IMP", color: Color32::from_rgb(76, 156, 232), action: MenuAction::ImportToCurrentFolder },
         MenuItem { label: "Plugins", category: "GET", badge: "PLG", color: Color32::from_rgb(138, 146, 162), action: MenuAction::OpenPlugins },
         MenuItem { label: "New Folder", category: "CREATE", badge: "DIR", color: theme::UE5_FOLDER_GOLD, action: MenuAction::NewFolder },
+        MenuItem { label: "Input Action", category: "Input", badge: "IA", color: Color32::from_rgb(72, 166, 232), action: MenuAction::InputAction },
+        MenuItem { label: "Input Mapping Context", category: "Input", badge: "IMC", color: Color32::from_rgb(52, 188, 178), action: MenuAction::InputMappingContext },
         MenuItem { label: "Animation Blueprint", category: "Animation", badge: "ABP", color: Color32::from_rgb(232, 142, 42), action: MenuAction::AnimationBlueprint },
         MenuItem { label: "Anim Montage", category: "Animation", badge: "AM", color: Color32::from_rgb(216, 128, 48), action: MenuAction::AnimMontage },
         MenuItem { label: "Blend Space", category: "Animation", badge: "BS", color: Color32::from_rgb(198, 148, 52), action: MenuAction::BlendSpace },
