@@ -872,6 +872,12 @@ impl EditorApp {
                 out_hit_actor_var: "LastSeenActor".into(),
                 out_hit_distance_var: "AggroRange".into(),
                 log_hit: true,
+                trace_channel: "Visibility".into(),
+                trace_complex: false,
+                ignore_self: true,
+                ignore_actors: String::new(),
+                draw_debug: "None".into(),
+                debug_duration: 1.5,
             },
         );
         bp.connect(n_begin, "exec_out", n_log, "exec_in");
