@@ -1105,9 +1105,21 @@ fn run_export_worker(
             }
             BuildProfile::Debug => {}
         }
-        cmd.args(["-p", "engine_runtime"])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        cmd.args(["-p", "engine_runtime"]);
+        // Compile-time & package-level plugin isolation (Mandato 11 P6):
+        // only include optional plugin crates when the packaged project actually uses them.
+        let mut enabled_features: Vec<&str> = Vec::new();
+        if project_template == "SurvivalHorror" {
+            enabled_features.push("plugin_survival_horror");
+        }
+        if prerendered_bg.enabled {
+            enabled_features.push("plugin_prerendered_bg");
+        }
+        cmd.arg("--no-default-features");
+        if !enabled_features.is_empty() {
+            cmd.args(["--features", &enabled_features.join(",")]);
+        }
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
         let mut child = cmd.spawn().map_err(|e| {
             format!(

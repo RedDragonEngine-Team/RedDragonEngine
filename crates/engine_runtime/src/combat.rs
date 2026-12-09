@@ -18,9 +18,14 @@ impl StandaloneGame {
     pub(crate) fn ensure_pistol_entity(&self) {
         {
             let mut meshes = self.ctx.meshes.write();
+            #[cfg(feature = "plugin_survival_horror")]
             meshes
                 .entry("Remy_Pistol".into())
                 .or_insert_with(plugin_survival_horror::weapons::procedural_tactical_pistol_mesh);
+            #[cfg(not(feature = "plugin_survival_horror"))]
+            meshes
+                .entry("Remy_Pistol".into())
+                .or_insert_with(|| engine_core::mesh::MeshData::cube(0.18));
         }
         {
             let mut mats = self.ctx.materials.write();
@@ -118,7 +123,11 @@ impl StandaloneGame {
             (pos, rot)
         };
 
-        let muzzle_pos = pistol_pos + pistol_rot * plugin_survival_horror::weapons::TACTICAL_PISTOL_MUZZLE_LOCAL;
+        #[cfg(feature = "plugin_survival_horror")]
+        let muzzle_local = plugin_survival_horror::weapons::TACTICAL_PISTOL_MUZZLE_LOCAL;
+        #[cfg(not(feature = "plugin_survival_horror"))]
+        let muzzle_local = Vec3::new(0.0, 0.04, 0.16);
+        let muzzle_pos = pistol_pos + pistol_rot * muzzle_local;
         let muzzle_dir = (pistol_rot * Vec3::Z).normalize_or_zero();
         self.pistol_muzzle_pos = Some(muzzle_pos);
         self.pistol_muzzle_dir = Some(muzzle_dir);
@@ -175,6 +184,7 @@ impl StandaloneGame {
         }
 
         self.horror_ammo -= 1;
+        #[cfg(feature = "plugin_survival_horror")]
         self.remake_inventory.sync_ammo_from_game(self.horror_ammo);
 
         let clip_dur = self
@@ -275,6 +285,7 @@ impl StandaloneGame {
             self.player_ctrl.yaw = self.spawn_yaw;
             self.player_ctrl.velocity_y = 0.0;
             self.horror_ammo = 15;
+            #[cfg(feature = "plugin_survival_horror")]
             self.remake_inventory.sync_ammo_from_game(15);
             let mut w = self.ctx.world.write();
             for z in &mut self.zombies {
@@ -292,6 +303,7 @@ impl StandaloneGame {
         }
         if self.has_survival_inventory && self.horror_pistol_equipped {
             self.horror_ammo = 15;
+            #[cfg(feature = "plugin_survival_horror")]
             self.remake_inventory.sync_ammo_from_game(15);
             self.play_ui_click_sfx();
             self.show_toast("Pistola ricaricata (15/15)");
