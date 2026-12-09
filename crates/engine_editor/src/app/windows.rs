@@ -532,6 +532,16 @@ impl EditorApp {
                 self.show_tiled_navmesh_window = open;
             }
 
+            let saved_dir_ei = self.current_project.saved_dir();
+            if let Some(msg) = crate::enhanced_input_editor::draw_enhanced_input_debugger_window(
+                ui_ctx,
+                &mut self.show_enhanced_input_debugger,
+                &self.ctx,
+                &saved_dir_ei,
+            ) {
+                self.show_toast(msg);
+            }
+
             self.draw_global_modals(ui_ctx);
 
             // (MetaSound & Blueprint Editors are now docked as full-workspace UE5 Document Tabs in `editor_tabs.rs`!)

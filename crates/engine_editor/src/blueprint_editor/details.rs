@@ -1258,6 +1258,20 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 ui.add(egui::DragValue::new(&mut value[2]).speed(0.05).prefix("Z:"));
             });
         }
+        BlueprintNodeKind::SetInputSensitivity { action_name, sensitivity } => {
+            draw_ue5_picker(ui, "bp_pk_ei_sens", "Input Action:", action_name, &pctx.input_actions, "IA_Look...");
+            ui.add(egui::Slider::new(sensitivity, 0.05..=5.0).text("Sensitivity"));
+        }
+        BlueprintNodeKind::SetInputDeadzone { action_name, deadzone } => {
+            draw_ue5_picker(ui, "bp_pk_ei_dz", "Input Action:", action_name, &pctx.input_actions, "IA_Move...");
+            ui.add(egui::Slider::new(deadzone, 0.0..=0.85).text("DeadZone"));
+        }
+        BlueprintNodeKind::ResetInputRebindings => {
+            ui.small("Ripristina tutte le rimappature tasti/sensibilità/deadzone ai default.");
+        }
+        BlueprintNodeKind::GetActiveMappingContexts => {
+            ui.small("Restituisce la lista dei Mapping Context attivi con priorità.");
+        }
         BlueprintNodeKind::RandomBoolWithWeight { weight } => {
             ui.add(egui::Slider::new(weight, 0.0..=1.0).text("Weight (Prob.)"));
         }
