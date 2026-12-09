@@ -49,6 +49,33 @@ use winit::window::{CursorGrabMode, Fullscreen, Icon, Window, WindowId};
 
 type VfxCommandQueue = Arc<Mutex<Vec<(&'static str, serde_json::Value)>>>;
 
+fn sync_vfx_attachments(
+    niagara: &mut NiagaraSystem,
+    world: &World,
+    player: Option<(EntityId, &Skeleton, &[engine_animation::BoneTransform])>,
+) {
+    let mut global_bones = None;
+    niagara.vfx.sync_entity_attachments(world, |entity, socket| {
+        let (id, skeleton, pose) = player?;
+        if entity.id != id {
+            return None;
+        }
+        let index = skeleton.find_socket_bone(socket)?;
+        let matrix = *global_bones
+            .get_or_insert_with(|| skeleton.compute_global_bone_matrices(pose))
+            .get(index)?;
+        let transform = entity.transform;
+        Some(engine_gameplay::advanced_combat::compute_bone_socket_transform(
+            transform.position,
+            transform.rotation,
+            transform.scale.x,
+            Some(matrix),
+            [0.0; 3],
+            [0.0; 3],
+        ).0)
+    });
+}
+
 fn register_vfx_commands(ctx: &EngineContext) -> VfxCommandQueue {
     let commands = VfxCommandQueue::default();
     for (hook, action) in engine_render::niagara::commands::HOOK_ACTIONS {
@@ -1088,6 +1115,7 @@ impl ApplicationHandler for StandaloneGame {
                     )
                 };
                 let remy_id = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
+                let mut player_pose = None;
                 let is_first_person =
                     self.config.engine_settings.camera_mode == GameplayCameraMode::FirstPerson;
                 if remy_id.is_some() || is_first_person {
@@ -1222,7 +1250,6 @@ impl ApplicationHandler for StandaloneGame {
                             e.transform.position = self.player_ctrl.position;
                             e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
                         }
-                        let mut last_pose: Option<Vec<engine_animation::BoneTransform>> = None;
                         if let (Some(skel), Some(sm)) = (self.remy_skel.as_ref(), self.remy_sm.as_mut()) {
                             let target_state = if self.shoot_anim_timer > 0.0 && self.remy_clips.contains_key("Shooting") {
                                 "Shooting"
@@ -1291,11 +1318,11 @@ impl ApplicationHandler for StandaloneGame {
                                         }
                                     }
                                 }
-                                last_pose = Some(pose);
+                                player_pose = Some(pose);
                             }
                         }
-                        if let Some(pose) = last_pose {
-                            self.update_attached_pistol_socket(&pose);
+                        if let Some(pose) = &player_pose {
+                            self.update_attached_pistol_socket(pose);
                         }
                     }
                 } else {
@@ -1426,6 +1453,11 @@ impl ApplicationHandler for StandaloneGame {
                     self.camera.target,
                     self.player_ctrl.position,
                 );
+                let player_rig = remy_id
+                    .zip(self.remy_skel.as_ref())
+                    .zip(player_pose.as_deref())
+                    .map(|((id, skeleton), pose)| (id, skeleton, pose));
+                sync_vfx_attachments(&mut self.niagara, &self.ctx.world.read(), player_rig);
                 self.niagara.update_with_camera(dt, self.camera.position);
                 for (_, tag) in self.niagara.vfx.finished_instance_ids.drain(..) {
                     self.blueprints.dispatch_vfx_finished(&tag, dt, &self.ctx);
@@ -1931,6 +1963,39 @@ mod runtime_physics_tests {
 mod runtime_vfx_tests {
     use super::*;
     use engine_scripting::BlueprintNodeKind;
+
+    #[test]
+    fn attached_vfx_follows_the_sampled_socket_and_falls_back_to_the_entity() {
+        use engine_animation::{Bone, BoneTransform};
+        use glam::Mat4;
+
+        let mut world = World::new("Attachments");
+        let mut owner = Entity::new("Owner");
+        owner.transform.position = Vec3::new(4.0, 0.0, 0.0);
+        let id = world.spawn(owner);
+        let skeleton = Skeleton {
+            name: "Test rig".into(),
+            bones: vec![Bone {
+                name: "rig:Hand".into(),
+                parent: None,
+                local_bind_pose: BoneTransform::default(),
+                inverse_bind_matrix: Mat4::IDENTITY,
+            }],
+            root_transform: Mat4::IDENTITY,
+        };
+        let mut niagara = NiagaraSystem::new();
+        niagara.vfx.spawn_system_attached(
+            "NS_Fire_Campfire", "Owner", "Hand", Vec3::Z, Vec3::ZERO, 1.0, "Test",
+        ).unwrap();
+
+        for height in [2.0, 3.0] {
+            let pose = [BoneTransform { translation: Vec3::Y * height, ..Default::default() }];
+            sync_vfx_attachments(&mut niagara, &world, Some((id, &skeleton, &pose)));
+            assert_eq!(niagara.vfx.instances[0].world_pos, Vec3::new(4.0, height, 1.0));
+        }
+        sync_vfx_attachments(&mut niagara, &world, None);
+        assert_eq!(niagara.vfx.instances[0].world_pos, Vec3::new(4.0, 0.0, 1.0));
+    }
 
     #[test]
     fn begin_play_vfx_commands_reach_the_native_runtime_in_order() {

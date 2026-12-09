@@ -55,7 +55,9 @@ La suite del workspace passa con 566 test, compresa la regressione su filtri, co
 
 Il dispatch nativo condiviso in `engine_render/src/niagara/commands.rs` applica i comandi di `vfx.command`, `niagara.spawn_at_location`, `niagara.set_user_param` e `niagara.surface_impact`. Lo standalone registra i quattro hook prima di `BeginPlay` e consuma la coda nell’ordine di emissione prima dell’aggiornamento Niagara. L’editor mantiene l’ordine della coda di authoring esistente. Il test headless `begin_play_vfx_commands_reach_the_native_runtime_in_order` verifica che un graph con spawn e pausa crei un effetto nativo con posizione, scala e stato attesi.
 
-Il caricamento degli asset DragonVault del progetto e l’aggiornamento degli attachment su socket animati in standalone richiedono ulteriore integrazione. Le prove grafiche DragonFX restano aperte.
+PIE e standalone usano lo stesso aggiornamento degli attachment prima della simulazione Niagara. Lo standalone risolve i socket del personaggio giocabile dalla posa animata del frame e usa il transform dell’entità quando manca una posa o un socket compatibile. Le matrici globali vengono calcolate solo quando un effetto attivo richiede un socket del rig. Il test headless copre due pose successive e il fallback all’entità.
+
+Il caricamento degli asset DragonVault del progetto, la risoluzione dei socket animati su altri rig e le prove grafiche DragonFX restano aperti.
 
 La suite del workspace sul codice finale passa con 567 test. Un’esecuzione precedente aveva superato la soglia temporale del benchmark di culling in `engine_world/src/landscape_demos.rs`. Il benchmark è passato al riesame senza modifiche alla vegetazione.
 
