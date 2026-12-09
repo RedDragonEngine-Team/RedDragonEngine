@@ -9,6 +9,7 @@ use crate::vulkan_helpers::*;
 use anyhow::Result;
 use ash::vk;
 use engine_core::camera::Camera;
+use engine_core::material::MaterialBlendMode;
 use engine_core::mesh::MeshData;
 use engine_core::profiler::UiGeometryUpload;
 use engine_core::EngineContext;
@@ -328,7 +329,7 @@ impl VulkanRenderer {
                             seen_meshes.insert(mesh_name.clone());
                             let mat_name = ent.material.as_deref().unwrap_or("default");
                             let mat = mats.get(mat_name).or_else(|| mats.get("default"));
-                            let (color, pbr_params, emissive_flags, translucent) = match mat {
+                            let (color, pbr_params, emissive_flags, alpha_params, translucent) = match mat {
                                 Some(m) => {
                                     let sm = match m.shading_model {
                                         engine_core::material::MaterialShadingModel::DefaultLit => 0.0,
@@ -340,17 +341,19 @@ impl VulkanRenderer {
                                         engine_core::material::MaterialShadingModel::SkyDome => 5.0,
                                     };
                                     let col = [m.base_color[0], m.base_color[1], m.base_color[2], m.opacity];
-                                    let trans = m.opacity < 0.98
-                                        || m.blend_mode == engine_core::material::MaterialBlendMode::Translucent
-                                        || m.blend_mode == engine_core::material::MaterialBlendMode::Additive;
+                                    let masked = m.blend_mode == MaterialBlendMode::Masked;
+                                    let trans = !masked && (m.opacity < 0.98
+                                        || matches!(m.blend_mode, MaterialBlendMode::Translucent | MaterialBlendMode::Additive));
+                                    let alpha_params = [m.alpha_cutoff.clamp(0.0, 1.0), if masked { 1.0 } else { 0.0 }, 0.0, 0.0];
                                     (
                                         col,
                                         [m.metallic, m.effective_roughness(), m.emissive_strength, m.ambient_occlusion],
                                         [m.emissive[0], m.emissive[1], m.emissive[2], sm],
+                                        alpha_params,
                                         trans,
                                     )
                                 }
-                                None => ([0.75, 0.75, 0.75, 1.0], [0.0, 0.5, 0.0, 1.0], [0.0; 4], false),
+                                None => ([0.75, 0.75, 0.75, 1.0], [0.0, 0.5, 0.0, 1.0], [0.0; 4], [0.0; 4], false),
                             };
                             let model = world.world_matrix(ent.id);
                             let world_center = model.transform_point3(bounds.0);
@@ -366,6 +369,7 @@ impl VulkanRenderer {
                                 color,
                                 pbr_params,
                                 emissive_flags,
+                                alpha_params,
                                 world_center,
                                 world_radius,
                                 translucent,
@@ -996,6 +1000,7 @@ impl VulkanRenderer {
                                 base_color: item.color,
                                 pbr_params: item.pbr_params,
                                 emissive_flags: item.emissive_flags,
+                                alpha_params: item.alpha_params,
                                 bound_sphere: [item.world_center.x, item.world_center.y, item.world_center.z, item.world_radius],
                                 batch_id: b_id as u32,
                                 material_id: mat_id,
@@ -1260,6 +1265,7 @@ impl VulkanRenderer {
                         model: Mat4::IDENTITY.to_cols_array_2d(),
                         base_color: [1.0, 1.0, 1.0, 1.0],
                         pbr_params: [0.0, 0.5, 0.0, 1.0],
+                        alpha_params: [0.0; 4],
                         emissive_flags: [0.0, 0.0, 0.0, -1.0], // < -0.5 => read per-instance GpuObjectData from Set 1!
                     };
                     self.device.cmd_push_constants(
@@ -1348,6 +1354,7 @@ impl VulkanRenderer {
                             base_color: item.color,
                             pbr_params: item.pbr_params,
                             emissive_flags: item.emissive_flags,
+                            alpha_params: item.alpha_params,
                         };
                         self.device.cmd_push_constants(cmd, self.scene_pipeline_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&pc));
                         let lod_range = gm.select_lod_with_hysteresis(0.0, 0).1;
@@ -1393,6 +1400,7 @@ impl VulkanRenderer {
                             base_color: item.color,
                             pbr_params: item.pbr_params,
                             emissive_flags: item.emissive_flags,
+                            alpha_params: item.alpha_params,
                         };
                         self.device.cmd_push_constants(
                             cmd,
@@ -1426,6 +1434,7 @@ impl VulkanRenderer {
                 model: Mat4::IDENTITY.to_cols_array_2d(),
                 base_color: [1.0, 1.0, 1.0, 1.0],
                 pbr_params: [0.0, 1.0, 1.0, 1.0],
+                alpha_params: [0.0; 4],
                 emissive_flags: [0.0, 0.0, 0.0, 6.0], // VFX_SHADING_MODEL in SCENE_WGSL
             };
             if let (Some(pvb), Some(pib)) = (self.frames[slot].particle_vb.raw(), self.frames[slot].particle_ib.raw()) {

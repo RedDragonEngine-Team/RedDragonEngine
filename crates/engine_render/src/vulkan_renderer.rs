@@ -90,6 +90,7 @@ pub(crate) struct ObjectPush {
     base_color: [f32; 4],
     pbr_params: [f32; 4],
     emissive_flags: [f32; 4],
+    alpha_params: [f32; 4],
 }
 
 /// Extracts 6 Gribb-Hartmann frustum planes from a Vulkan `view_proj` matrix for fast sphere culling.

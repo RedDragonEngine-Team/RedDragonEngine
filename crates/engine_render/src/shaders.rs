@@ -183,7 +183,8 @@ struct ObjectPush {
     model: mat4x4<f32>,
     base_color: vec4<f32>,
     pbr_params: vec4<f32>,     // x=metallic, y=roughness, z=emissive_strength, w=ao
-    emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (< -0.5 => read per-instance GpuObjectData from Set 1 SSBO!)
+    emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (< -0.5 => use instance data)
+    alpha_params: vec4<f32>, // x=cutoff, y=masked
 };
 
 var<immediate> obj: ObjectPush;
@@ -194,6 +195,7 @@ struct GpuObjectData {
     base_color: vec4<f32>,
     pbr_params: vec4<f32>,
     emissive_flags: vec4<f32>,
+    alpha_params: vec4<f32>,
     bound_sphere: vec4<f32>,
     batch_id: u32,
     material_id: u32,
@@ -578,17 +580,20 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     var obj_base_color = obj.base_color;
     var obj_pbr_params = obj.pbr_params;
     var obj_emissive_flags = obj.emissive_flags;
+    var alpha_params = obj.alpha_params;
     if (in.inst_id != 0xFFFFFFFFu) {
         let go = gpu_objects[in.inst_id];
         obj_base_color = go.base_color;
         obj_pbr_params = go.pbr_params;
         obj_emissive_flags = go.emissive_flags;
+        alpha_params = go.alpha_params;
     }
 
     // Dynamic shadow-catcher material (`0.001 < base_color.a < 0.05`):
     // Handled BEFORE the `alpha < 0.02` cutout discard so IEEE-754 vertex-color interpolation
     // can NEVER randomly discard striped scanlines on the floor!
-    if (obj_base_color.a > 0.001 && obj_base_color.a < 0.05) {
+    let masked = alpha_params.y > 0.5;
+    if (!masked && obj_base_color.a > 0.001 && obj_base_color.a < 0.05) {
         let l = normalize(scene.sun_dir_int.xyz);
         let smooth_dir_vis = sample_shadow_catcher_smooth(in.world_pos, n_geom, l);
         let dir_shadow = (1.0 - smooth_dir_vis) * 0.72;
@@ -615,10 +620,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     let tex_sample = textureSample(albedo_tex, albedo_sampler, in.uv);
     let raw_albedo = obj_base_color.rgb * in.color.rgb * tex_sample.rgb;
-    let alpha = clamp(obj_base_color.a * in.color.a * tex_sample.a, 0.0, 1.0);
-    if (alpha < 0.02) {
+    let surface_alpha = material_surface_alpha(obj_base_color.a, in.color.a, tex_sample.a);
+    if (surface_alpha < select(0.02, alpha_params.x, masked)) {
         discard;
     }
+    let alpha = select(surface_alpha, 1.0, masked);
 
     // Decode live Feature Ablation & A/B Split-Screen flags from GPU uniform!
     let ablation_mask = u32(scene.grading_gain_flags.w + 0.5);

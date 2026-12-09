@@ -61,6 +61,7 @@ pub struct PersistentDrawItem {
     pub color: [f32; 4],
     pub pbr_params: [f32; 4],
     pub emissive_flags: [f32; 4],
+    pub alpha_params: [f32; 4],
     pub world_center: Vec3,
     pub world_radius: f32,
     pub translucent: bool,
