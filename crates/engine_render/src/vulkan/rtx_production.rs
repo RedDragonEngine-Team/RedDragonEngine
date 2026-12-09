@@ -755,10 +755,11 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     gbuf_curr[idx] = vec4<f32>(n, hit.t);
     var albedo = material.albedo;
     var roughness = material.roughness;
-    if ((tri.inst_mat.w & 1u) == 0u && (tri.tex_indices.x == 0u || tri.tex_indices.z == 0u)) {
+    // Apply procedural detail ONLY on untextured surfaces (never superimpose procedural grid over real textures!)
+    if ((tri.inst_mat.w & 1u) == 0u && tri.tex_indices.x == 0u && tri.tex_indices.z == 0u) {
         let detail = apply_procedural_pbr_detail(hit_pos, n, albedo, roughness, tri.inst_mat.y);
-        if (tri.tex_indices.x == 0u) { albedo = detail.xyz; }
-        if (tri.tex_indices.z == 0u) { roughness = detail.w; }
+        albedo = detail.xyz;
+        roughness = detail.w;
     }
     let metallic = material.metallic;
     let emissive = material.emissive;
