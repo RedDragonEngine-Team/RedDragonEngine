@@ -377,15 +377,198 @@ pub(super) fn draw_ue5_type_picker(
     changed
 }
 
-/// Unified UE5 Default Value editor supporting all 19 types including Rotator, Transform,
-/// live Scene Actor References (`ObjectRef`/`SoftObjectRef`), and Class References (`ClassRef`/`SoftClassRef`)!
+/// Unified UE5 Default Value editor supporting Single, Array, Set, and Map containers
+/// across all 19 types (including Rotator, Transform, live Scene Actor References & Class References)!
 pub(super) fn draw_ue5_default_value_editor(
     ui: &mut egui::Ui,
     var: &mut BlueprintVariable,
     ctx: &EngineContext,
 ) {
-    let val = &mut var.default_value;
-    match var.var_type {
+    match var.container {
+        VariableContainer::Single => {
+            draw_single_value_editor(ui, &var.name, var.var_type, &var.subtype, &mut var.default_value, ctx);
+        }
+        VariableContainer::Array | VariableContainer::Set => {
+            if !var.default_value.is_array() {
+                var.default_value = json!([]);
+            }
+            let kind_lbl = if var.container == VariableContainer::Set {
+                "Set elements"
+            } else {
+                "Array elements"
+            };
+            let var_name = var.name.clone();
+            let var_type = var.var_type;
+            let subtype = var.subtype.clone();
+            if let Some(arr) = var.default_value.as_array_mut() {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(format!("{} {}", arr.len(), kind_lbl))
+                                .size(10.0)
+                                .color(Color32::from_rgb(168, 178, 194)),
+                        );
+                        if ui
+                            .add(
+                                egui::Button::new(egui::RichText::new("+").strong().color(Color32::WHITE).size(10.5))
+                                    .fill(Color32::from_rgb(38, 138, 76))
+                                    .rounding(Rounding::same(3.0))
+                                    .min_size(egui::vec2(18.0, 17.0)),
+                            )
+                            .on_hover_text("Aggiungi elemento")
+                            .clicked()
+                        {
+                            arr.push(BlueprintVariable::default_value_for(var_type));
+                        }
+                        if !arr.is_empty()
+                            && ui
+                                .small_button("Clear")
+                                .on_hover_text("Svuota tutti gli elementi")
+                                .clicked()
+                        {
+                            arr.clear();
+                        }
+                    });
+                    if !arr.is_empty() {
+                        ui.add_space(2.0);
+                        let mut remove_idx: Option<usize> = None;
+                        for (idx, elem) in arr.iter_mut().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                ui.label(
+                                    egui::RichText::new(format!("[{idx}]"))
+                                        .monospace()
+                                        .size(9.8)
+                                        .color(Color32::from_rgb(132, 148, 172)),
+                                );
+                                draw_single_value_editor(
+                                    ui,
+                                    &format!("{var_name}_arr_{idx}"),
+                                    var_type,
+                                    &subtype,
+                                    elem,
+                                    ctx,
+                                );
+                                if ui
+                                    .small_button("✕")
+                                    .on_hover_text("Rimuovi elemento")
+                                    .clicked()
+                                {
+                                    remove_idx = Some(idx);
+                                }
+                            });
+                        }
+                        if let Some(ri) = remove_idx {
+                            arr.remove(ri);
+                        }
+                    }
+                });
+            }
+        }
+        VariableContainer::Map => {
+            if !var.default_value.is_object() {
+                var.default_value = json!({});
+            }
+            let var_name = var.name.clone();
+            let var_type = var.var_type;
+            let subtype = var.subtype.clone();
+            if let Some(map) = var.default_value.as_object_mut() {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(format!("{} Map elements", map.len()))
+                                .size(10.0)
+                                .color(Color32::from_rgb(168, 178, 194)),
+                        );
+                        if ui
+                            .add(
+                                egui::Button::new(egui::RichText::new("+").strong().color(Color32::WHITE).size(10.5))
+                                    .fill(Color32::from_rgb(38, 138, 76))
+                                    .rounding(Rounding::same(3.0))
+                                    .min_size(egui::vec2(18.0, 17.0)),
+                            )
+                            .on_hover_text("Aggiungi coppia Chiave → Valore")
+                            .clicked()
+                        {
+                            let mut n = map.len();
+                            let mut key = format!("Key_{n}");
+                            while map.contains_key(&key) {
+                                n += 1;
+                                key = format!("Key_{n}");
+                            }
+                            map.insert(key, BlueprintVariable::default_value_for(var_type));
+                        }
+                        if !map.is_empty()
+                            && ui
+                                .small_button("Clear")
+                                .on_hover_text("Svuota la Map")
+                                .clicked()
+                        {
+                            map.clear();
+                        }
+                    });
+                    if !map.is_empty() {
+                        ui.add_space(2.0);
+                        let keys: Vec<String> = map.keys().cloned().collect();
+                        let mut rename_req: Option<(String, String)> = None;
+                        let mut remove_key: Option<String> = None;
+                        for (idx, k) in keys.iter().enumerate() {
+                            if let Some(v) = map.get_mut(k) {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    let mut key_draft = k.clone();
+                                    let ke = ui.add_sized(
+                                        [66.0, 18.0],
+                                        egui::TextEdit::singleline(&mut key_draft).hint_text("Key"),
+                                    );
+                                    if ke.changed() && !key_draft.is_empty() && key_draft != *k {
+                                        rename_req = Some((k.clone(), key_draft));
+                                    }
+                                    ui.label(egui::RichText::new("→").size(10.0).color(Color32::from_rgb(130, 142, 162)));
+                                    draw_single_value_editor(
+                                        ui,
+                                        &format!("{var_name}_map_{idx}_{k}"),
+                                        var_type,
+                                        &subtype,
+                                        v,
+                                        ctx,
+                                    );
+                                    if ui
+                                        .small_button("✕")
+                                        .on_hover_text("Rimuovi coppia")
+                                        .clicked()
+                                    {
+                                        remove_key = Some(k.clone());
+                                    }
+                                });
+                            }
+                        }
+                        if let Some((old_k, new_k)) = rename_req {
+                            if !map.contains_key(&new_k) {
+                                if let Some(val) = map.remove(&old_k) {
+                                    map.insert(new_k, val);
+                                }
+                            }
+                        }
+                        if let Some(rk) = remove_key {
+                            map.remove(&rk);
+                        }
+                    }
+                });
+            }
+        }
+    }
+}
+
+fn draw_single_value_editor(
+    ui: &mut egui::Ui,
+    id_prefix: &str,
+    var_type: PinType,
+    subtype: &str,
+    val: &mut Value,
+    ctx: &EngineContext,
+) {
+    match var_type {
         PinType::Bool => {
             let mut b = val.as_bool().unwrap_or(false);
             if ui.checkbox(&mut b, "").changed() {
@@ -412,13 +595,13 @@ pub(super) fn draw_ue5_default_value_editor(
         }
         PinType::Name | PinType::String | PinType::Text => {
             let mut s = val.as_str().unwrap_or("").to_string();
-            if ui.add_sized([110.0, 18.0], egui::TextEdit::singleline(&mut s)).changed() {
+            if ui.add_sized([92.0, 18.0], egui::TextEdit::singleline(&mut s)).changed() {
                 *val = json!(s);
             }
         }
         PinType::Vec3 | PinType::Rotator => {
             let mut arr = value_to_vec3(val);
-            let prefixes = if var.var_type == PinType::Rotator {
+            let prefixes = if var_type == PinType::Rotator {
                 ["P:", "Y:", "R:"]
             } else {
                 ["X:", "Y:", "Z:"]
@@ -464,7 +647,7 @@ pub(super) fn draw_ue5_default_value_editor(
         }
         PinType::ObjectRef | PinType::SoftObjectRef => {
             let mut cur = val.as_str().unwrap_or("").to_string();
-            let target_cls = if var.subtype.is_empty() { "Actor" } else { &var.subtype };
+            let target_cls = if subtype.is_empty() { "Actor" } else { subtype };
             let reg = ctx.classes.read();
             let matching_actors: Vec<String> = ctx
                 .world
@@ -476,9 +659,9 @@ pub(super) fn draw_ue5_default_value_editor(
                 .collect();
             drop(reg);
             let display = if cur.is_empty() { "None" } else { &cur };
-            egui::ComboBox::from_id_salt(format!("obj_ref_{}", var.name))
+            egui::ComboBox::from_id_salt(format!("obj_ref_{}", id_prefix))
                 .selected_text(display)
-                .width(120.0)
+                .width(105.0)
                 .show_ui(ui, |ui| {
                     if ui.selectable_value(&mut cur, String::new(), "None").changed() {
                         *val = json!("");
@@ -492,7 +675,7 @@ pub(super) fn draw_ue5_default_value_editor(
         }
         PinType::ClassRef | PinType::SoftClassRef => {
             let mut cur = val.as_str().unwrap_or("").to_string();
-            let target_cls = if var.subtype.is_empty() { "Actor" } else { &var.subtype };
+            let target_cls = if subtype.is_empty() { "Actor" } else { subtype };
             let reg = ctx.classes.read();
             let matching_classes: Vec<String> = reg
                 .classes
@@ -502,9 +685,9 @@ pub(super) fn draw_ue5_default_value_editor(
                 .collect();
             drop(reg);
             let display = if cur.is_empty() { "None" } else { &cur };
-            egui::ComboBox::from_id_salt(format!("cls_ref_{}", var.name))
+            egui::ComboBox::from_id_salt(format!("cls_ref_{}", id_prefix))
                 .selected_text(display)
-                .width(120.0)
+                .width(105.0)
                 .show_ui(ui, |ui| {
                     if ui.selectable_value(&mut cur, String::new(), "None").changed() {
                         *val = json!("");
@@ -518,7 +701,7 @@ pub(super) fn draw_ue5_default_value_editor(
         }
         PinType::Interface => {
             let mut cur = val.as_str().unwrap_or("").to_string();
-            let target_iface = &var.subtype;
+            let target_iface = subtype;
             let reg = ctx.classes.read();
             let matching: Vec<String> = ctx
                 .world
@@ -530,9 +713,9 @@ pub(super) fn draw_ue5_default_value_editor(
                 .collect();
             drop(reg);
             let display = if cur.is_empty() { "None" } else { &cur };
-            egui::ComboBox::from_id_salt(format!("iface_ref_{}", var.name))
+            egui::ComboBox::from_id_salt(format!("iface_ref_{}", id_prefix))
                 .selected_text(display)
-                .width(120.0)
+                .width(105.0)
                 .show_ui(ui, |ui| {
                     if ui.selectable_value(&mut cur, String::new(), "None").changed() {
                         *val = json!("");
