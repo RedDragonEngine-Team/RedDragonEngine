@@ -96,7 +96,24 @@ pub struct SceneParityDiagnostics {
     pub rtx_extracted_entities: u32,
     pub unique_meshes_resolved_from_registry: u32,
     pub missing_meshes_in_registry: Vec<String>,
+    /// Kept for compatibility; this reports geometry extraction only.
     pub parity_100_percent: bool,
+    /// Material lookup is tracked separately from mesh extraction. `parity_100_percent`
+    /// historically described only geometry and must not be used as material evidence.
+    #[serde(default)]
+    pub raster_material_entities: u32,
+    #[serde(default)]
+    pub resolved_material_entities: u32,
+    #[serde(default)]
+    pub missing_materials: Vec<String>,
+    #[serde(default)]
+    pub assigned_texture_maps: u32,
+    /// Number of maps actually sampled by the RTX shader. Currently zero: texture
+    /// descriptors and UV interpolation are not yet part of this backend.
+    #[serde(default)]
+    pub sampled_texture_maps: u32,
+    #[serde(default)]
+    pub material_parity_100_percent: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1175,6 +1192,10 @@ impl PersistentRtxEngine {
         let mut ent_count = 0u32;
         let mut resolved_names = std::collections::HashSet::<String>::new();
         let mut missing_meshes = Vec::<String>::new();
+        let mut raster_material_entities = 0u32;
+        let mut resolved_material_entities = 0u32;
+        let mut missing_materials = Vec::<String>::new();
+        let mut assigned_texture_maps = 0u32;
         for (&eid, ent) in &w.entities {
             if !ent.active { continue; }
             let Some(ref mesh_id) = ent.mesh else { continue };
@@ -1200,6 +1221,20 @@ impl PersistentRtxEngine {
             };
 
             let mat = ent.material.as_deref().and_then(|id| mats.get(id));
+            if let Some(material_id) = ent.material.as_deref() {
+                raster_material_entities += 1;
+                if let Some(material) = mat {
+                    resolved_material_entities += 1;
+                    assigned_texture_maps += [
+                        material.albedo_texture.as_ref(),
+                        material.normal_texture.as_ref(),
+                        material.metallic_roughness_texture.as_ref(),
+                        material.emissive_texture.as_ref(),
+                    ].iter().filter(|map| map.is_some()).count() as u32;
+                } else if !missing_materials.iter().any(|missing| missing == material_id) {
+                    missing_materials.push(material_id.to_string());
+                }
+            }
             let (alb_srgb, met, rough, emiss_srgb, emiss_str) = if let Some(m) = mat {
                 (m.base_color, m.metallic, m.roughness, m.emissive, m.emissive_strength)
             } else {
@@ -1251,6 +1286,15 @@ impl PersistentRtxEngine {
             unique_meshes_resolved_from_registry: resolved_names.len() as u32,
             parity_100_percent: missing_meshes.is_empty() && ent_count == raster_mesh_entities,
             missing_meshes_in_registry: missing_meshes,
+            raster_material_entities,
+            resolved_material_entities,
+            missing_materials,
+            assigned_texture_maps,
+            sampled_texture_maps: 0,
+            // Until the RT shader samples texture maps, material parity is only
+            // complete for scenes whose resolved materials have no texture maps.
+            material_parity_100_percent: raster_material_entities == resolved_material_entities
+                && assigned_texture_maps == 0,
         };
         if tris.is_empty() {
             positions.extend_from_slice(&[[-1.0, 0.0, -1.0], [1.0, 0.0, -1.0], [0.0, 0.0, 1.0]]);
