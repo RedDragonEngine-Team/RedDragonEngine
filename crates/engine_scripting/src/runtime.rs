@@ -87,14 +87,23 @@ impl BlueprintGraph {
             // Advance stateful Delay timers
             if !self.active_delays.is_empty() {
                 let mut completed_delays = Vec::new();
-                for (&nid, rem) in &mut self.active_delays {
-                    *rem -= dt;
-                    if *rem <= 0.0 {
-                        completed_delays.push(nid);
+                self.active_delays.retain(|nid, remaining| {
+                    if !self
+                        .nodes
+                        .get(nid)
+                        .is_some_and(|node| matches!(node.kind, BlueprintNodeKind::Delay { .. }))
+                    {
+                        return false;
                     }
-                }
+                    *remaining -= dt;
+                    if *remaining <= 0.0 {
+                        completed_delays.push(*nid);
+                        return false;
+                    }
+                    true
+                });
+                // Retire every finished delay before any continuation can rearm it.
                 for nid in completed_delays {
-                    self.active_delays.remove(&nid);
                     self.last_executed.insert(nid);
                     let mut steps = 0;
                     self.exec_from_pin(nid, "completed", dt, ctx, &mut steps);
@@ -1761,5 +1770,57 @@ impl BlueprintGraph {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simultaneous_delays_can_rearm_each_other_for_the_next_tick() {
+        let ctx = EngineContext::new();
+        let mut graph = BlueprintGraph::new("LinkedDelays");
+        let begin = graph.add_node("Start", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let first = graph.add_node("First", [1.0, 0.0], BlueprintNodeKind::Delay { seconds: 0.1 });
+        let second = graph.add_node("Second", [1.0, 1.0], BlueprintNodeKind::Delay { seconds: 0.1 });
+
+        graph.connect(begin, "exec_out", first, "exec_in");
+        graph.connect(begin, "exec_out", second, "exec_in");
+        graph.connect(first, "completed", second, "exec_in");
+        graph.connect(second, "completed", first, "exec_in");
+
+        graph.execute_event("BeginPlay", 0.0, &ctx);
+        for _ in 0..3 {
+            graph.execute_event("Tick", 0.1, &ctx);
+            assert_eq!(graph.active_delays.get(&first), Some(&0.1));
+            assert_eq!(graph.active_delays.get(&second), Some(&0.1));
+        }
+    }
+
+    #[test]
+    fn replacing_an_active_delay_cancels_its_continuation() {
+        let ctx = EngineContext::new();
+        let mut graph = BlueprintGraph::new("EditedDelay");
+        let begin = graph.add_node("Start", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let delay = graph.add_node("Delay", [1.0, 0.0], BlueprintNodeKind::Delay { seconds: 0.1 });
+        let increment = graph.add_node(
+            "Count",
+            [2.0, 0.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "completions".into(),
+                delta: 1.0,
+            },
+        );
+        graph.connect(begin, "exec_out", delay, "exec_in");
+        graph.connect(delay, "completed", increment, "exec_in");
+
+        graph.execute_event("BeginPlay", 0.0, &ctx);
+        assert!(graph.active_delays.contains_key(&delay));
+        graph.nodes.get_mut(&delay).unwrap().kind = BlueprintNodeKind::EventBeginPlay;
+        graph.execute_event("Tick", 0.1, &ctx);
+
+        assert!(!graph.active_delays.contains_key(&delay));
+        assert!(!graph.variables.contains_key("completions"));
     }
 }
