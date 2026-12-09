@@ -924,7 +924,10 @@ impl VulkanRenderer {
                     let mut temp_batches: Vec<TempBatch> = Vec::new();
                     self.scene_cache.cached_fallback_indices.clear();
                     for (idx, item) in self.scene_cache.cached_draw_items.iter().enumerate() {
-                        if item.color[3] > 0.001 && item.color[3] < 0.05 {
+                        if item.alpha_params[1] < 0.5
+                            && item.color[3] > 0.001
+                            && item.color[3] < 0.05
+                        {
                             self.scene_cache.cached_fallback_indices.push(idx);
                             continue;
                         }
@@ -1590,12 +1593,10 @@ impl VulkanRenderer {
             }
 
             self.device.cmd_end_render_pass(cmd);
-            // Mandato 21 Part V §6 — Live Production Hybrid/Full RTX Composition directly in the main frame loop!
-            // When enabled on RTX-capable hardware, copies the DEVICE_LOCAL BGRA8 output directly onto the
-            // swapchain viewport via GPU `vkCmdCopyBufferToImage` (ZERO CPU readback!) before present/screenshot!
+            // Mandato 21 Part VII P0 #1 — Live Production Hybrid/Full RTX Composition directly in the main frame loop!
+            // Always active even when UI/HUD/Gizmos are present (never gated on `ui_scratch_draws.is_empty()`!).
             if self.rt_hw_enabled
                 && self.settings.rtx_production_mode != super::rtx_production::RtxProductionMode::Raster
-                && self.ui_scratch_draws.is_empty()
             {
                 let budget = match self.settings.rtx_production_mode {
                     super::rtx_production::RtxProductionMode::FullRtReference => {
