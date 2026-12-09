@@ -494,6 +494,12 @@ impl EditorApp {
         // 6b. Persist Global GameInstance Singleton & Level Streaming configuration
         let _ = self.ctx.game_instance.read().save_to_file(&saved.join("global_game_instance.json"));
         let _ = self.ctx.level_streaming.read().save_to_file(&saved.join("level_streaming.json"));
+        let _ = self
+            .ctx
+            .enhanced_input
+            .read()
+            .rebindings
+            .save_to_file(&saved.join("input_rebindings.json"));
         if let Ok(stream_state) = self.tiled_nav_mesh.stream_bridge.serialize_state() {
             let _ = write_atomic_str(&saved.join("navmesh_stream_state.json"), &stream_state);
         }
@@ -1177,6 +1183,12 @@ impl EditorApp {
                             }
                         }
                     }
+                }
+            }
+            let rebind_path = manifest.saved_dir().join("input_rebindings.json");
+            if rebind_path.is_file() {
+                if let Ok(rb) = engine_core::enhanced_input::InputRebindingProfile::load_from_file(&rebind_path) {
+                    ei_guard.rebindings = rb;
                 }
             }
         }
