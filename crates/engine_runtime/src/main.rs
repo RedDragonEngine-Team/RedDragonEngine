@@ -844,7 +844,7 @@ impl ApplicationHandler for StandaloneGame {
                                         mat.normal_texture = Some(p.to_string_lossy().to_string());
                                     }
                                 }
-                                pbr_batch.push((mname, alb_opt, norm_opt, None, None));
+                                pbr_batch.push((mname.clone(), alb_opt, norm_opt, None, None, mats.get(&mname).map_or(0, engine_render::vulkan_renderer::alpha_coverage_cutoff)));
                                 continue;
                             }
                         }
@@ -883,7 +883,7 @@ impl ApplicationHandler for StandaloneGame {
                             }
                         }
                         if alb_opt.is_some() || norm_opt.is_some() {
-                            pbr_batch.push((mname, alb_opt, norm_opt, None, None));
+                            pbr_batch.push((mname.clone(), alb_opt, norm_opt, None, None, mats.get(&mname).map_or(0, engine_render::vulkan_renderer::alpha_coverage_cutoff)));
                         }
                     }
                 }

@@ -413,14 +413,28 @@ impl VulkanMemoryManager {
             engine_assets::texture_bcn::BcnFormat::Bc4Unorm => vk::Format::BC4_UNORM_BLOCK,
             engine_assets::texture_bcn::BcnFormat::Bc5Unorm => vk::Format::BC5_UNORM_BLOCK,
         };
-        let mip_levels = tex.mips.len().max(1) as u32;
-        let total_bytes: usize = tex.mips.iter().map(|m| m.len()).sum();
+        self.create_sampled_mip_image(device, command_pool, queue, name, [tex.width, tex.height], vk_format, &tex.mips)
+    }
+
+    /// Uploads a complete CPU-generated mip chain, including uncompressed RGBA8.
+    pub(crate) unsafe fn create_sampled_mip_image(
+        &mut self,
+        device: &ash::Device,
+        command_pool: vk::CommandPool,
+        queue: vk::Queue,
+        name: &str,
+        [width, height]: [u32; 2],
+        vk_format: vk::Format,
+        mips: &[Vec<u8>],
+    ) -> Result<AllocatedImage> {
+        let mip_levels = mips.len() as u32;
+        let total_bytes: usize = mips.iter().map(|m| m.len()).sum();
         let mut flat = Vec::with_capacity(total_bytes);
-        let mut copy_regions = Vec::with_capacity(tex.mips.len());
-        for (level, mip_bytes) in tex.mips.iter().enumerate() {
+        let mut copy_regions = Vec::with_capacity(mips.len());
+        for (level, mip_bytes) in mips.iter().enumerate() {
             let offset = flat.len() as vk::DeviceSize;
             flat.extend_from_slice(mip_bytes);
-            let (mw, mh) = tex.mip_dimensions(level);
+            let (mw, mh) = ((width >> level).max(1), (height >> level).max(1));
             copy_regions.push(
                 vk::BufferImageCopy::default()
                     .buffer_offset(offset)
@@ -437,7 +451,7 @@ impl VulkanMemoryManager {
 
         let staging = self.create_host_buffer(
             device,
-            "bcn_staging",
+            "sampled_mips_staging",
             &flat,
             vk::BufferUsageFlags::TRANSFER_SRC,
         )?;
@@ -446,7 +460,7 @@ impl VulkanMemoryManager {
             &vk::ImageCreateInfo::default()
                 .image_type(vk::ImageType::TYPE_2D)
                 .format(vk_format)
-                .extent(vk::Extent3D { width: tex.width, height: tex.height, depth: 1 })
+                .extent(vk::Extent3D { width, height, depth: 1 })
                 .mip_levels(mip_levels)
                 .array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1)
@@ -523,7 +537,7 @@ impl VulkanMemoryManager {
         device.cmd_pipeline_barrier(
             cmd,
             vk::PipelineStageFlags::TRANSFER,
-            vk::PipelineStageFlags::FRAGMENT_SHADER,
+            vk::PipelineStageFlags::FRAGMENT_SHADER | vk::PipelineStageFlags::COMPUTE_SHADER,
             vk::DependencyFlags::empty(),
             &[],
             &[],

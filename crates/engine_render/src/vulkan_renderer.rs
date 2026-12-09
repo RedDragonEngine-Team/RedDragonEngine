@@ -49,7 +49,7 @@ use render_frame::UiDraw;
 pub use resource_manager::GpuMemoryStats;
 pub use scene_cache::{MaterialId, MeshId, RenderSceneCache};
 pub use textures::{
-    material_pbr_batch, MaterialPbrBatchItem, PbrTextureBatchReport, PbrTextureMapIssue,
+    alpha_coverage_cutoff, material_pbr_batch, MaterialPbrBatchItem, PbrTextureBatchReport, PbrTextureMapIssue,
 };
 use resource_manager::{AllocatedBuffer, VulkanMemoryManager};
 
@@ -342,7 +342,7 @@ pub struct VulkanRenderer {
     // Per-Material GPU PBR Textures (material_name -> (image, memory, view, descriptor_set))
     material_textures: HashMap<String, (vk::Image, vk::DeviceMemory, vk::ImageView, vk::DescriptorSet)>,
     extra_pbr_textures: Vec<(vk::Image, vk::DeviceMemory, vk::ImageView)>,
-    managed_pbr_images: HashMap<(std::path::PathBuf, u8), resource_manager::AllocatedImage>,
+    managed_pbr_images: HashMap<(std::path::PathBuf, u8, u8), resource_manager::AllocatedImage>,
 
     // Pre-rendered background and depth-mask GPU pass.
     pre_desc_layout: vk::DescriptorSetLayout,
