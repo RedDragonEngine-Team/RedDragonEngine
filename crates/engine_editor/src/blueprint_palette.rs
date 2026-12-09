@@ -156,7 +156,8 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::GetTimerElapsedTimeByHandle { .. }
         | BlueprintNodeKind::GetTimerRemainingTimeByHandle { .. }
         | BlueprintNodeKind::HasMappingContext { .. }
-        | BlueprintNodeKind::GetInputActionValue { .. } => Color32::from_rgb(56, 128, 52),
+        | BlueprintNodeKind::GetInputActionValue { .. }
+        | BlueprintNodeKind::GetActiveMappingContexts => Color32::from_rgb(56, 128, 52),
         BlueprintNodeKind::GetPlayerCharacter
         | BlueprintNodeKind::GetPlayerController
         | BlueprintNodeKind::GetGameMode
@@ -383,6 +384,10 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Enhanced Input (UE5)", "Get Input Action Value", BlueprintNodeKind::GetInputActionValue { action_name: "IA_Move".into() }),
         ("Enhanced Input (UE5)", "Rebind Input Action Key (Runtime)", BlueprintNodeKind::RebindInputAction { context_name: "IMC_BaseGameplay".into(), action_name: "IA_Jump".into(), mapping_index: 0, new_key: "KeyG".into() }),
         ("Enhanced Input (UE5)", "Inject Input For Action (Virtual/AI)", BlueprintNodeKind::InjectInputForAction { action_name: "IA_Move".into(), value: [0.0, 1.0, 0.0] }),
+        ("Enhanced Input (UE5)", "Set Input Action Sensitivity (Runtime)", BlueprintNodeKind::SetInputSensitivity { action_name: "IA_Look".into(), sensitivity: 1.0 }),
+        ("Enhanced Input (UE5)", "Set Input Action DeadZone (Runtime)", BlueprintNodeKind::SetInputDeadzone { action_name: "IA_Move".into(), deadzone: 0.15 }),
+        ("Enhanced Input (UE5)", "Reset All Input Rebindings", BlueprintNodeKind::ResetInputRebindings),
+        ("Enhanced Input (UE5)", "Get Active Mapping Contexts", BlueprintNodeKind::GetActiveMappingContexts),
         ("Variables & Data", "Get a reference to self (Self)", BlueprintNodeKind::GetSelf),
         ("Variables & Data", "Const Float", BlueprintNodeKind::ConstFloat(1.0)),
         ("Variables & Data", "Const Integer", BlueprintNodeKind::ConstInt(1)),
@@ -1184,6 +1189,10 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         GetInputActionValue { .. } => "Legge il valore corrente (Vec3, X, Y, Bool e Is Triggered) di un InputAction senza collegare un evento.",
         RebindInputAction { .. } => "Rimappa a runtime il tasto associato a un InputAction dentro un InputMappingContext senza rompere l'asset.",
         InjectInputForAction { .. } => "Inietta un valore sintetico/virtuale in un InputAction per questo frame (utile per UI touch, IA o test).",
+        SetInputSensitivity { .. } => "Imposta a runtime il moltiplicatore di sensibilità per un InputAction (menu Opzioni).",
+        SetInputDeadzone { .. } => "Imposta a runtime la soglia di DeadZone radiale per un InputAction (menu Opzioni).",
+        ResetInputRebindings => "Ripristina tutte le rimappature tasti, sensibilità e deadzone ai valori predefiniti.",
+        GetActiveMappingContexts => "Restituisce l'elenco dei Mapping Context attualmente attivi ordinati per priorità.",
         ArrayContains { .. } => "Restituisce true se l'Array contiene l'elemento indicato.",
         ArrayFind { .. } => "Restituisce l'indice della prima occorrenza dell'elemento nell'Array (-1 se assente).",
         ArrayRemoveIndex { .. } => "Rimuove l'elemento alla posizione Index dall'Array.",

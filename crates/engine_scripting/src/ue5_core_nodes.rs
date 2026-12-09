@@ -246,6 +246,28 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
+        SetInputSensitivity { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("sensitivity", "Sensitivity", Float),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        SetInputDeadzone { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("deadzone", "DeadZone", Float),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        ResetInputRebindings => (
+            vec![PinDef::new("exec_in", "", Exec)],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        GetActiveMappingContexts => (
+            vec![],
+            vec![PinDef::new("out", "Active Contexts", String)],
+        ),
 
         // ── Extended Array Utilities ──
         ArrayContains { .. } => (
@@ -404,6 +426,16 @@ pub(crate) fn eval_ue5_core_pure(
                 "is_triggered" => Some(json!(st.map(|s| s.is_triggered).unwrap_or(false))),
                 _ => Some(json!([v.x, v.y, v.z])),
             }
+        }
+        GetActiveMappingContexts => {
+            let list: Vec<String> = ctx
+                .enhanced_input
+                .read()
+                .active_contexts
+                .iter()
+                .map(|(n, p)| format!("{}(P{})", n, p))
+                .collect();
+            Some(json!(list.join(", ")))
         }
         IsTimerActiveByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
@@ -867,6 +899,31 @@ pub(crate) fn exec_ue5_core_node(
             ctx.enhanced_input
                 .write()
                 .inject_action_value(action_name.clone(), engine_core::enhanced_input::InputActionValue::Axis3D(v));
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        SetInputSensitivity { action_name, sensitivity } => {
+            let s = bp
+                .eval_data_input(id, "sensitivity", ctx)
+                .and_then(|v| v.as_f64())
+                .map(|x| x as f32)
+                .unwrap_or(*sensitivity);
+            ctx.enhanced_input.write().set_action_sensitivity(action_name, s);
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        SetInputDeadzone { action_name, deadzone } => {
+            let d = bp
+                .eval_data_input(id, "deadzone", ctx)
+                .and_then(|v| v.as_f64())
+                .map(|x| x as f32)
+                .unwrap_or(*deadzone);
+            ctx.enhanced_input.write().set_action_deadzone(action_name, d);
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        ResetInputRebindings => {
+            ctx.enhanced_input.write().reset_rebindings();
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }

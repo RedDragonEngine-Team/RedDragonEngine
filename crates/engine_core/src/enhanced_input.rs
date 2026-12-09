@@ -125,10 +125,12 @@ impl InputActionValue {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum InputKey {
-    // Keyboard
-    KeyW, KeyA, KeyS, KeyD, KeyQ, KeyE, KeyR, KeyF, KeyG, KeyC, KeyV, KeyX, KeyZ, KeyI, KeyM, KeyP, KeyT,
+    // Keyboard (Full A-Z, 0-9, Navigation, Modifiers, F1-F12)
+    KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM,
+    KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ,
     Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
-    Space, Enter, Escape, Tab, ShiftLeft, ShiftRight, ControlLeft, ControlRight, AltLeft, AltRight,
+    Space, Enter, Escape, Tab, Backspace, Delete, Insert, Home, End, PageUp, PageDown,
+    ShiftLeft, ShiftRight, ControlLeft, ControlRight, AltLeft, AltRight,
     ArrowUp, ArrowDown, ArrowLeft, ArrowRight,
     F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
     // Mouse
@@ -157,23 +159,15 @@ impl InputKey {
         let trimmed = name.trim();
         let lower = trimmed.to_ascii_lowercase();
         match lower.as_str() {
-            "w" | "keyw" => Self::KeyW,
-            "a" | "keya" => Self::KeyA,
-            "s" | "keys" => Self::KeyS,
-            "d" | "keyd" => Self::KeyD,
-            "q" | "keyq" => Self::KeyQ,
-            "e" | "keye" => Self::KeyE,
-            "r" | "keyr" => Self::KeyR,
-            "f" | "keyf" => Self::KeyF,
-            "g" | "keyg" => Self::KeyG,
-            "c" | "keyc" => Self::KeyC,
-            "v" | "keyv" => Self::KeyV,
-            "x" | "keyx" => Self::KeyX,
-            "z" | "keyz" => Self::KeyZ,
-            "i" | "keyi" => Self::KeyI,
-            "m" | "keym" => Self::KeyM,
-            "p" | "keyp" => Self::KeyP,
-            "t" | "keyt" => Self::KeyT,
+            "a" | "keya" => Self::KeyA, "b" | "keyb" => Self::KeyB, "c" | "keyc" => Self::KeyC,
+            "d" | "keyd" => Self::KeyD, "e" | "keye" => Self::KeyE, "f" | "keyf" => Self::KeyF,
+            "g" | "keyg" => Self::KeyG, "h" | "keyh" => Self::KeyH, "i" | "keyi" => Self::KeyI,
+            "j" | "keyj" => Self::KeyJ, "k" | "keyk" => Self::KeyK, "l" | "keyl" => Self::KeyL,
+            "m" | "keym" => Self::KeyM, "n" | "keyn" => Self::KeyN, "o" | "keyo" => Self::KeyO,
+            "p" | "keyp" => Self::KeyP, "q" | "keyq" => Self::KeyQ, "r" | "keyr" => Self::KeyR,
+            "s" | "keys" => Self::KeyS, "t" | "keyt" => Self::KeyT, "u" | "keyu" => Self::KeyU,
+            "v" | "keyv" => Self::KeyV, "w" | "keyw" => Self::KeyW, "x" | "keyx" => Self::KeyX,
+            "y" | "keyy" => Self::KeyY, "z" | "keyz" => Self::KeyZ,
             "0" | "digit0" => Self::Digit0,
             "1" | "digit1" => Self::Digit1,
             "2" | "digit2" => Self::Digit2,
@@ -188,6 +182,13 @@ impl InputKey {
             "enter" | "return" => Self::Enter,
             "escape" | "esc" => Self::Escape,
             "tab" => Self::Tab,
+            "backspace" => Self::Backspace,
+            "delete" | "del" => Self::Delete,
+            "insert" | "ins" => Self::Insert,
+            "home" => Self::Home,
+            "end" => Self::End,
+            "pageup" => Self::PageUp,
+            "pagedown" => Self::PageDown,
             "shift" | "shiftleft" | "lshift" => Self::ShiftLeft,
             "shiftright" | "rshift" => Self::ShiftRight,
             "ctrl" | "controlleft" | "lctrl" => Self::ControlLeft,
@@ -228,12 +229,20 @@ impl InputKey {
 
     pub fn common_key_names() -> &'static [&'static str] {
         &[
-            "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyR", "KeyF", "KeyC", "KeyV",
-            "KeyI", "KeyM", "KeyP", "Space", "ShiftLeft", "ControlLeft", "AltLeft", "Tab",
-            "Enter", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
-            "MouseLeft", "MouseRight", "MouseMiddle", "MouseAxis2D", "MouseWheel",
+            "KeyA", "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ",
+            "KeyK", "KeyL", "KeyM", "KeyN", "KeyO", "KeyP", "KeyQ", "KeyR", "KeyS", "KeyT",
+            "KeyU", "KeyV", "KeyW", "KeyX", "KeyY", "KeyZ",
+            "Digit0", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9",
+            "Space", "Enter", "Escape", "Tab", "Backspace", "Delete",
+            "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight",
+            "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+            "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+            "MouseLeft", "MouseRight", "MouseMiddle", "MouseX1", "MouseX2",
+            "MouseAxisX", "MouseAxisY", "MouseAxis2D", "MouseWheel",
             "GamepadA", "GamepadB", "GamepadX", "GamepadY", "GamepadLB", "GamepadRB",
-            "GamepadLT", "GamepadRT", "GamepadLeftStick2D", "GamepadRightStick2D",
+            "GamepadLT", "GamepadRT", "GamepadStart", "GamepadBack",
+            "GamepadDPadUp", "GamepadDPadDown", "GamepadDPadLeft", "GamepadDPadRight",
+            "GamepadLeftStick2D", "GamepadRightStick2D",
         ]
     }
 }
@@ -306,6 +315,15 @@ pub enum InputModifier {
     },
     /// Rotates horizontal 2D/3D input `(X=Right, Y=Forward)` into world XZ space using `camera_yaw_rad`.
     ToWorldSpace,
+    /// Clamps every component of the input vector to `[min, max]`.
+    Clamp {
+        min: f32,
+        max: f32,
+    },
+    /// Frame-rate-independent smoothing scale (`1 - exp(-speed * dt)`), ideal for analog look/camera.
+    Smooth {
+        speed: f32,
+    },
     /// Invokes a custom `InputModifierTrait` registered by name on `EnhancedInputSubsystem`.
     Custom {
         name: String,
@@ -385,6 +403,15 @@ impl InputModifier {
                 let wx = v.x * c + v.y * s;
                 let wz = -v.x * s + v.y * c;
                 Vec3::new(wx, v.z, wz)
+            }
+            Self::Clamp { min, max } => {
+                let lo = min.min(*max);
+                let hi = max.max(*min);
+                Vec3::new(v.x.clamp(lo, hi), v.y.clamp(lo, hi), v.z.clamp(lo, hi))
+            }
+            Self::Smooth { speed } => {
+                let alpha = (1.0 - (-speed.max(0.1) * ctx.dt.max(0.001)).exp()).clamp(0.0, 1.0);
+                v * alpha
             }
             Self::Custom { name } => {
                 if let Some(m) = custom_mods.get(name) {
@@ -479,6 +506,16 @@ pub enum InputTrigger {
     },
     ChordAction {
         chord_action: String,
+    },
+    /// Blocks this action whenever `blocked_by_action` is currently active/triggered (e.g. block Jump while Aiming).
+    ChordBlocker {
+        blocked_by_action: String,
+    },
+    /// Fires when pressed twice within `max_interval` seconds (e.g. double-tap W to dash/sprint).
+    DoubleTap {
+        max_interval: f32,
+        #[serde(default = "default_actuation")]
+        actuation_threshold: f32,
     },
     Combo {
         steps: Vec<ComboStep>,
@@ -651,6 +688,47 @@ impl InputTrigger {
                 st.was_actuated = act;
                 if chord_active && act {
                     TriggerState::Triggered
+                } else {
+                    TriggerState::None
+                }
+            }
+            Self::ChordBlocker { blocked_by_action } => {
+                let blocked = action_states
+                    .get(blocked_by_action)
+                    .map(|s| s.is_triggered || s.event == TriggerEvent::Ongoing)
+                    .unwrap_or(false);
+                let act = mag >= 0.5;
+                st.was_actuated = act;
+                if act && !blocked {
+                    TriggerState::Triggered
+                } else {
+                    TriggerState::None
+                }
+            }
+            Self::DoubleTap { max_interval, actuation_threshold } => {
+                let act = mag >= *actuation_threshold;
+                let just_pressed = act && !st.was_actuated;
+                st.was_actuated = act;
+                if st.pulse_count == 1 {
+                    st.pulse_accum += dt;
+                    if st.pulse_accum > max_interval.max(0.05) {
+                        st.pulse_count = 0;
+                        st.pulse_accum = 0.0;
+                    }
+                }
+                if just_pressed {
+                    if st.pulse_count == 1 && st.pulse_accum <= max_interval.max(0.05) {
+                        st.pulse_count = 0;
+                        st.pulse_accum = 0.0;
+                        return TriggerState::Triggered;
+                    } else {
+                        st.pulse_count = 1;
+                        st.pulse_accum = 0.0;
+                        return TriggerState::Ongoing;
+                    }
+                }
+                if st.pulse_count == 1 {
+                    TriggerState::Ongoing
                 } else {
                     TriggerState::None
                 }
@@ -874,6 +952,8 @@ pub struct EnhancedInputSubsystem {
     custom_modifiers: HashMap<String, Arc<dyn InputModifierTrait>>,
     /// Custom Rust `InputTriggerTrait` registry.
     custom_triggers: HashMap<String, Arc<dyn InputTriggerTrait>>,
+    /// Most recently pressed physical key/button (used by the UE5 IMC editor's 1-click Key Capture button).
+    pub last_pressed_key: Option<InputKey>,
 }
 
 impl Default for EnhancedInputSubsystem {
@@ -895,6 +975,7 @@ impl EnhancedInputSubsystem {
             rebindings: InputRebindingProfile::default(),
             custom_modifiers: HashMap::new(),
             custom_triggers: HashMap::new(),
+            last_pressed_key: None,
         }
     }
 
@@ -1041,10 +1122,15 @@ impl EnhancedInputSubsystem {
 
     pub fn set_digital(&mut self, key: InputKey, pressed: bool) {
         if pressed {
+            self.last_pressed_key = Some(key.clone());
             self.raw_keys.insert(key, InputActionValue::Bool(true));
         } else {
             self.raw_keys.remove(&key);
         }
+    }
+
+    pub fn take_last_pressed_key(&mut self) -> Option<InputKey> {
+        self.last_pressed_key.take()
     }
 
     pub fn set_axis_1d(&mut self, key: InputKey, val: f32) {
@@ -1241,7 +1327,7 @@ impl EnhancedInputSubsystem {
                 .map(|a| {
                     if a.triggers.iter().any(|t| matches!(t, InputTrigger::Combo { .. })) {
                         2
-                    } else if a.triggers.iter().any(|t| matches!(t, InputTrigger::ChordAction { .. })) {
+                    } else if a.triggers.iter().any(|t| matches!(t, InputTrigger::ChordAction { .. } | InputTrigger::ChordBlocker { .. })) {
                         1
                     } else {
                         0

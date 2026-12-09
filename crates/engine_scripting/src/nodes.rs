@@ -361,6 +361,10 @@ pub enum BlueprintNodeKind {
         #[serde(default)]
         value: [f32; 3],
     },
+    SetInputSensitivity { action_name: String, sensitivity: f32 },
+    SetInputDeadzone { action_name: String, deadzone: f32 },
+    ResetInputRebindings,
+    GetActiveMappingContexts,
     ArrayContains { array_var: String },
     ArrayFind { array_var: String },
     ArrayRemoveIndex { array_var: String },
