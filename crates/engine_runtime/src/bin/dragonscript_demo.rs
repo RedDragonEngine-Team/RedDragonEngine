@@ -731,6 +731,7 @@ impl PlaygroundApp {
         let mut do_reset_bp = false;
         let mut do_run_script = false;
         let mut do_sync_script = false;
+        let mut do_import_script = false;
 
         let out = self.egui_ctx.run(raw, |ctx| {
             egui::TopBottomPanel::top("ds_top").show(ctx, |ui| {
@@ -868,6 +869,9 @@ impl PlaygroundApp {
                                 if ui.button("↻ Rigenera da Blueprint").clicked() {
                                     do_sync_script = true;
                                 }
+                                if ui.button("⬇ Importa in Graph").clicked() {
+                                    do_import_script = true;
+                                }
                             });
                             if let Some(diag) = &self.script_diagnostic {
                                 ui.colored_label(
@@ -980,6 +984,23 @@ impl PlaygroundApp {
         }
         if do_sync_script {
             self.sync_script_from_active_bp();
+        }
+        if do_import_script {
+            match DragonScriptProgram::compile(&self.script_source) {
+                Ok(prog) => {
+                    self.script_diagnostic = None;
+                    let bp_id = self.active_bp_id.clone();
+                    let mut imported = prog.to_blueprint_graph(&bp_id);
+                    imported.profiler.enabled = true;
+                    self.loaded_bps.insert(bp_id.clone(), imported);
+                    self.inspector_tab = InspectorTab::VisualGraph;
+                    self.status_banner = format!("✓ Codice DragonScript importato come Visual Graph '{}'.", bp_id);
+                }
+                Err(diag) => {
+                    self.status_banner = format!("✕ Errore DragonScript riga {}:{}", diag.line, diag.column);
+                    self.script_diagnostic = Some(diag);
+                }
+            }
         }
         if do_run_script {
             match DragonScriptProgram::compile(&self.script_source) {

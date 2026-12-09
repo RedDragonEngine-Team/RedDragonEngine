@@ -201,6 +201,57 @@ pub(super) fn draw_bp_toolbar(
                         format!("⚠ {} Sandbox", graph.profiler.violations.len()),
                     );
                 }
+                if ui
+                    .selectable_label(state.show_dragonscript_drawer, "📜 DragonScript")
+                    .on_hover_text("Apri/Chiudi editor testuale DragonScript con interop bidirezionale")
+                    .clicked()
+                {
+                    state.show_dragonscript_drawer = !state.show_dragonscript_drawer;
+                    if state.show_dragonscript_drawer && state.dragonscript_code.trim().is_empty() {
+                        state.dragonscript_code = graph.export_to_dragonscript();
+                    }
+                }
+                ui.menu_button("📦 100-BP Pack", |ui| {
+                    ui.set_min_width(240.0);
+                    ui.add(egui::TextEdit::singleline(&mut state.pack_search).hint_text("Cerca nei 100 Blueprint..."));
+                    ui.separator();
+                    let pack_dir = std::path::Path::new("content/official/blueprints");
+                    let manifest_path = pack_dir.join("manifest.json");
+                    if let Ok(raw) = std::fs::read_to_string(&manifest_path) {
+                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                            if let Some(entries) = val.get("entries").and_then(|e| e.as_array()) {
+                                let q = state.pack_search.to_lowercase();
+                                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                                    for item in entries {
+                                        let id = item.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+                                        let cat = item.get("category").and_then(|v| v.as_str()).unwrap_or_default();
+                                        let file = item.get("file").and_then(|v| v.as_str()).unwrap_or_default();
+                                        if !q.is_empty()
+                                            && !id.to_lowercase().contains(&q)
+                                            && !cat.to_lowercase().contains(&q)
+                                        {
+                                            continue;
+                                        }
+                                        if ui.button(format!("{id} [{cat}]")).clicked() {
+                                            if let Ok(txt) = std::fs::read_to_string(pack_dir.join(file)) {
+                                                if let Ok(loaded) = serde_json::from_str::<BlueprintGraph>(&txt) {
+                                                    state.push_root_undo(graph);
+                                                    *graph = loaded;
+                                                    state.dragonscript_code = graph.export_to_dragonscript();
+                                                    state.switch_graph_tab(super::ActiveGraphTab::EventGraph);
+                                                    ctx.logger.info("Blueprint", format!("Loaded Official Pack Blueprint '{id}'"));
+                                                }
+                                            }
+                                            ui.close_menu();
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    } else {
+                        ui.small("Pack non trovato (esegui engine-cli bp-pack-generate).");
+                    }
+                });
 
                 let debug_lbl = state
                     .debug_object

@@ -117,6 +117,11 @@ pub struct BlueprintEditorState {
     pub marquee_start: Option<Pos2>,
     /// Currently selected Actor `(name, class_name)` in the 3D Scene / Outliner for Level Blueprint right-click actions!
     pub selected_scene_actor: Option<(String, String)>,
+    /// Built-in DragonScript textual editor drawer & Official 100-BP Pack search (§17, §18, §61).
+    pub show_dragonscript_drawer: bool,
+    pub dragonscript_code: String,
+    pub dragonscript_diag: Option<String>,
+    pub pack_search: String,
 }
 
 impl Default for BlueprintEditorState {
@@ -155,6 +160,10 @@ impl Default for BlueprintEditorState {
             selected_nodes: std::collections::HashSet::new(),
             marquee_start: None,
             selected_scene_actor: None,
+            show_dragonscript_drawer: false,
+            dragonscript_code: String::new(),
+            dragonscript_diag: None,
+            pack_search: String::new(),
         }
     }
 }
@@ -569,6 +578,62 @@ pub fn draw_blueprint_editor(
 
     // 1. TOP UE5 BLUEPRINT TOOLBAR
     draw_bp_toolbar(ui, graph, state, ctx);
+    if state.show_dragonscript_drawer {
+        ui.add_space(4.0);
+        egui::Frame::none()
+            .fill(Color32::from_rgb(18, 20, 26))
+            .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(56, 118, 178)))
+            .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+            .rounding(Rounding::same(4.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.strong("📜 DragonScript Textual Editor (Interop Blueprint 2.0)");
+                    if ui.small_button("↻ Da Blueprint").on_hover_text("Rigenera codice DragonScript dal grafo visuale").clicked() {
+                        state.dragonscript_code = graph.export_to_dragonscript();
+                        state.dragonscript_diag = None;
+                    }
+                    if ui.small_button("▶ Esegui").on_hover_text("Compila ed esegue lo script su questo Blueprint rispettando la Sandbox").clicked() {
+                        match engine_scripting::dragonscript_lang::DragonScriptProgram::compile(&state.dragonscript_code) {
+                            Ok(prog) => {
+                                state.dragonscript_diag = None;
+                                let logs = prog.execute_on_blueprint("BeginPlay", graph, ctx);
+                                ctx.logger.info("DragonScript", format!("Executed on '{}' ({} logs)", graph.name, logs.len()));
+                            }
+                            Err(d) => {
+                                state.dragonscript_diag = Some(format!("Errore riga {}:{} — {}", d.line, d.column, d.message));
+                            }
+                        }
+                    }
+                    if ui.small_button("⬇ Importa in Visual Graph").on_hover_text("Converte il codice DragonScript in nodi Blueprint (Undo-safe)").clicked() {
+                        match engine_scripting::dragonscript_lang::DragonScriptProgram::compile(&state.dragonscript_code) {
+                            Ok(prog) => {
+                                state.dragonscript_diag = None;
+                                state.push_root_undo(graph);
+                                let name = graph.name.clone();
+                                let budget = graph.execution_budget;
+                                *graph = prog.to_blueprint_graph(name);
+                                graph.execution_budget = budget;
+                                state.switch_graph_tab(ActiveGraphTab::EventGraph);
+                            }
+                            Err(d) => {
+                                state.dragonscript_diag = Some(format!("Errore riga {}:{} — {}", d.line, d.column, d.message));
+                            }
+                        }
+                    }
+                });
+                if let Some(err) = &state.dragonscript_diag {
+                    ui.colored_label(Color32::from_rgb(255, 110, 110), err);
+                }
+                egui::ScrollArea::vertical().id_salt("ue5_bp_ds_drawer").max_height(135.0).show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut state.dragonscript_code)
+                            .code_editor()
+                            .desired_rows(6)
+                            .desired_width(f32::INFINITY),
+                    );
+                });
+            });
+    }
     ui.add_space(4.0);
 
     // Responsive 3-column UE5 dimensions

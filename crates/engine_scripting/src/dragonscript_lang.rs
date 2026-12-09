@@ -572,6 +572,126 @@ impl DragonScriptProgram {
         v
     }
 
+    /// Converts compatible DragonScript declarations (`let`, `on Event { bp_set, log, spawn, emit }`)
+    /// into a real, laid-out, compiled UE5 `BlueprintGraph` (§17 visual ↔ textual interop).
+    pub fn to_blueprint_graph(&self, name: impl Into<String>) -> BlueprintGraph {
+        let mut bp = BlueprintGraph::new(name);
+        for stmt in &self.top_level {
+            if let Stmt::Let { name: var_name, value } = stmt {
+                let (pin_ty, default_val) = match value {
+                    Expr::Bool(b) => (crate::PinType::Bool, json!(*b)),
+                    Expr::Num(n) => (crate::PinType::Float, json!(*n)),
+                    Expr::Str(s) => (crate::PinType::String, json!(s)),
+                    _ => (crate::PinType::Float, json!(0.0)),
+                };
+                let mut vd = crate::BlueprintVariable::new(var_name, pin_ty);
+                vd.default_value = default_val.clone();
+                vd.category = "DragonScript".into();
+                bp.var_defs.push(vd);
+                bp.variables.insert(var_name.clone(), default_val);
+            }
+        }
+
+        let mut ev_keys: Vec<&String> = self.events.keys().collect();
+        ev_keys.sort();
+        for (row_idx, ev_name) in ev_keys.into_iter().enumerate() {
+            let y = 40.0 + row_idx as f32 * 220.0;
+            let ev_kind = match ev_name.as_str() {
+                "BeginPlay" => BlueprintNodeKind::EventBeginPlay,
+                "Tick" => BlueprintNodeKind::EventTick,
+                other => BlueprintNodeKind::EventCustom { event_name: other.to_string() },
+            };
+            let ev_node = bp.add_node(format!("Event {ev_name}"), [40.0, y], ev_kind);
+            let mut prev = ev_node;
+            let mut x = 280.0_f32;
+            if let Some(stmts) = self.events.get(ev_name) {
+                for s in stmts {
+                    if let Stmt::Expr(Expr::Call { callee, args }) = s {
+                        match callee.as_str() {
+                            "bp_set" => {
+                                if let Some(Expr::Str(vname)) = args.first() {
+                                    let set_id = bp.add_node(
+                                        format!("Set {vname}"),
+                                        [x, y],
+                                        BlueprintNodeKind::SetVariable { name: vname.clone() },
+                                    );
+                                    bp.connect(prev, "exec_out", set_id, "exec_in");
+                                    if let Some(val_expr) = args.get(1) {
+                                        let c_kind = match val_expr {
+                                            Expr::Bool(b) => Some(BlueprintNodeKind::ConstBool(*b)),
+                                            Expr::Num(n) => Some(BlueprintNodeKind::ConstFloat(*n)),
+                                            Expr::Str(s) => Some(BlueprintNodeKind::ConstString(s.clone())),
+                                            _ => None,
+                                        };
+                                        if let Some(ck) = c_kind {
+                                            let cid = bp.add_node("Value", [x - 40.0, y + 95.0], ck);
+                                            bp.connect(cid, "value", set_id, "value");
+                                        }
+                                    }
+                                    prev = set_id;
+                                    x += 230.0;
+                                }
+                            }
+                            "log" => {
+                                let msg = match args.first() {
+                                    Some(Expr::Str(s)) => s.clone(),
+                                    _ => "DragonScript Log".into(),
+                                };
+                                let log_id = bp.add_node("Print Log", [x, y], BlueprintNodeKind::PrintLog { message: msg });
+                                bp.connect(prev, "exec_out", log_id, "exec_in");
+                                prev = log_id;
+                                x += 230.0;
+                            }
+                            "spawn" => {
+                                let actor = match args.first() {
+                                    Some(Expr::Str(s)) => s.clone(),
+                                    _ => "DS_Actor".into(),
+                                };
+                                let px = match args.get(1) { Some(Expr::Num(n)) => *n as f32, _ => 0.0 };
+                                let py = match args.get(2) { Some(Expr::Num(n)) => *n as f32, _ => 0.0 };
+                                let pz = match args.get(3) { Some(Expr::Num(n)) => *n as f32, _ => 0.0 };
+                                let sp_id = bp.add_node(
+                                    format!("Spawn {actor}"),
+                                    [x, y],
+                                    BlueprintNodeKind::SpawnEntity {
+                                        name: actor,
+                                        mesh: "cube".into(),
+                                        material: "default".into(),
+                                        position: [px, py, pz],
+                                    },
+                                );
+                                bp.connect(prev, "exec_out", sp_id, "exec_in");
+                                prev = sp_id;
+                                x += 240.0;
+                            }
+                            "emit" => {
+                                if let Some(Expr::Str(ev)) = args.first() {
+                                    let call_id = bp.add_node(
+                                        format!("Call {ev}"),
+                                        [x, y],
+                                        BlueprintNodeKind::CallCustomEvent { event_name: ev.clone() },
+                                    );
+                                    bp.connect(prev, "exec_out", call_id, "exec_in");
+                                    prev = call_id;
+                                    x += 230.0;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            bp.add_comment(
+                format!("DragonScript Event: {ev_name}"),
+                [16.0, y - 30.0],
+                [(x - 10.0).max(320.0), 185.0],
+                [46, 98, 158],
+            );
+        }
+        bp.compile();
+        bp
+    }
+
     /// Executes top-level statements and (if present) `on <event_name> { ... }` against `bp` and `ctx`,
     /// strictly enforcing `bp.execution_budget` (sandbox step cap & trust permissions).
     pub fn execute_on_blueprint(
@@ -933,5 +1053,24 @@ mod tests {
         let ctx = EngineContext::new();
         prog.execute_on_blueprint("BeginPlay", &mut bp, &ctx);
         assert_eq!(bp.variables.get("Counter"), Some(&json!(5.0)));
+    }
+
+    #[test]
+    fn dragonscript_imports_into_executable_blueprint_graph() {
+        let src = r#"
+            let DoorOpen = false;
+            on BeginPlay {
+                bp_set("DoorOpen", true);
+                log("Door opened from DragonScript!");
+            }
+        "#;
+        let prog = DragonScriptProgram::compile(src).unwrap();
+        let mut bp = prog.to_blueprint_graph("BP_FromScript");
+        assert_eq!(bp.compile_report.status, crate::CompileStatus::UpToDate);
+        assert!(!bp.comments.is_empty());
+
+        let ctx = EngineContext::new();
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert_eq!(bp.variables.get("DoorOpen"), Some(&json!(true)));
     }
 }
