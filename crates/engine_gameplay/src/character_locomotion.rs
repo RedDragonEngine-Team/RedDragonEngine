@@ -837,7 +837,11 @@ impl UniversalCharacterMotor {
                         self.yaw_rad = rotate_towards_angle(self.yaw_rad, target_yaw, max_turn * air_turn_scale);
                     }
 
-                    // Select gait & max speed
+                    // Select gait & max speed.
+                    // In Tank / FirstPerson (`strafe_mode`), still allow forward sprinting when moving
+                    // aligned with the character's facing direction, while blocking sideways/backpedal sprint.
+                    let fwd_facing = Vec3::new(self.yaw_rad.sin(), 0.0, self.yaw_rad.cos());
+                    let can_sprint_here = !strafe_mode || fwd_facing.dot(wish_dir) > 0.70;
                     let mut target_spd = if is_crouched {
                         self.gait = if wish_mag > 0.05 {
                             LocomotionGait::CrouchWalk
@@ -848,7 +852,7 @@ impl UniversalCharacterMotor {
                     } else if wish_mag <= 0.05 {
                         self.gait = LocomotionGait::Idle;
                         0.0
-                    } else if intent.sprint && !strafe_mode {
+                    } else if intent.sprint && can_sprint_here {
                         self.gait = LocomotionGait::Sprint;
                         self.profile.sprint_speed_m_s
                     } else if intent.walk_toggle || wish_mag < 0.55 {

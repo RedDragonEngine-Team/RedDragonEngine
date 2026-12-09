@@ -1647,11 +1647,17 @@ impl EditorApp {
                 && self.quick_turn_remaining <= 0.01;
 
             // Classic Resident Evil Remake 180-degree Quick-Turn (`Q`)
+            let is_tank_input = self.player_ctrl.movement_mode == engine_core::settings::MovementMode::Tank;
+            let can_sprint_input = if is_tank_input {
+                raw_fwd > 0.0
+            } else {
+                raw_fwd.abs() > 0.05 || raw_right.abs() > 0.05
+            };
             let mut input = PlayerInput {
                 forward: if aiming_horror || self.quick_turn_remaining > 0.01 { 0.0 } else { raw_fwd },
                 right: if self.quick_turn_remaining > 0.01 { 0.0 } else { raw_right },
                 jump: player_can_act && !self.horror_weapon_enabled && self.keys_held.contains(&KeyCode::Space),
-                sprint: sprint_held && raw_fwd > 0.0,
+                sprint: sprint_held && can_sprint_input,
             };
             if self.quick_turn_remaining > 0.0 {
                 let step = (std::f32::consts::PI / 0.36 * dt).min(self.quick_turn_remaining);
@@ -1788,6 +1794,13 @@ impl EditorApp {
             };
             let pending_root_motion = self.character_debug.pending_root_motion_delta;
             {
+                // Single source of truth for character speeds so motor.profile can never desync
+                // from `player_ctrl.walk_speed` / `sprint_multiplier` across map loads or PIE restarts!
+                let auth_walk = self.player_ctrl.walk_speed.clamp(0.5, 30.0);
+                let auth_sprint = (auth_walk * self.player_ctrl.sprint_multiplier.clamp(1.0, 5.0)).max(auth_walk);
+                self.character_debug.profile.run_speed_m_s = auth_walk;
+                self.character_debug.profile.sprint_speed_m_s = auth_sprint;
+                self.character_debug.profile.walk_speed_m_s = (auth_walk * 0.65).max(0.4);
                 let profile = self.character_debug.profile.clone();
                 let motor = &mut self.character_debug.motor;
                 motor.profile = profile;

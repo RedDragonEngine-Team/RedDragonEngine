@@ -274,6 +274,10 @@ impl EditorApp {
             self.combat_coordinator =
                 engine_gameplay::enemy_ai::CombatCoordinator::new(self.engine_settings.max_attack_tokens.max(1));
             self.player_ctrl.apply_engine_settings(&self.engine_settings);
+            // Force a fresh Blueprint speed sync on every PIE start so stale profile speeds (4.8/7.9 m/s)
+            // can never override the character Blueprint's WalkSpeed / SprintMultiplier!
+            self.character_debug.last_synced_bp_sig = 0;
+            self.sync_character_blueprint_to_controller();
             // Sync all Rapier3D physics bodies to current World transforms before entering PIE
             {
                 let w = self.ctx.world.read();
