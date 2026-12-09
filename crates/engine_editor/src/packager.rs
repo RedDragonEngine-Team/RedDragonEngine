@@ -1112,7 +1112,7 @@ fn run_export_worker(
         if project_template == "SurvivalHorror" {
             enabled_features.push("plugin_survival_horror");
         }
-        if prerendered_bg.enabled {
+        if export_dir.join("game.prerendered_zones.json").exists() {
             enabled_features.push("plugin_prerendered_bg");
         }
         cmd.arg("--no-default-features");

@@ -504,11 +504,30 @@ impl ApplicationHandler for EditorApp {
             }
         }
 
-        if let Some(win) = &self.window {
-            win.request_redraw();
-        }
-        for ext in self.external_windows.values() {
-            ext.window.request_redraw();
+        // Smart render-on-demand vs continuous uncapped PIE (Mandato 11 P12):
+        // - During PIE/Playing or active viewport manipulation: Poll + immediate redraw (uncapped)
+        // - During static idle Editor: WaitUntil(50ms) to avoid 100% idle CPU/GPU spin while waking immediately on any input
+        let continuous_render = self.pie_active
+            || self.playing
+            || self.right_mouse_down
+            || self.middle_mouse_down
+            || self.left_mouse_down
+            || !self.keys_held.is_empty();
+        if continuous_render {
+            event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
+            if let Some(win) = &self.window {
+                win.request_redraw();
+            }
+            for ext in self.external_windows.values() {
+                ext.window.request_redraw();
+            }
+        } else {
+            event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
+                Instant::now() + std::time::Duration::from_millis(50),
+            ));
+            if let Some(win) = &self.window {
+                win.request_redraw();
+            }
         }
     }
 
@@ -1128,27 +1147,35 @@ impl ApplicationHandler for EditorApp {
                     (vp.height() * ppp).max(1.0),
                 ];
 
-                let forward = (self.camera.target - self.camera.position).normalize_or_zero();
-                let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
-                let cam_up = cam_right.cross(forward).normalize_or_zero();
-                let (vfx_alpha_mesh, vfx_add_mesh) =
-                    self.niagara.build_dual_vfx_meshes(self.camera.position, cam_right, cam_up);
-                let vfx_lights = self
-                    .niagara
-                    .vfx
-                    .collect_dynamic_lights(self.niagara_ui.timeline_time);
+                let need_3d_vfx = self.pie_active
+                    || self.playing
+                    || self.active_tab == crate::app::editor_tabs::EditorTab::Level;
+                let (vfx_alpha_mesh, vfx_add_mesh, vfx_lights) = if need_3d_vfx {
+                    let forward = (self.camera.target - self.camera.position).normalize_or_zero();
+                    let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
+                    let cam_up = cam_right.cross(forward).normalize_or_zero();
+                    let (alpha, add) =
+                        self.niagara.build_dual_vfx_meshes(self.camera.position, cam_right, cam_up);
+                    let lights = self
+                        .niagara
+                        .vfx
+                        .collect_dynamic_lights(self.niagara_ui.timeline_time);
+                    (Some(alpha), Some(add), lights)
+                } else {
+                    (None, None, Vec::new())
+                };
 
                 if let Some(r) = self.renderer.as_mut() {
                     // Sync FramePacingConfig (V-Sync, PresentMode, Frames-in-Flight) live if modified
                     if r.frame_pacing != self.frame_pacing {
                         let _ = r.set_frame_pacing(self.frame_pacing.clone());
                     }
-                    r.vfx_additive_mesh = Some(vfx_add_mesh);
+                    r.vfx_additive_mesh = vfx_add_mesh;
                     r.vfx_dynamic_lights = vfx_lights;
                     if let Err(e) = r.update_egui_textures(&full_out.textures_delta) {
                         self.ctx.logger.error("Vulkan", format!("egui texture error: {}", e));
                     }
-                    if let Err(e) = r.render_frame(&self.ctx, &self.camera, Some(phys_vp), Some(&vfx_alpha_mesh), &prims, ppp, dt) {
+                    if let Err(e) = r.render_frame(&self.ctx, &self.camera, Some(phys_vp), vfx_alpha_mesh.as_ref(), &prims, ppp, dt) {
                         self.ctx.logger.error("Vulkan", format!("render_frame error: {}", e));
                     }
                 }
@@ -1157,8 +1184,10 @@ impl ApplicationHandler for EditorApp {
                 self.ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
                 self.ctx.profiler.end_frame();
 
-                if let Some(win) = &self.window {
-                    win.request_redraw();
+                if self.pie_active || self.playing {
+                    if let Some(win) = &self.window {
+                        win.request_redraw();
+                    }
                 }
             }
             _ => {}
