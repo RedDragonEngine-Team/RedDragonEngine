@@ -597,6 +597,29 @@ impl<'a> PureEvaluation<'a> {
                 let len = self.graph.variables.get(array_var).and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
                 Some(json!(len as i64))
             }
+            BlueprintNodeKind::ArrayAddUnique { .. } => {
+                self.graph.variables.get(&format!("__arr_unique_idx_{}", src.id)).cloned().or_else(|| Some(json!(-1)))
+            }
+            BlueprintNodeKind::MapKeys { map_var } => {
+                let keys: Vec<Value> = self
+                    .graph
+                    .variables
+                    .get(map_var)
+                    .and_then(|v| v.as_object())
+                    .map(|m| m.keys().map(|k| json!(k)).collect())
+                    .unwrap_or_default();
+                Some(Value::Array(keys))
+            }
+            BlueprintNodeKind::MapValues { map_var } => {
+                let vals: Vec<Value> = self
+                    .graph
+                    .variables
+                    .get(map_var)
+                    .and_then(|v| v.as_object())
+                    .map(|m| m.values().cloned().collect())
+                    .unwrap_or_default();
+                Some(Value::Array(vals))
+            }
             BlueprintNodeKind::GetSelf => Some(json!(self.graph.name)),
             BlueprintNodeKind::GetComponentRef { component_name } => Some(json!(format!("{}.{}", self.graph.name, component_name))),
             BlueprintNodeKind::Reroute { .. } => self.eval_data_input(src.id, "in", ctx),
@@ -983,8 +1006,44 @@ impl BlueprintGraph {
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
+            BlueprintNodeKind::ArrayAddUnique { array_var } => {
+                let item = self.eval_data_input(id, "item", ctx).unwrap_or(json!(0));
+                let entry = self.variables.entry(array_var).or_insert_with(|| json!([]));
+                let out_idx: i64 = if let Some(arr) = entry.as_array_mut() {
+                    if let Some(existing) = arr.iter().position(|x| x == &item) {
+                        existing as i64
+                    } else {
+                        arr.push(item);
+                        (arr.len() - 1) as i64
+                    }
+                } else {
+                    *entry = json!([item]);
+                    0
+                };
+                self.variables.insert(format!("__arr_unique_idx_{id}"), json!(out_idx));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::ArraySetElem { array_var } => {
+                let idx = self.eval_data_input(id, "index", ctx).and_then(|v| v.as_i64()).unwrap_or(0).max(0) as usize;
+                let item = self.eval_data_input(id, "item", ctx).unwrap_or(json!(0));
+                let entry = self.variables.entry(array_var).or_insert_with(|| json!([]));
+                if !entry.is_array() {
+                    *entry = json!([]);
+                }
+                if let Some(arr) = entry.as_array_mut() {
+                    if idx >= arr.len() {
+                        arr.resize(idx + 1, Value::Null);
+                    }
+                    arr[idx] = item;
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
             BlueprintNodeKind::ArrayClear { array_var } => {
                 self.variables.insert(array_var, json!([]));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::MapClear { map_var } => {
+                self.variables.insert(map_var, json!({}));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::PrintLog { message } => {

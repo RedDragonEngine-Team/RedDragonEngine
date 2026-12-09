@@ -127,6 +127,8 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::ConstString(_)
         | BlueprintNodeKind::ConstVec3(_)
         | BlueprintNodeKind::ArrayPush { .. }
+        | BlueprintNodeKind::ArrayAddUnique { .. }
+        | BlueprintNodeKind::ArraySetElem { .. }
         | BlueprintNodeKind::ArrayGet { .. }
         | BlueprintNodeKind::ArrayLength { .. }
         | BlueprintNodeKind::ArrayClear { .. }
@@ -258,7 +260,10 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::RustMapGet { .. }
         | BlueprintNodeKind::RustMapRemove { .. }
         | BlueprintNodeKind::RustMapContainsKey { .. }
-        | BlueprintNodeKind::RustMapLen { .. } => Color32::from_rgb(112, 68, 186),
+        | BlueprintNodeKind::RustMapLen { .. }
+        | BlueprintNodeKind::MapClear { .. }
+        | BlueprintNodeKind::MapKeys { .. }
+        | BlueprintNodeKind::MapValues { .. } => Color32::from_rgb(112, 68, 186),
         BlueprintNodeKind::BitAnd
         | BlueprintNodeKind::BitOr
         | BlueprintNodeKind::BitXor
@@ -396,6 +401,8 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Variables & Data", "Const Vector3", BlueprintNodeKind::ConstVec3([0.0, 1.0, 0.0])),
         ("Variables & Data", "Increment Variable (+=)", BlueprintNodeKind::IncrementVar { name: "Score".into(), delta: 1.0 }),
         ("Arrays", "Array Add / Push", BlueprintNodeKind::ArrayPush { array_var: "Inventory".into() }),
+        ("Arrays", "Array Add Unique", BlueprintNodeKind::ArrayAddUnique { array_var: "Inventory".into() }),
+        ("Arrays", "Array Set Elem", BlueprintNodeKind::ArraySetElem { array_var: "Inventory".into() }),
         ("Arrays", "Array Get (Index)", BlueprintNodeKind::ArrayGet { array_var: "Inventory".into() }),
         ("Arrays", "Array Length", BlueprintNodeKind::ArrayLength { array_var: "Inventory".into() }),
         ("Arrays", "Array Clear", BlueprintNodeKind::ArrayClear { array_var: "Inventory".into() }),
@@ -403,6 +410,14 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Arrays", "Array Find (Index)", BlueprintNodeKind::ArrayFind { array_var: "Inventory".into() }),
         ("Arrays", "Array Remove Index", BlueprintNodeKind::ArrayRemoveIndex { array_var: "Inventory".into() }),
         ("Arrays", "Array Last Index", BlueprintNodeKind::ArrayLastIndex { array_var: "Inventory".into() }),
+        ("Maps", "Map Add / Insert", BlueprintNodeKind::RustMapInsert { map_var: "StatsMap".into() }),
+        ("Maps", "Map Find / Get", BlueprintNodeKind::RustMapGet { map_var: "StatsMap".into() }),
+        ("Maps", "Map Remove", BlueprintNodeKind::RustMapRemove { map_var: "StatsMap".into() }),
+        ("Maps", "Map Contains Key", BlueprintNodeKind::RustMapContainsKey { map_var: "StatsMap".into() }),
+        ("Maps", "Map Length", BlueprintNodeKind::RustMapLen { map_var: "StatsMap".into() }),
+        ("Maps", "Map Keys", BlueprintNodeKind::MapKeys { map_var: "StatsMap".into() }),
+        ("Maps", "Map Values", BlueprintNodeKind::MapValues { map_var: "StatsMap".into() }),
+        ("Maps", "Map Clear", BlueprintNodeKind::MapClear { map_var: "StatsMap".into() }),
         ("Math", "Add (A + B)", BlueprintNodeKind::MathAdd),
         ("Math", "Subtract (A - B)", BlueprintNodeKind::MathSub),
         ("Math", "Multiply (A * B)", BlueprintNodeKind::MathMul),
@@ -808,9 +823,14 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         SetVariable { .. } => "Assegna un nuovo valore alla variabile selezionata.",
         IncrementVar { .. } => "Incrementa una variabile numerica del delta indicato (+=).",
         ArrayPush { .. } => "Aggiunge un elemento in coda a un Vec / Array.",
+        ArrayAddUnique { .. } => "Aggiunge un elemento all'Array/Set solo se non è già presente, restituendo l'indice.",
+        ArraySetElem { .. } => "Sovrascrive l'elemento all'indice specificato nell'Array (ridimensiona se necessario).",
         ArrayGet { .. } => "Legge l'elemento di un Vec / Array all'indice specificato.",
         ArrayLength { .. } => "Restituisce il numero totale di elementi presenti nell'Array.",
         ArrayClear { .. } => "Svuota completamente tutti gli elementi dell'Array.",
+        MapClear { .. } => "Svuota completamente tutte le coppie chiave-valore della Map.",
+        MapKeys { .. } => "Restituisce un Array contenente tutte le chiavi della Map.",
+        MapValues { .. } => "Restituisce un Array contenente tutti i valori della Map.",
 
         // Math, Logic, Vec3, String
         MathAdd => "Somma due numeri (A + B).",

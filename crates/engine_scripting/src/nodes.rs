@@ -165,9 +165,14 @@ pub enum BlueprintNodeKind {
     GetComponentRef { component_name: String },
     IncrementVar { name: String, delta: f64 },
     ArrayPush { array_var: String },
+    ArrayAddUnique { array_var: String },
+    ArraySetElem { array_var: String },
     ArrayGet { array_var: String },
     ArrayLength { array_var: String },
     ArrayClear { array_var: String },
+    MapClear { map_var: String },
+    MapKeys { map_var: String },
+    MapValues { map_var: String },
 
     // Math, Logic, Vector3 & String
     MathAdd,
@@ -1017,6 +1022,24 @@ impl BlueprintNodeKind {
                 ],
                 vec![PinDef::new("exec_out", "Out", Exec)],
             ),
+            Self::ArrayAddUnique { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("item", "Item", Any),
+                ],
+                vec![
+                    PinDef::new("exec_out", "Out", Exec),
+                    PinDef::new("index", "Index", Int),
+                ],
+            ),
+            Self::ArraySetElem { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("index", "Index", Int),
+                    PinDef::new("item", "Item", Any),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
             Self::ArrayGet { .. } => (
                 vec![PinDef::new("index", "Index", Int)],
                 vec![PinDef::new("out", "Item", Any)],
@@ -1025,9 +1048,17 @@ impl BlueprintNodeKind {
                 vec![],
                 vec![PinDef::new("out", "Length", Int)],
             ),
-            Self::ArrayClear { .. } => (
+            Self::ArrayClear { .. } | Self::MapClear { .. } => (
                 vec![PinDef::new("exec_in", "In", Exec)],
                 vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::MapKeys { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Keys", Any)],
+            ),
+            Self::MapValues { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Values", Any)],
             ),
             Self::MathAdd
             | Self::MathSub

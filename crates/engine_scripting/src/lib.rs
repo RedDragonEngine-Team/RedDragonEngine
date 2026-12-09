@@ -79,6 +79,10 @@ impl VariableContainer {
     }
 }
 
+fn default_map_value_type() -> PinType {
+    PinType::Float
+}
+
 /// UE5 Typed Variable Definition (shown in "My Blueprint -> Variables" & Structure Editor).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlueprintVariable {
@@ -90,6 +94,12 @@ pub struct BlueprintVariable {
     /// Concrete target type for References, Structs, Enums, and Interfaces (e.g. `"BP_ZombieEnemy"`, `"Actor"`, `"F_ItemData"`, `"E_NavigationArea"`, `"BPI_Interactable"`).
     #[serde(default)]
     pub subtype: String,
+    /// Value PinType when `container == VariableContainer::Map` (Key type is `var_type`).
+    #[serde(default = "default_map_value_type")]
+    pub map_value_type: PinType,
+    /// Value subtype when `container == VariableContainer::Map`.
+    #[serde(default)]
+    pub map_value_subtype: String,
     pub default_value: Value,
     pub category: String,
     /// UE5 "Eye" icon: exposes this variable in the Level Details panel per instance.
@@ -162,6 +172,8 @@ impl BlueprintVariable {
             var_type,
             container: VariableContainer::Single,
             subtype,
+            map_value_type: PinType::Float,
+            map_value_subtype: String::new(),
             default_value: Self::default_value_for(var_type),
             category: "Default".into(),
             instance_editable: true,
