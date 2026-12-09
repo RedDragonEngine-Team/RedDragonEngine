@@ -114,8 +114,9 @@ impl VulkanRenderer {
         let to_transfer = image_barrier
             .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
             .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-            .src_access_mask(vk::AccessFlags::MEMORY_WRITE)
             .dst_access_mask(vk::AccessFlags::TRANSFER_READ);
+        // The render pass's outgoing dependency makes its attachment writes available
+        // before the final layout transition. There are no writes in PRESENT_SRC_KHR.
         self.device.cmd_pipeline_barrier(
             cmd, vk::PipelineStageFlags::ALL_COMMANDS, vk::PipelineStageFlags::TRANSFER,
             vk::DependencyFlags::empty(), &[], &[], &[to_transfer],
