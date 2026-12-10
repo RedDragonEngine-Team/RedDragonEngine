@@ -1,0 +1,98 @@
+[
+  {
+    "id": "NeutralStudio",
+    "label": "Neutral PBR Studio",
+    "relative_path": "hdri/neutral_studio.hdr",
+    "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+    "license": "CC0-1.0",
+    "width": 256,
+    "height": 128,
+    "dynamic_range_stops": 8.999756,
+    "peak_luminance": 40.95308,
+    "fnv1a_checksum_hex": "9373e383a7005c17"
+  },
+  {
+    "id": "OutdoorDaylight",
+    "label": "Outdoor Daylight",
+    "relative_path": "hdri/outdoor_daylight.hdr",
+    "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+    "license": "CC0-1.0",
+    "width": 256,
+    "height": 128,
+    "dynamic_range_stops": 9.932538,
+    "peak_luminance": 114.75161,
+    "fnv1a_checksum_hex": "29b2e5de39d32f13"
+  },
+  {
+    "id": "MediterraneanDaylight",
+    "label": "Mediterranean Daylight",
+    "relative_path": "hdri/mediterranean_daylight.hdr",
+    "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+    "license": "CC0-1.0",
+    "width": 256,
+    "height": 128,
+    "dynamic_range_stops": 9.932205,
+    "peak_luminance": 114.7252,
+    "fnv1a_checksum_hex": "6f85111c90e4d42f"
+  },
+  {
+    "id": "GoldenHour",
+    "label": "Golden Hour",
+    "relative_path": "hdri/golden_hour.hdr",
+    "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+    "license": "CC0-1.0",
+    "width": 256,
+    "height": 128,
+    "dynamic_range_stops": 8.876859,
+    "peak_luminance": 57.69018,
+    "fnv1a_checksum_hex": "52713eaa436b105a"
+  },
+  {
+    "id": "Overcast",
+    "label": "Overcast",
+    "relative_path": "hdri/overcast.hdr",
+    "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+    "license": "CC0-1.0",
+    "width": 256,
+    "height": 128,
+    "dynamic_range_stops": 2.2309914,
+    "peak_luminance": 0.848411,
+    "fnv1a_checksum_hex": "df834d864ab8103d"
+  },
+  {
+    "id": "Night",
+    "label": "Night",
+    "relative_path": "hdri/night.hdr",
+    "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+    "license": "CC0-1.0",
+    "width": 256,
+    "height": 128,
+    "dynamic_range_stops": 9.25267,
+    "peak_luminance": 7.496192,
+    "fnv1a_checksum_hex": "2cd74847fb9d1225"
+  },
+  {
+    "id": "InteriorStudio",
+    "label": "Interior Studio",
+    "relative_path": "hdri/interior_studio.hdr",
+    "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+    "license": "CC0-1.0",
+    "width": 256,
+    "height": 128,
+    "dynamic_range_stops": 7.244267,
+    "peak_luminance": 15.587217,
+    "fnv1a_checksum_hex": "485d5267e4accf59"
+  },
+  {
+    "id": "IndustrialInterior",
+    "label": "Industrial Interior",
+    "relative_path": "hdri/industrial_interior.hdr",
+    "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+    "license": "CC0-1.0",
+    "width": 256,
+    "height": 128,
+    "dynamic_range_stops": 8.803424,
+    "peak_luminance": 30.647396,
+    "fnv1a_checksum_hex": "5327b11e4c0f17c1"
+  }
+]

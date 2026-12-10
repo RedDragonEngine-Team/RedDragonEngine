@@ -2113,8 +2113,9 @@ impl PersistentRtxEngine {
             srgb_to_lin(settings.sun_color[2]),
         ]);
         let sun_int = sun_int_world.unwrap_or(settings.sun_intensity);
-        let mut flags = 32u32 | 4u32; // IBL + Shadows
-        if settings.gi_enabled { flags |= 1; }
+        let mut flags = 4u32; // Shadows
+        if settings.gi_intensity > 0.001 { flags |= 32; } // IBL only when sky/environment intensity > 0 (zero artificial dark-room floor!)
+        if settings.gi_enabled && settings.gi_intensity > 0.001 { flags |= 1; }
         if settings.ssr_enabled || settings.rt_enabled { flags |= 2; }
         if settings.contact_shadows_enabled { flags |= 8; }
         if temporal_enabled { flags |= 16; }
@@ -2127,7 +2128,7 @@ impl PersistentRtxEngine {
             prev_view_proj: prev_vp.to_cols_array_2d(),
             sun_dir_int: [sun_dir.x, sun_dir.y, sun_dir.z, sun_int],
             sun_col_rad: [sun_lin[0], sun_lin[1], sun_lin[2], 0.026],
-            sky_col_gi: [srgb_to_lin(settings.sky_color[0]), srgb_to_lin(settings.sky_color[1]), srgb_to_lin(settings.sky_color[2]), settings.gi_intensity.max(0.45)],
+            sky_col_gi: [srgb_to_lin(settings.sky_color[0]), srgb_to_lin(settings.sky_color[1]), srgb_to_lin(settings.sky_color[2]), settings.gi_intensity.max(0.0)],
             ground_col_ao: [srgb_to_lin(settings.ground_bounce_color[0]), srgb_to_lin(settings.ground_bounce_color[1]), srgb_to_lin(settings.ground_bounce_color[2]), 0.82],
             area_pos_rad,
             area_col_int,
