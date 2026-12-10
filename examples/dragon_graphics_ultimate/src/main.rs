@@ -41,6 +41,7 @@ use winit::window::{Window, WindowId};
 
 mod visual_fidelity;
 mod geometry_benchmark;
+mod production_slices;
 
 const ENVIRONMENTS: [&str; 20] = [
     "1. Survival Horror Corridor",
@@ -1043,6 +1044,7 @@ struct ShowcaseApp {
     mandato22_04_denoise_motion: Option<bool>,
     mandato30_offscreen_mode: bool,
     mandato31_mode: bool,
+    mandato32_command: Option<String>,
     mandato21_fixture_result: Option<anyhow::Result<()>>,
     benchmark_gpu_done: bool,
 }
@@ -1103,6 +1105,7 @@ impl ShowcaseApp {
             mandato22_04_denoise_motion,
             mandato30_offscreen_mode,
             mandato31_mode,
+            mandato32_command: None,
             mandato21_fixture_result: None,
             benchmark_gpu_done: false,
         }
@@ -3041,6 +3044,64 @@ impl ShowcaseApp {
         Ok(())
     }
 
+    /// Mandato 32 Fase B: Build, render & audit the 3 Professional Vertical Slices
+    /// (Photorealistic Furnished Apartment, Automotive Showroom, Character Portrait Studio)
+    /// using real CC0 Poly Haven & Khronos glTF 2.0 assets + real 2K PBR texture sets.
+    fn run_mandato32_vertical_slices(&mut self, tag: &str) -> anyhow::Result<()> {
+        let out_dir = PathBuf::from("docs/benchmarks/mandato32");
+        let shots_dir = out_dir.join("vertical_slices");
+        std::fs::create_dir_all(&shots_dir)?;
+
+        let mut manifests = Vec::new();
+        for slice_idx in 0..3usize {
+            let mut cam = Camera::default();
+            let (slug, manifest) = match slice_idx {
+                0 => ("01_apartment", production_slices::build_vertical_slice_apartment(&self.ctx, &mut cam)),
+                1 => ("02_automotive", production_slices::build_vertical_slice_automotive(&self.ctx, &mut cam)),
+                _ => ("03_character_portrait", production_slices::build_vertical_slice_character_studio(&self.ctx, &mut cam)),
+            };
+            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+            r.settings.tone_mapper = ToneMapperKind::AgX;
+            r.settings.exposure = 1.05;
+
+            let p_raster = shots_dir.join(format!("{slug}_{tag}_raster_1080p.png"));
+            let m_ras = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 1920, 1080, 4, 8, Some(&p_raster))?;
+
+            let mut rtx_gpu_ms = 0.0f64;
+            if r.rt_hw_enabled {
+                let p_rtx = shots_dir.join(format!("{slug}_{tag}_rtx_1080p.png"));
+                r.reset_rtx_temporal_history();
+                let mut last = None;
+                for f in 0..24 {
+                    let save = if f == 23 { Some(p_rtx.as_path()) } else { None };
+                    last = Some(r.render_production_rtx_frame(&self.ctx, &cam, 1920, 1080, RayBudgetPreset::Balanced, true, false, save)?);
+                }
+                if let Some(lm) = last {
+                    rtx_gpu_ms = lm.gpu_total_ms;
+                }
+            }
+            manifests.push(json!({
+                "slug": slug,
+                "tag": tag,
+                "raster_1080p_avg_gpu_ms": m_ras.avg_gpu_ms,
+                "raster_1080p_fps": m_ras.effective_gpu_fps,
+                "raster_submitted_tris": m_ras.triangles_submitted,
+                "raster_draw_calls": m_ras.draw_calls,
+                "rtx_1080p_gpu_ms": rtx_gpu_ms,
+                "manifest": manifest,
+            }));
+        }
+        let report = json!({
+            "mandato": "MANDATO_32_FASE_B_VERTICAL_SLICES",
+            "tag": tag,
+            "slices": manifests,
+        });
+        std::fs::write(out_dir.join(format!("vertical_slices_{tag}_manifest.json")), serde_json::to_string_pretty(&report)?)?;
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        Ok(())
+    }
+
     fn run_mandato21_part4_recovery_suite(&mut self) -> anyhow::Result<()> {
         let Some(r) = self.renderer.as_mut() else {
             return Ok(());
@@ -4608,6 +4669,15 @@ impl ApplicationHandler for ShowcaseApp {
         if let Some(run) = self.visual_fidelity.take() {
             self.mandato21_fixture_result = Some(run.execute(self));
             event_loop.exit();
+        } else if let Some(cmd) = self.mandato32_command.clone().filter(|_| !self.benchmark_gpu_done) {
+            self.benchmark_gpu_done = true;
+            let res = match cmd.as_str() {
+                "vertical_slices_baseline" => self.run_mandato32_vertical_slices("baseline"),
+                "vertical_slices_improved" => self.run_mandato32_vertical_slices("improved"),
+                _ => self.run_mandato32_vertical_slices("baseline"),
+            };
+            self.mandato21_fixture_result = Some(res);
+            event_loop.exit();
         } else if self.mandato31_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
             self.mandato21_fixture_result = Some(self.run_mandato31_aaa_certification_suite());
@@ -4810,15 +4880,23 @@ fn main() -> anyhow::Result<()> {
     };
     let mandato30_offscreen = args.iter().any(|a| a == "--benchmark-offscreen" || a == "--mandato30");
     let mandato31 = args.iter().any(|a| a == "--benchmark-mandato31" || a == "--mandato31");
+    let mandato32_cmd = if args.iter().any(|a| a == "--vertical-slices-mandato32") {
+        Some("vertical_slices_baseline".to_string())
+    } else if args.iter().any(|a| a == "--vertical-slices-mandato32-improved") {
+        Some("vertical_slices_improved".to_string())
+    } else {
+        None
+    };
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog, mandato22_03_rtx_fog, mandato22_04_denoise_motion, mandato30_offscreen, mandato31);
+    app.mandato32_command = mandato32_cmd.clone();
     let visual_fidelity = args.iter().position(|arg| arg == "--mandato23");
     if let Some(index) = visual_fidelity {
         app.visual_fidelity = Some(visual_fidelity::Run::parse(&args[index + 1..], startup)?);
     }
     event_loop.run_app(&mut app)?;
-    if mandato31 || mandato30_offscreen || alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog || mandato22_04_denoise_motion.is_some() || visual_fidelity.is_some() {
+    if mandato32_cmd.is_some() || mandato31 || mandato30_offscreen || alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog || mandato22_04_denoise_motion.is_some() || visual_fidelity.is_some() {
         app.mandato21_fixture_result
             .ok_or_else(|| anyhow::anyhow!("Mandato fixture did not run"))??;
     }
