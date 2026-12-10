@@ -187,5 +187,60 @@
         "horizontal_distance_m": 0.667700372368064
       }
     }
+  },
+  "final_ground_and_crown_retest": {
+    "before": {
+      "window": {
+        "minimized": false,
+        "monitor": "\\\\.\\DISPLAY2",
+        "placement": {
+          "requested": "\\\\.\\DISPLAY2",
+          "actual": "\\\\.\\DISPLAY2",
+          "vscode_found": true
+        },
+        "executable_sha256": "849E8137DC9A82AE3D0DABBCCD5D37551A15083BDC0AC40D57A4AE502CFEE5E7",
+        "different_images": 4
+      },
+      "frame_sha256": {
+        "noce-attraversamento": "d5bbc8d41e9e5d1f2f36efb8397ea2487c2ca8bca90a4d5134257e09beebedcd",
+        "noce-colonna": "34fecf1445add8ca3e26bb2a6991619ee1dc140a9c66bb1935b026ced161f046",
+        "noce-fronte-nord": "b1264facb0e60fea0014a7d419fe39b43e49fc32405d1354693396b452abcc0e",
+        "noce-contesto": "bd0184400084ada33e3e93fa1e95a2f2a7bcfbf659375d76787bbf7286b523f8"
+      }
+    },
+    "after": {
+      "window": {
+        "minimized": false,
+        "monitor": "\\\\.\\DISPLAY2",
+        "placement": {
+          "requested": "\\\\.\\DISPLAY2",
+          "actual": "\\\\.\\DISPLAY2",
+          "vscode_found": true
+        },
+        "executable_sha256": "849E8137DC9A82AE3D0DABBCCD5D37551A15083BDC0AC40D57A4AE502CFEE5E7",
+        "different_images": 4
+      },
+      "frame_sha256": {
+        "noce-attraversamento": "03b95ff40ab6e6266707ac0959fd70ca521674e244b3a3c89d57316a8f032729",
+        "noce-colonna": "43283d68fa98ae4daaa9b27eee5aa8c5eaa9bd42fbcaabd7bf48f14e41d968da",
+        "noce-fronte-nord": "03761087f6e963c9796cd1d97f522a6e4798485dc1f915aa0d529baafe16f4a0",
+        "noce-contesto": "09562f10dfe32a40f60f1f30d4661ea7c5fbe4350e81592486b17de7610fc222"
+      },
+      "player_motion": {
+        "actor": "Remy_Player",
+        "before": [
+          -3.5,
+          0.007196903228759766,
+          1.9998283386230469
+        ],
+        "after": [
+          -3.7501935958862305,
+          0.020432710647583008,
+          1.3455710411071777
+        ],
+        "input": "KeyW",
+        "horizontal_distance_m": 0.7004637369452118
+      }
+    }
   }
 }
