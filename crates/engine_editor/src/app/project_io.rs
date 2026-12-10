@@ -497,8 +497,9 @@ impl EditorApp {
         let mat_count = {
             let mats = self.ctx.materials.read();
             let list = mats.list();
+            let project_root = self.current_project.project_dir();
             for m in &list {
-                if let Ok(txt) = serde_json::to_string_pretty(m) {
+                if let Ok(txt) = serde_json::to_string_pretty(&m.with_project_relative_textures(&project_root)) {
                     let _ = write_atomic_str(&mat_dir.join(format!("{}.mat.json", m.name)), &txt);
                 }
             }
@@ -509,7 +510,7 @@ impl EditorApp {
         let physics_assets = self.current_project.content_dir().join("Physics");
         if std::fs::create_dir_all(&physics_assets).is_ok() {
             if let Ok(txt) = self.physics.material_interactions.to_json() {
-                let _ = write_atomic_str(&physics_assets.join("MaterialInteractions.json"), &txt);
+                let _ = write_atomic_str(&physics_assets.join(engine_physics::materials::MaterialInteractionMatrix::PROJECT_FILENAME), &txt);
             }
         }
 
@@ -669,17 +670,9 @@ impl EditorApp {
             r.settings = RenderSettings::default();
         }
 
-        let interaction_asset = manifest
-            .content_dir()
-            .join("Physics")
-            .join("MaterialInteractions.json");
-        if let Ok(text) = std::fs::read_to_string(&interaction_asset) {
-            if let Err(error) = self.physics.material_interactions.merge_json(&text) {
-                self.ctx.logger.error(
-                    "Physics",
-                    format!("Invalid material interaction asset {}: {}", interaction_asset.display(), error),
-                );
-            }
+        let physics_dir = manifest.content_dir().join("Physics");
+        if let Err(error) = self.physics.material_interactions.load_project_contacts(&physics_dir) {
+            self.ctx.logger.error("Physics", format!("Invalid contact material asset in {}: {error}", physics_dir.display()));
         }
 
         // 1. Load 3D World
@@ -807,7 +800,15 @@ impl EditorApp {
                         let resolve_tex = |opt: &mut Option<String>| {
                             if let Some(tex) = opt.clone() {
                                 let p = std::path::Path::new(&tex);
+                                if p.is_relative() && proj_dir.join(p).is_file() {
+                                    *opt = Some(proj_dir.join(p).to_string_lossy().into_owned());
+                                    return;
+                                }
                                 if !p.exists() {
+                                    if let Some(resolved) = engine_core::material_packs::resolve_engine_texture(p) {
+                                        *opt = Some(resolved.to_string_lossy().into_owned());
+                                        return;
+                                    }
                                     if let Some(fname) = p.file_name() {
                                         let cand = proj_dir.join("Content").join("Textures").join(fname);
                                         if cand.exists() {
@@ -1961,15 +1962,12 @@ impl EditorApp {
             self.camera.target = Vec3::new(3.8, 2.7, 4.5);
         }
 
-        // Upload every material's saved PBR texture maps in parallel (rayon + single GPU stall!)
+        // The renderer uploads saved PBR maps when a mesh using the material enters the scene.
         if let Some(r) = self.renderer.as_mut() {
             let batch = engine_render::vulkan_renderer::material_pbr_batch(
                 self.ctx.materials.read().list(),
             );
-            let _ = r.load_material_pbr_maps_batch_with_project_root(
-                &batch,
-                Some(&manifest.project_dir()),
-            );
+            r.queue_scene_material_maps(batch, Some(&manifest.project_dir()));
         }
 
         // 5b. Load saved MetaSound Audio Middleware patches if present

@@ -338,6 +338,36 @@ impl Default for MaterialInteractionMatrix {
 }
 
 impl MaterialInteractionMatrix {
+    /// Dedicated contact asset. Older projects shared a filename with gameplay surface effects.
+    pub const PROJECT_FILENAME: &'static str = "ContactMaterialInteractions.json";
+
+    pub fn load_project_contacts(&mut self, physics_dir: &std::path::Path) -> std::io::Result<()> {
+        let current = physics_dir.join(Self::PROJECT_FILENAME);
+        match std::fs::read_to_string(&current) {
+            Ok(text) => return self.merge_json(&text).map_err(std::io::Error::from),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let legacy = match std::fs::read_to_string(physics_dir.join("MaterialInteractions.json")) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let value: serde_json::Value = serde_json::from_str(&legacy)?;
+        if value.get("overrides").and_then(|entries| entries.as_array()).is_some_and(|entries| {
+            !entries.is_empty() && entries.iter().all(|entry| {
+                entry.get("surface_a").is_some_and(|v| v.is_string())
+                    && entry.get("surface_b").is_some_and(|v| v.is_string())
+                    && entry.get("material_a").is_none()
+                    && entry.get("material_b").is_none()
+                    && entry.get("interaction").is_none()
+            })
+        }) {
+            return Ok(());
+        }
+        self.merge_json(&legacy).map_err(std::io::Error::from)
+    }
+
     fn canonical(a: MaterialKind, b: MaterialKind) -> (MaterialKind, MaterialKind) {
         if (a as u32) <= (b as u32) { (a, b) } else { (b, a) }
     }
@@ -486,6 +516,36 @@ pub fn compute_compound_mass_and_com(parts: &[(Vec3, f32)]) -> (f32, Vec3) {
 mod tests {
     use super::{MaterialInteractionMatrix, MaterialKind, PhysicalMaterial};
     use crate::material_physics::{FractureModel, MaterialMechanics};
+
+    #[test]
+    fn project_contact_assets_coexist_with_gameplay_surface_rules() {
+        let dir = std::env::temp_dir().join(format!("contact-assets-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let legacy = dir.join("MaterialInteractions.json");
+        let current = dir.join(MaterialInteractionMatrix::PROJECT_FILENAME);
+        let gameplay = r#"{"overrides":[{"surface_a":"Metal","surface_b":"Flesh","damage_multiplier":1.18}]}"#;
+        std::fs::write(&legacy, gameplay).unwrap();
+        let mut matrix = MaterialInteractionMatrix::default();
+        matrix.load_project_contacts(&dir).unwrap();
+        let mut rule = matrix.resolve(MaterialKind::Steel, MaterialKind::Glass);
+        rule.static_friction = 0.123;
+        matrix.set_override(MaterialKind::Steel, MaterialKind::Glass, rule);
+        let contact = matrix.to_json().unwrap();
+        std::fs::write(&current, &contact).unwrap();
+        let mut loaded = MaterialInteractionMatrix::default();
+        loaded.load_project_contacts(&dir).unwrap();
+        assert_eq!(loaded.resolve(MaterialKind::Steel, MaterialKind::Glass).static_friction, 0.123);
+        assert_eq!(std::fs::read_to_string(&legacy).unwrap(), gameplay);
+        std::fs::remove_file(&current).unwrap();
+        std::fs::write(&legacy, contact).unwrap();
+        let mut migrated = MaterialInteractionMatrix::default();
+        migrated.load_project_contacts(&dir).unwrap();
+        assert_eq!(migrated.resolve(MaterialKind::Steel, MaterialKind::Glass).static_friction, 0.123);
+        std::fs::write(&legacy, r#"{"overrides":[{"material_a":"Steel"}]}"#).unwrap();
+        assert!(migrated.load_project_contacts(&dir).is_err());
+        std::fs::remove_file(&legacy).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn paper_copper_and_soft_plastic_have_distinct_physical_profiles() {
