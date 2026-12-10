@@ -20,6 +20,8 @@ pub(super) struct Run {
     pub(super) size: PhysicalSize<u32>,
     measured_frames: usize,
     motion: bool,
+    temporal: bool,
+    geometry: Option<super::geometry_benchmark::Case>,
 }
 
 impl Run {
@@ -27,10 +29,12 @@ impl Run {
         let [output, width, height, frames, options @ ..] = args else {
             anyhow::bail!("Usage: --mandato23 OUTPUT WIDTH HEIGHT MEASURED_FRAMES [motion]");
         };
-        let motion = match options {
-            [] => false,
-            [flag] if flag == "motion" => true,
-            _ => anyhow::bail!("Expected at most one optional argument: motion"),
+        let (motion, geometry) = match options {
+            [] => (false, None),
+            [flag] if flag == "temporal" => (false, None),
+            [flag] if flag == "motion" => (true, None),
+            [flag, count, layout] if flag == "geometry" => (false, Some(super::geometry_benchmark::Case::parse(count, layout)?)),
+            _ => anyhow::bail!("Expected motion, temporal, or geometry TRIANGLES aggregate|separate|instanced"),
         };
         let size = PhysicalSize::new(width.parse()?, height.parse()?);
         ensure!(size.width > 0 && size.height > 0, "Invalid render extent");
@@ -40,6 +44,8 @@ impl Run {
             size,
             measured_frames: frames.parse()?,
             motion,
+            temporal: matches!(options, [flag] if flag == "temporal"),
+            geometry,
         })
     }
 
@@ -57,16 +63,22 @@ impl Run {
             self.size.height
         );
         std::fs::create_dir_all(&self.output)?;
+        if self.temporal {
+            return self.capture_temporal(renderer, &app.ctx, &mut app.camera);
+        }
         let base_settings = renderer.settings.clone();
         let mut scenes = Vec::new();
         let mut first_present_ms = None;
         let mut textured_materials = None;
-        for (index, name) in [
+        let scene_list: &[(usize, &str)] = if self.geometry.is_some() {
+            &[(0, "geometry_scalability")]
+        } else { &[
             (0, "survival_horror_corridor"),
             (10, "pbr_material_studio"),
             (13, "cornell_box"),
             (3, "palermo_showcase_street"),
-        ] {
+        ] };
+        for &(index, name) in scene_list {
             let load_started = std::time::Instant::now();
             if index == 10 {
                 let catalog = generate_and_register_official_20_pbr_materials(
@@ -90,7 +102,11 @@ impl Run {
                     "unresolved_texture_paths": upload.fallback_maps.len()
                 }));
             }
-            build_environment(&app.ctx, index, &mut app.camera);
+            if let Some(case) = &self.geometry {
+                case.install(&app.ctx, &mut app.camera);
+            } else {
+                build_environment(&app.ctx, index, &mut app.camera);
+            }
             renderer.settings = base_settings.clone();
             LightingEnvironmentPreset::NeutralPbrStudio.apply_to(&mut renderer.settings);
             renderer.settings.auto_exposure = false;
@@ -203,7 +219,8 @@ impl Run {
                 *value /= count;
             }
             Some(json!({
-                "scene": "palermo_showcase_street",
+                "scene": scene_list.last().map(|(_, name)| name),
+                "geometry_case": self.geometry.as_ref().map(|case| json!({"layout": case.layout, "input_triangles": case.triangles})),
                 "camera_motion": true,
                 "warmup_frames": WARMUP,
                 "measured_frames": frames.len(),
@@ -308,6 +325,83 @@ impl Run {
         }))
     }
 
+    fn capture_temporal(&self, renderer: &mut VulkanRenderer, ctx: &EngineContext, camera: &mut Camera) -> Result<()> {
+        use engine_render::view_mode::RasterAa;
+        build_environment(ctx, 3, camera);
+        let start = camera.clone();
+        let mut moving = Entity::new("Temporal moving instance").with_mesh("cube", "lab_red");
+        moving.transform.position = camera.position + (camera.target-camera.position).normalize()*5.0;
+        moving.transform.scale = Vec3::new(0.35, 0.7, 0.35);
+        let initial_transform = moving.transform;
+        let moving_id = ctx.world.write().spawn(moving);
+        let mut moving_draws = 0;
+        let ui = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.size.width as f32, self.size.height as f32));
+        for (name, mode) in [("native", RasterAa::Native), ("fxaa", RasterAa::Fxaa), ("taa", RasterAa::Taa)] {
+            renderer.settings.raster_aa = mode;
+            *camera = start.clone();
+            let mut captures = Vec::new();
+            for frame in 0..28 {
+                let mut transform = initial_transform;
+                transform.position.x += ((frame as f32 - 7.0) * 0.08).clamp(0.0, 0.72);
+                ctx.world.write().set_transform(moving_id, transform);
+                if (8..16).contains(&frame) {
+                    camera.position.x += 0.015;
+                    camera.target.x += 0.015;
+                }
+                if frame == 16 {
+                    camera.position.z += 4.0;
+                    camera.target.z += 4.0;
+                }
+                let paint = ui.run(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+                    egui::TopBottomPanel::top("resolve-hud").show(ui, |ui| { ui.label("DragonTemporal  |  Raster capture"); });
+                });
+                renderer.update_egui_textures(&paint.textures_delta)?;
+                let primitives = ui.tessellate(paint.shapes, 1.0);
+                let path = self.output.join(format!("{name}-{frame:02}.png"));
+                let capture = matches!(frame, 6 | 7 | 14 | 15 | 16 | 23);
+                if capture {
+                    if path.exists() { std::fs::remove_file(&path)?; }
+                    renderer.request_screenshot_png(ctx, &path)?;
+                    captures.push(path);
+                }
+                renderer.render_frame(ctx, camera, None, None, &primitives, 1.0, 0.0)?;
+                ensure!(renderer.raster_resolve_error().is_none(), "{:?}", renderer.raster_resolve_error());
+                if mode == RasterAa::Taa {
+                    let stats = renderer.raster_resolve_stats();
+                    ensure!(stats.history_used == (frame != 0 && frame != 16), "Unexpected history state at frame {frame}");
+                    moving_draws += stats.moving_draws;
+                }
+            }
+            ensure!(captures.iter().all(|path| path.is_file()), "Missing {name} capture");
+        }
+        let native = image::open(self.output.join("native-07.png"))?.into_rgb8();
+        let mut comparisons = Vec::new();
+        for mode in ["fxaa", "taa"] {
+            let resolved = image::open(self.output.join(format!("{mode}-07.png")))?.into_rgb8();
+            let mut changed_scene = 0u64;
+            let mut changed_hud = 0u64;
+            for (x,y,color) in native.enumerate_pixels() {
+                if color != resolved.get_pixel(x,y) {
+                    if y < 16 { changed_hud += 1; }
+                    else if y >= 32 { changed_scene += 1; }
+                }
+            }
+            ensure!(changed_scene > 0, "{mode} did not change any scene pixels");
+            ensure!(changed_hud == 0, "{mode} changed {changed_hud} pixels inside the opaque HUD");
+            comparisons.push(json!({"mode":mode, "changed_scene_pixels":changed_scene, "changed_hud_pixels":changed_hud}));
+        }
+        ensure!(moving_draws > 0, "No moving instance wrote motion vectors");
+        Self::capture_motion(&self.output, renderer, ctx, camera)?;
+        std::fs::write(self.output.join("temporal.json"), serde_json::to_string_pretty(&json!({
+            "size":[self.size.width,self.size.height], "scene":"Palermo showcase street",
+            "validation_layer":renderer.validation_layers_active,"comparisons":comparisons, "gpu":renderer.gpu_name,
+            "moving_draws":moving_draws, "skinned_sequence":"motion/motion.json",
+            "trajectory":"Static frames 0–7, camera and instance translation 8–15, camera cut at 16, static through 27"
+        }))?)?;
+        Ok(())
+    }
+
     fn capture_motion(
         output: &Path,
         renderer: &mut VulkanRenderer,
@@ -352,6 +446,7 @@ impl Run {
         let mut pose = Vec::new();
         let mut captures = Vec::new();
         let mut particle_peak = 0;
+        let mut skinned_motion_draws = 0u64;
         for frame in 0..96 {
             let phase = frame as f32 * DT;
             camera.position = Vec3::new(0.44 * (phase * 2.8).sin(), 1.58, 8.2 - phase * 0.5);
@@ -397,8 +492,12 @@ impl Run {
                 captures.push(path);
             }
             renderer.render_frame(ctx, camera, None, Some(&particles), &primitives, 1.0, DT)?;
+            skinned_motion_draws += u64::from(renderer.raster_resolve_stats().skinned_draws);
         }
         ensure!(particle_peak > 0, "VFX did not emit particles");
+        if renderer.settings.raster_aa == engine_render::view_mode::RasterAa::Taa {
+            ensure!(skinned_motion_draws > 0, "No animated mesh wrote per-vertex motion vectors");
+        }
         ensure!(
             captures.iter().all(|path| path.is_file()),
             "Missing motion capture"
@@ -408,6 +507,7 @@ impl Run {
             serde_json::to_string_pretty(&json!({
                 "scene": "survival_horror_corridor",
                 "sample_rate_hz": 60,
+                "skinned_motion_draws":skinned_motion_draws,
                 "capture_stride": 6,
                 "frames": captures.len(),
                 "animated_meshes": parts.len(),

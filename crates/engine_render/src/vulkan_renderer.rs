@@ -45,6 +45,8 @@ mod material_sampler;
 mod textures;
 #[path = "vulkan/screenshot.rs"]
 mod screenshot;
+#[path = "vulkan/raster_resolve.rs"]
+mod raster_resolve;
 #[path = "vulkan/render_frame.rs"]
 mod render_frame;
 pub use async_upload::{AsyncUploadScheduler, UploadBudget, UploadStatus, UploadTicket};
@@ -160,6 +162,9 @@ struct SkinVertexUpdates {
     vertex_count: usize,
     latest: Vec<engine_core::mesh::Vertex>,
     buffers: [Option<AllocatedBuffer>; MAX_FRAMES_IN_FLIGHT],
+    previous_pose: Vec<engine_core::mesh::Vertex>,
+    previous_buffers: [Option<AllocatedBuffer>; MAX_FRAMES_IN_FLIGHT],
+    pose_frame: Option<u64>,
     pending_slots: u8,
 }
 
@@ -167,6 +172,14 @@ impl GpuMesh {
     fn vertex_buffer(&self, slot: usize) -> vk::Buffer {
         self.skin.as_ref().and_then(|skin| skin.buffers[slot].as_ref())
             .map_or(self.vb.buffer, |buffer| buffer.buffer)
+    }
+
+    fn previous_vertex_buffer(&self, slot: usize, frame: u64) -> vk::Buffer {
+        match self.skin.as_ref().filter(|skin| skin.pose_frame == Some(frame)) {
+            Some(skin) if skin.previous_pose.is_empty() => self.vb.buffer,
+            Some(skin) => skin.previous_buffers[slot].as_ref().map_or(self.vb.buffer, |b| b.buffer),
+            None => self.vertex_buffer(slot),
+        }
     }
 
     /// Selects a LOD range using screen-size-adjusted distance with ±15% hysteresis to prevent threshold oscillation.
@@ -258,6 +271,8 @@ pub struct VulkanRenderer {
     depth_view: vk::ImageView,
     render_pass: vk::RenderPass,
     ui_overlay_render_pass: vk::RenderPass,
+    raster_resolve: Option<raster_resolve::RasterResolve>,
+    raster_resolve_error: Option<String>,
     framebuffers: Vec<vk::Framebuffer>,
 
     command_pool: vk::CommandPool,
@@ -401,6 +416,15 @@ pub struct VulkanRenderer {
 }
 
 impl VulkanRenderer {
+    /// Reports why an optional raster resolve could not be initialized for this swapchain.
+    pub fn raster_resolve_error(&self) -> Option<&str> {
+        self.raster_resolve_error.as_deref()
+    }
+
+    pub fn raster_resolve_stats(&self) -> crate::view_mode::RasterResolveStats {
+        self.raster_resolve.as_ref().map(|r| r.stats).unwrap_or_default()
+    }
+
     pub fn new<W: HasWindowHandle + HasDisplayHandle>(window: &W, width: u32, height: u32) -> Result<Self> {
         Self::new_with_pacing(
             window,
@@ -1040,6 +1064,8 @@ impl VulkanRenderer {
                 depth_view,
                 render_pass,
                 ui_overlay_render_pass,
+                raster_resolve: None,
+                raster_resolve_error: None,
                 framebuffers,
                 command_pool,
                 frames,
@@ -1461,6 +1487,8 @@ impl VulkanRenderer {
 
     /// The Vulkan device must be idle and the surface must still exist.
     unsafe fn destroy_swapchain_targets(&mut self) {
+        self.raster_resolve.take();
+        self.raster_resolve_error = None;
         for fb in self.framebuffers.drain(..) {
             self.device.destroy_framebuffer(fb, None);
         }

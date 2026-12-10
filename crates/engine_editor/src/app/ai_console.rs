@@ -418,7 +418,12 @@ impl EditorApp {
                     }
                 }
                 Some("set_post_process") => {
-                    if let Some(v) = act.get("fxaa_enabled").and_then(|v| v.as_bool()) { renderer.post_process.fxaa_enabled = v; }
+                    if let Some(enabled) = act.get("fxaa_enabled").and_then(|v| v.as_bool()) {
+                        use engine_core::settings::RasterAa;
+                        renderer.post_process.fxaa_enabled = enabled;
+                        if enabled { renderer.settings.raster_aa = RasterAa::Fxaa; }
+                        else if renderer.settings.raster_aa == RasterAa::Fxaa { renderer.settings.raster_aa = RasterAa::Native; }
+                    }
                     if let Some(v) = act.get("bloom_threshold").and_then(|v| v.as_f64()) { renderer.post_process.bloom_threshold = v as f32; }
                     if let Some(v) = act.get("bloom_intensity").and_then(|v| v.as_f64()) {
                         renderer.post_process.bloom_intensity = v as f32;

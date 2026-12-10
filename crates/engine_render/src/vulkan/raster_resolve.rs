@@ -1,0 +1,677 @@
+#[cfg(test)]
+use crate::shaders::ShaderStage;
+use crate::view_mode::RasterAa;
+use crate::vulkan_helpers::{
+    create_attachment, create_framebuffers, create_fullscreen_pipeline, create_sampled_scene_pass,
+};
+use anyhow::Result;
+use ash::vk;
+use glam::{Mat4, Vec3};
+
+const HISTORY_FORMAT: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
+const SHADER: &str = include_str!("raster_resolve.wgsl");
+type Image = (vk::Image, vk::DeviceMemory, vk::ImageView);
+
+#[derive(Clone, Copy)]
+pub(super) struct HistoryCamera {
+    pub matrix: Mat4,
+    pub viewport: [f32; 4],
+    pub eye: Vec3,
+    pub direction: Vec3,
+    pub fov: f32,
+    pub world: u64,
+    pub configuration: [u32; 4],
+    pub asset_versions: [u64; 2],
+    pub lighting: [f32; 4],
+}
+
+impl HistoryCamera {
+    fn continuous(&self, current: &Self) -> bool {
+        self.world == current.world
+            && self.configuration == current.configuration
+            && self.asset_versions == current.asset_versions
+            && self.viewport == current.viewport
+            && self.eye.distance_squared(current.eye) < 9.0
+            && self.direction.dot(current.direction) > 0.9
+            && (self.fov - current.fov).abs() < 3.0
+            && self
+                .lighting
+                .iter()
+                .zip(current.lighting)
+                .all(|(&a, b)| (a - b).abs() < 0.2 * (a.abs() + 0.1))
+    }
+}
+
+pub(super) fn jitter(matrix: Mat4, step: usize, width: f32, height: f32) -> Mat4 {
+    // Halton (2,3) pairs centred on the pixel, in physical viewport pixels.
+    let x = [0.5, 0.25, 0.75, 0.125, 0.625, 0.375, 0.875, 0.0625][step % 8];
+    let y = [3., 6., 1., 4., 7., 2., 5., 8.][step % 8] / 9.0;
+    Mat4::from_translation(Vec3::new(
+        (2.0 * x - 1.0) / width,
+        (2.0 * y - 1.0) / height,
+        0.0,
+    )) * matrix
+}
+
+#[repr(C)]
+#[derive(bytemuck::Pod, bytemuck::Zeroable, Copy, Clone)]
+struct Push {
+    clip_to_previous: [[f32; 4]; 4],
+    viewport: [f32; 4],
+    options: [f32; 4],
+}
+
+pub(super) struct RasterResolve {
+    device: ash::Device,
+    extent: vk::Extent2D,
+    images: Vec<Image>,
+    pub scene_pass: vk::RenderPass,
+    pub scene_fb: vk::Framebuffer,
+    motion_pass: vk::RenderPass,
+    motion_fb: vk::Framebuffer,
+    motion_layout: vk::PipelineLayout,
+    motion_pipeline: vk::Pipeline,
+    models: std::collections::HashMap<engine_core::world::EntityId, Mat4>,
+    contains_skinned: bool,
+    resolve_pass: vk::RenderPass,
+    outputs: Vec<vk::Framebuffer>,
+    sets: Vec<vk::DescriptorSet>,
+    pool: vk::DescriptorPool,
+    set_layout: vk::DescriptorSetLayout,
+    layout: vk::PipelineLayout,
+    pipeline: vk::Pipeline,
+    initialized: bool,
+    output_side: usize,
+    pub sequence: usize,
+    pub previous: Option<HistoryCamera>,
+    pub stats: crate::view_mode::RasterResolveStats,
+}
+
+impl RasterResolve {
+    pub unsafe fn new(
+        instance: &ash::Instance,
+        pd: vk::PhysicalDevice,
+        device: &ash::Device,
+        format: vk::Format,
+        extent: vk::Extent2D,
+        views: &[vk::ImageView],
+        pipeline_cache: vk::PipelineCache,
+    ) -> Result<Self> {
+        let color =
+            vk::FormatFeatureFlags::COLOR_ATTACHMENT | vk::FormatFeatureFlags::SAMPLED_IMAGE;
+        for (fmt, features) in [
+            (format, color),
+            (HISTORY_FORMAT, color),
+            (
+                vk::Format::D32_SFLOAT,
+                vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT
+                    | vk::FormatFeatureFlags::SAMPLED_IMAGE,
+            ),
+        ] {
+            anyhow::ensure!(
+                instance
+                    .get_physical_device_format_properties(pd, fmt)
+                    .optimal_tiling_features
+                    .contains(features),
+                "Raster resolve attachment format unsupported: {fmt:?}"
+            );
+        }
+        let mut r = Self {
+            device: device.clone(),
+            extent,
+            images: Vec::new(),
+            scene_pass: vk::RenderPass::null(),
+            scene_fb: vk::Framebuffer::null(),
+            motion_pass: vk::RenderPass::null(),
+            motion_fb: vk::Framebuffer::null(),
+            motion_layout: vk::PipelineLayout::null(),
+            motion_pipeline: vk::Pipeline::null(),
+            models: Default::default(),
+            contains_skinned: false,
+            resolve_pass: vk::RenderPass::null(),
+            outputs: Vec::new(),
+            sets: Vec::new(),
+            pool: vk::DescriptorPool::null(),
+            set_layout: vk::DescriptorSetLayout::null(),
+            layout: vk::PipelineLayout::null(),
+            pipeline: vk::Pipeline::null(),
+            initialized: false,
+            output_side: 0,
+            sequence: 0,
+            previous: None,
+            stats: Default::default(),
+        };
+        let color_usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;
+        for (fmt, usage, aspect) in [
+            (format, color_usage, vk::ImageAspectFlags::COLOR),
+            (
+                vk::Format::D32_SFLOAT,
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                vk::ImageAspectFlags::DEPTH,
+            ),
+            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
+            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
+            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
+        ] {
+            r.images.push(create_attachment(
+                instance, pd, device, extent, fmt, usage, aspect,
+            )?);
+        }
+        r.scene_pass = create_sampled_scene_pass(device, format)?;
+        r.scene_fb = create_framebuffers(
+            device,
+            r.scene_pass,
+            &[r.images[0].2],
+            r.images[1].2,
+            extent,
+        )?[0];
+        let attachment = |fmt, final_layout| {
+            vk::AttachmentDescription::default()
+                .format(fmt)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .load_op(vk::AttachmentLoadOp::DONT_CARE)
+                .store_op(vk::AttachmentStoreOp::STORE)
+                .initial_layout(vk::ImageLayout::UNDEFINED)
+                .final_layout(final_layout)
+        };
+        let attachments = [
+            attachment(format, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
+            attachment(HISTORY_FORMAT, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+        ];
+        let refs = [0, 1].map(|i| {
+            vk::AttachmentReference::default()
+                .attachment(i)
+                .layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+        });
+        let subpasses = [vk::SubpassDescription::default()
+            .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+            .color_attachments(&refs)];
+        // Include acquire's semaphore wait and earlier history sampling before either
+        // attachment's implicit layout transition (including a discarded old layout).
+        let deps = [vk::SubpassDependency::default()
+            .src_subpass(vk::SUBPASS_EXTERNAL)
+            .dst_subpass(0)
+            .src_stage_mask(
+                vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                    | vk::PipelineStageFlags::FRAGMENT_SHADER
+                    | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+                    | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+            )
+            .dst_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+            .src_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+            .dst_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)];
+        r.resolve_pass = device.create_render_pass(
+            &vk::RenderPassCreateInfo::default()
+                .attachments(&attachments)
+                .subpasses(&subpasses)
+                .dependencies(&deps),
+            None,
+        )?;
+        for &view in views {
+            for side in 0..2 {
+                let attachments = [view, r.images[2 + side].2];
+                r.outputs.push(
+                    device.create_framebuffer(
+                        &vk::FramebufferCreateInfo::default()
+                            .render_pass(r.resolve_pass)
+                            .attachments(&attachments)
+                            .width(extent.width)
+                            .height(extent.height)
+                            .layers(1),
+                        None,
+                    )?,
+                );
+            }
+        }
+        let motion_attachment =
+            [
+                attachment(HISTORY_FORMAT, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                    .load_op(vk::AttachmentLoadOp::CLEAR),
+            ];
+        let subpasses = [vk::SubpassDescription::default()
+            .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+            .color_attachments(&refs[..1])];
+        r.motion_pass = device.create_render_pass(
+            &vk::RenderPassCreateInfo::default()
+                .attachments(&motion_attachment)
+                .subpasses(&subpasses)
+                .dependencies(&deps),
+            None,
+        )?;
+        r.motion_fb = device.create_framebuffer(
+            &vk::FramebufferCreateInfo::default()
+                .render_pass(r.motion_pass)
+                .attachments(&[r.images[4].2])
+                .width(extent.width)
+                .height(extent.height)
+                .layers(1),
+            None,
+        )?;
+        let bindings = [0, 1, 2, 3].map(|binding| {
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(binding)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::FRAGMENT)
+        });
+        r.set_layout = device.create_descriptor_set_layout(
+            &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+            None,
+        )?;
+        let sizes = [vk::DescriptorPoolSize::default()
+            .ty(vk::DescriptorType::SAMPLED_IMAGE)
+            .descriptor_count(8)];
+        r.pool = device.create_descriptor_pool(
+            &vk::DescriptorPoolCreateInfo::default()
+                .max_sets(2)
+                .pool_sizes(&sizes),
+            None,
+        )?;
+        r.sets = device.allocate_descriptor_sets(
+            &vk::DescriptorSetAllocateInfo::default()
+                .descriptor_pool(r.pool)
+                .set_layouts(&[r.set_layout; 2]),
+        )?;
+        for side in 0..2 {
+            for (binding, image, layout) in [
+                (0, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (1, 1, vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL),
+                (2, 3 - side, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (3, 4, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+            ] {
+                let info = [vk::DescriptorImageInfo::default()
+                    .image_view(r.images[image].2)
+                    .image_layout(layout)];
+                device.update_descriptor_sets(
+                    &[vk::WriteDescriptorSet::default()
+                        .dst_set(r.sets[side])
+                        .dst_binding(binding)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&info)],
+                    &[],
+                );
+            }
+        }
+        (r.layout, r.pipeline) = create_fullscreen_pipeline(
+            device,
+            r.resolve_pass,
+            r.set_layout,
+            pipeline_cache,
+            SHADER,
+            c"vs_resolve",
+            c"fs_resolve",
+            std::mem::size_of::<Push>() as u32,
+            2,
+            false,
+        )?;
+        (r.motion_layout, r.motion_pipeline) = create_fullscreen_pipeline(
+            device,
+            r.motion_pass,
+            r.set_layout,
+            pipeline_cache,
+            include_str!("raster_motion.wgsl"),
+            c"vs_motion",
+            c"fs_motion",
+            128,
+            1,
+            true,
+        )?;
+        Ok(r)
+    }
+
+    pub unsafe fn begin_scene(&mut self, cmd: vk::CommandBuffer) {
+        // The intermediate attachments live across in-flight submissions on one graphics queue.
+        let stages = vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+            | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS;
+        self.device.cmd_pipeline_barrier(
+            cmd,
+            vk::PipelineStageFlags::FRAGMENT_SHADER | stages,
+            stages,
+            vk::DependencyFlags::empty(),
+            &[vk::MemoryBarrier::default()
+                .src_access_mask(
+                    vk::AccessFlags::SHADER_READ
+                        | vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                        | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                )
+                .dst_access_mask(
+                    vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                        | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                )],
+            &[],
+            &[],
+        );
+        if !self.initialized {
+            let init = vk::ImageMemoryBarrier::default()
+                .image(self.images[3].0)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .old_layout(vk::ImageLayout::UNDEFINED)
+                .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                .subresource_range(
+                    vk::ImageSubresourceRange::default()
+                        .aspect_mask(vk::ImageAspectFlags::COLOR)
+                        .level_count(1)
+                        .layer_count(1),
+                )
+                .dst_access_mask(vk::AccessFlags::SHADER_READ);
+            self.device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::TOP_OF_PIPE,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+                vk::DependencyFlags::empty(),
+                &[],
+                &[],
+                &[init],
+            );
+            self.initialized = true;
+        }
+    }
+
+    pub unsafe fn record(
+        &mut self,
+        cmd: vk::CommandBuffer,
+        image: usize,
+        mode: RasterAa,
+        current: HistoryCamera,
+        sharpen: f32,
+        scene_changed: bool,
+        items: &[super::scene_cache::PersistentDrawItem],
+        meshes: &std::collections::HashMap<String, super::GpuMesh>,
+        slot: usize,
+        frame: u64,
+        snap: bool,
+    ) {
+        let d = &self.device;
+        let prev = self.previous.filter(|p| p.continuous(&current));
+        self.stats = crate::view_mode::RasterResolveStats {
+            history_used: mode == RasterAa::Taa && prev.is_some(), ..Default::default()
+        };
+        let push = Push {
+            clip_to_previous: (prev.unwrap_or(current).matrix * current.matrix.inverse())
+                .to_cols_array_2d(),
+            viewport: current.viewport,
+            options: [
+                prev.is_some() as u32 as f32,
+                sharpen.clamp(0.0, 1.0),
+                if mode == RasterAa::Taa { 2. } else { 1. },
+                0.,
+            ],
+        };
+        d.cmd_pipeline_barrier(
+            cmd,
+            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS
+                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+                | vk::PipelineStageFlags::FRAGMENT_SHADER,
+            vk::PipelineStageFlags::FRAGMENT_SHADER
+                | vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+            vk::DependencyFlags::empty(),
+            &[vk::MemoryBarrier::default()
+                .src_access_mask(
+                    vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                        | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE
+                        | vk::AccessFlags::SHADER_READ,
+                )
+                .dst_access_mask(
+                    vk::AccessFlags::SHADER_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
+                )],
+            &[],
+            &[],
+        );
+        let rect = vk::Rect2D::default().extent(self.extent);
+        let clear = [vk::ClearValue {
+            color: vk::ClearColorValue { float32: [0.; 4] },
+        }];
+        d.cmd_begin_render_pass(
+            cmd,
+            &vk::RenderPassBeginInfo::default()
+                .render_pass(self.motion_pass)
+                .framebuffer(self.motion_fb)
+                .render_area(rect)
+                .clear_values(&clear),
+            vk::SubpassContents::INLINE,
+        );
+        if mode == RasterAa::Taa && (scene_changed || self.contains_skinned || prev.is_none()) {
+            d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.motion_pipeline);
+            d.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::GRAPHICS,
+                self.motion_layout,
+                0,
+                &[self.sets[self.output_side]],
+                &[],
+            );
+            let [x, y, width, height] = current.viewport;
+            d.cmd_set_viewport(
+                cmd,
+                0,
+                &[vk::Viewport {
+                    x,
+                    y,
+                    width,
+                    height,
+                    min_depth: 0.,
+                    max_depth: 1.,
+                }],
+            );
+            d.cmd_set_scissor(cmd, 0, &[rect]);
+            if prev.is_none() {
+                self.models.clear();
+            }
+            self.contains_skinned = false;
+            for item in items {
+                let Some(mesh) = meshes.get(&item.mesh_name) else {
+                    continue;
+                };
+                self.contains_skinned |= mesh.skin.is_some();
+                let previous_model = self.models.insert(item.entity_id, item.model);
+                let (Some(previous_model), Some(camera)) = (previous_model, prev) else {
+                    continue;
+                };
+                if snap || item.translucent || (mesh.skin.is_none() && item.model == previous_model)
+                {
+                    continue;
+                }
+                let vb = mesh.vertex_buffer(slot);
+                let previous_vb = mesh.previous_vertex_buffer(slot, frame);
+                if vb == previous_vb && item.model == previous_model {
+                    continue;
+                }
+                self.stats.moving_draws += 1;
+                self.stats.skinned_draws += u32::from(vb != previous_vb);
+                let matrices = [
+                    (current.matrix * item.model).to_cols_array_2d(),
+                    (camera.matrix * previous_model).to_cols_array_2d(),
+                ];
+                d.cmd_push_constants(
+                    cmd,
+                    self.motion_layout,
+                    vk::ShaderStageFlags::VERTEX,
+                    0,
+                    bytemuck::bytes_of(&matrices),
+                );
+                d.cmd_bind_vertex_buffers(cmd, 0, &[vb, previous_vb], &[0, 0]);
+                d.cmd_bind_index_buffer(cmd, mesh.ib.buffer, 0, mesh.index_type);
+                let count = mesh
+                    .lod_ranges
+                    .first()
+                    .map_or(mesh.index_count, |lod| lod.index_count);
+                d.cmd_draw_indexed(
+                    cmd,
+                    count,
+                    1,
+                    mesh.lod_ranges.first().map_or(0, |lod| lod.first_index),
+                    0,
+                    0,
+                );
+            }
+            if self.models.len() > items.len().saturating_mul(2) {
+                let live: std::collections::HashSet<_> =
+                    items.iter().map(|item| item.entity_id).collect();
+                self.models.retain(|id, _| live.contains(id));
+            }
+        }
+        d.cmd_end_render_pass(cmd);
+        d.cmd_pipeline_barrier(
+            cmd,
+            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+            vk::PipelineStageFlags::FRAGMENT_SHADER,
+            vk::DependencyFlags::empty(),
+            &[vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                .dst_access_mask(vk::AccessFlags::SHADER_READ)],
+            &[],
+            &[],
+        );
+        d.cmd_begin_render_pass(
+            cmd,
+            &vk::RenderPassBeginInfo::default()
+                .render_pass(self.resolve_pass)
+                .framebuffer(self.outputs[2 * image + self.output_side])
+                .render_area(rect),
+            vk::SubpassContents::INLINE,
+        );
+        d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.pipeline);
+        d.cmd_bind_descriptor_sets(
+            cmd,
+            vk::PipelineBindPoint::GRAPHICS,
+            self.layout,
+            0,
+            &[self.sets[self.output_side]],
+            &[],
+        );
+        d.cmd_push_constants(
+            cmd,
+            self.layout,
+            vk::ShaderStageFlags::FRAGMENT,
+            0,
+            bytemuck::bytes_of(&push),
+        );
+        d.cmd_set_viewport(
+            cmd,
+            0,
+            &[vk::Viewport {
+                x: 0.,
+                y: 0.,
+                width: self.extent.width as f32,
+                height: self.extent.height as f32,
+                min_depth: 0.,
+                max_depth: 1.,
+            }],
+        );
+        d.cmd_set_scissor(cmd, 0, &[rect]);
+        d.cmd_draw(cmd, 3, 1, 0, 0);
+        d.cmd_end_render_pass(cmd);
+        d.cmd_pipeline_barrier(
+            cmd,
+            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+            vk::DependencyFlags::empty(),
+            &[vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                .dst_access_mask(
+                    vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                        | vk::AccessFlags::COLOR_ATTACHMENT_READ,
+                )],
+            &[],
+            &[],
+        );
+        self.output_side ^= 1;
+        self.sequence = self.sequence.wrapping_add(1);
+        self.previous = (mode == RasterAa::Taa).then_some(current);
+    }
+}
+
+impl Drop for RasterResolve {
+    fn drop(&mut self) {
+        unsafe {
+            let d = &self.device;
+            d.destroy_pipeline(self.motion_pipeline, None);
+            d.destroy_pipeline_layout(self.motion_layout, None);
+            d.destroy_framebuffer(self.motion_fb, None);
+            d.destroy_render_pass(self.motion_pass, None);
+            d.destroy_pipeline(self.pipeline, None);
+            d.destroy_pipeline_layout(self.layout, None);
+            d.destroy_descriptor_pool(self.pool, None);
+            d.destroy_descriptor_set_layout(self.set_layout, None);
+            for fb in self.outputs.drain(..) {
+                d.destroy_framebuffer(fb, None);
+            }
+            d.destroy_framebuffer(self.scene_fb, None);
+            d.destroy_render_pass(self.scene_pass, None);
+            d.destroy_render_pass(self.resolve_pass, None);
+            for (image, memory, view) in self.images.drain(..) {
+                d.destroy_image_view(view, None);
+                d.destroy_image(image, None);
+                d.free_memory(memory, None);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn production_resolve_compiles_to_spirv() {
+        for (entry, stage) in [
+            ("vs_resolve", ShaderStage::Vertex),
+            ("fs_resolve", ShaderStage::Fragment),
+        ] {
+            crate::shaders::compile_wgsl_to_spirv(SHADER, entry, stage).unwrap();
+        }
+        for (entry, stage) in [
+            ("vs_motion", ShaderStage::Vertex),
+            ("fs_motion", ShaderStage::Fragment),
+        ] {
+            crate::shaders::compile_wgsl_to_spirv(include_str!("raster_motion.wgsl"), entry, stage)
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn cuts_resize_and_scene_changes_reset_history_but_jitter_does_not() {
+        let camera = HistoryCamera {
+            matrix: Mat4::IDENTITY,
+            viewport: [0., 0., 640., 360.],
+            eye: Vec3::ZERO,
+            direction: Vec3::Z,
+            fov: 60.,
+            world: 1,
+            configuration: [0; 4],
+            asset_versions: [1; 2],
+            lighting: [1.; 4],
+        };
+        assert!(camera.continuous(&HistoryCamera {
+            matrix: jitter(camera.matrix, 4, 640., 360.),
+            ..camera
+        }));
+        for changed in [
+            HistoryCamera { world: 2, ..camera },
+            HistoryCamera {
+                direction: Vec3::X,
+                ..camera
+            },
+            HistoryCamera {
+                eye: Vec3::splat(4.),
+                ..camera
+            },
+            HistoryCamera {
+                viewport: [0., 0., 320., 180.],
+                ..camera
+            },
+            HistoryCamera {
+                configuration: [1; 4],
+                ..camera
+            },
+            HistoryCamera {
+                lighting: [2.; 4],
+                ..camera
+            },
+        ] {
+            assert!(!camera.continuous(&changed));
+        }
+    }
+}

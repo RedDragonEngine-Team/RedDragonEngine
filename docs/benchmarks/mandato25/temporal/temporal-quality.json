@@ -1,0 +1,103 @@
+﻿{
+    "comparison":  "Encoded RGB 0-255 versus 2x native box-filtered reference, excluding HUD. Upper scene includes balconies, railings, windows and palms.",
+    "width":  640,
+    "height":  360,
+    "samples":  [
+                    {
+                        "frame":  7,
+                        "mode":  "native",
+                        "scene_mae":  1.7636305894308943,
+                        "scene_rmse":  7.69930309146189,
+                        "upper_scene_mae":  2.7423405827702703,
+                        "upper_scene_rmse":  10.392669247021393
+                    },
+                    {
+                        "frame":  7,
+                        "mode":  "fxaa",
+                        "scene_mae":  3.2095202934451219,
+                        "scene_rmse":  7.6725761176203626,
+                        "upper_scene_mae":  4.3342483108108105,
+                        "upper_scene_rmse":  10.065487069581714
+                    },
+                    {
+                        "frame":  7,
+                        "mode":  "taa",
+                        "scene_mae":  3.7667833777947153,
+                        "scene_rmse":  9.3503055842164411,
+                        "upper_scene_mae":  5.0771343609234236,
+                        "upper_scene_rmse":  12.46573855429795
+                    },
+                    {
+                        "frame":  15,
+                        "mode":  "native",
+                        "scene_mae":  1.8194228753810975,
+                        "scene_rmse":  7.7963415279008261,
+                        "upper_scene_mae":  2.8448884431306305,
+                        "upper_scene_rmse":  10.633107085259656
+                    },
+                    {
+                        "frame":  15,
+                        "mode":  "fxaa",
+                        "scene_mae":  2.2999710207063009,
+                        "scene_rmse":  7.0697475968011663,
+                        "upper_scene_mae":  3.3920625703828828,
+                        "upper_scene_rmse":  9.57172601139809
+                    },
+                    {
+                        "frame":  15,
+                        "mode":  "taa",
+                        "scene_mae":  2.9371359724339432,
+                        "scene_rmse":  9.2243584860588257,
+                        "upper_scene_mae":  4.1954251126126128,
+                        "upper_scene_rmse":  12.447400522677796
+                    },
+                    {
+                        "frame":  16,
+                        "mode":  "native",
+                        "scene_mae":  1.8212553194867886,
+                        "scene_rmse":  7.9297515917150374,
+                        "upper_scene_mae":  2.8724257460585587,
+                        "upper_scene_rmse":  10.933501239745471
+                    },
+                    {
+                        "frame":  16,
+                        "mode":  "fxaa",
+                        "scene_mae":  2.6558780329014229,
+                        "scene_rmse":  7.5219117546351573,
+                        "upper_scene_mae":  3.843141188063063,
+                        "upper_scene_rmse":  10.234991492504177
+                    },
+                    {
+                        "frame":  16,
+                        "mode":  "taa",
+                        "scene_mae":  2.8279721639989837,
+                        "scene_rmse":  8.779976333153062,
+                        "upper_scene_mae":  4.0326418215090092,
+                        "upper_scene_rmse":  11.95918399179971
+                    },
+                    {
+                        "frame":  23,
+                        "mode":  "native",
+                        "scene_mae":  1.847512544461382,
+                        "scene_rmse":  7.9660206125027448,
+                        "upper_scene_mae":  2.8966189822635133,
+                        "upper_scene_rmse":  10.97959021453938
+                    },
+                    {
+                        "frame":  23,
+                        "mode":  "fxaa",
+                        "scene_mae":  2.1162720719004064,
+                        "scene_rmse":  7.3547340851902492,
+                        "upper_scene_mae":  3.2833764428490992,
+                        "upper_scene_rmse":  10.115308624320116
+                    },
+                    {
+                        "frame":  23,
+                        "mode":  "taa",
+                        "scene_mae":  2.595339494410569,
+                        "scene_rmse":  8.9507637127425657,
+                        "upper_scene_mae":  3.9500994158220721,
+                        "upper_scene_rmse":  12.326726156736543
+                    }
+                ]
+}

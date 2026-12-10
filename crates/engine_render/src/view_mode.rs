@@ -82,10 +82,23 @@ impl ViewportMode {
     }
 }
 
+pub use engine_core::settings::RasterAa;
+
+#[derive(Debug, Default, Clone, Copy, Serialize)]
+pub struct RasterResolveStats {
+    pub history_used: bool,
+    pub moving_draws: u32,
+    pub skinned_draws: u32,
+}
+
 /// Scene lighting, viewport visualization and independent video effects.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RenderSettings {
     pub view_mode: ViewportMode,
+    #[serde(default)]
+    pub raster_aa: RasterAa,
+    #[serde(default)]
+    pub temporal_sharpen: f32,
     /// Screen-space vertex grid density. Zero disables vertex snapping.
     #[serde(default, alias = "ps1_vertex_snap")]
     pub vertex_snap_grid: f32,
@@ -158,6 +171,8 @@ impl Default for RenderSettings {
     fn default() -> Self {
         Self {
             view_mode: ViewportMode::Lit,
+            raster_aa: RasterAa::Native,
+            temporal_sharpen: 0.0,
             vertex_snap_grid: 0.0,
             color_levels: 0.0,
             gi_intensity: 0.95,
@@ -242,6 +257,8 @@ impl RenderSettings {
     }
 
     pub fn apply_engine_video_settings(&mut self, settings: &EngineSettings) {
+        self.raster_aa = settings.raster_aa;
+        self.temporal_sharpen = settings.temporal_sharpen.clamp(0.0, 1.0);
         self.gi_intensity = settings.gi_intensity;
         self.gi_quality = settings.gi_quality;
         self.gi_bounce_strength = settings.gi_bounce_strength;
