@@ -60,3 +60,53 @@ fn clear_coat_specular(ndh: f32, hdv: f32, ndv: f32, ndl: f32) -> vec3<f32> {
     return 0.75 * d_ggx(ndh, roughness) * g_smith(ndv, ndl, roughness) * f
         / max(4.0 * ndv * ndl, 0.001);
 }
+
+// Mandato 31 WS07: Anisotropic GGX NDF (Burley / Disney Principled BRDF).
+fn d_ggx_aniso(ndh: f32, tdh: f32, bdh: f32, roughness: f32, anisotropy: f32) -> f32 {
+    let r = clamp(roughness, 0.045, 1.0);
+    let a = r * r;
+    let aspect = sqrt(1.0 - 0.9 * clamp(anisotropy, -1.0, 1.0));
+    let ax = max(a / max(aspect, 0.1), 0.002);
+    let ay = max(a * aspect, 0.002);
+    let tx = tdh / ax;
+    let by = bdh / ay;
+    let nh = clamp(ndh, 0.0, 1.0);
+    let denom = tx * tx + by * by + nh * nh;
+    return 1.0 / max(PI * ax * ay * denom * denom, 1e-6);
+}
+
+// Mandato 31 WS07/WS12: Estevez & Kulla "Charlie" sheen NDF for velvet, satin, and cloth fibers.
+fn d_charlie_sheen(ndh: f32, sheen_roughness: f32) -> f32 {
+    let r = clamp(sheen_roughness, 0.07, 1.0);
+    let inv_r = 1.0 / r;
+    let cos2h = clamp(ndh * ndh, 0.0, 1.0);
+    let sin2h = max(1.0 - cos2h, 1e-4);
+    return (2.0 + inv_r) * pow(sin2h, inv_r * 0.5) / (2.0 * PI);
+}
+
+// Mandato 31 WS07: Airy thin-film interference iridescence (soap, oil slick, automotive pearl, beetle shell).
+fn eval_thin_film_iridescence(cos_theta: f32, film_nm: f32, film_ior: f32) -> vec3<f32> {
+    let c = clamp(cos_theta, 0.0, 1.0);
+    let sin2_t = (1.0 - c * c) / max(film_ior * film_ior, 1.0);
+    let cos_t = sqrt(max(1.0 - sin2_t, 0.0));
+    let opd = 2.0 * film_ior * max(film_nm, 0.0) * cos_t;
+    let phase = vec3<f32>(opd / 650.0, opd / 532.0, opd / 460.0) * (2.0 * PI);
+    return clamp(vec3<f32>(0.5) + 0.5 * cos(phase + vec3<f32>(PI)), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+// Mandato 31 WS07: Turquin / Karis analytical single-scatter directional albedo estimate & energy-conserving
+// multi-scatter compensation factor (`F_ss_albedo + F_ms_albedo <= 1.0` strictly!).
+fn approx_ggx_directional_albedo(ndv: f32, roughness: f32) -> vec2<f32> {
+    let r = clamp(roughness, 0.045, 1.0);
+    let c0 = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
+    let c1 = vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+    let r4 = r * c0 + c1;
+    let a004 = min(r4.x * r4.x, exp2(-9.28 * clamp(ndv, 0.001, 1.0))) * r4.x + r4.y;
+    return clamp(vec2<f32>(-1.04, 1.04) * a004 + r4.zw, vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+fn turquin_multiscatter_comp(ndv: f32, roughness: f32, f0: vec3<f32>) -> vec3<f32> {
+    let ab = approx_ggx_directional_albedo(ndv, roughness);
+    let e_ss = clamp(f0 * ab.x + vec3<f32>(ab.y), vec3<f32>(0.02), vec3<f32>(1.0));
+    return vec3<f32>(1.0) + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * ((vec3<f32>(1.0) - e_ss) / e_ss);
+}

@@ -892,8 +892,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let f_sun = f_schlick(hdv, f0);
     let d_term = d_ggx(ndh, eff_roughness);
     let g_term = g_smith(ndv, max(ndl, 0.001), eff_roughness);
-    // Multi-scattering energy compensation (prevents dark/muddy rough metals & dielectrics)
-    let ms_comp = vec3<f32>(1.0) + f0 * (1.0 / max(1.0 - eff_roughness * 0.42, 0.58) - 1.0);
+    // Mandato 31 WS07: Turquin / Karis analytical multi-scattering energy conservation (`E_ss + E_ms <= 1.0`)
+    let ms_comp = turquin_multiscatter_comp(ndv, eff_roughness, f0);
     let spec_sun = ((d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001)) * ms_comp;
     let kd_sun = (vec3<f32>(1.0) - f_sun) * (1.0 - metallic);
     var diff_sun = kd_sun * base_albedo * (1.0 / PI) * ndl;

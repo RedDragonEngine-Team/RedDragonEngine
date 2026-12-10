@@ -236,3 +236,96 @@ mod tests {
         assert_eq!(settings.render_scale, prev);
     }
 }
+
+// ============================================================================
+// MANDATO 31 WS20 & WS27 — EXPLICIT PER-PASS GPU MILLISECOND BUDGET CONTROLLER
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ResolutionTargetClass {
+    Hd1080p120Fps,
+    Qhd1440p90Fps,
+    Uhd4kReconstructed60Fps,
+    Uhd4kNative45Fps,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct FramePassBudgetsMs {
+    pub target_class: ResolutionTargetClass,
+    pub total_frame_ms: f32,
+    pub shadow_vsm_ms: f32,
+    pub gi_ddgi_restir_ms: f32,
+    pub main_shading_or_rtx_ms: f32,
+    pub temporal_denoise_tsr_ms: f32,
+    pub vfx_particles_ms: f32,
+    pub post_tonemap_ms: f32,
+}
+
+impl FramePassBudgetsMs {
+    pub fn for_target(target_class: ResolutionTargetClass) -> Self {
+        match target_class {
+            ResolutionTargetClass::Hd1080p120Fps => Self {
+                target_class,
+                total_frame_ms: 8.33,
+                shadow_vsm_ms: 1.10,
+                gi_ddgi_restir_ms: 1.40,
+                main_shading_or_rtx_ms: 3.60,
+                temporal_denoise_tsr_ms: 0.90,
+                vfx_particles_ms: 0.75,
+                post_tonemap_ms: 0.58,
+            },
+            ResolutionTargetClass::Qhd1440p90Fps => Self {
+                target_class,
+                total_frame_ms: 11.11,
+                shadow_vsm_ms: 1.45,
+                gi_ddgi_restir_ms: 1.85,
+                main_shading_or_rtx_ms: 5.10,
+                temporal_denoise_tsr_ms: 1.25,
+                vfx_particles_ms: 0.85,
+                post_tonemap_ms: 0.61,
+            },
+            ResolutionTargetClass::Uhd4kReconstructed60Fps => Self {
+                target_class,
+                total_frame_ms: 16.67,
+                shadow_vsm_ms: 1.80,
+                gi_ddgi_restir_ms: 2.30,
+                main_shading_or_rtx_ms: 8.20,
+                temporal_denoise_tsr_ms: 2.10,
+                vfx_particles_ms: 1.25,
+                post_tonemap_ms: 1.02,
+            },
+            ResolutionTargetClass::Uhd4kNative45Fps => Self {
+                target_class,
+                total_frame_ms: 22.22,
+                shadow_vsm_ms: 2.20,
+                gi_ddgi_restir_ms: 2.90,
+                main_shading_or_rtx_ms: 12.00,
+                temporal_denoise_tsr_ms: 2.80,
+                vfx_particles_ms: 1.30,
+                post_tonemap_ms: 1.02,
+            },
+        }
+    }
+
+    /// Recommends deterministic controlled degradation step when a specific pass exceeds budget (`WS20`, `WS27`).
+    pub fn recommend_mitigation(
+        &self,
+        measured_rtx_ms: f32,
+        measured_denoise_ms: f32,
+        measured_vfx_ms: f32,
+    ) -> Option<&'static str> {
+        let total = measured_rtx_ms + measured_denoise_ms + measured_vfx_ms;
+        if total <= self.total_frame_ms {
+            return None;
+        }
+        if measured_denoise_ms > self.temporal_denoise_tsr_ms * 1.25 {
+            Some("Switch wide SVGF Pass-B to disocclusion-only & activate DragonTSR 0.67x internal scale")
+        } else if measured_rtx_ms > self.main_shading_or_rtx_ms * 1.20 {
+            Some("Step RayBudgetPreset down to Performance1Spp & lower reflection roughness cutoff to 0.50")
+        } else if measured_vfx_ms > self.vfx_particles_ms * 1.25 {
+            Some("Route translucent particles to Half-Resolution Bilateral VFX target")
+        } else {
+            Some("Lower TSR internal render scale by 0.08 within [0.50..1.00]")
+        }
+    }
+}
