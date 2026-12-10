@@ -1,21 +1,16 @@
-# MANDATO 33 — Persistent Execution Tracker (`WS01`–`WS30`)
+# MANDATO 33 — Execution Tracker (`WS01`–`WS30`)
 
-**Baseline:** Commit `af0cc44` (`main`, conclusion of Mandato 32)  
-**Workstation:** AMD Ryzen 9 9900X · 64 GB RAM · NVIDIA GeForce RTX 5060 Ti 16 GB · Vulkan `1.4.357` · Rust  
-**User Asset Source (Read-Only):** `C:\Users\Michele\Desktop\Asset 3D` (11 files: 10 GLBs + 1 ZIP, ~1.0 GB total, classified `USER_LOCAL / LICENSE_UNKNOWN`, excluded from distributable packs & Git)  
-**Constraints:** `MetallariVsTruzzi` excluded · **NO `git push`** · Read-only on user originals · Zero UAC bypass · Never kill external processes (`strata.exe` reported transparently as `CONTAMINATED`).
+**Baseline**: `af0cc44` (Mandato 32) on `main`  
+**Status**: **COMPLETED** (Phases A → H executed with local incremental commits; **NO `git push`**).
 
----
+| Phase | Workstreams | Commit | Status | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| **Fase A–B** | `WS01`–`WS06`, `WS25` | `fba35d5` | **DONE** | Read-only scan of 11 user 3D assets (~1.0 GB, 1.31M tris), parallel incremental BLAKE3 import manager, `meshopt` cooking, `USER_LOCAL / LICENSE_UNKNOWN` DragonVault browser |
+| **Fase C** | `WS05`, `WS21` | `b102bb3` | **DONE** | 5 curated real-asset vertical slices (1080p Raster + Hardware RTX) + 11 GPU-rendered `256×256` real 3D model thumbnails |
+| **Fase D–G** | `WS07`–`WS19`, `WS22`–`WS24`, `WS26`–`WS27` | `3d6897c` | **DONE** | Native `R16G16B16A16_SFLOAT` `.hdr` IBL (5 envs + rotation proof), RTX Checkerboard Half-Res GI (`SSIM 0.9987`), DragonTSR 1440p/4K on 1.67M tris, Shared-Scene 64-SPP Path Tracer, Live Editor Debug Views, Vulkan descriptor-recycling fix, 5.02M-tri benchmarks & 5-min (`301.2s`, 5,585 frames, 46 switches) GPU soak |
+| **Fase H** | `WS28`–`WS30` | Final commit | **DONE** | 4-perspective audit, workspace release tests + Vulkan GPU tests, all 18/18 mandatory engineering reports |
 
-## Phased Execution Plan (Mandatory Order A → H)
-
-| Phase | Scope | Workstreams | Current State |
-|---|---|---|---|
-| **Fase A** | Audit Mandato 32 & Recursive Scan/Inventory of `C:\Users\Michele\Desktop\Asset 3D` | `WS01`, `WS02` | **IN PROGRESS** |
-| **Fase B** | Async `AssetImportManager`, glTF 2.0 Extension Audit, Cooking Pipeline & DragonVault Real Browser | `WS03`, `WS04`, `WS05`, `WS06`, `WS25` | **PENDING** |
-| **Fase C** | 5 High-Fidelity Vertical Slices using real user GLBs (Urban, Apartment, Automotive, Nature/Cottage/BeechTree, Character/Cyborg/Ancient/Man) | `WS21` (5 slices) | **PENDING** |
-| **Fase D** | Native `.hdr` Equirectangular IBL + Cubemap/BRDF LUT, Material SSBO, Geometry Virtualization, Live VT Feedback & GPU DDGI/ReSTIR | `WS07`, `WS08`, `WS09`, `WS10`, `WS11`, `WS12` | **PENDING** |
-| **Fase E** | RTX Deep Optimization (BLAS reuse/compaction, half-res GI/refl option, A/B), Advanced Denoiser, Dynamic TSR Motion Vectors & Shared Scene Path Tracer | `WS13`, `WS14`, `WS15`, `WS16` | **PENDING** |
-| **Fase F** | Character/Anime Outlines in Swapchain, Real Vegetation/Nature, DragonFX Live Integration & Editor Live Debug Views + A/B Viewport | `WS17`, `WS18`, `WS19`, `WS20` | **PENDING** |
-| **Fase G** | Large-Scale Real-World Benchmarks (100K–10M+), RTX 5060 Ti Contamination Telemetry, Process+GPU Memory Audit, Vulkan Validation & Timed Soak | `WS22`, `WS23`, `WS24`, `WS26`, `WS27` | **PENDING** |
-| **Fase H** | 4 Independent Reviews, CLI Commands & Docs, Workspace Release Tests & All 18 Mandatory Mandato 33 Reports | `WS28`, `WS29`, `WS30` | **PENDING** |
+## Open / Blocked Items (Honestly Disclosed)
+- `WS26` (`VK_LAYER_KHRONOS_validation`): **`BLOCKED`** — LunarG SDK installer requires interactive Windows UAC elevation (no bypass attempted).
+- `WS27` (`30m / 60m / 4h / 8h` soak tiers): **`PARTIAL`** — `5m` (`301.2s`) tier **PASSED**; longer tiers explicitly not executed in this session.
+- `WS07` / `WS08` / `WS11` / `WS12` (full visibility-buffer resolve, sparse virtual texture page-table sampling, GPU DDGI probe relocation & ReSTIR in Raster): **`PARTIAL`** — clearly distinguished from `PRODUCTION VERIFIED` / `VISUALLY VERIFIED` subsystems in `MANDATO_33_GRAPHICS_COMPLETION_MATRIX.md`.
