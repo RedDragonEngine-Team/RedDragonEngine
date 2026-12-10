@@ -3,6 +3,8 @@ struct Resolve {
     viewport: vec4<f32>,
     // History valid, sharpening, AA mode (1 FXAA, 2 temporal), reserved.
     options: vec4<f32>,
+    output_viewport: vec4<f32>,
+    internal: vec4<f32>,
 }
 var<immediate> params: Resolve;
 @group(0) @binding(0) var scene: texture_2d<f32>;
@@ -31,16 +33,26 @@ fn fxaa_sample(pixel: vec2<f32>, lo: vec2<i32>, hi: vec2<i32>) -> vec3<f32> {
 }
 @fragment
 fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
-    let pixel = vec2<i32>(frag.xy);
-    let dimensions = vec2<i32>(textureDimensions(scene));
+    let output_dimensions = vec2<i32>(textureDimensions(history));
+    let dimensions = vec2<i32>(params.internal.xy);
+    let sample_pos = frag.xy * params.internal.xy / vec2<f32>(output_dimensions);
+    let pixel = clamp(vec2<i32>(sample_pos), vec2<i32>(0), dimensions-1);
     let lo = clamp(vec2<i32>(ceil(params.viewport.xy - 0.5)), vec2<i32>(0), dimensions - 1);
     let hi = clamp(vec2<i32>(ceil(params.viewport.xy + params.viewport.zw - 0.5)) - 1, lo, dimensions - 1);
-    let now = textureLoad(scene, pixel, 0);
+    let output_lo = clamp(vec2<i32>(ceil(params.output_viewport.xy-0.5)), vec2<i32>(0), output_dimensions-1);
+    let output_hi = clamp(vec2<i32>(ceil(params.output_viewport.xy+params.output_viewport.zw-0.5))-1, output_lo, output_dimensions-1);
+    var now = textureLoad(scene, pixel, 0);
     let z = textureLoad(depth, pixel, 0);
     var out: Resolved;
     out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     out.display = now;
-    if any(pixel < lo) || any(pixel > hi) { return out; }
+    if any(vec2<i32>(frag.xy) < output_lo) || any(vec2<i32>(frag.xy) > output_hi) { return out; }
+    if any(dimensions != output_dimensions) {
+        now = vec4<f32>(fxaa_sample(sample_pos-0.5, lo, hi),now.a);
+        out.display = now;
+        out.next_history = vec4<f32>(now.rgb,1.0-z);
+    }
+    if params.options.z == 0.0 { return out; }
     var lower = now.rgb;
     var upper = now.rgb;
     var mean = vec3<f32>(0);
@@ -57,7 +69,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     mean /= 9.0;
     var resolved = now.rgb;
     if params.options.z == 1.0 {
-        let q = vec2<f32>(pixel);
+        let q = sample_pos-0.5;
         let nw = luma(fxaa_sample(q + vec2<f32>(-1,-1), lo, hi));
         let ne = luma(fxaa_sample(q + vec2<f32>(1,-1), lo, hi));
         let sw = luma(fxaa_sample(q + vec2<f32>(-1,1), lo, hi));
@@ -73,12 +85,12 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             resolved = select(b, a, luma(b)<low || luma(b)>high);
         }
     } else if params.options.x > 0.5 {
-        let ndc = 2.0 * (frag.xy - params.viewport.xy) / params.viewport.zw - 1.0;
+        let ndc = 2.0 * (sample_pos - params.viewport.xy) / params.viewport.zw - 1.0;
         var prev = params.clip_to_previous * vec4<f32>(ndc, z, 1);
         let motion = textureLoad(object_motion,pixel,0);
         if motion.a > 0.5 { prev = vec4<f32>(ndc+motion.xy,1.0-motion.z,1.0); }
         if prev.w > 0.00001 {
-            let pos = params.viewport.xy + (prev.xy/prev.w * 0.5 + 0.5) * params.viewport.zw - 0.5;
+            let pos = params.output_viewport.xy + (prev.xy/prev.w * 0.5 + 0.5) * params.output_viewport.zw - 0.5;
             let prev_z = prev.z/prev.w;
             let base = vec2<i32>(floor(pos));
             let frac = fract(pos);
@@ -88,7 +100,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             for (var y=0;y<2;y++) {
                 for (var x=0;x<2;x++) {
                     let p = base+vec2<i32>(x,y);
-                    if all(p>=lo) && all(p<=hi) {
+                    if all(p>=output_lo) && all(p<=output_hi) {
                         let h = textureLoad(history,p,0);
                         if abs(h.a-(1.0-prev_z)) <= tolerance {
                             let w = select(1.0-frac.x,frac.x,x==1)*select(1.0-frac.y,frac.y,y==1);

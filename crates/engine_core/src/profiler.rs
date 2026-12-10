@@ -70,6 +70,13 @@ pub struct FrameMetrics {
     /// Completed GPU submission observed this frame: setup, shadows, sky, geometry, particles (ms).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raster_pass_ms: Option<[f64; 5]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raster_resolve_ms: Option<f64>,
+    /// Submitted indices divided by three, accumulated across all updated shadow tiles.
+    #[serde(default)]
+    pub shadow_triangles: u64,
+    #[serde(default)]
+    pub shadow_draw_calls: u32,
     #[serde(default)]
     pub ui_geometry_upload: UiGeometryUpload,
     pub fps: f64,
@@ -110,6 +117,8 @@ struct ScopeAccum {
 struct ActiveFrameState {
     frame_start: Instant,
     raster_pass_ms: Option<[f64; 5]>,
+    raster_resolve_ms: Option<f64>,
+    shadow_work: (u64, u32),
     /// Persistent slot table: entries keep their `String` capacity across frames (only `calls` is zeroed!).
     scopes: Vec<ScopeAccum>,
 }
@@ -153,6 +162,8 @@ impl Profiler {
             active: Mutex::new(ActiveFrameState {
                 frame_start: Instant::now(),
                 raster_pass_ms: None,
+                raster_resolve_ms: None,
+                shadow_work: (0, 0),
                 scopes: Vec::with_capacity(32),
             }),
             history: RwLock::new(VecDeque::with_capacity(max_history)),
@@ -227,6 +238,8 @@ impl Profiler {
             let mut active = self.active.lock();
             active.frame_start = Instant::now();
             active.raster_pass_ms = None;
+            active.raster_resolve_ms = None;
+            active.shadow_work = (0, 0);
             for s in &mut active.scopes {
                 s.duration_ms = 0.0;
                 s.calls = 0;
@@ -341,8 +354,14 @@ impl Profiler {
             .store(ui_gpu_ms.to_bits(), Ordering::Relaxed);
     }
 
-    pub fn set_raster_pass_ms(&self, times: [f64; 5]) {
-        self.active.lock().raster_pass_ms = Some(times);
+    pub fn set_raster_pass_ms(&self, times: [f64; 5], resolve: f64) {
+        let mut active = self.active.lock();
+        active.raster_pass_ms = Some(times);
+        active.raster_resolve_ms = Some(resolve);
+    }
+
+    pub fn set_shadow_work(&self, triangles: u64, draws: u32) {
+        self.active.lock().shadow_work = (triangles, draws);
     }
 
     pub fn record_ui_geometry_upload(&self, upload: UiGeometryUpload) {
@@ -361,7 +380,7 @@ impl Profiler {
 
     pub fn end_frame(&self) -> FrameMetrics {
         let frame_index = self.frame_index.fetch_add(1, Ordering::Relaxed) + 1;
-        let (total_ms, mut scopes, raster_pass_ms) = {
+        let (total_ms, mut scopes, raster_pass_ms, raster_resolve_ms, (shadow_triangles, shadow_draw_calls)) = {
             let active = self.active.lock();
             let elapsed = active.frame_start.elapsed().as_secs_f64() * 1000.0;
             let active_scopes: Vec<ScopeSample> = active
@@ -375,7 +394,7 @@ impl Profiler {
                     calls: s.calls,
                 })
                 .collect();
-            (elapsed, active_scopes, active.raster_pass_ms)
+            (elapsed, active_scopes, active.raster_pass_ms, active.raster_resolve_ms, active.shadow_work)
         };
 
         scopes.sort_by(|a, b| {
@@ -425,6 +444,9 @@ impl Profiler {
             gpu_frame_ms: f64::from_bits(self.gpu_frame_ms_bits.load(Ordering::Relaxed)),
             ui_gpu_ms: f64::from_bits(self.ui_gpu_ms_bits.load(Ordering::Relaxed)),
             raster_pass_ms,
+            raster_resolve_ms,
+            shadow_triangles,
+            shadow_draw_calls,
             ui_geometry_upload: UiGeometryUpload {
                 vertex_bytes: self.ui_vertex_bytes.load(Ordering::Relaxed),
                 index_bytes: self.ui_index_bytes.load(Ordering::Relaxed),
