@@ -5,7 +5,8 @@ param(
     [string]$CameraViews,
     [switch]$CheckMinimized,
     [switch]$CompareDaylight,
-    [switch]$ExercisePlayer
+    [switch]$ExercisePlayer,
+    [switch]$ViewsOnly
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'capture-window.ps1')
@@ -32,6 +33,7 @@ try {
         if ($process.HasExited -or [DateTime]::UtcNow -gt $end) { throw 'Editor Vulkan initialization timed out.' }
         Start-Sleep -Milliseconds 250
     }
+    $placement = Set-CaptureWindowPlacement $process -PassThru
     $health = Invoke-RestMethod -Uri "$bridge/health" -TimeoutSec 5
     if ($health.level -ne 'Palermo_LaNoce_VerticalSlice') { throw 'Unexpected level. This capture requires Palermo La Noce.' }
     $snapshot = Invoke-EditorTool 'engine.get_scene_snapshot' @{}
@@ -39,6 +41,7 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $out 'scene-materials.json'), (ConvertTo-Json -InputObject $bindings -Depth 4))
     $environmentLights = @($snapshot.lights | Where-Object { $_.kind -in 'Directional','SkyLight' } | Sort-Object name)
     [System.IO.File]::WriteAllText((Join-Path $out 'environment-lights.json'), (ConvertTo-Json -InputObject $environmentLights -Depth 5))
+    function Invoke-CapturePerformancePhases {
     Start-Sleep -Seconds 4
     Invoke-EditorTool 'engine.get_profiler' @{flight_recorder='enable';max_frames=180} | Out-Null
     Start-Sleep -Seconds 5
@@ -101,6 +104,8 @@ try {
         Start-Sleep -Milliseconds 250
     }
     Invoke-EditorTool 'engine.pie_control' @{pie_active=$false;playing=$true} | Out-Null
+    }
+    if (-not $ViewsOnly) { Invoke-CapturePerformancePhases }
     if ($CameraViews) {
         if ($CheckMinimized) { Set-CaptureWindowPlacement $process -Minimize }
         Start-Sleep -Seconds 1
@@ -122,6 +127,7 @@ try {
         [ordered]@{
             minimized=[CaptureWindowPlacement]::IsIconic($process.MainWindowHandle)
             monitor=[Windows.Forms.Screen]::FromHandle($process.MainWindowHandle).DeviceName
+            placement=$placement
             executable_sha256=(Get-FileHash -LiteralPath $binary).Hash
             different_images=@($hashes | Select-Object -Unique).Count
         } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'window-state.json')
@@ -148,7 +154,23 @@ try {
                 $deadline = [DateTime]::UtcNow.AddSeconds(12)
                 while (-not (Test-Path -LiteralPath $shot) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
                 if (-not (Test-Path -LiteralPath $shot)) { throw 'Missing daylight comparison capture.' }
-                [ordered]@{camera=$view;night='bar-luna.png';day='bar-luna-daylight.png';sun=$sun;sky=$sky;gi=$gi;disabled_for_day=@($lights.name)} |
+                foreach ($name in $createdLights) { Invoke-EditorTool 'engine.delete_entity' @{name=$name} | Out-Null }
+                $createdLights = @()
+                $moon = @{name='Capture_Moon';kind='Directional';color=@(0.35,0.43,0.75);intensity=0.28;rotation_deg=@(25,70,0);cast_shadows=$true}
+                $lantern = @{name='Capture_Streetlamp';kind='Point';position=@(-24.4,4.0,-11.2);color=@(1.0,0.64,0.31);intensity=3.0;range=7.5;cast_shadows=$true}
+                $nightGi = @{exposure=0.32;bounce_intensity=0.22;ao_strength=0.80}
+                foreach ($lamp in @($moon,$lantern)) {
+                    Invoke-EditorTool 'engine.spawn_light' $lamp | Out-Null
+                    $createdLights += $lamp.name
+                }
+                Invoke-EditorTool 'engine.set_gi_settings' $nightGi | Out-Null
+                Start-Sleep -Seconds 3
+                $nightShot = Join-Path $out 'bar-luna-night.png'
+                Invoke-EditorTool 'engine.capture_screenshot' @{path=$nightShot} | Out-Null
+                $deadline = [DateTime]::UtcNow.AddSeconds(12)
+                while (-not (Test-Path -LiteralPath $nightShot) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+                if (-not (Test-Path -LiteralPath $nightShot)) { throw 'Missing night comparison capture.' }
+                [ordered]@{camera=$view;authored='bar-luna.png';night='bar-luna-night.png';day='bar-luna-daylight.png';sun=$sun;sky=$sky;gi=$gi;moon=$moon;streetlamp=$lantern;night_gi=$nightGi;disabled_for_day=@($lights.name)} |
                     ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $out 'lighting.json')
             } finally {
                 foreach ($name in $createdLights) { Invoke-EditorTool 'engine.delete_entity' @{name=$name} | Out-Null }

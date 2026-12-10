@@ -1,0 +1,231 @@
+{
+  "gpu": "Intel Iris Xe",
+  "resolution_px": [
+    1520,
+    920
+  ],
+  "before": {
+    "minimized": false,
+    "monitor": "\\\\.\\DISPLAY2",
+    "executable_sha256": "94DD315CAB989C96A2FDB7FF7CE8698545D3AEBCE2E5BE3FB6B98784A989B11A",
+    "different_images": 10
+  },
+  "after": {
+    "minimized": false,
+    "monitor": "\\\\.\\DISPLAY1",
+    "executable_sha256": "94DD315CAB989C96A2FDB7FF7CE8698545D3AEBCE2E5BE3FB6B98784A989B11A",
+    "different_images": 10
+  },
+  "paired_frame_sha256": {
+    "piazza": {
+      "before": "55a3a6f52c55581dd4941603a04889c2ae5554990bdf3399d9aa2f9a83f093a2",
+      "after": "d3f9a2f1001c2c83b6cbaccb494d0e548cff1a7ed0bf270f3e42d7d927560f9b"
+    },
+    "panchina": {
+      "before": "58bd9884a6a92b42a3af8ddedd46d956090960c3d1fbe8430cf1f0cfd70d719a",
+      "after": "11b06d7be7551e4a81b8744c7d2d424d07e722e0d1b9244ab18cf5952d1e7da7"
+    },
+    "bar-luna": {
+      "before": "4556194d98070c73e79a06f58075514e1877c50659f4d10fc03eb1761c3131d6",
+      "after": "5e6682c1b5ee23d06c727d542b7594cd450d7d7e7427b8230404b1ce9addee19"
+    },
+    "facciata": {
+      "before": "aa2ebcbfeb1fe972ce10ac49884d45f72db5e8845aab1382bbddb05ce48e5949",
+      "after": "9b3221658071ae9ea806b51fb0be473a3ad4a1a9472be504b635f9772c0b3350"
+    },
+    "ingresso": {
+      "before": "2e20ccf385539cec50abe8c5661902e85f1aa25f76aecf1a2b05f6ff4a682daf",
+      "after": "71c3a80b89e949e8c58588c918f3f3fa04672fcb0cc23b6fed54c9255aeaef14"
+    },
+    "saracinesca": {
+      "before": "ed58e83302de829ed69bd50f5217f6911b60c689a054529a5054a048d91bc352",
+      "after": "dafe94c19f5a8fa3371979d69667747f2de090530b9f0df305fa6822e2c4bf5a"
+    },
+    "strada": {
+      "before": "05d22ac3294bf1e7ddea100651bd8cd9154e4f774851eebc095964c16d13303c",
+      "after": "a49b37ae28aee437cdd31a3a084f3d55827cad9be5b44041c4e23e04e0bdbe21"
+    },
+    "segnale": {
+      "before": "cf66f4465061f7a6b21f8b2f482c49c41852600136af3f1299a80e929f653e7b",
+      "after": "a9d3831684be5a74859adab782e92bfd21e1f7f98a32890eb2859e1927a8a770"
+    },
+    "remy-viso": {
+      "before": "6e24dfac6c26d65b00a01b6a90c2c893bde226268dbf4de0caf487f1234b1de8",
+      "after": "97aee28169b51eb8f1264f03843cbef2cd795e82c46083b1e39a94c2ee6080f7"
+    },
+    "remy-schiena": {
+      "before": "8c4ac352235c00ac2c68ed72b390590e8c36da9ae0536d8e5b65328d714529bc",
+      "after": "0200456be3b3660e38fe83b7e707cf7cb39d85aeb43eb05f7f115fe2c2e37263"
+    }
+  },
+  "play_retest": {
+    "window": {
+      "minimized": false,
+      "monitor": "\\\\.\\DISPLAY2",
+      "placement": {
+        "requested": "\\\\.\\DISPLAY2",
+        "actual": "\\\\.\\DISPLAY2",
+        "vscode_found": true
+      },
+      "executable_sha256": "39D6BB000B68DB472AAB623249B5E07102A41BA6A013723C8A6A09C9F52A7DF3",
+      "different_images": 10
+    },
+    "motion": {
+      "actor": "Remy_Player",
+      "before": [
+        -3.499889850616455,
+        0.023103833198547363,
+        1.9996970891952515
+      ],
+      "after": [
+        -3.494577407836914,
+        0.033387184143066406,
+        1.8787915706634521
+      ],
+      "input": "KeyW",
+      "horizontal_distance_m": 0.1210221734217708
+    },
+    "lighting": {
+      "camera": {
+        "name": "bar-luna",
+        "position": [
+          -22.401,
+          3.333,
+          -9.515
+        ],
+        "target": [
+          -26.735,
+          3.683,
+          -11.055
+        ],
+        "fov": 49
+      },
+      "authored": "bar-luna.png",
+      "night": "bar-luna-night.png",
+      "day": "bar-luna-daylight.png",
+      "sun": {
+        "name": "Capture_DaySun",
+        "color": [
+          1,
+          0.89,
+          0.75
+        ],
+        "rotation_deg": [
+          55,
+          -50,
+          0
+        ],
+        "cast_shadows": true,
+        "kind": "Directional",
+        "intensity": 3
+      },
+      "sky": {
+        "color": [
+          0.65,
+          0.78,
+          1
+        ],
+        "cast_shadows": false,
+        "name": "Capture_DaySky",
+        "intensity": 0.85,
+        "kind": "Sky"
+      },
+      "gi": {
+        "bounce_intensity": 1.05,
+        "exposure": 1.05,
+        "ao_strength": 0.7
+      },
+      "moon": {
+        "name": "Capture_Moon",
+        "color": [
+          0.35,
+          0.43,
+          0.75
+        ],
+        "rotation_deg": [
+          25,
+          70,
+          0
+        ],
+        "cast_shadows": true,
+        "kind": "Directional",
+        "intensity": 0.28
+      },
+      "streetlamp": {
+        "position": [
+          -24.4,
+          4,
+          -11.2
+        ],
+        "name": "Capture_Streetlamp",
+        "color": [
+          1,
+          0.64,
+          0.31
+        ],
+        "cast_shadows": true,
+        "range": 7.5,
+        "kind": "Point",
+        "intensity": 3
+      },
+      "night_gi": {
+        "bounce_intensity": 0.22,
+        "exposure": 0.32,
+        "ao_strength": 0.8
+      },
+      "disabled_for_day": [
+        "Luce_Lampione_Noce_2",
+        "Luna_Palermo_Notte",
+        "Luce_Lampione_Noce_6",
+        "Luce_Neon_Viola_Club",
+        "Cielo_Notturno_Ambiente",
+        "Luce_Lampione_Noce_3",
+        "Luce_Neon_Magenta_Bar",
+        "Luce_Lampione_Noce_5",
+        "Luce_Lampione_Noce_4",
+        "Luce_Lampione_Noce_1"
+      ]
+    },
+    "profile": {
+      "idle": {
+        "mean_draw_calls": 81,
+        "mean_frame_ms": 53.10596666666666,
+        "level": "Palermo_LaNoce_VerticalSlice",
+        "sample_count": 90,
+        "mean_gpu_ms": 41.32636010216674,
+        "mean_triangles": 3046085.933333333,
+        "peak_process_working_set_bytes": 1416704000,
+        "mean_cpu_active_ms": 36.471811111111116,
+        "p99_ms": 225.6235
+      },
+      "camera": {
+        "mean_draw_calls": 81,
+        "mean_frame_ms": 62.506342857142876,
+        "level": "Palermo_LaNoce_VerticalSlice",
+        "sample_count": 84,
+        "mean_gpu_ms": 42.97385373753998,
+        "mean_triangles": 2864469.714285714,
+        "peak_process_working_set_bytes": 1416704000,
+        "mean_cpu_active_ms": 50.88414880952381,
+        "p99_ms": 329.5501
+      },
+      "pie": {
+        "mean_draw_calls": 81.66981132075472,
+        "mean_frame_ms": 45.50838679245284,
+        "level": "Palermo_LaNoce_VerticalSlice",
+        "sample_count": 106,
+        "mean_gpu_ms": 42.07286257345942,
+        "mean_triangles": 2873250.6226415094,
+        "peak_process_working_set_bytes": 1416704000,
+        "mean_cpu_active_ms": 31.17345,
+        "p99_ms": 96.4164
+      }
+    },
+    "frame_sha256": {
+      "pie.png": "068cac2997e07e8f774fafda0ff0469f3b82f9a5cb07f780c8f53211cd52eb42",
+      "remy-movimento.png": "e92d6bebb2b31bd812795daa810ff8e46c9eca3489f507a0d322d737ee14751b",
+      "bar-luna-night.png": "1352bd72af439c758b234ed0fdcb83f84c79bb17a078dde5b7be90aff57ab28c",
+      "bar-luna-daylight.png": "1a037c57237707bb7485eabbfd2590f6acd7e50f527907e5de90dc2af59df804"
+    }
+  }
+}
