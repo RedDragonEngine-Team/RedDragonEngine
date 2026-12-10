@@ -1,0 +1,49 @@
+{
+  "convergence_128_vs_256": {
+    "diff_heatmap": "docs/benchmarks/mandato34/pathtracer_ref/diff_pt128_vs_pt256.png",
+    "psnr_db": 25.94497299194336,
+    "rmse": 0.050437244840216104,
+    "ssim": 0.9554535150527954
+  },
+  "convergence_64_vs_256": {
+    "diff_heatmap": "docs/benchmarks/mandato34/pathtracer_ref/diff_pt64_vs_pt256.png",
+    "psnr_db": 21.383438110351562,
+    "rmse": 0.08527624335429464,
+    "ssim": 0.8854129314422607
+  },
+  "raster_vs_pt256": {
+    "diff_heatmap": "docs/benchmarks/mandato34/pathtracer_ref/diff_raster_vs_pt256.png",
+    "psnr_db": 12.318402290344238,
+    "rmse": 0.24214743220109675,
+    "ssim": 0.476511150598526
+  },
+  "raster_vs_rtx": {
+    "diff_heatmap": "docs/benchmarks/mandato34/pathtracer_ref/diff_raster_vs_rtx.png",
+    "psnr_db": 20.3055477142334,
+    "rmse": 0.09654340303507912,
+    "ssim": 0.8839841485023499
+  },
+  "rtx_vs_pt256": {
+    "diff_heatmap": "docs/benchmarks/mandato34/pathtracer_ref/diff_rtx_vs_pt256.png",
+    "psnr_db": 14.079276084899902,
+    "rmse": 0.19771343212182255,
+    "ssim": 0.46411454677581787
+  },
+  "spp_runs": [
+    {
+      "elapsed_s": 167.5913069,
+      "png": "docs/benchmarks/mandato34/pathtracer_ref/ref_pt_64spp_512.png",
+      "spp": 64
+    },
+    {
+      "elapsed_s": 346.1117123,
+      "png": "docs/benchmarks/mandato34/pathtracer_ref/ref_pt_128spp_512.png",
+      "spp": 128
+    },
+    {
+      "elapsed_s": 688.6854792,
+      "png": "docs/benchmarks/mandato34/pathtracer_ref/ref_pt_256spp_512.png",
+      "spp": 256
+    }
+  ]
+}

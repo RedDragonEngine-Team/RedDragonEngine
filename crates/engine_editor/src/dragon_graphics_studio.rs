@@ -171,6 +171,24 @@ pub struct DragonGraphicsStudioState {
     pub hdri_rotation_deg: f32,
     pub hdri_intensity: f32,
     pub rtx_half_res_gi: bool,
+    // Mandato 34 WS21/WS27/WS29/WS30: live renderer-bound controls & telemetry
+    pub raster_hdri_enabled: bool,
+    pub hdri_background_intensity: f32,
+    pub hdri_specular_intensity: f32,
+    pub hdri_diffuse_intensity: f32,
+    pub hdri_path_input: String,
+    pub pending_hdri_load: Option<std::path::PathBuf>,
+    pub pending_hdri_clear: bool,
+    pub adaptive_target_fps: u32,
+    pub live_exposure: f32,
+    pub live_tone_mapper: ToneMapperKind,
+    pub live_vram_usage_mib: Option<f64>,
+    pub live_vram_ceiling_mib: u64,
+    pub live_vram_tier: String,
+    pub live_gpu_name: String,
+    pub live_rt_hw_enabled: bool,
+    pub live_hdri_source: Option<String>,
+    pub live_viewport_mode: ViewportMode,
     pub global_search: String,
     pub favorite_tabs: BTreeSet<StudioTab>,
     pub exported_preset_json: String,
@@ -295,6 +313,23 @@ impl Default for DragonGraphicsStudioState {
             hdri_rotation_deg: 0.0,
             hdri_intensity: 1.0,
             rtx_half_res_gi: false,
+            raster_hdri_enabled: true,
+            hdri_background_intensity: 1.0,
+            hdri_specular_intensity: 1.0,
+            hdri_diffuse_intensity: 1.0,
+            hdri_path_input: String::new(),
+            pending_hdri_load: None,
+            pending_hdri_clear: false,
+            adaptive_target_fps: 0,
+            live_exposure: 1.15,
+            live_tone_mapper: ToneMapperKind::AgX,
+            live_vram_usage_mib: None,
+            live_vram_ceiling_mib: 0,
+            live_vram_tier: "Unknown".into(),
+            live_gpu_name: "Unknown GPU".into(),
+            live_rt_hw_enabled: false,
+            live_hdri_source: None,
+            live_viewport_mode: ViewportMode::Lit,
             global_search: String::new(),
             favorite_tabs: favs,
             exported_preset_json: String::new(),
@@ -391,15 +426,58 @@ impl DragonGraphicsStudioState {
         }
     }
 
-    /// Mandato 33 WS19: Synchronizes Editor Studio Debug View, A/B Split-Screen, HDRI IBL
-    /// rotation/intensity, and RTX Half-Res GI toggle directly into live `VulkanRenderer::settings`.
+    /// Mandato 33 WS19 / Mandato 34 WS30: Synchronizes Editor Studio Debug View, A/B Split-Screen,
+    /// HDRI IBL (rotation/intensity/background/specular/diffuse), Adaptive Quality target FPS,
+    /// exposure/tonemapper, and RTX Half-Res GI directly into live `VulkanRenderer::settings`.
     pub fn sync_to_render_settings(&self, settings: &mut RenderSettings) {
-        settings.view_mode = self.debug_view.to_viewport_mode();
+        settings.view_mode = self.live_viewport_mode;
         settings.ab_comparison.enabled = self.ab_compare_enabled;
         settings.ab_comparison.divider_01 = self.ab_split_x.clamp(0.05, 0.95);
         settings.hdri_rotation_deg = self.hdri_rotation_deg;
         settings.hdri_intensity = self.hdri_intensity.clamp(0.05, 4.0);
+        settings.raster_hdri_enabled = self.raster_hdri_enabled;
+        settings.hdri_background_intensity = self.hdri_background_intensity.clamp(0.0, 4.0);
+        settings.hdri_specular_intensity = self.hdri_specular_intensity.clamp(0.0, 4.0);
+        settings.hdri_diffuse_intensity = self.hdri_diffuse_intensity.clamp(0.0, 4.0);
         settings.rtx_half_res_gi = self.rtx_half_res_gi;
+        settings.raster_target_fps = self.adaptive_target_fps;
+        settings.exposure = self.live_exposure.clamp(0.1, 8.0);
+        settings.tone_mapper = self.live_tone_mapper;
+    }
+
+    /// Mandato 34 WS21/WS27/WS30: Full bidirectional sync with the live `VulkanRenderer` (settings,
+    /// live `.exr`/`.hdr` loading, and `VK_EXT_memory_budget` VRAM telemetry).
+    pub fn sync_with_renderer(&mut self, renderer: &mut engine_render::vulkan_renderer::VulkanRenderer) {
+        self.sync_to_render_settings(&mut renderer.settings);
+        if self.pending_hdri_clear {
+            self.pending_hdri_clear = false;
+            renderer.clear_hdri_environment();
+            self.status_banner = "✓ HDRI rimosso: ritorno a cielo procedurale.".into();
+        }
+        if let Some(path) = self.pending_hdri_load.take() {
+            match renderer.load_hdri_environment(&path, self.hdri_rotation_deg, self.hdri_intensity, true) {
+                Ok(rep) => {
+                    self.status_banner = format!(
+                        "✓ HDRI caricato: {} ({}x{}, {:.1} stops, bake {:.0} ms)",
+                        path.display(),
+                        rep.load.width,
+                        rep.load.height,
+                        rep.stats.dynamic_range_stops,
+                        rep.total_ms,
+                    );
+                }
+                Err(e) => {
+                    self.status_banner = format!("✗ Errore HDRI '{}': {e}", path.display());
+                }
+            }
+        }
+        self.live_vram_usage_mib = renderer.device_local_usage_mib();
+        let prof = renderer.vram_budget_profile();
+        self.live_vram_ceiling_mib = prof.engine_ceiling_mib;
+        self.live_vram_tier = format!("{:?}", prof.tier);
+        self.live_gpu_name = renderer.gpu_name.clone();
+        self.live_rt_hw_enabled = renderer.rt_hw_enabled;
+        self.live_hdri_source = renderer.raster_hdri_source().map(str::to_string);
     }
 
     pub fn draw_window(
@@ -446,18 +524,54 @@ impl DragonGraphicsStudioState {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Debug View:").strong());
+                    ui.label(RichText::new("Debug View (Live):").strong());
                     egui::ComboBox::from_id_salt("studio_debug_view_combo")
-                        .selected_text(self.debug_view.label())
+                        .selected_text(self.live_viewport_mode.label())
                         .show_ui(ui, |ui| {
-                            for dv in StudioDebugView::ALL {
-                                ui.selectable_value(&mut self.debug_view, dv, dv.label());
+                            for vm in ViewportMode::ALL {
+                                ui.selectable_value(&mut self.live_viewport_mode, vm, vm.label());
                             }
                         });
                     ui.separator();
                     ui.checkbox(&mut self.ab_compare_enabled, "A/B Split Compare");
                     if self.ab_compare_enabled {
                         ui.add(egui::Slider::new(&mut self.ab_split_x, 0.1..=0.9).text("Split"));
+                    }
+                    ui.separator();
+                    ui.label("Adaptive FPS:");
+                    egui::ComboBox::from_id_salt("studio_adaptive_fps_combo")
+                        .selected_text(if self.adaptive_target_fps == 0 { "Off".into() } else { format!("{} FPS", self.adaptive_target_fps) })
+                        .show_ui(ui, |ui| {
+                            for fps in [0u32, 30, 45, 60, 90, 120, 144] {
+                                let lbl = if fps == 0 { "Off".to_string() } else { format!("{fps} FPS") };
+                                ui.selectable_value(&mut self.adaptive_target_fps, fps, lbl);
+                            }
+                        });
+                    ui.separator();
+                    if let Some(used) = self.live_vram_usage_mib {
+                        ui.label(RichText::new(format!(
+                            "GPU: {} | RTX:{} | VRAM: {:.0}/{} MiB ({})",
+                            self.live_gpu_name,
+                            if self.live_rt_hw_enabled { "HW" } else { "SW" },
+                            used,
+                            self.live_vram_ceiling_mib,
+                            self.live_vram_tier
+                        )).size(11.0).color(Color32::from_rgb(150, 210, 255)));
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut self.raster_hdri_enabled, "HDRI IBL");
+                    ui.add(egui::Slider::new(&mut self.hdri_rotation_deg, 0.0..=360.0).text("Rot°"));
+                    ui.add(egui::Slider::new(&mut self.hdri_intensity, 0.05..=4.0).text("Light"));
+                    ui.add(egui::Slider::new(&mut self.hdri_background_intensity, 0.0..=4.0).text("BG"));
+                    ui.add(egui::Slider::new(&mut self.live_exposure, 0.1..=4.0).text("EV"));
+                    ui.checkbox(&mut self.rtx_half_res_gi, "RTX Half-Res GI");
+                    ui.add(egui::TextEdit::singleline(&mut self.hdri_path_input).hint_text("Path .exr / .hdr").desired_width(170.0));
+                    if ui.button("Load HDRI").clicked() && !self.hdri_path_input.trim().is_empty() {
+                        self.pending_hdri_load = Some(std::path::PathBuf::from(self.hdri_path_input.trim()));
+                    }
+                    if self.live_hdri_source.is_some() && ui.button("Clear HDRI").clicked() {
+                        self.pending_hdri_clear = true;
                     }
                 });
 

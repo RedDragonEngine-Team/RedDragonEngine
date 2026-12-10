@@ -21,7 +21,7 @@ impl EditorApp {
             );
             if self.dragon_graphics_studio.open {
                 if let Some(ref mut renderer) = self.renderer {
-                    self.dragon_graphics_studio.sync_to_render_settings(&mut renderer.settings);
+                    self.dragon_graphics_studio.sync_with_renderer(renderer);
                 }
             }
             self.combat_editor.draw_window(
