@@ -246,6 +246,123 @@ impl DirectionalLightingPreset {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AtmosphereScatteringParams {
+    /// Rayleigh scattering coefficient (RGB, 1/m scaled for visual clarity).
+    pub rayleigh_rgb: [f32; 3],
+    /// Mie scattering coefficient (haze / sun halo).
+    pub mie_scattering: f32,
+    /// Henyey-Greenstein Mie asymmetry `g` in `[-0.99, 0.99]`.
+    pub mie_anisotropy_g: f32,
+    /// Atmospheric turbidity (`1.0` = crisp mountain air, `4.0+` = dusty/humid).
+    pub turbidity: f32,
+    /// Aerial perspective distance blend factor.
+    pub aerial_perspective_scale: f32,
+    /// Volumetric height fog density falloff (1/m).
+    pub height_fog_falloff: f32,
+}
+
+impl Default for AtmosphereScatteringParams {
+    fn default() -> Self {
+        Self {
+            rayleigh_rgb: [0.22, 0.52, 1.0],
+            mie_scattering: 0.0045,
+            mie_anisotropy_g: 0.76,
+            turbidity: 2.0,
+            aerial_perspective_scale: 1.0,
+            height_fog_falloff: 0.08,
+        }
+    }
+}
+
+/// Mandato 26 §17 canonical high-level cinematic mood presets mapped cleanly onto
+/// `DirectionalLightingPreset` + `AtmosphereScatteringParams` (100% engine-generic).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CinematicMoodPreset {
+    AnimeCinematic,
+    AnimeStylized,
+    Realistic,
+    Horror,
+    Day,
+    Night,
+    Sunset,
+}
+
+impl CinematicMoodPreset {
+    pub const ALL: [Self; 7] = [
+        Self::AnimeCinematic,
+        Self::AnimeStylized,
+        Self::Realistic,
+        Self::Horror,
+        Self::Day,
+        Self::Night,
+        Self::Sunset,
+    ];
+
+    pub fn to_directional(self) -> DirectionalLightingPreset {
+        match self {
+            Self::AnimeCinematic => DirectionalLightingPreset::GoldenAfternoon,
+            Self::AnimeStylized => DirectionalLightingPreset::AnimeBlueSky,
+            Self::Realistic => DirectionalLightingPreset::MediterraneanDaylight,
+            Self::Horror => DirectionalLightingPreset::SurvivalHorrorInterior,
+            Self::Day => DirectionalLightingPreset::MediterraneanDaylight,
+            Self::Night => DirectionalLightingPreset::UrbanNight,
+            Self::Sunset => DirectionalLightingPreset::CinematicSunset,
+        }
+    }
+
+    pub fn atmosphere(self) -> AtmosphereScatteringParams {
+        match self {
+            Self::AnimeCinematic => AtmosphereScatteringParams {
+                rayleigh_rgb: [0.24, 0.58, 1.0],
+                mie_scattering: 0.006,
+                mie_anisotropy_g: 0.80,
+                turbidity: 2.2,
+                aerial_perspective_scale: 1.15,
+                height_fog_falloff: 0.06,
+            },
+            Self::AnimeStylized => AtmosphereScatteringParams {
+                rayleigh_rgb: [0.18, 0.54, 1.0],
+                mie_scattering: 0.003,
+                mie_anisotropy_g: 0.72,
+                turbidity: 1.5,
+                aerial_perspective_scale: 0.85,
+                height_fog_falloff: 0.05,
+            },
+            Self::Realistic | Self::Day => AtmosphereScatteringParams::default(),
+            Self::Horror => AtmosphereScatteringParams {
+                rayleigh_rgb: [0.12, 0.16, 0.22],
+                mie_scattering: 0.018,
+                mie_anisotropy_g: 0.62,
+                turbidity: 4.2,
+                aerial_perspective_scale: 1.6,
+                height_fog_falloff: 0.14,
+            },
+            Self::Night => AtmosphereScatteringParams {
+                rayleigh_rgb: [0.06, 0.12, 0.26],
+                mie_scattering: 0.009,
+                mie_anisotropy_g: 0.68,
+                turbidity: 2.4,
+                aerial_perspective_scale: 1.1,
+                height_fog_falloff: 0.10,
+            },
+            Self::Sunset => AtmosphereScatteringParams {
+                rayleigh_rgb: [0.42, 0.28, 0.55],
+                mie_scattering: 0.014,
+                mie_anisotropy_g: 0.84,
+                turbidity: 3.4,
+                aerial_perspective_scale: 1.35,
+                height_fog_falloff: 0.07,
+            },
+        }
+    }
+
+    pub fn apply_to(self, s: &mut RenderSettings) -> AtmosphereScatteringParams {
+        self.to_directional().apply_to(s);
+        self.atmosphere()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,6 +375,18 @@ mod tests {
             p.apply_to(&mut s);
             assert!(s.sun_direction.is_normalized(), "{:?} sun_dir must be normalized", p);
             assert!(s.exposure > 0.2 && s.exposure < 4.0);
+        }
+    }
+
+    #[test]
+    fn test_all_7_cinematic_mood_presets_and_atmosphere() {
+        assert_eq!(CinematicMoodPreset::ALL.len(), 7);
+        for m in CinematicMoodPreset::ALL {
+            let mut s = RenderSettings::default();
+            let atm = m.apply_to(&mut s);
+            assert!(atm.mie_anisotropy_g > -0.99 && atm.mie_anisotropy_g < 0.99);
+            assert!(atm.turbidity >= 1.0);
+            assert!(s.sun_direction.is_normalized());
         }
     }
 }
