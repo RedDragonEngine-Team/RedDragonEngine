@@ -355,6 +355,8 @@ pub struct VulkanRenderer {
     pub last_fence_wait_ms: f64,
     pub last_acquire_wait_ms: f64,
     pub last_present_wait_ms: f64,
+    pub last_frame_signature: crate::render_graph::FrameGraphExecutionSignature,
+    last_requested_extent: (u32, u32),
     frame_counter: u64,
 
     // PBR Albedo + Normal + Metallic/Roughness + Emissive fallback textures + GPU Skinning UBO
@@ -1136,6 +1138,8 @@ impl VulkanRenderer {
                 last_fence_wait_ms: 0.0,
                 last_acquire_wait_ms: 0.0,
                 last_present_wait_ms: 0.0,
+                last_frame_signature: crate::render_graph::FrameGraphExecutionSignature::default(),
+                last_requested_extent: (extent.width, extent.height),
                 frame_counter: 0,
                 pbr_albedo_image,
                 pbr_albedo_memory,
@@ -1457,6 +1461,7 @@ impl VulkanRenderer {
         if width == 0 || height == 0 {
             return Ok(());
         }
+        self.last_requested_extent = (width, height);
         unsafe {
             self.device.device_wait_idle()?;
             self.finish_all_screenshots(Ok(()));

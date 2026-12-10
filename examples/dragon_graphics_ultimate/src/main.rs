@@ -2122,10 +2122,22 @@ impl ShowcaseApp {
                 let p50 = frame_ms[frame_ms.len() / 2];
                 let p95 = frame_ms[(frame_ms.len() as f64 * 0.95) as usize % frame_ms.len()];
                 let p99 = frame_ms[(frame_ms.len() as f64 * 0.99) as usize % frame_ms.len()];
+                let sig = r.last_frame_signature.clone();
                 res_benchmarks.push(json!({
                     "resolution": label,
-                    "width": w,
-                    "height": h,
+                    "requested_width": w,
+                    "requested_height": h,
+                    "actual_swapchain_width": sig.actual_swapchain_extent[0],
+                    "actual_swapchain_height": sig.actual_swapchain_extent[1],
+                    "internal_render_width": sig.internal_render_extent[0],
+                    "internal_render_height": sig.internal_render_extent[1],
+                    "render_scale": sig.render_scale,
+                    "pixels_shaded": sig.pixels_shaded,
+                    "swapchain_clamped": sig.swapchain_clamped,
+                    "executed_passes": sig.executed_passes,
+                    "executed_features": sig.features,
+                    "draw_calls": sig.draw_calls,
+                    "triangles": sig.triangles,
                     "profile": prof.label(),
                     "avg_frame_ms": avg,
                     "avg_fps": 1000.0 / avg.max(0.01),

@@ -255,6 +255,47 @@ impl RenderGraph {
     }
 }
 
+/// Mandato 26-B §4: Truthful per-frame execution signature emitted by the renderer.
+/// Records the ACTUAL render target extents, executed passes, and feature flags consumed
+/// by the GPU (never claiming a feature/resolution that did not physically execute).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExecutedFeatureFlags {
+    pub shadow_pass: bool,
+    pub main_lit_pass: bool,
+    pub hiz_cull_pass: bool,
+    pub ssr_pass: bool,
+    pub taa_resolve_pass: bool,
+    pub rt_rayquery_pass: bool,
+    pub hybrid_compose_pass: bool,
+    pub half_res_vfx_pass: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FrameGraphExecutionSignature {
+    pub profile_label: String,
+    pub requested_extent: [u32; 2],
+    pub actual_swapchain_extent: [u32; 2],
+    pub internal_render_extent: [u32; 2],
+    pub render_scale: f32,
+    pub pixels_shaded: u64,
+    pub swapchain_clamped: bool,
+    pub executed_passes: Vec<String>,
+    pub draw_calls: u32,
+    pub triangles: u64,
+    pub visible_objects: u32,
+    pub active_lights: u32,
+    pub rays_traced: u64,
+    pub particles_rendered: u32,
+    pub gpu_frame_ms: f64,
+    pub features: ExecutedFeatureFlags,
+}
+
+impl FrameGraphExecutionSignature {
+    pub fn record_pass(&mut self, pass_name: impl Into<String>) {
+        self.executed_passes.push(pass_name.into());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
