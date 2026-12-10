@@ -1,13 +1,305 @@
 {
   "namespace": "palermo_anime",
   "materials": [
-    { "id": "asphalt", "surface": "Asphalt" },
-    { "id": "paving", "surface": "Stone" },
-    { "id": "plaster", "surface": "Concrete" },
-    { "id": "limestone", "surface": "Stone" },
-    { "id": "window", "surface": "Glass" },
-    { "id": "balcony", "surface": "Iron" },
-    { "id": "shop_sign", "surface": "Metal" },
-    { "id": "bench_wood", "surface": "Wood" }
+    {
+      "id": "asphalt",
+      "surface": "Asphalt"
+    },
+    {
+      "id": "paving",
+      "surface": "Stone"
+    },
+    {
+      "id": "plaster",
+      "surface": "Concrete"
+    },
+    {
+      "id": "limestone",
+      "surface": "Stone"
+    },
+    {
+      "id": "window",
+      "surface": "Glass"
+    },
+    {
+      "id": "balcony",
+      "surface": "Iron"
+    },
+    {
+      "id": "shop_sign",
+      "surface": "Metal"
+    },
+    {
+      "id": "bench_wood",
+      "surface": "Wood"
+    },
+    {
+      "id": "ceramic_maiolica",
+      "surface": "Ceramic"
+    },
+    {
+      "id": "clay_coppi",
+      "surface": "Brick"
+    },
+    {
+      "id": "door_apartment",
+      "surface": "Wood"
+    },
+    {
+      "id": "door_glass",
+      "surface": "Glass"
+    },
+    {
+      "id": "door_green",
+      "surface": "Wood"
+    },
+    {
+      "id": "door_walnut",
+      "surface": "Wood"
+    },
+    {
+      "id": "entrance_atlas",
+      "surface": "Wood"
+    },
+    {
+      "id": "facade_brick",
+      "surface": "Brick"
+    },
+    {
+      "id": "facade_concrete",
+      "surface": "Concrete"
+    },
+    {
+      "id": "facade_cream",
+      "surface": "Concrete"
+    },
+    {
+      "id": "facade_limestone",
+      "surface": "Stone"
+    },
+    {
+      "id": "facade_ochre",
+      "surface": "Concrete"
+    },
+    {
+      "id": "facade_rose",
+      "surface": "Concrete"
+    },
+    {
+      "id": "facade_sage",
+      "surface": "Concrete"
+    },
+    {
+      "id": "facade_travertine",
+      "surface": "Stone"
+    },
+    {
+      "id": "gate_garage",
+      "surface": "Iron"
+    },
+    {
+      "id": "gate_iron",
+      "surface": "Iron"
+    },
+    {
+      "id": "metal_iron",
+      "surface": "Iron"
+    },
+    {
+      "id": "metal_zinc",
+      "surface": "Metal"
+    },
+    {
+      "id": "portal_carriage",
+      "surface": "Wood"
+    },
+    {
+      "id": "portal_palazzo",
+      "surface": "Wood"
+    },
+    {
+      "id": "road_basalt",
+      "surface": "Stone"
+    },
+    {
+      "id": "road_crossing",
+      "surface": "Asphalt"
+    },
+    {
+      "id": "road_lane",
+      "surface": "Asphalt"
+    },
+    {
+      "id": "road_patched",
+      "surface": "Asphalt"
+    },
+    {
+      "id": "shutter_atlas",
+      "surface": "Metal"
+    },
+    {
+      "id": "shutter_graffiti",
+      "surface": "Metal"
+    },
+    {
+      "id": "shutter_ochre",
+      "surface": "Metal"
+    },
+    {
+      "id": "shutter_sage",
+      "surface": "Metal"
+    },
+    {
+      "id": "shutter_steel",
+      "surface": "Metal"
+    },
+    {
+      "id": "sidewalk_concrete",
+      "surface": "Concrete"
+    },
+    {
+      "id": "sidewalk_curb",
+      "surface": "Stone"
+    },
+    {
+      "id": "sidewalk_drain",
+      "surface": "Iron"
+    },
+    {
+      "id": "sidewalk_tactile",
+      "surface": "Concrete"
+    },
+    {
+      "id": "sign_abbigliamento",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_atlas",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_autofficina",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_banca",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_bar",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_caf",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_farmacia",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_ferramenta",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_libreria",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_musica",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_ortofrutta",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_palestra",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_panificio",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_parrucchiere",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_posta",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_ristorante",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_servizi",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_supermercato",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_tabaccheria",
+      "surface": "Metal"
+    },
+    {
+      "id": "sign_uffici",
+      "surface": "Metal"
+    },
+    {
+      "id": "stone_billiemi",
+      "surface": "Marble"
+    },
+    {
+      "id": "stone_graniglia",
+      "surface": "Stone"
+    },
+    {
+      "id": "storefront_atlas",
+      "surface": "Glass"
+    },
+    {
+      "id": "storefront_fashion",
+      "surface": "Glass"
+    },
+    {
+      "id": "storefront_food",
+      "surface": "Glass"
+    },
+    {
+      "id": "storefront_retail",
+      "surface": "Glass"
+    },
+    {
+      "id": "storefront_workshop",
+      "surface": "Glass"
+    },
+    {
+      "id": "timber_persiana",
+      "surface": "Wood"
+    },
+    {
+      "id": "timber_walnut",
+      "surface": "Wood"
+    },
+    {
+      "id": "window_aluminium",
+      "surface": "Glass"
+    },
+    {
+      "id": "window_blue",
+      "surface": "Glass"
+    },
+    {
+      "id": "window_sage",
+      "surface": "Glass"
+    },
+    {
+      "id": "window_walnut",
+      "surface": "Glass"
+    }
   ]
 }
