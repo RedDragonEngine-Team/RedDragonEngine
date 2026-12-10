@@ -83,3 +83,27 @@ Il riferimento del Mandato 23 (`aed92b8`) conserva le immagini e le sequenze Ras
 Il modulo renderer ha superato 76 test unitari. È stata poi eseguita la suite esplicita di sei test numerici sul dispositivo Intel Iris Xe. Tutti sono passati, compresi distribuzione GGX, normal map e rigetto della storia SVGF per profondità, movimento e superficie. Il test di compilazione del render graph e di aliasing delle risorse transitorie appartiene alla suite del renderer. [Log dei test numerici](benchmarks/mandato25/vulkan-numeric.txt)
 
 La prova prolungata ha completato 20 giri e 100 cambi di zona su 1.000 tile indicizzate. A ogni ritorno nello stesso punto coincidono le quantità di tile, edifici, strade e triangoli. In Debug con compilazioni concorrenti, la mediana fino alle mesh pronte è 1.963,85 ms e il tick più lungo è 55,77 ms. Il programma ha prodotto il percorso completo. Il primo campionatore Windows ha perso il codice di uscita del processo e la serie della memoria. I dati dei 100 cambi descrivono quindi la ripetibilità geometrica. [Percorso ripetuto](benchmarks/mandato25/streaming-20-laps.json)
+
+La build Release `94DD315C…B11A` ha catturato dieci viste di La Noce prima e dopo l'installazione di PalermoAnime. Il confronto statico mostra le portefinestre allineate ai balconi, i materiali stradali, i fronti commerciali e la stampa sulla maglia di Remy. Il primo piano mostra ancora pelle e capelli troppo chiari e bordi irregolari sulle maschere. [Edifici prima e dopo](benchmarks/palermo-anime/confronto-edifici.jpg) · [Strade prima e dopo](benchmarks/palermo-anime/confronto-strade.jpg) · [Remy prima e dopo](benchmarks/palermo-anime/confronto-protagonista.jpg)
+
+La prima prova PIE con i nuovi materiali ha riprodotto due volte un arresto su `f32::clamp` con limiti NaN. Le mesh senza vertici mantengono un AABB sentinella con limiti infiniti. Il commit `c662e41` esclude questi AABB e le trasformazioni con estremi non finiti prima di creare ostacoli del personaggio. I cinque test del modulo collisioni sono passati, compreso il caso della mesh vuota. La riprova sulla Release aggiornata è in corso.
+
+### Verifica Release del pacchetto standalone
+
+L'ispezione del pacchetto Shipping di La Noce ha verificato 106 entità persistenti, 62 alias di mesh cotte e 47 materiali PalermoAnime assegnati a mesh attive, compresi tutti e sette i materiali di Remy. Le 141 mappe usate nel pacchetto corrispondono byte per byte agli originali. È una verifica del contenuto esportato. La prova in esecuzione e il cambio di zona standalone richiedono le rispettive acquisizioni. [Controllo dei contenuti](benchmarks/palermo-anime/standalone/report.json)
+
+### Matrice geometrica Release su Intel Iris Xe
+
+Tutte le 21 combinazioni sono state eseguite a 960 × 540 con 120 frame misurati per caso. Il tempo GPU medio è espresso in millisecondi.
+
+| Triangoli di input | Aggregati | Mesh separate | Istanze |
+|---:|---:|---:|---:|
+| 10.000 | 2,62 | 2,84 | 1,76 |
+| 100.000 | 2,98 | 2,97 | 3,22 |
+| 500.000 | 5,66 | 5,63 | 9,41 |
+| 1.000.000 | 11,59 | 7,81 | 11,39 |
+| 2.500.000 | 13,01 | 13,83 | 14,33 |
+| 5.000.000 | 21,52 | 26,36 | 13,72 |
+| 10.000.000 | 40,43 | 46,92 | 19,29 |
+
+A 10 milioni di triangoli in input, il renderer ne invia in media 6,54 milioni con la mesh aggregata e 7,40 milioni con mesh separate o istanze. Le istanze usano una sola draw call e in questa serie hanno il tempo GPU più basso per i due carichi maggiori. La configurazione più veloce varia ai carichi intermedi. I dati derivano da una sola esecuzione per caso e parte delle misure coincide con compilazioni ed esportazione in background. I valori di FPS e frame pacing sono osservazioni di questa sessione. [Riepilogo e dati per ciascun caso](benchmarks/mandato25/geometry/summary.json)
