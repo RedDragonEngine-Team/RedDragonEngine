@@ -63,3 +63,21 @@ Cinque coppie di esecuzioni Release su Iris Xe, per un totale di 30 catture. Ogn
 | Play In Editor | 13,52 → 27,10 | 94,98 → 45,55 | 69,99 → 36,40 | 43,17 → 11,19 | 24,91 → 24,41 |
 
 Il commit `a12a12d` suddivide le mesh statiche grandi in gruppi di 512 triangoli e scarta i gruppi esterni al frustum di ciascuna luce. In PIE il tempo delle ombre è sceso del 74%. La geometria visibile resta il pass più costoso. In idle il contatore di scena passa da 2.658.727 a 2.658.301 triangoli con 48 draw call in entrambe le versioni. Il picco mediano del working set del processo passa da 1.026 a 1.028 MiB. Il rilevatore registra il picco sull'intera esecuzione. Il target di 30 FPS resta aperto in tutte e tre le modalità. [Dati delle cinque coppie](benchmarks/mandato25/palermo-clusters/comparison.json) · [PIE prima](benchmarks/mandato25/palermo-clusters/before-pie.png) · [PIE dopo](benchmarks/mandato25/palermo-clusters/after-pie.png)
+
+### Strade, edifici e personaggi del progetto reale
+
+Il distretto importato contiene 2.200 edifici. L'ispezione delle mesh genera conteggi per materiale e per cella degli atlanti. Nel campione iniziale le 199 insegne usano tutte le 20 celle, le 43 saracinesche e le 156 vetrine coprono quattro varianti ciascuna e i 489 ingressi coprono tutti gli otto modelli. Il tetto in coppi conta 5.587 triangoli, la copertura in lamiera 447, gli attraversamenti 276, il basalto stradale 20 e le persiane di legno 4.224. I conteggi descrivono il distretto caricato, prima del culling della camera.
+
+Per Remy il progetto assegna materiali separati a pelle, occhi, ciglia, capelli, maglia, pantaloni e scarpe. Le UV e i pesi delle sette mesh skinned rimangono quelli del rig. Le maschere di capelli e ciglia usano il ritaglio alfa nel materiale. Normal attenuate e rugosità diverse distinguono la pelle, il tessuto e la cornea. La stampa della maglia occupa le due isole UV del torace. [Edifici](benchmarks/palermo-anime/edifici.jpg) · [Strade](benchmarks/palermo-anime/strade.jpg) · [Insegne](benchmarks/palermo-anime/insegne.jpg)
+
+### Streaming e stabilità temporale
+
+Su cinque cambi di zona da 300 m il tempo mediano del tick più lungo per cambio è passato da 979,60 ms sincroni a 0,188 ms con preparazione in background. La latenza mediana fino alle mesh pronte è passata da 979,60 a 692,86 ms. La prova misura CPU e parsing con altre compilazioni attive. Il tempo di installazione delle collisioni e di upload GPU richiede una misura nel gioco. [Misure del percorso](benchmarks/mandato25/urban-streaming.json)
+
+Il resolve temporale su Iris Xe ha completato le prove con Validation Layers e verifica della sincronizzazione. L'HUD mantiene gli stessi pixel nei modi Native, FXAA e TAA. Al frame 7 l'errore assoluto medio della scena contro il riferimento supersampled è 1,76 in Native, 3,21 in FXAA e 3,77 in TAA. Native rimane il valore predefinito. [Sequenza, reference e misure](benchmarks/mandato25/temporal/README.md)
+
+### Verifiche di compilazione e pipeline
+
+Il riferimento del Mandato 23 (`aed92b8`) conserva le immagini e le sequenze Raster e il primo benchmark riproducibile. `daa22a2` introduce il riuso delle tessere d'ombra e le misure di frame pacing. `61b8feb` ripristina le luci autoriali e i valori predefiniti di progetto nella preparazione Raster/RTX. Il confronto di La Noce usa quelle impostazioni, come documentano le catture del flight recorder.
+
+Il modulo renderer ha superato 76 test unitari. È stata poi eseguita la suite esplicita di sei test numerici sul dispositivo Intel Iris Xe. Tutti sono passati, compresi distribuzione GGX, normal map e rigetto della storia SVGF per profondità, movimento e superficie. Il test di compilazione del render graph e di aliasing delle risorse transitorie appartiene alla suite del renderer. [Log dei test numerici](benchmarks/mandato25/vulkan-numeric.txt)
