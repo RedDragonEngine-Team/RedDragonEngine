@@ -108,8 +108,15 @@ impl EditorApp {
                             ui.checkbox(&mut renderer.profile_gpu_passes, "Misura pass GPU Raster");
                             if renderer.profile_gpu_passes {
                                 if let Some(times) = renderer.last_raster_pass_ms {
-                                    let names = ["Setup e culling", "Ombre", "Cielo", "Geometria", "DragonFX"];
-                                    let mut passes = [0, 1, 2, 3, 4].map(|i| (names[i], times[i]));
+                                    let mut passes = [
+                                        ("Setup e culling", times[0]),
+                                        ("Ombre", times[1]),
+                                        ("Cielo", times[2]),
+                                        ("Geometria", times[3]),
+                                        ("DragonFX", times[4]),
+                                        ("Resolve e motion", renderer.last_raster_resolve_ms),
+                                        ("UI", renderer.last_ui_gpu_ms),
+                                    ];
                                     passes.sort_by(|a, b| b.1.total_cmp(&a.1));
                                     for (name, ms) in passes {
                                         ui.label(format!("{name}  {ms:.3} ms"));
