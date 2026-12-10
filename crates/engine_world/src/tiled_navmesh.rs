@@ -1026,7 +1026,7 @@ impl TiledNavMesh {
                     None,
                     curr_g,
                     next_cell,
-                    if dx != 0 && dz != 0 { 1.41421356 } else { 1.0 },
+                    if dx != 0 && dz != 0 { std::f32::consts::SQRT_2 } else { 1.0 },
                     goal_cell,
                     min_cost,
                     &mut g,
@@ -1336,7 +1336,7 @@ impl PartialOrd for CellQueueNode {
 fn heuristic(a: NavCellCoord, b: NavCellCoord, min_step_cost: f32) -> i64 {
     let dx = (a.x - b.x).abs() as f32;
     let dz = (a.z - b.z).abs() as f32;
-    (((dx + dz) + (1.41421356 - 2.0) * dx.min(dz)) * min_step_cost * 1000.0) as i64
+    (((dx + dz) + (std::f32::consts::SQRT_2 - 2.0) * dx.min(dz)) * min_step_cost * 1000.0) as i64
 }
 fn tile_heuristic(a: NavTileCoord, b: NavTileCoord, has_links: bool) -> i32 {
     if has_links {
