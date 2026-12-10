@@ -1,0 +1,37 @@
+{
+  "cornell_raster_vs_rtx_ssim": 0.5255637764930725,
+  "cornell_rtx_vs_mis_pathtracer_64spp": {
+    "heatmap_png": "docs/benchmarks/mandato31\\screenshots\\diff_heatmap_rtx_vs_mis_pathtracer.png",
+    "mae_0_255": 40.277978261312114,
+    "psnr_db": 13.774346034301946,
+    "rmse_0_255": 52.21831800371788,
+    "ssim": 0.40358445048332214
+  },
+  "dark_corner_light_leaking_audit": {
+    "max_allowed_luma_0_255": 165.0,
+    "passed": true,
+    "roi_mean_luma_0_255": 21.08915173611113
+  },
+  "raster_temporal_motion_16f_orbit_audit": {
+    "alternating_flicker_fraction": 0.0007291666666666667,
+    "avg_interframe_mae_0_255": 1.5575702160490474,
+    "avg_interframe_ssim": 0.9827755093574524,
+    "corrupted_or_blank_frames": 0,
+    "frame_count": 16,
+    "height": 360,
+    "min_interframe_ssim": 0.9804792404174805,
+    "passed": true,
+    "width": 640
+  },
+  "temporal_motion_16f_orbit_audit": {
+    "alternating_flicker_fraction": 0.006021205357142857,
+    "avg_interframe_mae_0_255": 3.893445987654074,
+    "avg_interframe_ssim": 0.9792962789535522,
+    "corrupted_or_blank_frames": 0,
+    "frame_count": 16,
+    "height": 360,
+    "min_interframe_ssim": 0.9778307676315308,
+    "passed": true,
+    "width": 640
+  }
+}

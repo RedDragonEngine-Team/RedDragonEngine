@@ -1,0 +1,18 @@
+{
+  "crashes_or_device_lost": 0,
+  "elapsed_seconds": 3.9067347,
+  "gpu_name": "NVIDIA GeForce RTX 5060 Ti",
+  "hdr_nan_inf_pixels": 0,
+  "iterations_completed": 240,
+  "live_material_graph_spirv_recompiles": 12,
+  "mandato": "MANDATO_31_WS30_STRESS_AND_SOAK_CERTIFICATION",
+  "passed": true,
+  "resolution_switches": 30,
+  "rtx_raster_tsr_executions": 160,
+  "scene_switches": 20,
+  "streaming_deduplicated_saves_mb": 468.0,
+  "streaming_evictions": 214,
+  "vram_end_mb": 329.7715301513672,
+  "vram_peak_mb": 344.54676818847656,
+  "vram_start_mb": 54.36891174316406
+}
