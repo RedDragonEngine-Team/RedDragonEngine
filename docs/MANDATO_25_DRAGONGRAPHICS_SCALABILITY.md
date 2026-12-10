@@ -1,6 +1,6 @@
 # Mandato 25 — Scalabilità di DragonGraphics
 
-## Fase A in corso
+## Baseline e misure sulla Intel Iris Xe
 
 Il riferimento è il commit `4739c80`. Nel [dossier del Mandato 24](MANDATO_24_DRAGONGRAPHICS_PRODUCTION_RENDERING.md) il confronto alternato finale aveva dato 178,28 FPS medi, 47,25 FPS nei 1% low e 11,26 ms al P99 nello showcase Raster a 960 × 540. A Palermo La Noce il tempo GPU era di 59–67 ms. Le due scene richiedono misure indipendenti.
 
@@ -109,3 +109,11 @@ Tutte le 21 combinazioni sono state eseguite a 960 × 540 con 120 frame misurati
 A 10 milioni di triangoli in input, il renderer ne invia in media 6,54 milioni con la mesh aggregata e 7,40 milioni con mesh separate o istanze. Le istanze usano una sola draw call e in questa serie hanno il tempo GPU più basso per i due carichi maggiori. La configurazione più veloce varia ai carichi intermedi. I dati derivano da una sola esecuzione per caso e parte delle misure coincide con compilazioni ed esportazione in background. I valori di FPS e frame pacing sono osservazioni di questa sessione. [Riepilogo e dati per ciascun caso](benchmarks/mandato25/geometry/summary.json)
 
 A 10 milioni di triangoli, il contatore delle allocazioni GPU gestite dal renderer riporta picchi di 345,39 MiB per la mesh aggregata, 288,17 MiB per le mesh separate e 2,88 MiB per le istanze. È il contatore delle risorse tracciate dal renderer nella fixture. Il working set campionato è 403,53 MiB nel caso istanziato. Il campionatore non ha raccolto il working set negli altri due casi, quindi la RAM di processo non è confrontabile su questa serie. La raccolta ora inizia subito dopo il lancio, mentre la ricerca della finestra avanza senza attese nella stessa iterazione. [Riepilogo](benchmarks/mandato25/geometry/summary.json)
+
+### Risoluzione interna e nuova prova Play In Editor
+
+Nello showcase Palermo Street con uscita a 1280 × 720, la mediana delle tre prove Release passa da 10,20 ms GPU alla risoluzione nativa a 7,33 ms GPU con ricostruzione spaziale da 960 × 540. Le righe opache dell'HUD coincidono pixel per pixel. La prova Vulkan su Intel Iris Xe verifica anche le transizioni della risoluzione adattiva. L'ordine fisso dei casi e la variabilità tra esecuzioni limitano il confronto fra gli algoritmi AA. [Metodo, Validation Layers e dati](benchmarks/mandato25/resolution/README.md)
+
+La nuova build Release con la correzione degli AABB ha completato la cattura Play In Editor sulla scena La Noce e salvato immagini e profiler. La cattura registra 45,51 ms medi a frame, circa 22 FPS, e 81,67 draw call medie. Gli scope CPU inclusivi riportano 19,86 ms per il renderer, 19,37 ms per la simulazione, 2,85 ms per il layout egui e 1,71 ms per la tassellazione UI. Il profilo descrive la scena con i nuovi materiali, quindi include differenze di contenuto rispetto alla serie dedicata al culling delle ombre.
+
+La prova PIE ha spostato Remy di 12,1 cm sul piano orizzontale con KeyW e ha acquisito la stessa inquadratura di Bar Luna nelle varianti diurna e notturna. Le dieci viste distinte sono state acquisite con l?editor sullo stesso monitor di Visual Studio Code, DISPLAY2.
