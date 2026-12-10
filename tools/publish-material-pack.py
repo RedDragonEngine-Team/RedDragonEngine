@@ -15,7 +15,10 @@ MAP_ROLES = {
 
 def publish(folder):
     source = folder / "materials.json"
-    pack = json.loads(source.read_text(encoding="utf-8-sig"))
+    definition = source.read_text(encoding="utf-8-sig")
+    pack = json.loads(definition)
+    if source.read_bytes() != definition.encode("utf-8"):
+        source.write_bytes(definition.encode("utf-8"))
     namespace = pack["namespace"]
     entries = []
 
@@ -32,6 +35,7 @@ def publish(folder):
             "provenance": f"content/MaterialPacks/{folder.name}",
             "size_bytes": len(data), "content_hash": hashlib.sha256(data).hexdigest(),
             "payload_path": file.name, "dependencies": list(dependencies),
+            "thumbnail": file.name if kind == "texture" else f"{tags[0]}_basecolor.png",
         }
 
     for spec in pack["materials"]:

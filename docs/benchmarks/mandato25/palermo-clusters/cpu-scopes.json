@@ -1,0 +1,94 @@
+﻿[
+    {
+        "mode":  "idle",
+        "variant":  "before",
+        "median_of_five_mean_scope_ms":  {
+                                             "vulkan.render_frame":  31.5907,
+                                             "editor.simulation":  30.3999,
+                                             "editor.egui_layout":  6.3559,
+                                             "editor.egui_tessellate":  1.8463,
+                                             "vulkan.ui_geometry_upload":  0.3891,
+                                             "vulkan.shadow_record":  0.3342,
+                                             "vulkan.gi_probes":  0.1500,
+                                             "vulkan.batch_update":  0.1140,
+                                             "vulkan.world_extract":  0.0038
+                                         }
+    },
+    {
+        "mode":  "idle",
+        "variant":  "after",
+        "median_of_five_mean_scope_ms":  {
+                                             "vulkan.render_frame":  15.0382,
+                                             "editor.simulation":  14.8999,
+                                             "editor.egui_tessellate":  1.3161,
+                                             "editor.egui_layout":  4.0744,
+                                             "vulkan.shadow_record":  0.6111,
+                                             "vulkan.ui_geometry_upload":  0.2974,
+                                             "vulkan.batch_update":  0.1247,
+                                             "vulkan.gi_probes":  0.1230,
+                                             "vulkan.world_extract":  0.0025
+                                         }
+    },
+    {
+        "mode":  "camera",
+        "variant":  "before",
+        "median_of_five_mean_scope_ms":  {
+                                             "editor.simulation":  15.8903,
+                                             "vulkan.render_frame":  43.1890,
+                                             "editor.egui_layout":  7.0127,
+                                             "editor.egui_tessellate":  1.9523,
+                                             "vulkan.ui_geometry_upload":  0.4025,
+                                             "vulkan.shadow_record":  0.3234,
+                                             "vulkan.gi_probes":  0.1531,
+                                             "vulkan.batch_update":  0.1229,
+                                             "vulkan.world_extract":  0.0049
+                                         }
+    },
+    {
+        "mode":  "camera",
+        "variant":  "after",
+        "median_of_five_mean_scope_ms":  {
+                                             "vulkan.render_frame":  18.9868,
+                                             "editor.simulation":  11.8143,
+                                             "editor.egui_layout":  3.3777,
+                                             "editor.egui_tessellate":  1.2807,
+                                             "vulkan.shadow_record":  0.6095,
+                                             "vulkan.ui_geometry_upload":  0.2743,
+                                             "vulkan.batch_update":  0.1214,
+                                             "vulkan.gi_probes":  0.1152,
+                                             "vulkan.world_extract":  0.0024
+                                         }
+    },
+    {
+        "mode":  "pie",
+        "variant":  "before",
+        "median_of_five_mean_scope_ms":  {
+                                             "vulkan.render_frame":  45.0440,
+                                             "editor.simulation":  14.0333,
+                                             "editor.egui_layout":  3.7400,
+                                             "editor.egui_tessellate":  2.3825,
+                                             "vulkan.ui_geometry_upload":  0.5247,
+                                             "vulkan.world_extract":  0.4030,
+                                             "vulkan.batch_update":  0.4132,
+                                             "physics.step":  0.3020,
+                                             "vulkan.shadow_record":  0.2831,
+                                             "vulkan.gi_probes":  0.1125
+                                         }
+    },
+    {
+        "mode":  "pie",
+        "variant":  "after",
+        "median_of_five_mean_scope_ms":  {
+                                             "vulkan.render_frame":  18.9399,
+                                             "editor.simulation":  11.9698,
+                                             "editor.egui_layout":  2.6175,
+                                             "editor.egui_tessellate":  1.5361,
+                                             "vulkan.shadow_record":  0.5403,
+                                             "vulkan.ui_geometry_upload":  0.3226,
+                                             "vulkan.batch_update":  0.4220,
+                                             "physics.step":  0.2707,
+                                             "vulkan.world_extract":  0.2845,
+                                             "vulkan.gi_probes":  0.0886
+                                         }
+    }
+]
