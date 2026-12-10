@@ -1003,9 +1003,7 @@ fn run_export_worker(
         if let Some(config) = urban.as_ref() { collect_urban_materials(&config["surface_materials"], &mut used_mat_names); }
         let mut custom_tex_count = 0usize;
         for m in &mut materials {
-            if !used_mat_names.contains(m.name.as_str()) {
-                continue;
-            }
+            let used = used_mat_names.contains(m.name.as_str());
             for tex_slot in [
                 &mut m.albedo_texture,
                 &mut m.normal_texture,
@@ -1014,6 +1012,7 @@ fn run_export_worker(
             ] {
                 if let Some(tex_str) = tex_slot.clone() {
                     let requested = Path::new(&tex_str);
+                    if !used && requested.is_relative() { continue; }
                     let project_path = proj.project_content_dir.as_deref().and_then(Path::parent)
                         .filter(|_| requested.is_relative()).map(|dir| dir.join(requested));
                     let src_path = project_path.filter(|p| p.is_file())
@@ -1049,6 +1048,9 @@ fn run_export_worker(
                             custom_tex_count += 1;
                         }
                         *tex_slot = Some(rel_dst.to_string_lossy().replace('\\', "/"));
+                    } else if requested.is_absolute() {
+                        progress.lock().log(format!("Missing texture in material {}: {}", m.name, requested.display()));
+                        *tex_slot = None;
                     }
                 }
             }
