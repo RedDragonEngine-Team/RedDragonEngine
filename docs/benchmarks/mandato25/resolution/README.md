@@ -15,3 +15,18 @@ cargo run --release -p dragon_graphics_ultimate -- --mandato23 target/resolution
 Each case records GPU timestamps and internal-size transitions. The fixture checks that fixed resolution stays fixed, and compares the first 16 opaque HUD rows in each screenshot byte for byte. The stress case targets 240 FPS to exercise the controller. It does not represent expected frame delivery.
 
 The [functional validation run](validation.json) used Intel Iris Xe, Vulkan core and synchronization validation, 1280 × 720 output, 32 warm-up frames and 64 measured frames per case. All six modes retained identical HUD pixels. Native rendered at 1280 × 720, the three fixed scaled modes at 960 × 540 and the 240 FPS case stepped down to 1088 × 612. No Vulkan validation messages were reported.
+
+## Release measurements on Intel Iris Xe
+
+Three consecutive runs of the Palermo Street showcase used the same executable, camera and case order, with validation disabled. Each case had 32 warm-up frames, 96 measured frames and a screenshot after timing. The table shows the median of the three run medians and the median of their individual p95 values. The [raw results](release.json) include per-run values and every resolution transition.
+
+| Mode | Last internal resolution | Median GPU ms | p95 GPU ms |
+|---|---:|---:|---:|
+| Native, fixed 100% | 1280 × 720 | 10.20 | 14.51 |
+| Spatial, fixed 75% | 960 × 540 | 7.33 | 9.79 |
+| FXAA, fixed 75% | 960 × 540 | 5.96 | 6.35 |
+| TAA, fixed 75% | 960 × 540 | 6.04 | 6.59 |
+| Dynamic, 240 FPS stress | 960 × 540 | 6.93 | 7.88 |
+| Integrated GPU, 30 FPS | 1088 × 612 | 8.42 | 9.96 |
+
+Spatial reconstruction at 75% reduced median GPU time in each paired run. Run-to-run variance and fixed case ordering limit comparisons between AA algorithms. The integrated profile changes lighting and material sampling as well as resolution. All runs preserved the opaque HUD rows in the 1280 × 720 output.
