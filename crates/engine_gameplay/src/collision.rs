@@ -66,6 +66,9 @@ impl CharacterCollider {
             let Some(mname) = ent.mesh.as_deref() else { continue };
             let Some(mesh) = meshes.peek_mesh_by_name(mname) else { continue };
             let aabb = mesh.aabb();
+            if !aabb.min.is_finite() || !aabb.max.is_finite() || !aabb.min.cmple(aabb.max).all() {
+                continue;
+            }
             let mat = world.world_matrix(ent.id);
             // Exact world-space AABB accounting for full 3D rotation, non-uniform scale & parent hierarchy
             let local_c = aabb.center();
@@ -75,7 +78,8 @@ impl CharacterCollider {
                 + mat.y_axis.truncate().abs() * local_e.y
                 + mat.z_axis.truncate().abs() * local_e.z;
             // Skip flat floor planes or giant enclosing shells (> 18m on X and Z)
-            if ext.y < 0.08 || (ext.x > 18.0 && ext.z > 18.0) {
+            if !c.is_finite() || !ext.is_finite() || ext.y < 0.08 || (ext.x > 18.0 && ext.z > 18.0)
+            {
                 continue;
             }
             boxes.push(ObstacleBox {
@@ -287,6 +291,19 @@ mod tests {
         // Ground at old position (1.5, 0, 0) and directly underneath (0, 0, 0) must be completely clear!
         assert!(!col.resolve(Vec3::new(1.5, 0.0, 0.0), &obs2).hit_wall);
         assert!(!col.resolve(Vec3::new(0.0, 0.0, 0.0), &obs2).hit_wall);
+    }
+
+    #[test]
+    fn empty_streaming_layers_do_not_become_character_obstacles() {
+        let mut world = World::default();
+        let mut meshes = engine_core::asset_registry::AssetRegistry::default();
+        let empty = engine_core::mesh::MeshData::new("unloaded", Vec::new(), Vec::new());
+        meshes.register_mesh("unloaded", empty, true);
+        world.spawn(
+            engine_core::world::Entity::new("Unloaded layer").with_mesh("unloaded", "default"),
+        );
+
+        assert!(CharacterCollider::gather_world_obstacles(&world, &meshes).is_empty());
     }
 
     #[test]
