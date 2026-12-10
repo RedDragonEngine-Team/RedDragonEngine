@@ -153,8 +153,21 @@ pub struct MeshData {
     pub skin_weights: Vec<SkinWeight>,
     pub material_name: String,
     pub lod_meshes: Vec<(f32, Vec<u32>)>, // (distance_threshold, simplified_indices)
-    #[serde(default = "Aabb::empty")]
+    #[serde(default = "Aabb::empty", deserialize_with = "read_cached_bounds")]
     cached_aabb: Aabb,
+}
+
+// JSON represents the infinite sentinel of an empty mesh as null coordinates.
+// Older exported scenes can contain those groups alongside nonempty meshes.
+fn read_cached_bounds<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Aabb, D::Error> {
+    if !input.is_human_readable() { return Aabb::deserialize(input); }
+    #[derive(Deserialize)]
+    struct Bounds { min: [Option<f32>; 3], max: [Option<f32>; 3] }
+    let bounds = Bounds::deserialize(input)?;
+    Ok(Aabb {
+        min: Vec3::from_array(bounds.min.map(|v| v.unwrap_or(f32::INFINITY))),
+        max: Vec3::from_array(bounds.max.map(|v| v.unwrap_or(f32::NEG_INFINITY))),
+    })
 }
 
 impl MeshData {

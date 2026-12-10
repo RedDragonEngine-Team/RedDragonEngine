@@ -251,6 +251,14 @@ pub fn read_cooked_mesh_bounds(bytes: &[u8]) -> Result<Aabb> {
     })
 }
 
+fn decode_pod_chunk<T: bytemuck::Pod>(raw: &[u8]) -> Result<Vec<T>> {
+    let size = std::mem::size_of::<T>();
+    if !raw.len().is_multiple_of(size) { bail!("Incomplete cooked mesh element"); }
+    let mut values = vec![T::zeroed(); raw.len() / size];
+    bytemuck::cast_slice_mut(&mut values).copy_from_slice(raw);
+    Ok(values)
+}
+
 /// Loads & validates a `.emesh` binary buffer back into `MeshData` (verifying `blake3` integrity).
 pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
     let header_size = std::mem::size_of::<CookedMeshHeader>();
@@ -312,27 +320,19 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
                 meta = Some(serde_json::from_slice(&raw)?);
             }
             k if k == ChunkKind::Vertices as u32 => {
-                let slice: &[Vertex] = bytemuck::try_cast_slice(&raw)
-                    .map_err(|err| anyhow::anyhow!("Vertex alignment error: {}", err))?;
-                vertices = slice.to_vec();
+                vertices = decode_pod_chunk(&raw)?;
             }
             k if k == ChunkKind::Indices as u32 => {
-                let slice: &[u32] = bytemuck::try_cast_slice(&raw)
-                    .map_err(|err| anyhow::anyhow!("Index alignment error: {}", err))?;
-                indices = slice.to_vec();
+                indices = decode_pod_chunk(&raw)?;
             }
             k if k == ChunkKind::SkinWeights as u32 => {
-                let slice: &[SkinWeightPod] = bytemuck::try_cast_slice(&raw)
-                    .map_err(|err| anyhow::anyhow!("SkinWeight alignment error: {}", err))?;
-                skin_weights = slice
-                    .iter()
+                skin_weights = decode_pod_chunk::<SkinWeightPod>(&raw)?
+                    .into_iter()
                     .map(|p| SkinWeight { joints: p.joints, weights: p.weights })
                     .collect();
             }
             k if k == ChunkKind::LodTable as u32 => {
-                let slice: &[u32] = bytemuck::try_cast_slice(&raw)
-                    .map_err(|err| anyhow::anyhow!("LOD index alignment error: {}", err))?;
-                lod_flat = slice.to_vec();
+                lod_flat = decode_pod_chunk(&raw)?;
             }
             _ => {}
         }
@@ -538,6 +538,17 @@ mod tests {
         fs::write(payload, b"damaged").unwrap();
         assert!(read_packaged_meshes(&root).is_err());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn empty_district_mesh_roundtrips_both_cooked_and_legacy_formats() {
+        let mesh = MeshData::new("unused facade", vec![], vec![]);
+        let restored = load_cooked_mesh_from_bytes(&cook_mesh_to_bytes(&mesh).unwrap()).unwrap();
+        assert_eq!(restored.name, mesh.name);
+        let json = serde_json::to_value(&mesh).unwrap();
+        let loaded: MeshData = serde_json::from_value(json).unwrap();
+        assert!(loaded.vertices.is_empty());
+        assert_eq!(loaded.aabb().min, mesh.aabb().min);
     }
 
     #[test]
