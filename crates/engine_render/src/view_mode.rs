@@ -149,6 +149,9 @@ pub struct RenderSettings {
     pub rtx_ray_budget: crate::vulkan_renderer::rtx_production::RayBudgetPreset,
     #[serde(default = "default_true")]
     pub rtx_temporal_denoise: bool,
+    /// Apply height fog to production RTX surface hits in Lit mode.
+    #[serde(default)]
+    pub rtx_height_fog_enabled: bool,
 }
 
 impl Default for RenderSettings {
@@ -189,6 +192,7 @@ impl Default for RenderSettings {
             rtx_production_mode: crate::vulkan_renderer::rtx_production::RtxProductionMode::Raster,
             rtx_ray_budget: crate::vulkan_renderer::rtx_production::RayBudgetPreset::Performance1Spp,
             rtx_temporal_denoise: true,
+            rtx_height_fog_enabled: false,
         }
     }
 }
@@ -248,6 +252,7 @@ impl RenderSettings {
         self.saturation = settings.saturation;
         self.vignette = settings.vignette;
         self.fog_density = settings.fog_density;
+        self.rtx_height_fog_enabled = settings.rtx_height_fog_enabled;
         self.apply_video_effects(&settings.video_effects);
     }
 }
@@ -256,3 +261,22 @@ fn default_one() -> f32 { 1.0 }
 fn default_ao() -> f32 { 0.65 }
 fn default_fog() -> f32 { 0.008 }
 fn default_true() -> bool { true }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rtx_height_fog_is_opt_in_for_saved_projects() {
+        let mut render = RenderSettings::default();
+        for (json, enabled) in [
+            (r#"{"fog_density":0.022,"rtx_height_fog_enabled":true}"#, true),
+            (r#"{"fog_density":0.022}"#, false),
+        ] {
+            let project: EngineSettings = serde_json::from_str(json).unwrap();
+            render.apply_engine_video_settings(&project);
+            assert_eq!(render.fog_density, 0.022);
+            assert_eq!(render.rtx_height_fog_enabled, enabled);
+        }
+    }
+}

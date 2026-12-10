@@ -22,7 +22,7 @@ use crate::texture_coverage::{alpha_coverage_cutoff, coverage_mips};
 use crate::vulkan_helpers::create_rgba_texture_with_format;
 use super::resource_manager::AllocatedImage;
 use crate::shaders::{compile_wgsl_to_spirv, compile_wgsl_to_spirv_rtx};
-use crate::view_mode::RenderSettings;
+use crate::view_mode::{RenderSettings, ViewportMode};
 use anyhow::{Context, Result};
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
@@ -237,8 +237,8 @@ struct ProdParamsGpu {
     spot_pos_rad: [f32; 4],
     /// Mandato 22.01B: Spot light linear RGB color (xyz) and calibrated intensity (w)
     spot_col_int: [f32; 4],
-    /// Mandato 22.01B: Spot light normalized forward direction (xyz) and unused (w)
-    spot_dir_pad: [f32; 4],
+    /// Spot light normalized forward direction (xyz) and effective RTX fog density (w).
+    spot_dir_fog: [f32; 4],
     /// Mandato 22.01B: x=cos_inner, y=cos_outer, z=spot_is_physical, w=spot_source_radius
     spot_cone_phys: [f32; 4],
     grading_wb_con: [f32; 4],
@@ -289,7 +289,7 @@ struct ProdParams {
     point_phys_cfg: vec4<f32>,
     spot_pos_rad: vec4<f32>,
     spot_col_int: vec4<f32>,
-    spot_dir_pad: vec4<f32>,
+    spot_dir_fog: vec4<f32>,
     spot_cone_phys: vec4<f32>,
     grading_wb_con: vec4<f32>,
     grading_lift_vib: vec4<f32>,
@@ -737,7 +737,7 @@ fn eval_direct(
         if (dist < sr_rad && dist > 0.001) {
             let ldir = to_s / dist;
             let s_ndl = max(dot(n, ldir), 0.0);
-            let sfwd = normalize(params.spot_dir_pad.xyz + vec3<f32>(0.0, 0.0001, 0.0));
+            let sfwd = normalize(params.spot_dir_fog.xyz + vec3<f32>(0.0, 0.0001, 0.0));
             let cos_ang = dot(-ldir, sfwd);
             let cone = smoothstep(params.spot_cone_phys.y, params.spot_cone_phys.x, cos_ang);
             if (s_ndl > 0.0005 && cone > 0.0001) {
@@ -974,7 +974,7 @@ struct ProdParams {
     point_phys_cfg: vec4<f32>,
     spot_pos_rad: vec4<f32>,
     spot_col_int: vec4<f32>,
-    spot_dir_pad: vec4<f32>,
+    spot_dir_fog: vec4<f32>,
     spot_cone_phys: vec4<f32>,
     grading_wb_con: vec4<f32>,
     grading_lift_vib: vec4<f32>,
@@ -1116,7 +1116,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#;
 
-const PROD_HDR_RESOLVE_WGSL: &str = r#"
+const PROD_HDR_RESOLVE_WGSL: &str = concat!(r#"
 struct ProdParams {
     cam_pos: vec4<f32>,
     cam_right: vec4<f32>,
@@ -1135,7 +1135,7 @@ struct ProdParams {
     point_phys_cfg: vec4<f32>,
     spot_pos_rad: vec4<f32>,
     spot_col_int: vec4<f32>,
-    spot_dir_pad: vec4<f32>,
+    spot_dir_fog: vec4<f32>,
     spot_cone_phys: vec4<f32>,
     grading_wb_con: vec4<f32>,
     grading_lift_vib: vec4<f32>,
@@ -1150,6 +1150,8 @@ struct ProdParams {
 @group(0) @binding(1) var<storage, read> hdr_in: array<vec2<u32>>;
 @group(0) @binding(2) var<storage, read_write> rgba_out: array<u32>;
 @group(0) @binding(3) var<storage, read> albedo_in: array<vec2<u32>>;
+@group(0) @binding(4) var<storage, read> gbuf_curr: array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read> pos_id_curr: array<vec4<f32>>;
 
 fn unpack_hdr16(p: vec2<u32>) -> vec3<f32> {
     let rg = unpack2x16float(p.x);
@@ -1161,6 +1163,35 @@ fn unpack_hdr16_w(p: vec2<u32>) -> vec4<f32> {
     let rg = unpack2x16float(p.x);
     let ba = unpack2x16float(p.y);
     return vec4<f32>(rg.x, rg.y, ba.x, ba.y);
+}
+
+fn sample_resolve_hdr(idx: u32) -> vec3<f32> {
+    // Re-modulate denoised irradiance before adding atmospheric scattering.
+    let alb_w = unpack_hdr16_w(albedo_in[idx]);
+    let radiance = unpack_hdr16(hdr_in[idx]) * select(vec3<f32>(1.0), alb_w.xyz, alb_w.w > 0.5);
+    let density = params.spot_dir_fog.w;
+    if (density <= 0.0) { return radiance; }
+
+    let hit_dist = gbuf_curr[idx].w;
+    if (hit_dist <= 0.0) { return radiance; }
+    let cam_pos = params.cam_pos.xyz;
+    let ray_dir = (pos_id_curr[idx].xyz - cam_pos) / hit_dist;
+    let fog_dist = min(hit_dist, 140.0);
+    let end_y = cam_pos.y + ray_dir.y * fog_dist;
+    let optical_length = fog_height_optical_length(cam_pos.y, end_y, fog_dist, 0.045);
+    let transmittance = clamp(exp(-density * optical_length), 0.35, 1.0);
+
+    // Match raster's scattering lobes without tracing additional visibility rays.
+    let cos_th = clamp(dot(ray_dir, params.sun_dir_int.xyz), -1.0, 1.0);
+    let g = 0.62;
+    let gb = -0.18;
+    let four_pi = 12.56637061436;
+    let hg_fwd = (1.0 - g * g) / (four_pi * pow(1.0 + g * g - 2.0 * g * cos_th, 1.5));
+    let hg_back = (1.0 - gb * gb) / (four_pi * pow(1.0 + gb * gb - 2.0 * gb * cos_th, 1.5));
+    let phase = 0.72 * hg_fwd + 0.28 * hg_back;
+    let sun_vol = params.sun_col_rad.xyz * max(params.sun_dir_int.w, 0.0) * phase * 0.85;
+    let sky_vol = params.sky_col_gi.xyz * 0.48;
+    return radiance * transmittance + (sky_vol + sun_vol) * (1.0 - transmittance);
 }
 
 fn agx_complete(x: vec3<f32>) -> vec3<f32> {
@@ -1199,10 +1230,7 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= w || gid.y >= h) { return; }
     let idx = gid.y * w + gid.x;
     let exp_v = params.cam_up.w;
-    // §6 Re-modulate denoised irradiance with crisp original albedo!
-    let alb_w = unpack_hdr16_w(albedo_in[idx]);
-    let raw_col = unpack_hdr16(hdr_in[idx]) * select(vec3<f32>(1.0), alb_w.xyz, alb_w.w > 0.5);
-    var col = raw_col * exp_v;
+    var col = sample_resolve_hdr(idx) * exp_v;
 
     // Fast 5-tap cross HDR Bloom on highlights > 1.05
     let bloom_int = params.cam_fwd.w;
@@ -1213,8 +1241,7 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
             let nx = clamp(i32(gid.x) + offsets[i].x, 0, i32(w) - 1);
             let ny = clamp(i32(gid.y) + offsets[i].y, 0, i32(h) - 1);
             let nidx = u32(ny) * w + u32(nx);
-            let na = unpack_hdr16_w(albedo_in[nidx]);
-            let nc = unpack_hdr16(hdr_in[nidx]) * select(vec3<f32>(1.0), na.xyz, na.w > 0.5) * exp_v;
+            let nc = sample_resolve_hdr(nidx) * exp_v;
             b_acc = b_acc + max(nc - vec3<f32>(1.05), vec3<f32>(0.0));
         }
         col = col + b_acc * (bloom_int * 0.16);
@@ -1244,7 +1271,7 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let b8 = u32(clamp(col.b * 255.0 + 0.5, 0.0, 255.0));
     rgba_out[idx] = b8 | (g8 << 8u) | (r8 << 16u) | (255u << 24u);
 }
-"#;
+"#, include_str!("../atmosphere_fog.wgsl"));
 
 unsafe fn bda(device: &ash::Device, buf: vk::Buffer) -> u64 {
     device.get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buf))
@@ -1400,7 +1427,7 @@ impl PersistentRtxEngine {
             vk::DescriptorSetLayoutBinding::default().binding(9).descriptor_type(vk::DescriptorType::SAMPLER).descriptor_count(RT_SAMPLER_DESCRIPTOR_COUNT).stage_flags(vk::ShaderStageFlags::COMPUTE),
         ];
         let temp_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7)];
-        let res_b = [sb(0), sb(1), sb(2), sb(3)];
+        let res_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5)];
 
         let (rt_dsl, rt_pl, rt_pipe, rt_sm) = mk_cs(&rt_spv, c"cs_prod_rt", &rt_b)?;
         let (temp_dsl, temp_pl, temp_pipe, temp_sm) = mk_cs(&temp_spv, c"cs_temporal_svgf", &temp_b)?;
@@ -2039,7 +2066,7 @@ impl PersistentRtxEngine {
         let mut point_phys_cfg = [0.0f32, 0.05, 0.0, 0.05];
         let mut spot_pos_rad = [0.0f32, 4.0, 0.0, 18.0];
         let mut spot_col_int = [1.0f32, 0.95, 0.88, 0.0];
-        let mut spot_dir_pad = [0.0f32, -1.0, 0.0, 0.0];
+        let mut spot_dir = Vec3::NEG_Y;
         let mut spot_cone_phys = [0.9f32, 0.8, 0.0, 0.05];
         {
             let w = ctx.world.read();
@@ -2086,12 +2113,11 @@ impl PersistentRtxEngine {
                     LightKind::Spot => {
                         if spot_col_int[3] <= 0.001 {
                             let sfwd = ent.transform.forward().normalize_or_zero();
-                            let sfwd = if sfwd.length_squared() > 0.01 { sfwd } else { Vec3::NEG_Y };
+                            spot_dir = if sfwd.length_squared() > 0.01 { sfwd } else { Vec3::NEG_Y };
                             let cos_inner = l.inner_cone_deg.clamp(1.0, 85.0).to_radians().cos();
                             let cos_outer = l.outer_cone_deg.max(l.inner_cone_deg + 1.0).clamp(2.0, 89.0).to_radians().cos();
                             spot_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(0.5)];
                             spot_col_int = [lc[0], lc[1], lc[2], ev.intensity];
-                            spot_dir_pad = [sfwd.x, sfwd.y, sfwd.z, 0.0];
                             spot_cone_phys = [cos_inner, cos_outer, if ev.physical_mode { 1.0 } else { 0.0 }, ev.source_radius];
                         }
                     }
@@ -2127,6 +2153,11 @@ impl PersistentRtxEngine {
         if settings.contact_shadows_enabled { flags |= 8; }
         if temporal_enabled { flags |= 16; }
 
+        let fog_density = if settings.rtx_height_fog_enabled && settings.view_mode == ViewportMode::Lit {
+            settings.fog_density.max(0.0)
+        } else {
+            0.0
+        };
         let params = ProdParamsGpu {
             cam_pos: [camera.position.x, camera.position.y, camera.position.z, (camera.fov_degrees.to_radians() * 0.5).tan()],
             cam_right: [right.x, right.y, right.z, aspect],
@@ -2145,7 +2176,7 @@ impl PersistentRtxEngine {
             point_phys_cfg,
             spot_pos_rad,
             spot_col_int,
-            spot_dir_pad,
+            spot_dir_fog: [spot_dir.x, spot_dir.y, spot_dir.z, fog_density],
             spot_cone_phys,
             grading_wb_con: [wb[0], wb[1], wb[2], settings.color_grading.contrast],
             grading_lift_vib: [settings.color_grading.lift[0], settings.color_grading.lift[1], settings.color_grading.lift[2], settings.color_grading.vibrance],
@@ -2209,6 +2240,8 @@ impl PersistentRtxEngine {
             vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_out),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
+            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
+            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
         ];
         unsafe { device.update_descriptor_sets(&writes, &[]) };
 
@@ -2285,6 +2318,16 @@ impl PersistentRtxEngine {
             device.cmd_dispatch(self.cmd, gx, gy, 1);
             device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.qpool, 4);
 
+            // Both BGRA copies are submitted later on this same graphics queue.
+            let bgra_to_transfer = [vk::BufferMemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                .dst_access_mask(vk::AccessFlags::TRANSFER_READ)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .buffer(targets.bgra_out.buffer)
+                .size(targets.bgra_out.size)];
+            device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER, vk::PipelineStageFlags::TRANSFER, vk::DependencyFlags::empty(), &[], &bgra_to_transfer, &[]);
+
             device.end_command_buffer(self.cmd)?;
             device.queue_submit(graphics_queue, &[vk::SubmitInfo::default().command_buffers(&[self.cmd])], self.fence)?;
             device.wait_for_fences(&[self.fence], true, 15_000_000_000)?;
@@ -2327,6 +2370,14 @@ impl PersistentRtxEngine {
                 device.begin_command_buffer(self.cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
                 let copy_reg = [vk::BufferCopy::default().size(byte_len as u64)];
                 device.cmd_copy_buffer(self.cmd, targets.bgra_out.buffer, staging.buffer, &copy_reg);
+                let staging_to_host = [vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(staging.buffer)
+                    .size(byte_len as u64)];
+                device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::TRANSFER, vk::PipelineStageFlags::HOST, vk::DependencyFlags::empty(), &[], &staging_to_host, &[]);
                 device.end_command_buffer(self.cmd)?;
                 device.queue_submit(graphics_queue, &[vk::SubmitInfo::default().command_buffers(&[self.cmd])], self.fence)?;
                 device.wait_for_fences(&[self.fence], true, 15_000_000_000)?;

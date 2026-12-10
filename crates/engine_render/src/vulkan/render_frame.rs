@@ -1750,6 +1750,7 @@ impl VulkanRenderer {
                                     layer_count: 1,
                                 })
                                 .image_extent(vk::Extent3D { width: rw, height: rh, depth: 1 })];
+                            // The earlier RTX submit on this graphics queue makes src_buf visible to transfer reads.
                             self.device.cmd_copy_buffer_to_image(
                                 cmd,
                                 src_buf,

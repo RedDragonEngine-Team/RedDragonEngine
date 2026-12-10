@@ -1,0 +1,65 @@
+{
+  "captures": {
+    "off": {
+      "fog_density": 0.02199999988079071,
+      "geometry_rgb_mean": [
+        194.84,
+        60.32,
+        56.48
+      ],
+      "png": "rtx_fog_off.png",
+      "rtx_height_fog_enabled": false
+    },
+    "on": {
+      "fog_density": 0.02199999988079071,
+      "geometry_rgb_mean": [
+        152.88,
+        110.0,
+        140.0
+      ],
+      "png": "rtx_fog_on.png",
+      "rtx_height_fog_enabled": true
+    },
+    "zero": {
+      "fog_density": 0.0,
+      "geometry_rgb_mean": [
+        194.84,
+        60.32,
+        56.48
+      ],
+      "png": "rtx_fog_zero.png",
+      "rtx_height_fog_enabled": true
+    }
+  },
+  "exposure": 1.0,
+  "extent": [
+    1440,
+    860
+  ],
+  "geometry_off_vs_on_max_mean_rgb_delta": 83.52000000000001,
+  "geometry_off_vs_zero_pixel_identical": true,
+  "geometry_probe_center": [
+    720,
+    430
+  ],
+  "geometry_probe_distance_m": 53.0,
+  "gi_enabled": false,
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "probe_patch_size": [
+    5,
+    5
+  ],
+  "reflections_enabled": false,
+  "render_mode": "HybridRtxRealtime",
+  "sky_pixel_identical_across_captures": true,
+  "sky_probe_center": [
+    720,
+    71
+  ],
+  "sky_rgb_mean": [
+    134.0,
+    153.8,
+    200.0
+  ],
+  "temporal_enabled": false
+}
