@@ -113,3 +113,128 @@ mod tests {
         assert!(!cache.needs_rebuild(1, &light_vp, 1));
     }
 }
+
+/// Mandato 29 §5: Virtual Shadow Map (VSM) Page Table (`128x128` physical pages) with
+/// on-demand allocation, selective dynamic-caster dirty invalidation, and LRU eviction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct VsmPageKey {
+    pub clipmap_level: u8,
+    pub page_x: i32,
+    pub page_y: i32,
+}
+
+#[derive(Debug, Clone)]
+pub struct VsmPhysicalPage {
+    pub physical_slot: u32,
+    pub dirty: bool,
+    pub last_used_frame: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct VirtualShadowMapPageTable {
+    pub page_size_px: u32,
+    pub max_physical_pages: u32,
+    pub pages: std::collections::HashMap<VsmPageKey, VsmPhysicalPage>,
+    pub cache_hits: u64,
+    pub cache_misses: u64,
+}
+
+impl Default for VirtualShadowMapPageTable {
+    fn default() -> Self {
+        Self {
+            page_size_px: 128,
+            max_physical_pages: 1024,
+            pages: std::collections::HashMap::new(),
+            cache_hits: 0,
+            cache_misses: 0,
+        }
+    }
+}
+
+impl VirtualShadowMapPageTable {
+    /// Requests a VSM page; returns `(physical_slot, needs_render)`.
+    pub fn request_page(&mut self, key: VsmPageKey, frame: u64) -> (u32, bool) {
+        if let Some(entry) = self.pages.get_mut(&key) {
+            entry.last_used_frame = frame;
+            let needs_render = entry.dirty;
+            entry.dirty = false;
+            if needs_render {
+                self.cache_misses += 1;
+            } else {
+                self.cache_hits += 1;
+            }
+            return (entry.physical_slot, needs_render);
+        }
+        self.cache_misses += 1;
+        let slot = if (self.pages.len() as u32) < self.max_physical_pages {
+            self.pages.len() as u32
+        } else {
+            // Evict least-recently-used physical page
+            let lru_key = *self
+                .pages
+                .iter()
+                .min_by_key(|(_, v)| v.last_used_frame)
+                .map(|(k, _)| k)
+                .unwrap();
+            self.pages.remove(&lru_key).unwrap().physical_slot
+        };
+        self.pages.insert(
+            key,
+            VsmPhysicalPage {
+                physical_slot: slot,
+                dirty: false,
+                last_used_frame: frame,
+            },
+        );
+        (slot, true)
+    }
+
+    /// Selectively invalidates only VSM pages overlapped by a moving dynamic caster.
+    pub fn invalidate_region(&mut self, clipmap_level: u8, min_page: [i32; 2], max_page: [i32; 2]) -> usize {
+        let mut invalidated = 0;
+        for (k, v) in &mut self.pages {
+            if k.clipmap_level == clipmap_level
+                && k.page_x >= min_page[0]
+                && k.page_x <= max_page[0]
+                && k.page_y >= min_page[1]
+                && k.page_y <= max_page[1]
+            {
+                v.dirty = true;
+                invalidated += 1;
+            }
+        }
+        invalidated
+    }
+
+    pub fn hit_rate(&self) -> f32 {
+        let total = self.cache_hits + self.cache_misses;
+        if total == 0 {
+            0.0
+        } else {
+            self.cache_hits as f32 / total as f32
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_vsm {
+    use super::*;
+
+    #[test]
+    fn vsm_page_table_caches_selectively_invalidates_and_evicts_lru() {
+        let mut vsm = VirtualShadowMapPageTable { max_physical_pages: 2, ..Default::default() };
+        let k0 = VsmPageKey { clipmap_level: 0, page_x: 0, page_y: 0 };
+        let k1 = VsmPageKey { clipmap_level: 0, page_x: 1, page_y: 0 };
+        let k2 = VsmPageKey { clipmap_level: 0, page_x: 2, page_y: 0 };
+
+        assert_eq!(vsm.request_page(k0, 1), (0, true));
+        assert_eq!(vsm.request_page(k0, 2), (0, false)); // cache hit
+        assert_eq!(vsm.request_page(k1, 3), (1, true));
+        assert_eq!(vsm.invalidate_region(0, [1, 0], [1, 0]), 1);
+        assert_eq!(vsm.request_page(k0, 4), (0, false)); // k0 untouched!
+        assert_eq!(vsm.request_page(k1, 4), (1, true));  // k1 invalidated!
+        // LRU eviction when requesting 3rd page with max_physical_pages = 2
+        let (_, needs_r) = vsm.request_page(k2, 5);
+        assert!(needs_r && vsm.pages.len() == 2 && vsm.hit_rate() > 0.25);
+    }
+}

@@ -732,3 +732,89 @@ fn mandato27_dragon_water_on_vulkan() -> Result<()> {
     );
     Ok(())
 }
+
+/// Mandato 29 §4: Real Vulkan GPU compute readback verification of Clustered ReSTIR-Lite reservoir sampling.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato29_clustered_restir_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct RestirSample {
+        pos_seed: [f32; 4],
+        normal_pad: [f32; 4],
+        light0_pr: [f32; 4],
+        light0_ci: [f32; 4],
+        light1_pr: [f32; 4],
+        light1_ci: [f32; 4],
+        out_res: [f32; 4],
+    }
+
+    let mut samples = [
+        RestirSample {
+            pos_seed: [0.0, 0.0, 0.0, 0.05], // selects light 0
+            normal_pad: [0.0, 1.0, 0.0, 0.0],
+            light0_pr: [0.0, 2.0, 0.0, 10.0],
+            light0_ci: [1.0, 1.0, 1.0, 4.0],
+            light1_pr: [0.0, 2.0, 0.0, 10.0],
+            light1_ci: [1.0, 1.0, 1.0, 12.0],
+            out_res: [f32::NAN; 4],
+        },
+        RestirSample {
+            pos_seed: [0.0, 0.0, 0.0, 0.75], // selects brighter light 1
+            normal_pad: [0.0, 1.0, 0.0, 0.0],
+            light0_pr: [0.0, 2.0, 0.0, 10.0],
+            light0_ci: [1.0, 1.0, 1.0, 4.0],
+            light1_pr: [0.0, 2.0, 0.0, 10.0],
+            light1_ci: [1.0, 1.0, 1.0, 12.0],
+            out_res: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::clustered_lighting::CLUSTERED_RESTIR_WGSL.replace("fn clustered_restir_main", "fn main");
+    run_storage_compute(&wgsl, &mut samples)?;
+    assert_eq!(samples[0].out_res[0], 0.0);
+    assert_eq!(samples[1].out_res[0], 1.0);
+    // Unbiased expectation W * target_pdf must be identical regardless of selected light!
+    assert!((samples[0].out_res[3] - samples[1].out_res[3]).abs() < 1e-4);
+    println!("Mandato 29 Clustered ReSTIR-Lite GPU readback PASS: E[L]={:.5}", samples[0].out_res[3]);
+    Ok(())
+}
+
+/// Mandato 29 §15: Real Vulkan GPU compute readback verification of Weighted Blended OIT order-independence.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato29_wboit_order_independent_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct OitCase {
+        layer0_rgba: [f32; 4],
+        layer1_rgba: [f32; 4],
+        depths_bg_r: [f32; 4],
+        bg_b_pad: [f32; 4],
+        out_rgb: [f32; 4],
+    }
+
+    let mut cases = [
+        OitCase {
+            layer0_rgba: [1.0, 0.2, 0.2, 0.5],
+            layer1_rgba: [0.2, 0.4, 1.0, 0.4],
+            depths_bg_r: [5.0, 12.0, 0.1, 0.1],
+            bg_b_pad: [0.1, 0.0, 0.0, 0.0],
+            out_rgb: [f32::NAN; 4],
+        },
+        // Swapped layer submission order -> GPU output must match bit-for-bit within float tolerance!
+        OitCase {
+            layer0_rgba: [0.2, 0.4, 1.0, 0.4],
+            layer1_rgba: [1.0, 0.2, 0.2, 0.5],
+            depths_bg_r: [12.0, 5.0, 0.1, 0.1],
+            bg_b_pad: [0.1, 0.0, 0.0, 0.0],
+            out_rgb: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::oit::WBOIT_RESOLVE_WGSL.replace("fn wboit_resolve_main", "fn main");
+    run_storage_compute(&wgsl, &mut cases)?;
+    for c in 0..3 {
+        assert!((cases[0].out_rgb[c] - cases[1].out_rgb[c]).abs() < 1e-5);
+    }
+    println!("Mandato 29 WBOIT GPU readback PASS: AB={:?} == BA={:?}", &cases[0].out_rgb[..3], &cases[1].out_rgb[..3]);
+    Ok(())
+}

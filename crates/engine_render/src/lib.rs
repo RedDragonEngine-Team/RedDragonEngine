@@ -3,8 +3,10 @@
 pub mod adaptive_quality;
 pub mod area_lights;
 pub mod character_shading;
+pub mod clustered_lighting;
 pub mod color_grading;
 pub mod ddgi;
+pub mod decals;
 pub mod gi;
 pub mod gpu_driven;
 pub mod gpu_skinning;
@@ -17,6 +19,7 @@ pub mod material_graph;
 pub mod meshlets;
 pub mod nextgen_pipeline;
 pub mod niagara;
+pub mod oit;
 pub mod particles;
 pub mod path_tracer;
 pub mod pbr_material_library;
