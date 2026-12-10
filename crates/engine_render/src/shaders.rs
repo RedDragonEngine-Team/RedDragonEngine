@@ -145,6 +145,8 @@ struct SceneUniforms {
     grading_gamma_ab: vec4<f32>,          // xyz=gamma RGB, w=ab_split_x_px (<0 disabled)
     grading_gain_flags: vec4<f32>,        // xyz=gain RGB, w=ablation bitmask
     rt_and_viewport: vec4<f32>,           // xy=viewport px, z=rt_refl_boost, w=rt_shadow_boost
+    sky_environment: vec4<f32>,           // authored sRGB sky color, independent of probe irradiance
+    ground_environment: vec4<f32>,        // authored sRGB ground color
 };
 
 @group(0) @binding(0)
@@ -324,7 +326,7 @@ fn env_brdf_approx(f0: vec3<f32>, roughness: f32, ndv: f32) -> vec3<f32> {
     return f0 * ab.x + vec3<f32>(ab.y);
 }
 
-// High-Dynamic-Range Roughness-Prefiltered Environment IBL (sky Rayleigh/Mie + HDR studio/horizon panels + ground bounce)
+// Analytic environment reflection when a geometry-based reflection is unavailable.
 fn evaluate_hdr_ibl_env(
     dir: vec3<f32>,
     roughness: f32,
@@ -334,26 +336,11 @@ fn evaluate_hdr_ibl_env(
     sky_col: vec3<f32>,
     ground_col: vec3<f32>,
 ) -> vec3<f32> {
-    let d = normalize(dir);
-    let r = clamp(roughness, 0.02, 1.0);
-    let sharp = (1.0 - r) * (1.0 - r);
-    let up = d.y;
-    // Zenith-to-horizon Rayleigh sky gradient + warm horizon haze + darker ground bounce
-    let horizon_col = mix(sky_col * 1.18, sun_col * 0.95 + vec3<f32>(0.18, 0.14, 0.10), 0.38);
-    let zenith_col = sky_col * vec3<f32>(0.55, 0.72, 1.15);
-    let sky_band = mix(horizon_col, zenith_col, pow(clamp(up, 0.0, 1.0), 0.55));
-    let ground_band = mix(ground_col * 0.85, ground_col * 0.32, pow(clamp(-up, 0.0, 1.0), 0.65));
-    // Smooth horizon transition widens with roughness (prefiltered mip simulation!)
-    let h_edge = mix(0.035, 0.42, r);
-    var env = mix(ground_band, sky_band, smoothstep(-h_edge, h_edge, up));
-    // Crisp HDR architectural / studio reflection bands & cloud highlights visible on mirror metals
-    let az = atan2(d.z, d.x);
-    let arch_band = smoothstep(0.02, 0.18, up) * (1.0 - smoothstep(0.28, 0.48, up));
-    let studio_panel = pow(max(0.0, cos(az * 2.0 + 0.6)), 6.0) * arch_band * sharp * 1.15;
-    let softbox_top = smoothstep(0.72 - r * 0.35, 0.94, up) * sharp * 0.85;
-    let sun_disc = pow(max(dot(d, sun_dir), 0.0), mix(180.0, 6.0, r)) * sun_int * mix(0.12, 1.65, sharp);
-    env = env + sky_col * (studio_panel + softbox_top) + sun_col * sun_disc;
-    return max(env, vec3<f32>(0.0));
+    // The direct sun lobe is already included by the scene's direct GGX pass.
+    let horizon_width = mix(0.035, 0.42, clamp(roughness, 0.02, 1.0));
+    return environment_gradient(
+        dir.y, sun_dir.y, sun_int, sky_col, sun_col, ground_col, horizon_width,
+    );
 }
 
 fn filmic_tonemap(x: vec3<f32>) -> vec3<f32> {
@@ -652,7 +639,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let ablation_mask = u32(scene.grading_gain_flags.w + 0.5);
     let enable_normal_maps = (ablation_mask & 1u) != 0u;
     let enable_contact_shadows = (ablation_mask & 2u) != 0u;
-    let enable_ssr_reflections = (ablation_mask & 4u) != 0u;
+    let enable_environment_reflections = (ablation_mask & 4u) != 0u;
     let enable_gi_bounce = (ablation_mask & 8u) != 0u;
     let enable_anti_tiling = (ablation_mask & 32u) != 0u;
     let ab_split_x = scene.grading_gamma_ab.w;
@@ -1168,11 +1155,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let colored_ao = gtao_multi_bounce(scalar_ao, base_albedo);
     let spec_occ = compute_specular_occlusion(ndv, scalar_ao, roughness);
 
-    // 6-Axis Directional Irradiance (energy-conserving 1/PI, zero double-counting!) + Split-Sum HDR IBL
+    // 6-axis probe irradiance plus split-sum environment reflection.
     let f_ibl = f_schlick_roughness(ndv, f0, eff_roughness);
     let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
-    let gi_bounce_mult = clamp(scene.gi_pz.w, 0.0, 2.5);
-    let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * (1.0 / PI) * 1.15 * gi_bounce_mult;
+    let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * (1.0 / PI) * 1.15;
     let ambient_gi = select(vec3<f32>(0.0), kd_ibl * base_albedo * gi_irrad * colored_ao, enable_gi_bounce && !is_ab_legacy_left);
 
     let refl = reflect(-v, n);
@@ -1182,18 +1168,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         l,
         srgb_to_linear(scene.sun_color_sh.xyz),
         scene.sun_dir_int.w,
-        srgb_to_linear(scene.sky_gi.xyz),
-        srgb_to_linear(scene.ground_and_color_levels.xyz),
+        srgb_to_linear(scene.sky_environment.xyz),
+        srgb_to_linear(scene.ground_environment.xyz),
     );
     let probe_env = srgb_to_linear(sample_ambient_cube(refl));
-    // Blend directional probe bounce with high-detail HDR studio/sky reflection map (roughness-aware)
+    // Rougher surfaces blend more of the directional probe bounce.
     let ibl_env = mix(hdr_env, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
     let env_brdf = env_brdf_approx(f0, eff_roughness, ndv);
     let rt_refl_mult = max(scene.rt_and_viewport.z, 0.5);
-    // Respect true `scene.sky_gi.w` (NO artificial 0.35 minimum floor in pitch-dark interiors!)
-    let ibl_scale = clamp(scene.sky_gi.w, 0.02, 2.0);
+    let ibl_scale = clamp(scene.sky_gi.w, 0.0, 2.0);
     let ibl_spec_raw = ibl_env * env_brdf * ibl_scale * spec_occ * rt_refl_mult;
-    let ibl_spec = select(vec3<f32>(0.0), ibl_spec_raw, enable_ssr_reflections && !is_ab_legacy_left);
+    let ibl_spec = select(vec3<f32>(0.0), ibl_spec_raw, enable_environment_reflections && !is_ab_legacy_left);
 
     // Subtle World-Space Stochastic Anti-Tiling micro-variation on large textured surfaces
     var anti_tile_mod = 1.0;
@@ -1266,7 +1251,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let hg_back = (1.0 - gb2) / (4.0 * PI * pow(max(1.0 + gb2 - 2.0 * g_b * cos_th, 0.001), 1.5));
         let phase = 0.72 * hg_fwd + 0.28 * hg_back;
         let sun_vol = srgb_to_linear(scene.sun_color_sh.xyz) * scene.sun_dir_int.w * phase * mix(0.25, 1.0, shadow_vis) * 0.85;
-        let sky_vol = srgb_to_linear(scene.sky_gi.xyz) * 0.48;
+        let sky_vol = srgb_to_linear(scene.sky_environment.xyz) * 0.48;
         vol_scatter_vis = (sky_vol + sun_vol) * (1.0 - transmittance);
         color = color * transmittance + vol_scatter_vis;
     }
@@ -1349,10 +1334,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     return vec4<f32>(color, alpha);
 }
-"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"), include_str!("material_normal.wgsl"), include_str!("atmosphere_fog.wgsl"));
+"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"), include_str!("material_normal.wgsl"), include_str!("atmosphere_fog.wgsl"), include_str!("sky_environment.wgsl"));
 
 /// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
-pub const SKY_WGSL: &str = r#"
+pub const SKY_WGSL: &str = concat!(r#"
 struct SceneUniforms {
     view_proj: mat4x4<f32>,
     light_view_proj: mat4x4<f32>,
@@ -1379,6 +1364,8 @@ struct SceneUniforms {
     grading_gamma_ab: vec4<f32>,
     grading_gain_flags: vec4<f32>,
     rt_and_viewport: vec4<f32>,
+    sky_environment: vec4<f32>,
+    ground_environment: vec4<f32>,
 };
 
 @group(0) @binding(0)
@@ -1416,27 +1403,21 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
 
     let sun_dir = normalize(scene.sun_dir_int.xyz);
     let sun_elev = clamp(sun_dir.y, -0.35, 1.0);
-    let night_by_int = clamp((0.65 - scene.sun_dir_int.w) * 2.5, 0.0, 1.0);
-    let night_by_elev = 1.0 - smoothstep(-0.25, 0.05, sun_elev);
-    let night_f = max(night_by_elev, night_by_int);
-    let sunset_f = (1.0 - smoothstep(-0.04, 0.32, sun_elev)) * smoothstep(-0.32, 0.02, sun_elev) * (1.0 - night_f);
-
-    let up = clamp(dir.y, 0.0, 1.0);
-    let day_horizon = vec3<f32>(0.72, 0.84, 0.96);
-    let day_zenith = vec3<f32>(0.14, 0.40, 0.84);
-    let sunset_horizon = vec3<f32>(0.96, 0.46, 0.18);
-    let night_zenith = vec3<f32>(0.0005, 0.0009, 0.0038);
-    let night_horizon = vec3<f32>(0.0040, 0.0022, 0.0140);
-
-    let horizon = mix(mix(day_horizon, sunset_horizon, sunset_f), night_horizon, night_f);
-    let zenith = mix(day_zenith, night_zenith, night_f);
-    let ground = mix(vec3<f32>(0.18, 0.19, 0.22), vec3<f32>(0.001, 0.001, 0.002), night_f);
-
-    var col = select(
-        mix(horizon, ground, clamp(-dir.y * 3.0, 0.0, 1.0)),
-        mix(horizon, zenith, pow(up, 0.52)),
-        dir.y >= 0.0,
+    let sun_intensity = scene.sun_dir_int.w;
+    let day = environment_day_weight(sun_elev, sun_intensity);
+    let night_f = 1.0 - day;
+    let sunset_f = (1.0 - smoothstep(-0.04, 0.32, sun_elev)) * smoothstep(-0.32, 0.02, sun_elev) * day;
+    let sky_color = max(scene.sky_environment.xyz, vec3<f32>(0.0));
+    let sun_color = max(scene.sun_color_sh.xyz, vec3<f32>(0.0));
+    let ground_color = max(scene.ground_environment.xyz, vec3<f32>(0.0));
+    let radiance = environment_gradient(
+        dir.y, sun_elev, sun_intensity,
+        pow(sky_color, vec3<f32>(2.2)),
+        pow(sun_color, vec3<f32>(2.2)),
+        pow(ground_color, vec3<f32>(2.2)),
+        0.035,
     );
+    var col = pow(radiance, vec3<f32>(1.0 / 2.2));
 
     // Subtle procedural volumetric cloud wisps in the upper sky (with cloud occlusion factor for starfield!)
     var cloud_mask = 0.0;
@@ -1445,9 +1426,9 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let c1 = sin(cu.x * 2.1 + cos(cu.y * 1.7)) * cos(cu.y * 2.3 - sin(cu.x * 1.4));
         let c2 = sin((cu.x * 4.2 - cu.y * 3.5) + scene.mode_snap.z * 0.02) * 0.35;
         cloud_mask = smoothstep(0.42, 0.92, (c1 + c2) * 0.5 + 0.45) * smoothstep(0.03, 0.24, dir.y);
-        let cloud_col = mix(vec3<f32>(0.96, 0.97, 0.99), vec3<f32>(1.0, 0.62, 0.36), sunset_f);
-        let night_cloud = vec3<f32>(0.008, 0.006, 0.024);
-        col = mix(col, mix(cloud_col, night_cloud, night_f), cloud_mask * mix(0.42, 0.38, night_f));
+        let cloud_col = mix(sky_color, sun_color, mix(0.35, 0.66, sunset_f));
+        let night_cloud = sky_color * 0.16;
+        col = mix(col, mix(night_cloud, cloud_col, day), cloud_mask * 0.42);
     }
 
     // 3-Layer GPU Starfield (varying sizes, warm/cool star colors, gentle twinkle, cloud occlusion & horizon light-pollution fade)
@@ -1492,8 +1473,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let sdot = max(dot(dir, sun_dir), 0.0);
     let mie_halo = pow(sdot, 10.0) * (0.42 + sunset_f * 0.55) * (1.0 - night_f);
     let disk = smoothstep(0.9980, 0.9993, sdot) * 2.8 * (1.0 - night_f);
-    let sun_tint = mix(vec3<f32>(1.0, 0.95, 0.82), vec3<f32>(1.0, 0.52, 0.20), sunset_f);
-    col = col + sun_tint * (mie_halo + disk);
+    col = col + sun_color * (mie_halo + disk) * clamp(sun_intensity, 0.0, 1.0);
 
     // Optional sky color quantization
     if (scene.ground_and_color_levels.w > 1.0) {
@@ -1502,7 +1482,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     }
     return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
-"#;
+"#, include_str!("sky_environment.wgsl"));
 
 /// Pre-rendered background and depth-mask occlusion shader.
 /// Renders a 2D pre-rendered room plate AND writes its matching depth-mask value to `frag_depth`,

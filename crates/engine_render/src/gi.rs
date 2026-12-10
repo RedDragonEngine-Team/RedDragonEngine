@@ -103,6 +103,7 @@ impl DynamicGiSystem {
         focus_pos: Vec3,
         sun_dir: Vec3,
         sun_color: Vec3,
+        sun_intensity: f32,
         sky_color: Vec3,
         ground_color: Vec3,
         bounce_strength: f32,
@@ -126,7 +127,10 @@ impl DynamicGiSystem {
         }
 
         let sun_n = sun_dir.normalize_or_zero();
-        let sun_dot = sun_n.y.max(0.05);
+        let sun_height = sun_n.y.max(0.0);
+        let sun_gain = sun_height * sun_intensity.max(0.0);
+        let sun_incident = sun_color * sun_gain;
+        let bounce_strength = bounce_strength.clamp(0.0, 2.5);
 
         // Collect real scene AABBs (position, half_extents, albedo, emissive) for ray-AABB occlusion & color bleeding!
         let max_bounce_samples = match quality {
@@ -189,33 +193,34 @@ impl DynamicGiSystem {
         };
 
         let horizon = sky_color.lerp(ground_color, 0.45);
-        let warm_sun_bounce = sun_color * self.bounce_albedo * (0.48 * sun_dot * bounce_strength);
+        let warm_sun_bounce = sun_incident * self.bounce_albedo * (0.48 * bounce_strength);
 
         for p in &mut self.probes {
+            let sky_open = trace_axis(p.position, Vec3::Y, 16.0).is_none();
+            let sun_open = sun_gain > 0.0 && trace_axis(p.position, sun_n, 24.0).is_none();
+            let sky_mult = if sky_open { 1.0 } else { 0.12 };
+            let incident = sky_color * (0.18 * sky_mult)
+                + if sun_open { sun_incident * 0.35 } else { Vec3::ZERO };
             let eval_dir = |dir: Vec3, miss_col: Vec3| -> Vec3 {
                 if let Some((dist, alb, em)) = trace_axis(p.position, dir, 18.0) {
                     let att = 1.0 / (1.0 + dist * dist * 0.09);
-                    let lit_surf = alb * (sun_color * (0.35 * sun_dot) + Vec3::splat(0.18)) * bounce_strength + em * 0.75;
+                    let lit_surf = alb * incident * bounce_strength + em * 0.75;
                     lit_surf * att
                 } else {
                     miss_col
                 }
             };
-            let sky_open = trace_axis(p.position, Vec3::Y, 16.0).is_none();
-            let sun_open = trace_axis(p.position, sun_n, 24.0).is_none();
-            let sky_mult = if sky_open { 1.0 } else { 0.12 };
-
             let mut target = GiAmbientCube {
                 pos_x: eval_dir(Vec3::X, horizon * sky_mult),
                 neg_x: eval_dir(Vec3::NEG_X, horizon * sky_mult),
-                pos_y: eval_dir(Vec3::Y, sky_color * (0.45 + 0.55 * sun_dot)),
-                neg_y: eval_dir(Vec3::NEG_Y, ground_color + warm_sun_bounce * sky_mult),
+                pos_y: eval_dir(Vec3::Y, sky_color * (0.45 + 0.55 * sun_height)),
+                neg_y: eval_dir(Vec3::NEG_Y, ground_color),
                 pos_z: eval_dir(Vec3::Z, horizon * sky_mult),
                 neg_z: eval_dir(Vec3::NEG_Z, horizon * sky_mult),
             };
 
             if sun_open {
-                target.add_directional(sun_n, sun_color * (0.24 * sun_dot));
+                // The direct sun is shaded separately. Only its ground bounce goes into GI.
                 target.add_directional(-sun_n, warm_sun_bounce * 0.65);
             }
 
@@ -295,6 +300,7 @@ mod tests {
                 Vec3::ZERO,
                 Vec3::new(0.4, 0.9, 0.2).normalize(),
                 Vec3::new(1.0, 0.95, 0.85),
+                1.0,
                 Vec3::new(0.3, 0.5, 0.85),
                 Vec3::new(0.2, 0.16, 0.12),
                 1.0,
@@ -305,5 +311,38 @@ mod tests {
         assert!(cube.pos_x.x > cube.neg_x.x, "Red point light at +X should bleed warmer light into +X axis");
         assert!(cube.pos_y.z > cube.neg_y.z, "Blue sky should dominate +Y axis");
         assert_eq!(GiQuality::Low.update_interval_frames(), 4);
+    }
+
+    #[test]
+    fn solar_bounce_follows_light_intensity_without_affecting_sky_fill() {
+        let ctx = EngineContext::new();
+        let sample = |sun_intensity, bounce_strength| {
+            let mut gi = DynamicGiSystem::new();
+            gi.point_lights.clear();
+            for _ in 0..24 {
+                gi.update_probes_with_world(
+                    &ctx,
+                    Vec3::ZERO,
+                    Vec3::Y,
+                    Vec3::ONE,
+                    sun_intensity,
+                    Vec3::new(0.3, 0.5, 0.85),
+                    Vec3::new(0.2, 0.16, 0.12),
+                    bounce_strength,
+                    GiQuality::High,
+                );
+            }
+            gi.sample_cube(Vec3::ZERO)
+        };
+        let sun_off = sample(0.0, 1.0);
+        let bounce_off = sample(1.0, 0.0);
+        let bounce_on = sample(1.0, 1.0);
+        let bounce_twice = sample(1.0, 2.0);
+
+        assert!(sun_off.pos_y.abs_diff_eq(bounce_on.pos_y, 1e-5));
+        assert!(sun_off.neg_y.abs_diff_eq(bounce_off.neg_y, 1e-5));
+        let bounce = bounce_on.neg_y - sun_off.neg_y;
+        assert!(bounce.min_element() > 0.0);
+        assert!((bounce_twice.neg_y - sun_off.neg_y).abs_diff_eq(bounce * 2.0, 1e-5));
     }
 }

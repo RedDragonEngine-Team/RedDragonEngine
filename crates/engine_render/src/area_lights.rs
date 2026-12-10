@@ -86,6 +86,8 @@ pub struct LightCullingSystem {
     scratch_visible: Vec<(f32, GpuLightRecord, bool)>,
     /// Final culled & importance-sorted GPU buffer ready for SSBO/UBO upload.
     pub gpu_records: Vec<GpuLightRecord>,
+    /// Indices into `gpu_records` for the lights selected to receive a shadow tile.
+    pub(crate) shadow_caster_indices: Vec<usize>,
 }
 
 impl Default for LightCullingSystem {
@@ -101,6 +103,7 @@ impl LightCullingSystem {
             stats: LightCullStats::default(),
             scratch_visible: Vec::with_capacity(MAX_SCALABLE_LIGHTS),
             gpu_records: Vec::with_capacity(MAX_SCALABLE_LIGHTS),
+            shadow_caster_indices: Vec::with_capacity(config.max_shadow_lights.min(MAX_SCALABLE_LIGHTS)),
         }
     }
 
@@ -117,6 +120,7 @@ impl LightCullingSystem {
         let t0 = std::time::Instant::now();
         self.scratch_visible.clear();
         self.gpu_records.clear();
+        self.shadow_caster_indices.clear();
 
         let mut culled_frustum = 0usize;
         let mut culled_distance = 0usize;
@@ -160,14 +164,16 @@ impl LightCullingSystem {
                 .select_nth_unstable_by(cap, |a, b| b.0.total_cmp(&a.0));
             self.scratch_visible.truncate(cap);
         }
-        // Sort final active lights by descending importance so shadow-casting & primary lights come first
+        // Keep lighting slots in descending importance, independent of the shadow budget.
         self.scratch_visible.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
 
-        let mut shadow_count = 0usize;
-        for &(_, rec, casts) in &self.scratch_visible {
+        for (index, &(_, rec, casts)) in self.scratch_visible.iter().enumerate() {
             self.gpu_records.push(rec);
-            if casts && shadow_count < self.config.max_shadow_lights {
-                shadow_count += 1;
+            if casts
+                && rec.color_intensity[3] > 0.0
+                && self.shadow_caster_indices.len() < self.config.max_shadow_lights
+            {
+                self.shadow_caster_indices.push(index);
             }
         }
 
@@ -178,7 +184,7 @@ impl LightCullingSystem {
             culled_layer,
             visible_lights,
             evaluated_lights: self.gpu_records.len(),
-            shadow_casting_lights: shadow_count,
+            shadow_casting_lights: self.shadow_caster_indices.len(),
             cull_cpu_ms: t0.elapsed().as_secs_f64() * 1000.0,
             buffer_bytes: self.gpu_records.len() * std::mem::size_of::<GpuLightRecord>(),
         };
@@ -285,6 +291,37 @@ pub fn ltc_evaluate_quad(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fill_lights_do_not_consume_shadow_tiles() {
+        let mut culler = LightCullingSystem::new(LightBudgetConfig {
+            max_shadow_lights: 1,
+            ..Default::default()
+        });
+        let light = |intensity, cast_shadows| CullLightInput {
+            record: GpuLightRecord {
+                pos_radius: [0.0, 0.0, -2.0, 5.0],
+                color_intensity: [1.0, 1.0, 1.0, intensity],
+                ..GpuLightRecord::zeroed()
+            },
+            layer_mask: u32::MAX,
+            cast_shadows,
+        };
+        let mut lights = [light(0.0, true), light(2.0, true), light(1.0, true), light(8.0, false)];
+        let planes = [[0.0; 4]; 6];
+        culler.cull_and_prioritize(&lights, Vec3::ZERO, &planes, 8);
+
+        assert_eq!(culler.gpu_records.len(), 4);
+        assert_eq!(culler.gpu_records[0].color_intensity[3], 8.0);
+        assert_eq!(culler.shadow_caster_indices, [1]);
+        assert_eq!(culler.stats.shadow_casting_lights, 1);
+
+        lights[1].cast_shadows = false;
+        lights[2].cast_shadows = false;
+        culler.cull_and_prioritize(&lights, Vec3::ZERO, &planes, 8);
+        assert!(culler.shadow_caster_indices.is_empty());
+        assert_eq!(culler.stats.shadow_casting_lights, 0);
+    }
 
     #[test]
     fn test_ltc_rect_area_light_energy_and_roughness_response() {

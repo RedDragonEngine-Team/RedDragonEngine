@@ -83,6 +83,8 @@ pub(crate) struct SceneUniforms {
     grading_gamma_ab: [f32; 4],
     grading_gain_flags: [f32; 4],
     rt_and_viewport: [f32; 4],
+    sky_environment: [f32; 4],
+    ground_environment: [f32; 4],
 }
 
 #[repr(C)]
