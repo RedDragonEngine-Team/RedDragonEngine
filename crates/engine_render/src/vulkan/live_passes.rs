@@ -12,6 +12,9 @@ use crate::reflections::{SsrUniformsPod, SSR_HIERARCHICAL_WGSL};
 use crate::shaders::{compile_wgsl_to_spirv, ShaderStage};
 use crate::vulkan_helpers::{create_buffer, destroy_buffer, find_memory_type, upload_to_buffer};
 use crate::vulkan_renderer::hiz_pass::{HiZCameraGuard, HiZDebugCountersPod};
+use crate::vulkan_renderer::rtx_hybrid_compose::{
+    HybridComposeUniformsPod, HybridContributionConfig, HYBRID_COMPOSE_WGSL,
+};
 use crate::vulkan_renderer::GpuBuffer;
 use anyhow::Result;
 use ash::vk;
@@ -299,6 +302,14 @@ pub struct LiveFrameComputePasses {
     vfx_set: vk::DescriptorSet,
     vfx_ubo: GpuBuffer,
 
+    // 4. Live Linear-HDR Hybrid Compose
+    hybrid_hdr_out: StorageImage2D,
+    hybrid_layout: vk::DescriptorSetLayout,
+    hybrid_pipe_layout: vk::PipelineLayout,
+    hybrid_pipe: vk::Pipeline,
+    hybrid_set: vk::DescriptorSet,
+    hybrid_ubo: GpuBuffer,
+
     bound_color_view: vk::ImageView,
     bound_depth_view: vk::ImageView,
 }
@@ -316,15 +327,16 @@ impl LiveFrameComputePasses {
         let hiz_pyramid = StorageImage2D::create(instance, pd, device, vk::Format::R32_SFLOAT, half_w, half_h)?;
         let ssr_out = StorageImage2D::create(instance, pd, device, vk::Format::R16G16B16A16_SFLOAT, extent.width, extent.height)?;
         let vfx_upsampled = StorageImage2D::create(instance, pd, device, vk::Format::R16G16B16A16_SFLOAT, extent.width, extent.height)?;
+        let hybrid_hdr_out = StorageImage2D::create(instance, pd, device, vk::Format::R16G16B16A16_SFLOAT, extent.width, extent.height)?;
 
         let pool_sizes = [
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER, descriptor_count: 8 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER, descriptor_count: 10 },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 8 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: 16 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_IMAGE, descriptor_count: 8 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: 24 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_IMAGE, descriptor_count: 10 },
         ];
         let pool = device.create_descriptor_pool(
-            &vk::DescriptorPoolCreateInfo::default().max_sets(8).pool_sizes(&pool_sizes),
+            &vk::DescriptorPoolCreateInfo::default().max_sets(10).pool_sizes(&pool_sizes),
             None,
         )?;
 
@@ -366,7 +378,20 @@ impl LiveFrameComputePasses {
         let vfx_layout = device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&vfx_bindings), None)?;
         let (vfx_pipe_layout, vfx_pipe) = create_compute_pipeline(device, HALF_RES_BILATERAL_UPSAMPLE_WGSL, "bilateral_upsample_vfx", vfx_layout, cache)?;
 
-        let set_layouts = [hiz_ds_layout, hiz_cull_layout, ssr_layout, vfx_layout];
+        let hybrid_bindings = [
+            vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1).stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1).stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1).stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(4).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1).stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(5).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1).stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1).stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(7).descriptor_type(vk::DescriptorType::STORAGE_IMAGE).descriptor_count(1).stage_flags(cs),
+        ];
+        let hybrid_layout = device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&hybrid_bindings), None)?;
+        let (hybrid_pipe_layout, hybrid_pipe) = create_compute_pipeline(device, HYBRID_COMPOSE_WGSL, "hybrid_compose_main", hybrid_layout, cache)?;
+
+        let set_layouts = [hiz_ds_layout, hiz_cull_layout, ssr_layout, vfx_layout, hybrid_layout];
         let sets = device.allocate_descriptor_sets(
             &vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&set_layouts),
         )?;
@@ -377,6 +402,7 @@ impl LiveFrameComputePasses {
         let hiz_counters_ssbo = create_buffer(instance, pd, device, std::mem::size_of::<HiZDebugCountersPod>() as u64, vk::BufferUsageFlags::STORAGE_BUFFER)?;
         let ssr_ubo = create_buffer(instance, pd, device, std::mem::size_of::<SsrUniformsPod>() as u64, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
         let vfx_ubo = create_buffer(instance, pd, device, std::mem::size_of::<HalfResUpsampleUniformsPod>() as u64, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
+        let hybrid_ubo = create_buffer(instance, pd, device, std::mem::size_of::<HybridComposeUniformsPod>() as u64, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
 
         upload_to_buffer(device, &hiz_counters_ssbo, bytemuck::bytes_of(&HiZDebugCountersPod::default()))?;
 
@@ -411,6 +437,12 @@ impl LiveFrameComputePasses {
             vfx_pipe,
             vfx_set: sets[3],
             vfx_ubo,
+            hybrid_hdr_out,
+            hybrid_layout,
+            hybrid_pipe_layout,
+            hybrid_pipe,
+            hybrid_set: sets[4],
+            hybrid_ubo,
             bound_color_view: vk::ImageView::null(),
             bound_depth_view: vk::ImageView::null(),
         })
@@ -433,6 +465,7 @@ impl LiveFrameComputePasses {
         let hiz_sampled = [vk::DescriptorImageInfo::default().image_view(self.hiz_pyramid.view).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
         let ssr_storage = [vk::DescriptorImageInfo::default().image_view(self.ssr_out.view).image_layout(vk::ImageLayout::GENERAL)];
         let vfx_storage = [vk::DescriptorImageInfo::default().image_view(self.vfx_upsampled.view).image_layout(vk::ImageLayout::GENERAL)];
+        let hybrid_storage = [vk::DescriptorImageInfo::default().image_view(self.hybrid_hdr_out.view).image_layout(vk::ImageLayout::GENERAL)];
 
         let hiz_ubo_info = [vk::DescriptorBufferInfo::default().buffer(self.hiz_ubo.buffer).range(vk::WHOLE_SIZE)];
         let hiz_obj_info = [vk::DescriptorBufferInfo::default().buffer(self.hiz_objects_ssbo.buffer).range(vk::WHOLE_SIZE)];
@@ -440,6 +473,7 @@ impl LiveFrameComputePasses {
         let hiz_cnt_info = [vk::DescriptorBufferInfo::default().buffer(self.hiz_counters_ssbo.buffer).range(vk::WHOLE_SIZE)];
         let ssr_ubo_info = [vk::DescriptorBufferInfo::default().buffer(self.ssr_ubo.buffer).range(vk::WHOLE_SIZE)];
         let vfx_ubo_info = [vk::DescriptorBufferInfo::default().buffer(self.vfx_ubo.buffer).range(vk::WHOLE_SIZE)];
+        let hybrid_ubo_info = [vk::DescriptorBufferInfo::default().buffer(self.hybrid_ubo.buffer).range(vk::WHOLE_SIZE)];
 
         let writes = [
             vk::WriteDescriptorSet::default().dst_set(self.hiz_ds_set).dst_binding(0).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&depth_ro),
@@ -459,6 +493,14 @@ impl LiveFrameComputePasses {
             vk::WriteDescriptorSet::default().dst_set(self.vfx_set).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&hiz_sampled),
             vk::WriteDescriptorSet::default().dst_set(self.vfx_set).dst_binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&depth_ro),
             vk::WriteDescriptorSet::default().dst_set(self.vfx_set).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_IMAGE).image_info(&vfx_storage),
+            vk::WriteDescriptorSet::default().dst_set(self.hybrid_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&hybrid_ubo_info),
+            vk::WriteDescriptorSet::default().dst_set(self.hybrid_set).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&color_ro),
+            vk::WriteDescriptorSet::default().dst_set(self.hybrid_set).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&color_ro),
+            vk::WriteDescriptorSet::default().dst_set(self.hybrid_set).dst_binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&color_ro),
+            vk::WriteDescriptorSet::default().dst_set(self.hybrid_set).dst_binding(4).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&color_ro),
+            vk::WriteDescriptorSet::default().dst_set(self.hybrid_set).dst_binding(5).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&color_ro),
+            vk::WriteDescriptorSet::default().dst_set(self.hybrid_set).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&color_ro),
+            vk::WriteDescriptorSet::default().dst_set(self.hybrid_set).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_IMAGE).image_info(&hybrid_storage),
         ];
         self.device.update_descriptor_sets(&writes, &[]);
     }
@@ -489,8 +531,9 @@ impl LiveFrameComputePasses {
         objects: &[LiveHiZObjectPod],
         run_ssr: bool,
         run_half_res_vfx: bool,
+        run_hybrid_compose: bool,
         frame_index: u32,
-    ) -> Result<(bool, bool, bool)> {
+    ) -> Result<(bool, bool, bool, bool)> {
         self.ensure_descriptors(color_view, depth_view);
 
         let old_hiz = if self.hiz_pyramid.initialized {
@@ -614,10 +657,39 @@ impl LiveFrameComputePasses {
             self.device.cmd_dispatch(cmd, self.extent.width.div_ceil(8), self.extent.height.div_ceil(8), 1);
         }
 
-        Ok((true, run_ssr, run_half_res_vfx))
+        if run_hybrid_compose {
+            let hcfg = HybridContributionConfig::default();
+            let hu = hcfg.to_uniforms(self.extent.width, self.extent.height, frame_index);
+            upload_to_buffer(&self.device, &self.hybrid_ubo, bytemuck::bytes_of(&hu))?;
+            let old_hyb = if self.hybrid_hdr_out.initialized {
+                vk::ImageLayout::GENERAL
+            } else {
+                vk::ImageLayout::UNDEFINED
+            };
+            self.hybrid_hdr_out.transition_layout(
+                &self.device,
+                cmd,
+                old_hyb,
+                vk::ImageLayout::GENERAL,
+                vk::AccessFlags::SHADER_WRITE,
+                vk::AccessFlags::SHADER_WRITE,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+            );
+            self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.hybrid_pipe);
+            self.device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.hybrid_pipe_layout, 0, &[self.hybrid_set], &[]);
+            self.device.cmd_dispatch(cmd, self.extent.width.div_ceil(8), self.extent.height.div_ceil(8), 1);
+        }
+
+        Ok((true, run_ssr, run_half_res_vfx, run_hybrid_compose))
     }
 
     pub unsafe fn destroy(self) {
+        self.device.destroy_pipeline(self.hybrid_pipe, None);
+        self.device.destroy_pipeline_layout(self.hybrid_pipe_layout, None);
+        self.device.destroy_descriptor_set_layout(self.hybrid_layout, None);
+        destroy_buffer(&self.device, self.hybrid_ubo);
+        self.hybrid_hdr_out.destroy(&self.device);
         self.device.destroy_pipeline(self.hiz_ds_pipe, None);
         self.device.destroy_pipeline_layout(self.hiz_ds_pipe_layout, None);
         self.device.destroy_descriptor_set_layout(self.hiz_ds_layout, None);
