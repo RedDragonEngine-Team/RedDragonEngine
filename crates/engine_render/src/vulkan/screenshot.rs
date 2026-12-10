@@ -178,7 +178,7 @@ impl Drop for VulkanRenderer {
                 self.mem_mgr.free_buffer_immediate(&self.device, m.vb);
                 self.mem_mgr.free_buffer_immediate(&self.device, m.ib);
                 if let Some(skin) = m.skin {
-                    for buffer in skin.buffers.into_iter().flatten() {
+                    for buffer in skin.buffers.into_iter().chain(skin.previous_buffers).flatten() {
                         self.mem_mgr.free_buffer_immediate(&self.device, buffer);
                     }
                 }

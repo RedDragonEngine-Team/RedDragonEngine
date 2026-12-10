@@ -1,0 +1,28 @@
+struct Matrices {
+    current: mat4x4<f32>,
+    previous: mat4x4<f32>,
+}
+var<immediate> matrices: Matrices;
+@group(0) @binding(1) var depth: texture_depth_2d;
+struct Varyings {
+    @builtin(position) position: vec4<f32>,
+    @location(0) previous_clip: vec4<f32>,
+    @location(1) current_clip: vec4<f32>,
+}
+@vertex
+fn vs_motion(@location(0) position: vec3<f32>, @location(1) previous_position: vec3<f32>) -> Varyings {
+    var out: Varyings;
+    out.position = matrices.current * vec4<f32>(position, 1);
+    out.current_clip = out.position;
+    out.previous_clip = matrices.previous * vec4<f32>(previous_position, 1);
+    return out;
+}
+@fragment
+fn fs_motion(in: Varyings) -> @location(0) vec4<f32> {
+    let z = textureLoad(depth, vec2<i32>(in.position.xy), 0);
+    if abs(z-in.position.z) > max(0.000002, (1.0-z)*0.0005) || in.previous_clip.w <= 0.00001 {
+        discard;
+    }
+    let ndc = in.previous_clip.xyz/in.previous_clip.w;
+    return vec4<f32>(ndc.xy-in.current_clip.xy/in.current_clip.w, 1.0-ndc.z, 1.0);
+}

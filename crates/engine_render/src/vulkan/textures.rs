@@ -95,7 +95,7 @@ impl VulkanRenderer {
             self.mem_mgr.defer_free_buffer(retire, m.vb);
             self.mem_mgr.defer_free_buffer(retire, m.ib);
             if let Some(skin) = m.skin {
-                for buffer in skin.buffers.into_iter().flatten() {
+                for buffer in skin.buffers.into_iter().chain(skin.previous_buffers).flatten() {
                     self.mem_mgr.defer_free_buffer(retire, buffer);
                 }
             }
@@ -139,6 +139,10 @@ impl VulkanRenderer {
     pub(super) unsafe fn apply_skin_vertex_updates(&mut self, slot: usize) -> Result<()> {
         let slot_mask = 1 << slot;
         if self.pending_skin_slots & slot_mask == 0 {
+        if self.settings.raster_aa == crate::view_mode::RasterAa::Taa && skin.pose_frame != Some(self.frame_counter) {
+            skin.previous_pose.clone_from(&skin.latest);
+            skin.pose_frame = Some(self.frame_counter);
+        }
             return Ok(());
         }
         let mut updated = false;
@@ -170,6 +174,16 @@ impl VulkanRenderer {
     }
 
     /// Load a PNG/JPG/TGA/BMP texture from disk into Vulkan VRAM bound specifically to `material_name`!
+            if skin.pose_frame == Some(self.frame_counter) && !skin.previous_pose.is_empty() {
+                let previous = bytemuck::cast_slice(&skin.previous_pose);
+                if let Some(buffer) = skin.previous_buffers[slot].as_mut() {
+                    anyhow::ensure!(buffer.write_mapped(previous), "could not write previous pose for {name}");
+                } else {
+                    skin.previous_buffers[slot] = Some(self.mem_mgr.create_host_buffer(
+                        &self.device, name, previous, vk::BufferUsageFlags::VERTEX_BUFFER,
+                    )?);
+                }
+            }
     pub fn load_material_texture(&mut self, material_name: &str, path: &std::path::Path) -> Result<()> {
         let img = image::open(path)?.to_rgba8();
         let (w, h) = img.dimensions();
@@ -852,6 +866,9 @@ impl VulkanRenderer {
         Ok(())
     }
 
+                        previous_buffers: Default::default(),
+                        previous_pose: Vec::new(),
+                        pose_frame: None,
     pub fn update_egui_textures(&mut self, delta: &egui::TexturesDelta) -> Result<()> {
         for (id, img_delta) in &delta.set {
             let (w, h, rgba) = match &img_delta.image {

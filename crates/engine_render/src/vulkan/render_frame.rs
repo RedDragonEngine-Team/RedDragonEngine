@@ -573,6 +573,7 @@ impl VulkanRenderer {
                         self.timestamp_query_pool,
                         query_base,
                         &mut ts,
+            let pose_frame = self.frame_counter;
                         vk::QueryResultFlags::TYPE_64,
                     )
                     .is_ok()
@@ -691,6 +692,31 @@ impl VulkanRenderer {
                 }
                 Err(e) => return Err(e.into()),
             };
+            use crate::view_mode::RasterAa;
+            let aa = if self.prerendered_mode || (self.rt_hw_enabled &&
+                self.settings.rtx_production_mode != super::rtx_production::RtxProductionMode::Raster) {
+                RasterAa::Native
+            } else {
+                self.settings.raster_aa
+            };
+            if aa != RasterAa::Native && self.raster_resolve.is_none() && self.raster_resolve_error.is_none() {
+                match super::raster_resolve::RasterResolve::new(&self.instance, self.physical_device, &self.device,
+                    self.swapchain_format, self.extent, &self.swapchain_views, self.pipeline_cache) {
+                    Ok(resolve) => self.raster_resolve = Some(resolve),
+                    Err(error) => {
+                        eprintln!("Raster AA unavailable: {error:#}");
+                        self.raster_resolve_error = Some(format!("{error:#}"));
+                    }
+                }
+            }
+            let resolve_enabled = aa != RasterAa::Native && self.raster_resolve.is_some();
+            if !resolve_enabled {
+                if let Some(resolve) = self.raster_resolve.as_mut() {
+                    resolve.previous = None;
+                    resolve.sequence = 0;
+                    resolve.stats = Default::default();
+                }
+            }
             self.frame_recovery_required = true;
             let acquire_wait_ms = acquire_t0.elapsed().as_secs_f64() * 1000.0;
 
@@ -713,7 +739,11 @@ impl VulkanRenderer {
             let vp_w = vp_w.max(1.0);
             let vp_h = vp_h.max(1.0);
             let aspect = vp_w / vp_h;
-            let view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
+            let stable_view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
+            let view_proj = match self.raster_resolve.as_ref() {
+                Some(resolve) if aa == RasterAa::Taa => super::raster_resolve::jitter(stable_view_proj, resolve.sequence, vp_w, vp_h),
+                _ => stable_view_proj,
+            };
             let gi_cube = self.gi.sample_cube(camera.target);
             let gi_up = gi_cube.pos_y;
             let gi_down = gi_cube.neg_y;
@@ -733,7 +763,7 @@ impl VulkanRenderer {
 
             let pl_count = if !self.light_cull_inputs.is_empty() {
                 // Mandato 22.01 Final Fase C: Frustum + distance + importance culling for up to 4,096 lights!
-                let frustum_planes_vec = extract_frustum_planes(view_proj);
+                let frustum_planes_vec = extract_frustum_planes(stable_view_proj);
                 let frustum_planes: [[f32; 4]; 6] = [
                     frustum_planes_vec[0].to_array(),
                     frustum_planes_vec[1].to_array(),
@@ -938,7 +968,7 @@ impl VulkanRenderer {
                 query_base,
             );
 
-            let frustum_planes = extract_frustum_planes(view_proj);
+            let frustum_planes = extract_frustum_planes(stable_view_proj);
             let frustum_planes_arr: [[f32; 4]; 6] = std::array::from_fn(|i| frustum_planes[i].to_array());
 
             // Cached authoritative RenderGraph compilation (Mandato 11C §5):
@@ -1304,8 +1334,8 @@ impl VulkanRenderer {
             ];
 
             let rp_info = vk::RenderPassBeginInfo::default()
-                .render_pass(self.render_pass)
-                .framebuffer(self.framebuffers[image_index as usize])
+                .render_pass(scene_pass)
+                .framebuffer(scene_fb)
                 .render_area(vk::Rect2D {
                     offset: vk::Offset2D { x: 0, y: 0 },
                     extent: self.extent,
@@ -1316,6 +1346,13 @@ impl VulkanRenderer {
 
             let scene_viewport = vk::Viewport {
                 x: vp_x,
+            let (scene_pass, scene_fb) = match self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
+                Some(resolve) => {
+                    resolve.begin_scene(cmd);
+                    (resolve.scene_pass, resolve.scene_fb)
+                }
+                None => (self.render_pass, self.framebuffers[img_idx]),
+            };
                 y: vp_y,
                 width: vp_w,
                 height: vp_h,
@@ -1680,6 +1717,24 @@ impl VulkanRenderer {
             ) {
                 self.device
                     .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.ui_pipeline);
+            if let Some(resolve) = self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
+                self.device.cmd_end_render_pass(cmd);
+                let current = super::raster_resolve::HistoryCamera {
+                    matrix: view_proj, viewport: [vp_x, vp_y, vp_w, vp_h], eye: camera.position,
+                    direction: (camera.target - camera.position).normalize_or_zero(), fov: camera.fov_degrees,
+                    configuration: [self.settings.view_mode as u32, self.settings.tone_mapper as u32,
+                        self.settings.ablation_bitmask(), self.settings.vertex_snap_grid.to_bits()],
+                    asset_versions: [mesh_ver, mat_rev], world: world_id, lighting: [self.settings.effective_exposure(), environment.sun_intensity,
+                        environment.gi_intensity, self.settings.fog_density],
+                };
+                resolve.record(cmd, img_idx, aa, current, self.settings.temporal_sharpen,
+                    !scene_unchanged, &self.scene_cache.cached_draw_items, &self.mesh_cache, slot,
+                    pose_frame, self.settings.vertex_snap_grid > 1.0);
+                let overlay = vk::RenderPassBeginInfo::default()
+                    .render_pass(self.ui_overlay_render_pass).framebuffer(self.framebuffers[img_idx])
+                    .render_area(vk::Rect2D::default().extent(self.extent));
+                self.device.cmd_begin_render_pass(cmd, &overlay, vk::SubpassContents::INLINE);
+            }
                 self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
                 self.device.cmd_bind_index_buffer(cmd, ib, 0, vk::IndexType::UINT32);
                 let screen = [

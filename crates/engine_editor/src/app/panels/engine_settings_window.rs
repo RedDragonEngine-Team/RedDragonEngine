@@ -638,6 +638,23 @@ fn draw_rendering_tab(
         dirty |= ui.add(egui::Slider::new(&mut s.vignette, 0.0..=1.0)).changed();
         ui.end_row();
 
+        ui.label("Raster anti-aliasing");
+        use engine_core::settings::RasterAa;
+        let aa_label = |mode| match mode {
+            RasterAa::Native => "Native", RasterAa::Fxaa => "FXAA", RasterAa::Taa => "TAA",
+        };
+        egui::ComboBox::from_id_salt("raster_aa").selected_text(aa_label(s.raster_aa)).show_ui(ui, |ui| {
+            for mode in [RasterAa::Native, RasterAa::Fxaa, RasterAa::Taa] {
+                dirty |= ui.selectable_value(&mut s.raster_aa, mode, aa_label(mode)).changed();
+            }
+        });
+        ui.end_row();
+        if s.raster_aa != RasterAa::Native {
+            ui.label("Resolve sharpening");
+            dirty |= ui.add(egui::Slider::new(&mut s.temporal_sharpen, 0.0..=1.0)).changed();
+            ui.end_row();
+        }
+
         ui.label("Volumetric Fog Density");
         dirty |= ui.add(egui::DragValue::new(&mut s.fog_density).speed(0.001).range(0.0..=f32::MAX)).changed();
         dirty |= ui.checkbox(&mut s.rtx_height_fog_enabled, "Height fog in RTX")

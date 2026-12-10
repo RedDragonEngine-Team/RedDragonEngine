@@ -40,6 +40,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 mod visual_fidelity;
+mod geometry_benchmark;
 
 const ENVIRONMENTS: [&str; 14] = [
     "1. Survival Horror Corridor",

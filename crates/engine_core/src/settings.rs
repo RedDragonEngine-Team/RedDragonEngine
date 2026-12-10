@@ -131,6 +131,14 @@ pub(crate) fn deserialize_project_video_effects<'de, D: Deserializer<'de>>(
     Ok(input.resolve(fallback))
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RasterAa {
+    #[default]
+    Native,
+    Fxaa,
+    Taa,
+}
+
 /// Complete serializable Engine & Project Settings asset (`Saved/engine_settings.json`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -163,6 +171,8 @@ pub struct EngineSettings {
     pub saturation: f32,
     pub vignette: f32,
     pub fog_density: f32,
+    pub raster_aa: RasterAa,
+    pub temporal_sharpen: f32,
     pub rtx_height_fog_enabled: bool,
     #[serde(flatten, deserialize_with = "deserialize_engine_video_effects")]
     pub video_effects: VideoEffects,
@@ -221,6 +231,8 @@ impl Default for EngineSettings {
             saturation: 1.0,
             vignette: 0.22,
             fog_density: 0.008,
+            raster_aa: RasterAa::Native,
+            temporal_sharpen: 0.0,
             rtx_height_fog_enabled: false,
             video_effects: VideoEffects::default(),
             frame_pacing: crate::perf_budget::FramePacingConfig::default(),

@@ -1,0 +1,24 @@
+{
+  "comparisons": [
+    {
+      "changed_hud_pixels": 0,
+      "changed_scene_pixels": 171885,
+      "mode": "fxaa"
+    },
+    {
+      "changed_hud_pixels": 0,
+      "changed_scene_pixels": 176824,
+      "mode": "taa"
+    }
+  ],
+  "gpu": "Intel(R) Iris(R) Xe Graphics",
+  "moving_draws": 9,
+  "scene": "Palermo showcase street",
+  "size": [
+    640,
+    360
+  ],
+  "skinned_sequence": "motion/motion.json",
+  "trajectory": "Static frames 0–7, camera and instance translation 8–15, camera cut at 16, static through 27",
+  "validation_layer": true
+}
