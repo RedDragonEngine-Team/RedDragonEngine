@@ -930,11 +930,26 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         indirect_diff = kd * albedo * (gi_acc / f32(gi_spp)) * max(params.sky_col_gi.w, 0.35) * contact_ao;
     }
 
-    // 4. Adaptive Roughness-Skipped Hardware RT Reflections
+    // 4. Adaptive Roughness-Skipped Hardware RT Reflections + ClearCoat + Snell Glass Transmission (`WS07`/`WS11`/`WS16`)
     var indirect_spec = vec3<f32>(0.0);
+    let transmission = clamp(tri.uv2.w, 0.0, 1.0);
+    let ior = clamp(select(1.5, tri.p1.w, tri.p1.w > 1.01), 1.05, 2.4);
     if (enable_refl) {
         let f_spec = f_schlick(ndv, f0);
-        if (roughness <= refl_rough_max || metallic > 0.35) {
+        if (transmission > 0.12) {
+            let f0_die = pow((ior - 1.0) / (ior + 1.0), 2.0);
+            let f_glass = f0_die + (1.0 - f0_die) * pow(1.0 - ndv, 5.0);
+            let rdir = reflect(ray_dir, n);
+            let r_rad = trace_secondary(hit_pos + n * 0.008, normalize(rdir), 85.0, hit.t * primary_ray_spread, 0.04, enable_ibl, &seed, &local_rays);
+            let eta = 1.0 / ior;
+            var tdir = refract(ray_dir, n, eta);
+            if (length(tdir) < 0.01) {
+                tdir = ray_dir;
+            }
+            let t_rad = trace_secondary(hit_pos - n * 0.012, normalize(tdir), 85.0, hit.t * primary_ray_spread, roughness * 0.25, enable_ibl, &seed, &local_rays);
+            let tint = mix(vec3<f32>(1.0), max(albedo, vec3<f32>(0.25)), 0.32);
+            indirect_spec = mix(t_rad * tint, r_rad, clamp(f_glass, 0.06, 0.94));
+        } else if (roughness <= refl_rough_max || metallic > 0.35) {
             let u = r2_jitter(gid.xy, frame_idx, 67u);
             let h_vec = select(n, sample_ggx_half(n, roughness, u.x, u.y), roughness > 0.04);
             let rdir = reflect(-v, h_vec);
@@ -945,12 +960,21 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         } else if (enable_ibl) {
             indirect_spec = eval_physical_sky(reflect(-v, n)) * f_spec * 0.25 * contact_ao;
         }
+        // Dual-lobe Automotive ClearCoat reflection (`KHR_materials_clearcoat`)
+        if (tri.inst_mat.z != 0u && transmission <= 0.12) {
+            let f_cc = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+            let cc_dir = reflect(-v, n);
+            if (dot(cc_dir, n) > 0.001) {
+                let cc_rad = trace_secondary(hit_pos + n * 0.006, normalize(cc_dir), 85.0, hit.t * primary_ray_spread, 0.05, enable_ibl, &seed, &local_rays);
+                indirect_spec = indirect_spec * (1.0 - f_cc * 0.45) + cc_rad * f_cc * 0.85;
+            }
+        }
     }
 
     // §6 Albedo Demodulation: demodulate diffuse dielectric surfaces so DragonDenoise 2.0 preserves 100% crisp texture detail!
     let is_emissive = dot(emissive, vec3<f32>(1.0)) > 0.05;
-    let total_rad = direct + indirect_diff + indirect_spec + emissive;
-    if (metallic < 0.25 && !is_emissive) {
+    let total_rad = select(direct + indirect_diff + indirect_spec + emissive, indirect_spec + direct * 0.20 + emissive, transmission > 0.12);
+    if (metallic < 0.25 && !is_emissive && transmission <= 0.12) {
         let safe_alb = max(albedo, vec3<f32>(0.06));
         hdr_fp16_out[idx] = pack_hdr16_w(total_rad / safe_alb, 1.0);
         albedo_fp16_out[idx] = pack_hdr16_w(safe_alb, 1.0);
@@ -1104,8 +1128,11 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    // 3. Pass B: Adaptive 4-tap cardinal cross (step = 2) ONLY on unconverged / disoccluded pixels (`hist_len < 6.0`)!
-    if (hist_len < 6.0) {
+    // 3. Pass B: Variance-Guided Adaptive 4-tap cardinal cross (step = 2) on unconverged OR noisy diffuse GI pixels (`WS11`)!
+    let pre_mean = m1 / moments_w;
+    let pre_sigma = sqrt(max(m2 / moments_w - pre_mean * pre_mean, vec3<f32>(0.0)));
+    let rel_var = length(pre_sigma) / max(length(pre_mean), 0.08);
+    if (hist_len < 6.0 || rel_var > 0.14) {
         let cross = array<vec2<i32>, 4>(vec2<i32>(-2, 0), vec2<i32>(2, 0), vec2<i32>(0, -2), vec2<i32>(0, 2));
         for (var k: u32 = 0u; k < 4u; k = k + 1u) {
             let nx = clamp(i32(gid.x) + cross[k].x, 0, i32(w) - 1);
@@ -1120,7 +1147,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             let dw = exp(-abs(cd - neighbor_depth) * inv_depth_tol);
             let nl = dot(nc, vec3<f32>(0.2126, 0.7152, 0.0722));
             let lw = exp(-abs(cl - nl) * inv_luma_tol);
-            let wt = nw * dw * lw * 0.36;
+            let wt = nw * dw * lw * 0.42;
             spatial_sum = spatial_sum + nc * wt;
             spatial_w = spatial_w + wt;
         }
@@ -1303,23 +1330,44 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#, include_str!("../atmosphere_fog.wgsl"), include_str!("svgf_reprojection.wgsl"));
 
-// Mandato 31 WS18 / WS20 / WS27: Edge-Directed DragonTSR Spatial-Temporal Reconstruction + RCAS Sharpening
-// Reconstructs internal temporally-accumulated RTX output `(int_w, int_h)` to native `(out_w, out_h)` (e.g. 4K >= 60 FPS!).
+// Mandato 32 WS13: Genuine Temporal DragonTSR Super-Resolution Reconstruction!
+// Combines Halton(2,3) subpixel jitter, persistent high-resolution history buffer (`high_history_in`),
+// world-space `prev_view_proj` motion-vector reprojection (`low_hit_pos`), depth/disocclusion rejection,
+// YCoCg 3x3 neighborhood variance clipping (anti-ghosting), and controlled RCAS anti-ringing sharpening.
 const PROD_TSR_RECONSTRUCT_WGSL: &str = r#"
 struct TsrParams {
-    dims: vec4<u32>, // x = int_w, y = int_h, z = out_w, w = out_h
-    sharp_pad: vec4<f32>, // x = sharpening [0..0.5]
+    dims: vec4<u32>,          // x = int_w, y = int_h, z = out_w, w = out_h
+    sharp_flags: vec4<f32>,   // x = sharpening [0..0.45], y = history_valid (0/1), z = jitter_x, w = jitter_y
+    prev_view_proj: mat4x4<f32>,
 };
 
 @group(0) @binding(0) var<storage, read> cfg: TsrParams;
 @group(0) @binding(1) var<storage, read> low_bgra: array<u32>;
 @group(0) @binding(2) var<storage, read_write> high_bgra: array<u32>;
+@group(0) @binding(3) var<storage, read> high_history_in: array<u32>;
+@group(0) @binding(4) var<storage, read> low_hit_pos: array<vec4<f32>>;
 
 fn unpack_bgra(v: u32) -> vec3<f32> {
     let b = f32(v & 255u) / 255.0;
     let g = f32((v >> 8u) & 255u) / 255.0;
     let r = f32((v >> 16u) & 255u) / 255.0;
     return vec3<f32>(r, g, b);
+}
+
+fn rgb_to_ycocg(c: vec3<f32>) -> vec3<f32> {
+    let co = c.r - c.b;
+    let t = c.b + co * 0.5;
+    let cg = c.g - t;
+    let y = t + cg * 0.5;
+    return vec3<f32>(y, co, cg);
+}
+
+fn ycocg_to_rgb(ycc: vec3<f32>) -> vec3<f32> {
+    let t = ycc.x - ycc.z * 0.5;
+    let g = ycc.z + t;
+    let b = t - ycc.y * 0.5;
+    let r = b + ycc.y;
+    return clamp(vec3<f32>(r, g, b), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 fn sample_low_clamped(ix: i32, iy: i32, iw: i32, ih: i32) -> vec3<f32> {
@@ -1337,27 +1385,68 @@ fn cs_prod_tsr_reconstruct(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= ow || gid.y >= oh) { return; }
 
     let uv = (vec2<f32>(f32(gid.x), f32(gid.y)) + vec2<f32>(0.5)) / vec2<f32>(f32(ow), f32(oh));
-    let src = uv * vec2<f32>(f32(iw), f32(ih)) - vec2<f32>(0.5);
+    let src = uv * vec2<f32>(f32(iw), f32(ih)) - vec2<f32>(0.5) - cfg.sharp_flags.zw;
     let base = vec2<i32>(i32(floor(src.x)), i32(floor(src.y)));
-    let f = fract(src);
-    // Smoothstep Hermite sub-pixel weights + 5-tap RCAS local contrast sharpening clamped to neighborhood envelope
+    let f = clamp(fract(src), vec2<f32>(0.0), vec2<f32>(1.0));
     let sf = f * f * (vec2<f32>(3.0) - 2.0 * f);
 
     let c00 = sample_low_clamped(base.x, base.y, iw, ih);
     let c10 = sample_low_clamped(base.x + 1, base.y, iw, ih);
     let c01 = sample_low_clamped(base.x, base.y + 1, iw, ih);
     let c11 = sample_low_clamped(base.x + 1, base.y + 1, iw, ih);
-    let bilin = mix(mix(c00, c10, sf.x), mix(c01, c11, sf.x), sf.y);
+    let curr_spatial = mix(mix(c00, c10, sf.x), mix(c01, c11, sf.x), sf.y);
 
-    let near = vec2<i32>(i32(round(src.x)), i32(round(src.y)));
+    // 3x3 YCoCg variance neighborhood for anti-ghosting temporal history clipping
+    let near = vec2<i32>(clamp(i32(round(src.x)), 0, iw - 1), clamp(i32(round(src.y)), 0, ih - 1));
+    var m1 = vec3<f32>(0.0);
+    var m2 = vec3<f32>(0.0);
+    var box_min = curr_spatial;
+    var box_max = curr_spatial;
+    for (var dy: i32 = -1; dy <= 1; dy = dy + 1) {
+        for (var dx: i32 = -1; dx <= 1; dx = dx + 1) {
+            let s = sample_low_clamped(near.x + dx, near.y + dy, iw, ih);
+            box_min = min(box_min, s);
+            box_max = max(box_max, s);
+            let ycc = rgb_to_ycocg(s);
+            m1 = m1 + ycc;
+            m2 = m2 + ycc * ycc;
+        }
+    }
+    let ycc_mean = m1 / 9.0;
+    let ycc_sigma = sqrt(max(m2 / 9.0 - ycc_mean * ycc_mean, vec3<f32>(0.0)));
+    let ycc_min = ycc_mean - ycc_sigma * 1.35;
+    let ycc_max = ycc_mean + ycc_sigma * 1.35;
+
+    // World-space motion-vector reprojection into persistent high-res history buffer
+    var reconstructed = curr_spatial;
+    if (cfg.sharp_flags.y > 0.5) {
+        let hp = low_hit_pos[u32(near.y) * u32(iw) + u32(near.x)];
+        if (hp.w > 0.001) {
+            let prev_clip = cfg.prev_view_proj * vec4<f32>(hp.xyz, 1.0);
+            if (prev_clip.w > 0.001) {
+                let prev_ndc = prev_clip.xy / prev_clip.w;
+                let prev_uv = vec2<f32>(prev_ndc.x * 0.5 + 0.5, 0.5 - prev_ndc.y * 0.5);
+                if (prev_uv.x >= 0.0 && prev_uv.x < 1.0 && prev_uv.y >= 0.0 && prev_uv.y < 1.0) {
+                    let px = u32(clamp(floor(prev_uv.x * f32(ow)), 0.0, f32(ow - 1u)));
+                    let py = u32(clamp(floor(prev_uv.y * f32(oh)), 0.0, f32(oh - 1u)));
+                    let hist_rgb = unpack_bgra(high_history_in[py * ow + px]);
+                    let hist_ycc = clamp(rgb_to_ycocg(hist_rgb), ycc_min, ycc_max);
+                    let clipped_hist = ycocg_to_rgb(hist_ycc);
+                    let motion_px = length(vec2<f32>(f32(px) - f32(gid.x), f32(py) - f32(gid.y)));
+                    let alpha = select(0.18, 0.38, motion_px > 1.25);
+                    reconstructed = mix(clipped_hist, curr_spatial, alpha);
+                }
+            }
+        }
+    }
+
+    // Controlled RCAS sharpening clamped strictly to local neighborhood envelope
     let n_up = sample_low_clamped(near.x, near.y - 1, iw, ih);
     let n_dn = sample_low_clamped(near.x, near.y + 1, iw, ih);
     let n_lf = sample_low_clamped(near.x - 1, near.y, iw, ih);
     let n_rt = sample_low_clamped(near.x + 1, near.y, iw, ih);
-    let box_min = min(min(c00, c10), min(c01, c11));
-    let box_max = max(max(c00, c10), max(c01, c11));
-    let lap = bilin * 4.0 - (n_up + n_dn + n_lf + n_rt);
-    let sharp = clamp(bilin + lap * clamp(cfg.sharp_pad.x, 0.0, 0.45), box_min, box_max);
+    let lap = reconstructed * 4.0 - (n_up + n_dn + n_lf + n_rt);
+    let sharp = clamp(reconstructed + lap * clamp(cfg.sharp_flags.x, 0.0, 0.35), box_min, box_max);
 
     let r8 = u32(clamp(sharp.r * 255.0 + 0.5, 0.0, 255.0));
     let g8 = u32(clamp(sharp.g * 255.0 + 0.5, 0.0, 255.0));
@@ -1370,7 +1459,8 @@ fn cs_prod_tsr_reconstruct(@builtin(global_invocation_id) gid: vec3<u32>) {
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct TsrParamsGpu {
     dims: [u32; 4],
-    sharp_pad: [f32; 4],
+    sharp_flags: [f32; 4],
+    prev_view_proj: [[f32; 4]; 4],
 }
 
 unsafe fn bda(device: &ash::Device, buf: vk::Buffer) -> u64 {
@@ -1489,6 +1579,9 @@ pub struct PersistentRtxEngine {
     tsr_params_buf: AllocatedBuffer,
     ray_counter_buf: AllocatedBuffer,
     tsr_out_target: Option<(u32, u32, AllocatedBuffer)>,
+    tsr_history_target: Option<(u32, u32, AllocatedBuffer)>,
+    tsr_history_valid: bool,
+    tsr_prev_vp: Mat4,
     texture_sampler: vk::Sampler,
     sampler_handles: std::collections::HashMap<MaterialSampler, vk::Sampler>,
     sampler_descriptors: [vk::Sampler; RT_SAMPLER_DESCRIPTOR_COUNT as usize],
@@ -1536,7 +1629,7 @@ impl PersistentRtxEngine {
         ];
         let temp_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7)];
         let res_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5)];
-        let tsr_b = [sb(0), sb(1), sb(2)];
+        let tsr_b = [sb(0), sb(1), sb(2), sb(3), sb(4)];
 
         let (rt_dsl, rt_pl, rt_pipe, rt_sm) = mk_cs(&rt_spv, c"cs_prod_rt", &rt_b)?;
         let (temp_dsl, temp_pl, temp_pipe, temp_sm) = mk_cs(&temp_spv, c"cs_temporal_svgf", &temp_b)?;
@@ -1545,7 +1638,7 @@ impl PersistentRtxEngine {
 
         let pool_sizes = [
             vk::DescriptorPoolSize { ty: vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, descriptor_count: 2 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 36 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 42 },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: RT_TEXTURE_DESCRIPTOR_COUNT },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: RT_SAMPLER_DESCRIPTOR_COUNT },
         ];
@@ -1605,6 +1698,9 @@ impl PersistentRtxEngine {
             dpool, dsets, qpool, cmd, fence,
             params_buf, tsr_params_buf, ray_counter_buf,
             tsr_out_target: None,
+            tsr_history_target: None,
+            tsr_history_valid: false,
+            tsr_prev_vp: Mat4::IDENTITY,
             texture_sampler,
             sampler_handles: std::collections::HashMap::new(),
             sampler_descriptors: [texture_sampler; RT_SAMPLER_DESCRIPTOR_COUNT as usize],
@@ -1622,6 +1718,7 @@ impl PersistentRtxEngine {
 
     pub(crate) fn reset_temporal_history(&mut self) {
         self.frame_index = 0;
+        self.tsr_history_valid = false;
     }
 
     fn compute_scene_signature(ctx: &EngineContext) -> u64 {
@@ -1944,7 +2041,12 @@ impl PersistentRtxEngine {
             } else {
                 ([0.75, 0.75, 0.75, 1.0], 0.0, 0.5, [0.0; 3], 0.0)
             };
-            let clear_coat = mat.is_some_and(|m| m.shading_model == engine_core::material::MaterialShadingModel::ClearCoat);
+            let clear_coat = mat.is_some_and(|m| {
+                m.shading_model == engine_core::material::MaterialShadingModel::ClearCoat
+                    || m.pbr_ext.clearcoat > 0.05
+            });
+            let transmission = mat.map_or(0.0, |m| m.pbr_ext.transmission.clamp(0.0, 1.0));
+            let ior = mat.map_or(1.5, |m| m.pbr_ext.ior.clamp(1.0, 2.5));
             let masked = mat.is_some_and(|m| m.blend_mode == MaterialBlendMode::Masked);
             let opacity = mat.map_or(1.0, |m| m.opacity.clamp(0.0, 1.0));
             let alpha_cutoff = mat.map_or(0.5, |m| m.alpha_cutoff.clamp(0.0, 1.0));
@@ -1985,12 +2087,12 @@ impl PersistentRtxEngine {
                     n1: [n1.x, n1.y, n1.z, alpha_cutoff],
                     n2: [n2.x, n2.y, n2.z, occlusion],
                     uv01: [v0.uv[0], v0.uv[1], v1.uv[0], v1.uv[1]],
-                    uv2: [v2.uv[0], v2.uv[1], emiss_str, 0.0],
+                    uv2: [v2.uv[0], v2.uv[1], emiss_str, transmission],
                     color0: vertex_color(v0.color),
                     color1: vertex_color(v1.color),
                     color2: vertex_color(v2.color),
                     p0: [p0.x, p0.y, p0.z, 0.0],
-                    p1: [p1.x, p1.y, p1.z, 0.0],
+                    p1: [p1.x, p1.y, p1.z, ior],
                     p2: [p2.x, p2.y, p2.z, 0.0],
                     albedo_met: [albedo_factor[0], albedo_factor[1], albedo_factor[2], met],
                     emissive_rough: [em[0], em[1], em[2], rough],
@@ -2743,6 +2845,9 @@ impl PersistentRtxEngine {
             if let Some((_, _, old)) = self.tsr_out_target.take() {
                 unsafe { mem.free_buffer_immediate(device, old); }
             }
+            if let Some((_, _, old_h)) = self.tsr_history_target.take() {
+                unsafe { mem.free_buffer_immediate(device, old_h); }
+            }
             let buf = unsafe {
                 mem.create_device_local_empty_buffer(
                     device,
@@ -2751,26 +2856,51 @@ impl PersistentRtxEngine {
                     vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC,
                 )?
             };
+            let hbuf = unsafe {
+                mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_tsr_high_history_bgra",
+                    out_bytes.max(256),
+                    vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
+                )?
+            };
             self.tsr_out_target = Some((output_width, output_height, buf));
+            self.tsr_history_target = Some((output_width, output_height, hbuf));
+            self.tsr_history_valid = false;
         }
 
+        let out_aspect = (output_width as f32 / output_height.max(1) as f32).max(0.1);
+        let curr_unjittered_vp = camera.projection_matrix_vulkan(out_aspect) * camera.view_matrix();
         let tsr_p = TsrParamsGpu {
             dims: [int_w, int_h, output_width, output_height],
-            sharp_pad: [sharpening.clamp(0.0, 0.45), 0.0, 0.0, 0.0],
+            sharp_flags: [
+                sharpening.clamp(0.0, 0.35),
+                if self.tsr_history_valid { 1.0 } else { 0.0 },
+                jitter[0],
+                jitter[1],
+            ],
+            prev_view_proj: self.tsr_prev_vp.to_cols_array_2d(),
         };
         self.tsr_params_buf.write_mapped(bytemuck::bytes_of(&tsr_p));
 
-        let low_buf = self.targets.as_ref().context("internal targets missing")?.bgra_out.buffer;
+        let targets_ref = self.targets.as_ref().context("internal targets missing")?;
+        let low_buf = targets_ref.bgra_out.buffer;
+        let low_hit_buf = targets_ref.hit_positions.buffer;
         let high_buf = self.tsr_out_target.as_ref().unwrap().2.buffer;
+        let hist_buf = self.tsr_history_target.as_ref().unwrap().2.buffer;
         let high_size = self.tsr_out_target.as_ref().unwrap().2.size;
 
         let bi_cfg = [vk::DescriptorBufferInfo::default().buffer(self.tsr_params_buf.buffer).range(vk::WHOLE_SIZE)];
         let bi_low = [vk::DescriptorBufferInfo::default().buffer(low_buf).range(vk::WHOLE_SIZE)];
         let bi_high = [vk::DescriptorBufferInfo::default().buffer(high_buf).range(vk::WHOLE_SIZE)];
+        let bi_hist = [vk::DescriptorBufferInfo::default().buffer(hist_buf).range(vk::WHOLE_SIZE)];
+        let bi_hit = [vk::DescriptorBufferInfo::default().buffer(low_hit_buf).range(vk::WHOLE_SIZE)];
         let writes = [
             vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_cfg),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_low),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_high),
+            vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hist),
+            vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hit),
         ];
         unsafe { device.update_descriptor_sets(&writes, &[]) };
 
@@ -2785,7 +2915,6 @@ impl PersistentRtxEngine {
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.tsr_pipe);
             device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE, self.tsr_pl, 0, &[self.dsets[3]], &[]);
             device.cmd_dispatch(self.cmd, gx, gy, 1);
-            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.qpool, 1);
             let to_transfer = [vk::BufferMemoryBarrier::default()
                 .src_access_mask(vk::AccessFlags::SHADER_WRITE)
                 .dst_access_mask(vk::AccessFlags::TRANSFER_READ)
@@ -2794,10 +2923,16 @@ impl PersistentRtxEngine {
                 .buffer(high_buf)
                 .size(high_size)];
             device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER, vk::PipelineStageFlags::TRANSFER, vk::DependencyFlags::empty(), &[], &to_transfer, &[]);
+            // Persist reconstructed high-res frame into `tsr_history_target` for next frame's temporal reprojection (`WS13`)
+            let hist_copy = [vk::BufferCopy::default().size(out_bytes)];
+            device.cmd_copy_buffer(self.cmd, high_buf, hist_buf, &hist_copy);
+            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.qpool, 1);
             device.end_command_buffer(self.cmd)?;
             device.queue_submit(graphics_queue, &[vk::SubmitInfo::default().command_buffers(&[self.cmd])], self.fence)?;
             device.wait_for_fences(&[self.fence], true, 15_000_000_000)?;
         }
+        self.tsr_prev_vp = curr_unjittered_vp;
+        self.tsr_history_valid = true;
 
         let mut ts = [0u64; 2];
         unsafe {
@@ -2872,6 +3007,9 @@ impl PersistentRtxEngine {
         }
         if let Some((_, _, tsr_buf)) = self.tsr_out_target.take() {
             mem.free_buffer_immediate(device, tsr_buf);
+        }
+        if let Some((_, _, tsr_hist)) = self.tsr_history_target.take() {
+            mem.free_buffer_immediate(device, tsr_hist);
         }
         mem.free_buffer_immediate(device, self.params_buf);
         mem.free_buffer_immediate(device, self.tsr_params_buf);

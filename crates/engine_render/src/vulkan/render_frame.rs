@@ -377,14 +377,24 @@ impl VulkanRenderer {
                             };
                             seen_meshes.insert(mesh_name.clone());
                             let mat_name = ent.material.as_deref().unwrap_or("default");
+                            let mat = mats.get(mat_name).or_else(|| mats.get("default"));
                             if let Some(item) = self.scene_cache.pending_material_maps.remove(mat_name) {
                                 material_uploads.push(item);
+                            } else if let Some(m) = mat {
+                                let has_any_tex = m.albedo_texture.is_some()
+                                    || m.normal_texture.is_some()
+                                    || m.metallic_roughness_texture.is_some()
+                                    || m.emissive_texture.is_some();
+                                if has_any_tex && !self.material_textures.contains_key(mat_name) {
+                                    material_uploads.extend(crate::vulkan_renderer::material_pbr_batch(std::iter::once(m)));
+                                }
                             }
-                            let mat = mats.get(mat_name).or_else(|| mats.get("default"));
                             let (color, pbr_params, emissive_flags, alpha_params, translucent) = match mat {
                                 Some(m) => {
                                     let sm = match m.shading_model {
-                                        engine_core::material::MaterialShadingModel::DefaultLit => 0.0,
+                                        engine_core::material::MaterialShadingModel::DefaultLit => {
+                                            if m.pbr_ext.clearcoat > 0.05 { 2.0 } else { 0.0 }
+                                        }
                                         engine_core::material::MaterialShadingModel::Unlit => 1.0,
                                         engine_core::material::MaterialShadingModel::ClearCoat => 2.0,
                                         engine_core::material::MaterialShadingModel::Subsurface
