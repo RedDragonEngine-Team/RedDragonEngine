@@ -39,6 +39,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
+mod visual_fidelity;
+
 const ENVIRONMENTS: [&str; 14] = [
     "1. Survival Horror Corridor",
     "2. Modern Apartment",
@@ -730,6 +732,7 @@ struct ShowcaseApp {
     fps_smooth: f32,
     status_msg: String,
     benchmark_gpu_mode: bool,
+    visual_fidelity: Option<visual_fidelity::Run>,
     mandato21_part4_mode: bool,
     mandato21_part5_mode: bool,
     mandato21_part6_mode: bool,
@@ -787,6 +790,7 @@ impl ShowcaseApp {
             fps_smooth: 60.0,
             status_msg: "Pronto — premi [1-9] o usa il pannello per esplorare i 14 ambienti.".into(),
             benchmark_gpu_mode,
+            visual_fidelity: None,
             mandato21_part4_mode,
             mandato21_part5_mode,
             mandato21_part6_mode,
@@ -804,15 +808,17 @@ impl ShowcaseApp {
 
     /// Hydrates the FULL real Palermo city & characters of `MetallariVsTruzzi` into `ctx.asset_registry`
     /// using the exact same `CityStreamingManager` + procedural builders as `engine_editor/project_io.rs`.
-    fn hydrate_full_metallari_vs_truzzi_world(&self) -> anyhow::Result<(usize, Vec3)> {
-        let proj_dir = PathBuf::from("projects/MetallariVsTruzzi");
+    fn hydrate_full_metallari_vs_truzzi_world(
+        ctx: &EngineContext,
+        proj_dir: &std::path::Path,
+    ) -> anyhow::Result<(usize, Vec3)> {
         let raw_scene = std::fs::read_to_string(proj_dir.join("Saved/main.scene.json"))?;
         let loaded_world: World = serde_json::from_str(&raw_scene)?;
         let ent_count = loaded_world.entities.len();
 
         // 1. Load all project materials
         if let Ok(rd) = std::fs::read_dir(proj_dir.join("Saved/materials")) {
-            let mut mats = self.ctx.materials.write();
+            let mut mats = ctx.materials.write();
             for entry in rd.flatten() {
                 if entry.path().extension().and_then(|e| e.to_str()) == Some("json") {
                     if let Ok(mraw) = std::fs::read_to_string(entry.path()) {
@@ -830,7 +836,7 @@ impl ShowcaseApp {
         if let Ok(mut bundle) = engine_assets::import_gltf(std::path::Path::new("assets/characters/zombie/Zombie.glb")) {
             let zombie_dir = PathBuf::from("assets/characters/zombie");
             {
-                let mut mats = self.ctx.materials.write();
+                let mut mats = ctx.materials.write();
                 for mut material in bundle.materials.drain(..) {
                     let safe_name: String = material.name.chars()
                         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
@@ -851,7 +857,7 @@ impl ShowcaseApp {
                 .filter_map(|entity| entity.mesh.clone())
                 .filter(|mesh_id| mesh_id.starts_with("Zombie_"))
                 .collect();
-            let mut registry = self.ctx.asset_registry.write();
+            let mut registry = ctx.asset_registry.write();
             for mesh in bundle.meshes {
                 let mesh_ids = child_mesh_ids.iter()
                     .filter(|mesh_id| mesh_id.ends_with(&mesh.name))
@@ -882,7 +888,7 @@ impl ShowcaseApp {
                     );
                     if streamer.enabled {
                         if let Ok(district) = streamer.stream_around([0.0, 0.0]) {
-                            let mut reg = self.ctx.asset_registry.write();
+                            let mut reg = ctx.asset_registry.write();
                             reg.register_mesh(district.terrain_mesh.name.clone(), district.terrain_mesh, false);
                             reg.register_mesh(district.roofs_mesh.name.clone(), district.roofs_mesh, false);
                             reg.register_mesh(district.roads_mesh.name.clone(), district.roads_mesh, false);
@@ -900,7 +906,7 @@ impl ShowcaseApp {
 
         // 3. Register procedural city vehicles, palms, benches + imported Remy GLB & guitar GLB!
         {
-            let mut reg = self.ctx.asset_registry.write();
+            let mut reg = ctx.asset_registry.write();
             reg.register_mesh("mesh_city_car", engine_world::urban_tile_importer::build_city_car_mesh(), false);
             reg.register_mesh("mesh_city_scooter", engine_world::urban_tile_importer::build_scooter_mesh(), false);
             reg.register_mesh("mesh_sicilian_palm", engine_world::urban_tile_importer::build_palm_tree_mesh(), false);
@@ -930,7 +936,7 @@ impl ShowcaseApp {
             .map(|e| e.transform.position)
             .unwrap_or(Vec3::new(0.0, 0.0, 0.0));
 
-        *self.ctx.world.write() = loaded_world;
+        *ctx.world.write() = loaded_world;
         Ok((ent_count, player_pos))
     }
 
@@ -941,7 +947,8 @@ impl ShowcaseApp {
         std::fs::create_dir_all(&out_dir)?;
 
         // 1. P0 #1: FULL REAL WORLD OF METALLARI VS TRUZZI (Palermo LiDAR City + Buildings + Roads + Vehicles + Palms!)
-        let (mvt_ent_count, player_pos) = self.hydrate_full_metallari_vs_truzzi_world()?;
+        let project_path = std::path::Path::new("projects/MetallariVsTruzzi");
+        let (mvt_ent_count, player_pos) = Self::hydrate_full_metallari_vs_truzzi_world(&self.ctx, project_path)?;
         let pbr_batch = {
             let world = self.ctx.world.read();
             let materials = self.ctx.materials.read();
@@ -956,7 +963,7 @@ impl ShowcaseApp {
         };
         let raster_pbr = r.load_material_pbr_maps_batch_detailed_with_project_root(
             &pbr_batch,
-            Some(std::path::Path::new("projects/MetallariVsTruzzi")),
+            Some(project_path),
         )?;
         let mvt_cam = Camera {
             position: player_pos + Vec3::new(0.0, 4.2, 11.5),
@@ -3327,9 +3334,12 @@ impl ApplicationHandler for ShowcaseApp {
         if self.window.is_some() {
             return;
         }
-        let attrs = Window::default_attributes()
+        let mut attrs = Window::default_attributes()
             .with_title("DragonGraphics Ultimate — RedDragonEngine Vulkan 1.3 Showcase (Mandato 21)")
             .with_inner_size(LogicalSize::new(1440.0, 860.0));
+        if let Some(run) = &self.visual_fidelity {
+            attrs = attrs.with_inner_size(run.size);
+        }
         let win = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let sz = win.inner_size();
         let r = VulkanRenderer::new_with_pacing(
@@ -3342,7 +3352,10 @@ impl ApplicationHandler for ShowcaseApp {
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
-        if let Some(motion) = self.mandato22_04_denoise_motion.filter(|_| !self.benchmark_gpu_done) {
+        if let Some(run) = self.visual_fidelity.take() {
+            self.mandato21_fixture_result = Some(run.execute(self));
+            event_loop.exit();
+        } else if let Some(motion) = self.mandato22_04_denoise_motion.filter(|_| !self.benchmark_gpu_done) {
             self.benchmark_gpu_done = true;
             self.mandato21_fixture_result = Some(self.run_mandato22_04_denoise_fixture(motion));
             event_loop.exit();
@@ -3536,8 +3549,12 @@ fn main() -> anyhow::Result<()> {
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog, mandato22_03_rtx_fog, mandato22_04_denoise_motion);
+    let visual_fidelity = args.iter().position(|arg| arg == "--mandato23");
+    if let Some(index) = visual_fidelity {
+        app.visual_fidelity = Some(visual_fidelity::Run::parse(&args[index + 1..])?);
+    }
     event_loop.run_app(&mut app)?;
-    if alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog || mandato22_04_denoise_motion.is_some() {
+    if alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog || mandato22_04_denoise_motion.is_some() || visual_fidelity.is_some() {
         app.mandato21_fixture_result
             .ok_or_else(|| anyhow::anyhow!("Mandato fixture did not run"))??;
     }
