@@ -90,6 +90,7 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
         if m.normals.is_empty() {
             md.recalculate_normals();
         }
+        md.compute_mikkt_tangents();
         if let Some(mid) = m.material_id {
             if let Some(mat) = materials.get(mid) {
                 md.material_name = mat.name.clone();
@@ -105,6 +106,7 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
         skeletons: Vec::new(),
         animations: Vec::new(),
         warnings,
+        gltf_diagnostics: None,
     })
 }
 

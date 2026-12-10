@@ -941,6 +941,60 @@ pub struct MaterialSampler {
     pub mip_filter: TextureMipFilter,
 }
 
+/// Extended glTF 2.0 & AAA PBR Material Parameters (`WS03` / `WS07`).
+/// Persisted with `#[serde(default)]` for 100% backward compatibility with legacy scenes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PbrMaterialExtensions {
+    pub normal_scale: f32,
+    pub occlusion_strength: f32,
+    pub occlusion_texture: Option<String>,
+    pub clearcoat: f32,
+    pub clearcoat_roughness: f32,
+    pub transmission: f32,
+    pub ior: f32,
+    pub thickness: f32,
+    pub attenuation_color: [f32; 3],
+    pub attenuation_distance: f32,
+    pub anisotropy: f32,
+    pub anisotropy_rotation: f32,
+    pub sheen_color: [f32; 3],
+    pub sheen_roughness: f32,
+    pub iridescence: f32,
+    pub iridescence_ior: f32,
+    pub iridescence_thickness_nm: f32,
+    pub uv_offset: [f32; 2],
+    pub uv_scale: [f32; 2],
+    pub uv_rotation: f32,
+}
+
+impl Default for PbrMaterialExtensions {
+    fn default() -> Self {
+        Self {
+            normal_scale: 1.0,
+            occlusion_strength: 1.0,
+            occlusion_texture: None,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.08,
+            transmission: 0.0,
+            ior: 1.5,
+            thickness: 0.0,
+            attenuation_color: [1.0, 1.0, 1.0],
+            attenuation_distance: 1_000_000.0,
+            anisotropy: 0.0,
+            anisotropy_rotation: 0.0,
+            sheen_color: [0.0, 0.0, 0.0],
+            sheen_roughness: 0.5,
+            iridescence: 0.0,
+            iridescence_ior: 1.3,
+            iridescence_thickness_nm: 400.0,
+            uv_offset: [0.0, 0.0],
+            uv_scale: [1.0, 1.0],
+            uv_rotation: 0.0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(from = "MaterialSerde")]
 pub struct Material {
@@ -989,6 +1043,9 @@ pub struct Material {
     /// Interactive UE5 Material Expression Graph.
     #[serde(default)]
     pub graph: MaterialGraph,
+    /// Extended glTF 2.0 / AAA PBR parameters (clearcoat, transmission, IOR, volume, sheen, iridescence, anisotropy, AO, UV transform).
+    #[serde(default)]
+    pub pbr_ext: PbrMaterialExtensions,
 }
 
 const fn default_material_alpha_cutoff() -> f32 {
@@ -1029,6 +1086,8 @@ struct MaterialSerde {
     retro_nearest_filter: bool,
     #[serde(default)]
     graph: MaterialGraph,
+    #[serde(default)]
+    pbr_ext: PbrMaterialExtensions,
 }
 
 impl From<MaterialSerde> for Material {
@@ -1061,6 +1120,7 @@ impl From<MaterialSerde> for Material {
             structural,
             retro_nearest_filter: value.retro_nearest_filter,
             graph: value.graph,
+            pbr_ext: value.pbr_ext,
         }
     }
 }
@@ -1069,7 +1129,13 @@ impl Material {
     /// Preserve project-local texture references when saving or moving a project.
     pub fn with_project_relative_textures(&self, project_root: &std::path::Path) -> Self {
         let mut saved = self.clone();
-        for slot in [&mut saved.albedo_texture, &mut saved.normal_texture, &mut saved.metallic_roughness_texture, &mut saved.emissive_texture] {
+        for slot in [
+            &mut saved.albedo_texture,
+            &mut saved.normal_texture,
+            &mut saved.metallic_roughness_texture,
+            &mut saved.emissive_texture,
+            &mut saved.pbr_ext.occlusion_texture,
+        ] {
             if let Some(relative) = slot.as_deref().and_then(|path| std::path::Path::new(path).strip_prefix(project_root).ok()) {
                 *slot = Some(relative.to_string_lossy().replace('\\', "/"));
             }
@@ -1255,6 +1321,7 @@ impl Material {
             structural,
             retro_nearest_filter: false,
             graph: MaterialGraph::default(),
+            pbr_ext: PbrMaterialExtensions::default(),
         }
     }
 
