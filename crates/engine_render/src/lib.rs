@@ -22,6 +22,7 @@ pub mod physical_lighting;
 pub mod post_process;
 pub mod probes;
 pub mod ray_tracing;
+pub mod reflections;
 pub mod render_graph;
 pub mod shaders;
 pub mod shadow_cache;

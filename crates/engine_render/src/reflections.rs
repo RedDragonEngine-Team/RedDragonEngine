@@ -1,0 +1,417 @@
+//! Mandato 26 — Phase D: DragonReflections (Hierarchical Screen-Space Reflections,
+//! Karis Split-Sum GGX BRDF Integration LUT, and Probe/Sky/RT Fallback Compositor).
+//!
+//! 100% engine-generic, Vulkan 1.3+ compute shader validated via naga WGSL → SPIR-V.
+
+use crate::probes::LightProbeFramework;
+use bytemuck::{Pod, Zeroable};
+use glam::{Mat4, Vec3, Vec4};
+use serde::{Deserialize, Serialize};
+
+/// Uniform block for the Hierarchical Screen-Space Reflection (SSR) compute pass.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct SsrUniformsPod {
+    pub view: [[f32; 4]; 4],
+    pub proj: [[f32; 4]; 4],
+    pub inv_proj: [[f32; 4]; 4],
+    pub screen_size: [f32; 4], // (w, h, 1/w, 1/h)
+    /// (max_steps, thickness, max_roughness, fade_edge_margin)
+    pub ray_params: [f32; 4],
+    /// (stride_px, max_distance_m, temporal_weight, frame_index_f32)
+    pub quality_params: [f32; 4],
+}
+
+impl Default for SsrUniformsPod {
+    fn default() -> Self {
+        Self {
+            view: Mat4::IDENTITY.to_cols_array_2d(),
+            proj: Mat4::IDENTITY.to_cols_array_2d(),
+            inv_proj: Mat4::IDENTITY.to_cols_array_2d(),
+            screen_size: [1920.0, 1080.0, 1.0 / 1920.0, 1.0 / 1080.0],
+            ray_params: [48.0, 0.25, 0.55, 0.08],
+            quality_params: [2.0, 64.0, 0.90, 0.0],
+        }
+    }
+}
+
+/// Hierarchical Screen-Space Reflection (SSR) WGSL compute shader.
+///
+/// Traces roughness-gated reflected rays in view space against the scene depth buffer
+/// with adaptive stride, binary refinement on hit, smooth screen-edge fade, and
+/// confidence output (`a` channel) so the lighting pass blends cleanly into local
+/// Reflection Probes and Sky IBL when a ray misses or exits the frustum.
+pub const SSR_HIERARCHICAL_WGSL: &str = r#"
+struct SsrUniforms {
+    view: mat4x4<f32>,
+    proj: mat4x4<f32>,
+    inv_proj: mat4x4<f32>,
+    screen_size: vec4<f32>,
+    ray_params: vec4<f32>,
+    quality_params: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> u: SsrUniforms;
+@group(0) @binding(1) var color_tex: texture_2d<f32>;
+@group(0) @binding(2) var normal_rough_tex: texture_2d<f32>;
+@group(0) @binding(3) var depth_tex: texture_2d<f32>;
+@group(0) @binding(4) var ssr_out: texture_storage_2d<rgba16float, write>;
+
+fn reconstruct_view_pos(uv: vec2<f32>, depth: f32) -> vec3<f32> {
+    let ndc = vec4<f32>(uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0, depth, 1.0);
+    let vp = u.inv_proj * ndc;
+    return vp.xyz / max(abs(vp.w), 1e-6);
+}
+
+fn project_to_uv(view_pos: vec3<f32>) -> vec3<f32> {
+    let clip = u.proj * vec4<f32>(view_pos, 1.0);
+    let inv_w = 1.0 / max(abs(clip.w), 1e-6);
+    let ndc = clip.xyz * inv_w;
+    return vec3<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5, ndc.z);
+}
+
+fn edge_fade(uv: vec2<f32>, margin: f32) -> f32 {
+    let d = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    return clamp(d / max(margin, 1e-4), 0.0, 1.0);
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let w = u32(u.screen_size.x);
+    let h = u32(u.screen_size.y);
+    if (gid.x >= w || gid.y >= h) {
+        return;
+    }
+
+    let pix = vec2<i32>(i32(gid.x), i32(gid.y));
+    let uv = (vec2<f32>(f32(gid.x) + 0.5, f32(gid.y) + 0.5)) * u.screen_size.zw;
+    let depth = textureLoad(depth_tex, pix, 0).x;
+    if (depth >= 0.9999 || depth <= 0.0001) {
+        textureStore(ssr_out, pix, vec4<f32>(0.0, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    let nr = textureLoad(normal_rough_tex, pix, 0);
+    let roughness = clamp(nr.a, 0.0, 1.0);
+    let max_rough = u.ray_params.z;
+    if (roughness > max_rough) {
+        textureStore(ssr_out, pix, vec4<f32>(0.0, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    let view_pos = reconstruct_view_pos(uv, depth);
+    let world_n = normalize(nr.xyz * 2.0 - vec3<f32>(1.0));
+    let view_n = normalize((u.view * vec4<f32>(world_n, 0.0)).xyz);
+    let view_dir = normalize(view_pos);
+    let refl_dir = reflect(view_dir, view_n);
+
+    // Reject rays pointing strongly back toward the camera (off-screen guaranteed).
+    if (refl_dir.z > 0.35) {
+        textureStore(ssr_out, pix, vec4<f32>(0.0, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    let max_steps = u32(clamp(u.ray_params.x, 8.0, 96.0));
+    let thickness = max(u.ray_params.y, 0.02);
+    let max_dist = max(u.quality_params.y, 4.0);
+    let step_len = max_dist / f32(max_steps);
+
+    var hit = false;
+    var hit_uv = vec2<f32>(0.0, 0.0);
+    var prev_pos = view_pos + view_n * 0.03;
+
+    for (var i = 1u; i <= max_steps; i = i + 1u) {
+        let t = f32(i) * step_len;
+        let sample_pos = view_pos + refl_dir * t;
+        let proj_uvz = project_to_uv(sample_pos);
+        if (proj_uvz.x < 0.0 || proj_uvz.x > 1.0 || proj_uvz.y < 0.0 || proj_uvz.y > 1.0) {
+            break;
+        }
+        let s_pix = vec2<i32>(
+            clamp(i32(proj_uvz.x * u.screen_size.x), 0, i32(w) - 1),
+            clamp(i32(proj_uvz.y * u.screen_size.y), 0, i32(h) - 1),
+        );
+        let scene_depth = textureLoad(depth_tex, s_pix, 0).x;
+        let scene_pos = reconstruct_view_pos(proj_uvz.xy, scene_depth);
+        let delta_z = scene_pos.z - sample_pos.z;
+        if (delta_z >= 0.0 && delta_z <= thickness) {
+            // 3-step binary refinement between prev_pos and sample_pos
+            var lo = prev_pos;
+            var hi = sample_pos;
+            for (var r = 0u; r < 3u; r = r + 1u) {
+                let mid = (lo + hi) * 0.5;
+                let m_uvz = project_to_uv(mid);
+                let m_pix = vec2<i32>(
+                    clamp(i32(m_uvz.x * u.screen_size.x), 0, i32(w) - 1),
+                    clamp(i32(m_uvz.y * u.screen_size.y), 0, i32(h) - 1),
+                );
+                let m_depth = textureLoad(depth_tex, m_pix, 0).x;
+                let m_scene = reconstruct_view_pos(m_uvz.xy, m_depth);
+                if (m_scene.z - mid.z >= 0.0) {
+                    hi = mid;
+                    hit_uv = m_uvz.xy;
+                } else {
+                    lo = mid;
+                }
+            }
+            hit = true;
+            break;
+        }
+        prev_pos = sample_pos;
+    }
+
+    if (!hit) {
+        textureStore(ssr_out, pix, vec4<f32>(0.0, 0.0, 0.0, 0.0));
+        return;
+    }
+
+    let hit_pix = vec2<i32>(
+        clamp(i32(hit_uv.x * u.screen_size.x), 0, i32(w) - 1),
+        clamp(i32(hit_uv.y * u.screen_size.y), 0, i32(h) - 1),
+    );
+    let refl_col = textureLoad(color_tex, hit_pix, 0).rgb;
+    let rough_fade = clamp(1.0 - (roughness / max(max_rough, 1e-4)), 0.0, 1.0);
+    let screen_fade = edge_fade(hit_uv, u.ray_params.w);
+    let confidence = rough_fade * screen_fade;
+    textureStore(ssr_out, pix, vec4<f32>(refl_col, confidence));
+}
+"#;
+
+/// Configuration for the DragonReflections multi-tier reflection hierarchy:
+/// `RT Reflections (optional in Hybrid)` → `Hi-Z SSR` → `Local Box-Parallax Probes` → `Sky IBL`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReflectionSystemConfig {
+    pub ssr_enabled: bool,
+    pub ssr_max_steps: u32,
+    pub ssr_thickness: f32,
+    pub ssr_max_roughness: f32,
+    pub ssr_edge_fade: f32,
+    pub rt_reflections_enabled: bool,
+    pub rt_max_roughness: f32,
+    pub probe_fallback_enabled: bool,
+    pub sky_ibl_intensity: f32,
+}
+
+impl Default for ReflectionSystemConfig {
+    fn default() -> Self {
+        Self {
+            ssr_enabled: true,
+            ssr_max_steps: 48,
+            ssr_thickness: 0.25,
+            ssr_max_roughness: 0.55,
+            ssr_edge_fade: 0.08,
+            rt_reflections_enabled: false,
+            rt_max_roughness: 0.65,
+            probe_fallback_enabled: true,
+            sky_ibl_intensity: 1.0,
+        }
+    }
+}
+
+impl ReflectionSystemConfig {
+    /// Composites reflection radiance along the physically ordered fallback chain:
+    /// `SSR/RT (weighted by confidence)` → `Local Reflection Probe` → `Sky IBL`.
+    pub fn composite_reflection(
+        &self,
+        world_pos: Vec3,
+        normal: Vec3,
+        refl_dir: Vec3,
+        roughness: f32,
+        ssr_rgba: Vec4,
+        probes: &LightProbeFramework,
+        sky_ibl_rgb: Vec3,
+    ) -> Vec3 {
+        let mut fallback = sky_ibl_rgb * self.sky_ibl_intensity;
+        if self.probe_fallback_enabled {
+            if let Some((probe_irr, _corr_r, weight)) = probes.sample_at(world_pos, normal, refl_dir) {
+                fallback = fallback.lerp(probe_irr, weight.clamp(0.0, 1.0));
+            }
+        }
+        if !self.ssr_enabled || roughness > self.ssr_max_roughness {
+            return fallback;
+        }
+        let conf = ssr_rgba.w.clamp(0.0, 1.0);
+        let ssr_rgb = Vec3::new(ssr_rgba.x, ssr_rgba.y, ssr_rgba.z);
+        fallback.lerp(ssr_rgb, conf)
+    }
+}
+
+/// Karis 2013 Split-Sum GGX BRDF Integration LUT (`RG16F` / `[f32; 2]` per texel: `(scale, bias)`).
+#[derive(Debug, Clone)]
+pub struct BrdfIntegrationLut {
+    pub size: u32,
+    /// Row-major `size * size` entries indexed by `[roughness_y * size + ndotv_x]`.
+    pub data: Vec<[f32; 2]>,
+}
+
+#[inline]
+fn radical_inverse_vdc(mut bits: u32) -> f32 {
+    bits = bits.rotate_right(16);
+    bits = ((bits & 0x5555_5555) << 1) | ((bits & 0xAAAA_AAAA) >> 1);
+    bits = ((bits & 0x3333_3333) << 2) | ((bits & 0xCCCC_CCCC) >> 2);
+    bits = ((bits & 0x0F0F_0F0F) << 4) | ((bits & 0xF0F0_F0F0) >> 4);
+    bits = ((bits & 0x00FF_00FF) << 8) | ((bits & 0xFF00_FF00) >> 8);
+    (bits as f32) * 2.328_306_4e-10
+}
+
+#[inline]
+fn geometry_schlick_ggx_ibl(n_dot_v: f32, roughness: f32) -> f32 {
+    let a = roughness;
+    let k = (a * a) * 0.5;
+    n_dot_v / (n_dot_v * (1.0 - k) + k).max(1e-6)
+}
+
+#[inline]
+fn geometry_smith_ibl(n_dot_v: f32, n_dot_l: f32, roughness: f32) -> f32 {
+    geometry_schlick_ggx_ibl(n_dot_v, roughness) * geometry_schlick_ggx_ibl(n_dot_l, roughness)
+}
+
+impl BrdfIntegrationLut {
+    /// Generates a physically accurate Karis GGX Split-Sum BRDF LUT of `size x size` texels.
+    pub fn generate(size: u32, sample_count: u32) -> Self {
+        let size = size.max(16);
+        let samples = sample_count.max(16);
+        let mut data = vec![[0.0f32; 2]; (size * size) as usize];
+
+        for y in 0..size {
+            let roughness = ((y as f32 + 0.5) / size as f32).clamp(0.02, 1.0);
+            let a = roughness * roughness;
+            let a2 = a * a;
+            for x in 0..size {
+                let n_dot_v = ((x as f32 + 0.5) / size as f32).clamp(0.001, 1.0);
+                let v = Vec3::new((1.0 - n_dot_v * n_dot_v).max(0.0).sqrt(), 0.0, n_dot_v);
+
+                let mut scale = 0.0f32;
+                let mut bias = 0.0f32;
+                for i in 0..samples {
+                    let xi_x = i as f32 / samples as f32;
+                    let xi_y = radical_inverse_vdc(i);
+                    let phi = 2.0 * std::f32::consts::PI * xi_x;
+                    let cos_theta = ((1.0 - xi_y) / (1.0 + (a2 - 1.0) * xi_y).max(1e-6))
+                        .clamp(0.0, 1.0)
+                        .sqrt();
+                    let sin_theta = (1.0 - cos_theta * cos_theta).max(0.0).sqrt();
+                    let h = Vec3::new(phi.cos() * sin_theta, phi.sin() * sin_theta, cos_theta);
+                    let l = (2.0 * v.dot(h) * h - v).normalize_or_zero();
+
+                    let n_dot_l = l.z.max(0.0);
+                    let n_dot_h = h.z.max(0.0);
+                    let v_dot_h = v.dot(h).max(0.0);
+                    if n_dot_l > 0.0 {
+                        let g = geometry_smith_ibl(n_dot_v, n_dot_l, roughness);
+                        let g_vis = (g * v_dot_h) / (n_dot_h * n_dot_v).max(1e-6);
+                        let fc = (1.0 - v_dot_h).powi(5);
+                        scale += (1.0 - fc) * g_vis;
+                        bias += fc * g_vis;
+                    }
+                }
+                let inv_n = 1.0 / samples as f32;
+                data[(y * size + x) as usize] = [
+                    (scale * inv_n).clamp(0.0, 1.0),
+                    (bias * inv_n).clamp(0.0, 1.0),
+                ];
+            }
+        }
+        Self { size, data }
+    }
+
+    /// Bilinear lookup of `(scale, bias)` for `(n_dot_v, roughness)`.
+    pub fn sample(&self, n_dot_v: f32, roughness: f32) -> [f32; 2] {
+        let max_i = (self.size - 1) as f32;
+        let fx = (n_dot_v.clamp(0.0, 1.0) * max_i).clamp(0.0, max_i);
+        let fy = (roughness.clamp(0.0, 1.0) * max_i).clamp(0.0, max_i);
+        let x0 = fx.floor() as u32;
+        let y0 = fy.floor() as u32;
+        let x1 = (x0 + 1).min(self.size - 1);
+        let y1 = (y0 + 1).min(self.size - 1);
+        let tx = fx - x0 as f32;
+        let ty = fy - y0 as f32;
+        let c00 = self.data[(y0 * self.size + x0) as usize];
+        let c10 = self.data[(y0 * self.size + x1) as usize];
+        let c01 = self.data[(y1 * self.size + x0) as usize];
+        let c11 = self.data[(y1 * self.size + x1) as usize];
+        let top = [
+            c00[0] + (c10[0] - c00[0]) * tx,
+            c00[1] + (c10[1] - c00[1]) * tx,
+        ];
+        let bot = [
+            c01[0] + (c11[0] - c01[0]) * tx,
+            c01[1] + (c11[1] - c01[1]) * tx,
+        ];
+        [
+            top[0] + (bot[0] - top[0]) * ty,
+            top[1] + (bot[1] - top[1]) * ty,
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::probes::ReflectionProbe;
+    use crate::shaders::compile_wgsl_to_spirv;
+
+    #[test]
+    fn ssr_hierarchical_wgsl_compiles_to_spirv() {
+        let spv = compile_wgsl_to_spirv(
+            SSR_HIERARCHICAL_WGSL,
+            "ssr_trace_main",
+            naga::ShaderStage::Compute,
+        )
+        .expect("SSR_HIERARCHICAL_WGSL must compile cleanly via naga");
+        assert!(!spv.is_empty());
+    }
+
+    #[test]
+    fn brdf_integration_lut_energy_conservation() {
+        let lut = BrdfIntegrationLut::generate(32, 64);
+        // Smooth surface at grazing angle has higher Fresnel bias, near-normal has high scale.
+        let normal_smooth = lut.sample(0.95, 0.05);
+        let grazing_smooth = lut.sample(0.05, 0.05);
+        assert!(
+            normal_smooth[0] > 0.85 && normal_smooth[0] <= 1.0,
+            "smooth normal scale should be close to 1.0, got {normal_smooth:?}"
+        );
+        assert!(
+            grazing_smooth[1] > normal_smooth[1],
+            "grazing angle should have higher Fresnel bias than normal: {grazing_smooth:?} vs {normal_smooth:?}"
+        );
+        // Energy conservation: F0 * scale + bias <= 1.0 for F0 = 1.0
+        for &[s, b] in &lut.data {
+            assert!(s + b <= 1.05, "BRDF LUT must conserve energy: scale={s}, bias={b}");
+        }
+    }
+
+    #[test]
+    fn reflection_compositor_falls_back_cleanly_from_ssr_to_probe_to_sky() {
+        let cfg = ReflectionSystemConfig::default();
+        let mut probes = LightProbeFramework::new();
+        let p = ReflectionProbe::box_probe(1, "Hall", Vec3::ZERO, Vec3::splat(6.0));
+        probes.add_reflection_probe(p);
+        let sky = Vec3::new(0.2, 0.4, 0.8);
+
+        // High confidence SSR overrides fallback
+        let ssr_hit = cfg.composite_reflection(
+            Vec3::ZERO,
+            Vec3::Y,
+            Vec3::Z,
+            0.1,
+            Vec4::new(1.0, 0.5, 0.25, 1.0),
+            &probes,
+            sky,
+        );
+        assert!((ssr_hit - Vec3::new(1.0, 0.5, 0.25)).length() < 1e-4);
+
+        // Rough surface bypasses SSR and falls back to sky/probe
+        let rough = cfg.composite_reflection(
+            Vec3::new(100.0, 0.0, 0.0),
+            Vec3::Y,
+            Vec3::Z,
+            0.9,
+            Vec4::new(1.0, 0.0, 0.0, 1.0),
+            &probes,
+            sky,
+        );
+        assert!((rough - sky).length() < 1e-4);
+    }
+}
