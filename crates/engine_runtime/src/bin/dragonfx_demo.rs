@@ -1515,9 +1515,41 @@ impl DragonFxDemoApp {
         self.skill_previews = previews;
     }
 
+    fn resolve_vault_payload_path(path: &std::path::Path) -> Option<PathBuf> {
+        if path.is_file() {
+            return Some(path.to_path_buf());
+        }
+        if path.is_absolute() {
+            return None;
+        }
+        // Search ancestor directories of cwd, executable, and compile-time manifest dir so
+        // DragonVault payloads resolve identically regardless of process working directory.
+        let mut roots: Vec<PathBuf> = Vec::new();
+        if let Ok(cwd) = std::env::current_dir() {
+            roots.push(cwd);
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                roots.push(dir.to_path_buf());
+            }
+        }
+        roots.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+
+        for root in roots {
+            for ancestor in root.ancestors() {
+                let candidate = ancestor.join(path);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        None
+    }
+
     fn read_vault_payload(meta: &ContentMetadata) -> Option<serde_json::Value> {
         let path = meta.payload_path.as_ref()?;
-        serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+        let resolved = Self::resolve_vault_payload_path(path)?;
+        serde_json::from_slice(&std::fs::read(resolved).ok()?).ok()
     }
 
     fn spawn_visual_asset(&mut self, meta: &ContentMetadata, offset: Vec3) -> Option<u64> {
@@ -2707,9 +2739,10 @@ mod tests {
         let mut counts = [0; 4];
         let mut phases_seen = 0;
         for meta in vault.all_records() {
-            let payload = DragonFxDemoApp::read_vault_payload(meta).unwrap();
             match meta.content_type.as_str() {
                 "vfx" => {
+                    let payload = DragonFxDemoApp::read_vault_payload(meta)
+                        .unwrap_or_else(|| panic!("missing vfx payload for {} ({:?})", meta.id, meta.payload_path));
                     counts[0] += 1;
                     let layers = payload["layers"].as_array().unwrap();
                     assert!(!layers.is_empty(), "{}", meta.id);
@@ -2727,6 +2760,8 @@ mod tests {
                     }
                 }
                 "skill" => {
+                    let payload = DragonFxDemoApp::read_vault_payload(meta)
+                        .unwrap_or_else(|| panic!("missing skill payload for {} ({:?})", meta.id, meta.payload_path));
                     counts[1] += 1;
                     let phases = payload["phases"].as_array().unwrap();
                     assert!(!phases.is_empty(), "{}", meta.id);
@@ -2737,8 +2772,16 @@ mod tests {
                         assert_eq!(effect.content_type, "vfx");
                     }
                 }
-                "vfx_material" => counts[2] += 1,
-                "vfx_module" => counts[3] += 1,
+                "vfx_material" => {
+                    let _ = DragonFxDemoApp::read_vault_payload(meta)
+                        .unwrap_or_else(|| panic!("missing vfx_material payload for {} ({:?})", meta.id, meta.payload_path));
+                    counts[2] += 1;
+                }
+                "vfx_module" => {
+                    let _ = DragonFxDemoApp::read_vault_payload(meta)
+                        .unwrap_or_else(|| panic!("missing vfx_module payload for {} ({:?})", meta.id, meta.payload_path));
+                    counts[3] += 1;
+                }
                 _ => {}
             }
         }
