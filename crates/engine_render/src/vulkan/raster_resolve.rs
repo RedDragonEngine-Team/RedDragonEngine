@@ -90,6 +90,18 @@ pub(super) struct RasterResolve {
 }
 
 impl RasterResolve {
+    pub fn scene_color_view(&self) -> vk::ImageView {
+        self.images[0].2
+    }
+
+    pub fn scene_depth_view(&self) -> vk::ImageView {
+        self.images[1].2
+    }
+
+    pub fn extent(&self) -> vk::Extent2D {
+        self.extent
+    }
+
     pub unsafe fn new(
         instance: &ash::Instance,
         pd: vk::PhysicalDevice,

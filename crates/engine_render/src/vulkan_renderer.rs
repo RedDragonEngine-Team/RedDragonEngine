@@ -27,6 +27,8 @@ pub mod gpu_driven_pass;
 pub mod gpu_vfx_pass;
 #[path = "vulkan/hiz_pass.rs"]
 pub mod hiz_pass;
+#[path = "vulkan/live_passes.rs"]
+pub mod live_passes;
 #[path = "vulkan/growable_buffer.rs"]
 mod growable_buffer;
 #[path = "vulkan/resource_manager.rs"]
@@ -277,6 +279,7 @@ pub struct VulkanRenderer {
     ui_overlay_render_pass: vk::RenderPass,
     raster_resolve: Option<raster_resolve::RasterResolve>,
     raster_resolve_error: Option<String>,
+    live_compute_passes: Option<live_passes::LiveFrameComputePasses>,
     raster_adaptation: crate::adaptive_quality::AdaptiveQualityController,
     pub raster_internal_extent: vk::Extent2D,
     framebuffers: Vec<vk::Framebuffer>,
@@ -1075,6 +1078,7 @@ impl VulkanRenderer {
                 ui_overlay_render_pass,
                 raster_resolve: None,
                 raster_resolve_error: None,
+                live_compute_passes: None,
                 raster_adaptation: Default::default(),
                 raster_internal_extent: extent,
                 framebuffers,
@@ -1502,6 +1506,9 @@ impl VulkanRenderer {
 
     /// The Vulkan device must be idle and the surface must still exist.
     unsafe fn destroy_swapchain_targets(&mut self) {
+        if let Some(lp) = self.live_compute_passes.take() {
+            lp.destroy();
+        }
         self.raster_resolve.take();
         self.raster_resolve_error = None;
         for fb in self.framebuffers.drain(..) {
