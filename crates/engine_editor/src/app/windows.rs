@@ -19,6 +19,11 @@ impl EditorApp {
                 self.selected_entity,
                 self.camera.position,
             );
+            if self.dragon_graphics_studio.open {
+                if let Some(ref mut renderer) = self.renderer {
+                    self.dragon_graphics_studio.sync_to_render_settings(&mut renderer.settings);
+                }
+            }
             self.combat_editor.draw_window(
                 ui_ctx,
                 &self.ctx,

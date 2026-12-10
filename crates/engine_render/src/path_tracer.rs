@@ -73,6 +73,15 @@ impl PtMaterial {
 pub enum PtPrimitive {
     Sphere { center: Vec3, radius: f32, mat: PtMaterial },
     Aabb { min: Vec3, max: Vec3, mat: PtMaterial },
+    Triangle {
+        v0: Vec3,
+        v1: Vec3,
+        v2: Vec3,
+        n0: Vec3,
+        n1: Vec3,
+        n2: Vec3,
+        mat: PtMaterial,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -81,6 +90,9 @@ pub struct PtScene {
     pub primitives: Vec<PtPrimitive>,
     pub sky_zenith: Vec3,
     pub sky_horizon: Vec3,
+    pub hdri_env: Option<(u32, u32, Vec<[f32; 3]>)>,
+    pub hdri_rotation_rad: f32,
+    pub hdri_intensity: f32,
     pub cam_pos: Vec3,
     pub cam_target: Vec3,
     pub fov_deg: f32,
@@ -194,9 +206,83 @@ impl PtScene {
                         }
                     }
                 }
+                PtPrimitive::Triangle { v0, v1, v2, n0, n1, n2, mat } => {
+                    let e1 = v1 - v0;
+                    let e2 = v2 - v0;
+                    let pvec = rd.cross(e2);
+                    let det = e1.dot(pvec);
+                    if det.abs() > 1e-7 {
+                        let inv_det = 1.0 / det;
+                        let tvec = ro - v0;
+                        let u = tvec.dot(pvec) * inv_det;
+                        if (0.0..=1.0).contains(&u) {
+                            let qvec = tvec.cross(e1);
+                            let v = rd.dot(qvec) * inv_det;
+                            if v >= 0.0 && (u + v) <= 1.0 {
+                                let t = e2.dot(qvec) * inv_det;
+                                if t >= 1e-4 && t < t_max {
+                                    t_max = t;
+                                    let pos = ro + rd * t;
+                                    let w = 1.0 - u - v;
+                                    let out_n = (n0 * w + n1 * u + n2 * v).normalize_or_zero();
+                                    let out_n = if out_n.length_squared() > 1e-5 {
+                                        out_n
+                                    } else {
+                                        e1.cross(e2).normalize_or_zero()
+                                    };
+                                    let front = rd.dot(out_n) < 0.0;
+                                    let normal = if front { out_n } else { -out_n };
+                                    best = Some(HitRecord { t, pos, normal, front_face: front, mat });
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         best
+    }
+
+    /// Mandato 33 WS09/WS16: Loads a native Radiance `.hdr` equirectangular image into the Path Tracer.
+    pub fn load_hdri(&mut self, path: &Path, rotation_deg: f32, intensity: f32) -> anyhow::Result<()> {
+        let rgb32 = image::open(path)?.into_rgb32f();
+        let (src_w, src_h) = rgb32.dimensions();
+        let (w, h) = if src_w > 512 || src_h > 256 { (512u32, 256u32) } else { (src_w.max(1), src_h.max(1)) };
+        let mut pixels = Vec::with_capacity((w * h) as usize);
+        for y in 0..h {
+            let sy = ((y as u64 * src_h as u64) / h as u64).min(src_h.saturating_sub(1) as u64) as u32;
+            for x in 0..w {
+                let sx = ((x as u64 * src_w as u64) / w as u64).min(src_w.saturating_sub(1) as u64) as u32;
+                let p = rgb32.get_pixel(sx, sy).0;
+                pixels.push([
+                    if p[0].is_finite() { p[0].max(0.0) } else { 0.0 },
+                    if p[1].is_finite() { p[1].max(0.0) } else { 0.0 },
+                    if p[2].is_finite() { p[2].max(0.0) } else { 0.0 },
+                ]);
+            }
+        }
+        self.hdri_env = Some((w, h, pixels));
+        self.hdri_rotation_rad = rotation_deg.to_radians();
+        self.hdri_intensity = intensity.max(0.01);
+        Ok(())
+    }
+
+    fn eval_sky(&self, rd: Vec3) -> Vec3 {
+        if let Some((w, h, ref pixels)) = self.hdri_env {
+            let d = rd.normalize_or_zero();
+            let ca = self.hdri_rotation_rad.cos();
+            let sa = self.hdri_rotation_rad.sin();
+            let rx = d.x * ca - d.z * sa;
+            let rz = d.x * sa + d.z * ca;
+            let u = (rz.atan2(rx) * (0.5 / std::f32::consts::PI) + 0.5).rem_euclid(1.0);
+            let v = d.y.clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
+            let px = ((u * w as f32) as u32).min(w - 1) as usize;
+            let py = ((v * h as f32) as u32).min(h - 1) as usize;
+            let c = pixels[py * w as usize + px];
+            return Vec3::from_array(c) * self.hdri_intensity;
+        }
+        let t = (rd.y * 0.5 + 0.5).clamp(0.0, 1.0);
+        self.sky_horizon.lerp(self.sky_zenith, t)
     }
 
     /// Mandato 31 WS05: Unbiased Next Event Estimation (NEE) + Veach Multiple Importance Sampling (MIS)
@@ -206,7 +292,9 @@ impl PtScene {
         let mut lights: Vec<(usize, PtPrimitive)> = Vec::new();
         for (idx, p) in self.primitives.iter().enumerate() {
             let em = match *p {
-                PtPrimitive::Sphere { mat, .. } | PtPrimitive::Aabb { mat, .. } => mat.emissive,
+                PtPrimitive::Sphere { mat, .. }
+                | PtPrimitive::Aabb { mat, .. }
+                | PtPrimitive::Triangle { mat, .. } => mat.emissive,
             };
             if em.max_element() > 0.01 {
                 lights.push((idx, *p));
@@ -233,6 +321,18 @@ impl PtScene {
                 let dir = random_cosine_hemisphere((hit_pos - center).normalize_or_zero(), rng);
                 let pt = center + dir * radius;
                 (pt, dir, (2.0 * std::f32::consts::PI * radius * radius).max(1e-4), mat.emissive)
+            }
+            PtPrimitive::Triangle { v0, v1, v2, mat, .. } => {
+                let mut u = xorshift32(rng);
+                let mut v = xorshift32(rng);
+                if u + v > 1.0 {
+                    u = 1.0 - u;
+                    v = 1.0 - v;
+                }
+                let pt = v0 + (v1 - v0) * u + (v2 - v0) * v;
+                let cross = (v1 - v0).cross(v2 - v0);
+                let area = (0.5 * cross.length()).max(1e-4);
+                (pt, cross.normalize_or_zero(), area, mat.emissive)
             }
         };
 
@@ -273,9 +373,7 @@ impl PtScene {
 
         for bounce in 0..max_bounces {
             let Some(hit) = self.intersect(ro, rd) else {
-                let t = (rd.y * 0.5 + 0.5).clamp(0.0, 1.0);
-                let sky = self.sky_horizon.lerp(self.sky_zenith, t);
-                radiance += throughput * sky;
+                radiance += throughput * self.eval_sky(rd);
                 break;
             };
             if hit.mat.emissive.max_element() > 0.0 {
@@ -449,6 +547,9 @@ pub fn build_cornell_box_scene() -> PtScene {
         ],
         sky_zenith: Vec3::ZERO,
         sky_horizon: Vec3::ZERO,
+        hdri_env: None,
+        hdri_rotation_rad: 0.0,
+        hdri_intensity: 1.0,
         cam_pos: Vec3::new(0.0, 1.95, 5.2),
         cam_target: Vec3::new(0.0, 1.85, -0.5),
         fov_deg: 42.0,
@@ -500,9 +601,115 @@ pub fn build_roughness_metallic_grid_scene() -> PtScene {
         primitives,
         sky_zenith: Vec3::new(0.16, 0.28, 0.52),
         sky_horizon: Vec3::new(0.55, 0.62, 0.72),
+        hdri_env: None,
+        hdri_rotation_rad: 0.0,
+        hdri_intensity: 1.0,
         cam_pos: Vec3::new(0.0, 1.85, 6.2),
         cam_target: Vec3::new(0.0, 1.45, 0.0),
         fov_deg: 40.0,
+    }
+}
+
+/// Mandato 33 WS16: Builds a `PtScene` directly from the live `EngineContext` (`World`, meshes,
+/// materials, lights, and `Camera`) so the reference Monte Carlo Path Tracer shares the exact
+/// same scene geometry, lighting, and `.hdr` environment as Raster and Hardware RTX.
+pub fn build_pt_scene_from_world(
+    ctx: &engine_core::EngineContext,
+    cam: &engine_core::camera::Camera,
+    max_triangles: usize,
+) -> PtScene {
+    let w = ctx.world.read();
+    let mats = ctx.materials.read();
+    let mut reg = ctx.asset_registry.write();
+    let mut primitives = Vec::new();
+    let mut tri_count = 0usize;
+
+    for ent in w.entities.values() {
+        if !ent.active {
+            continue;
+        }
+        // Export point/directional lights as physical emissive emitters for NEE/MIS
+        if let Some(ref light) = ent.light {
+            let col = Vec3::from_array(light.color);
+            match light.kind {
+                engine_core::world::LightKind::Point | engine_core::world::LightKind::Spot => {
+                    primitives.push(PtPrimitive::Sphere {
+                        center: ent.transform.position,
+                        radius: light.source_radius.max(0.22),
+                        mat: PtMaterial::light(col * light.intensity.clamp(0.5, 25.0)),
+                    });
+                }
+                engine_core::world::LightKind::Directional => {
+                    let dir = (ent.transform.rotation * Vec3::NEG_Z).normalize_or_zero();
+                    primitives.push(PtPrimitive::Sphere {
+                        center: -dir * 28.0,
+                        radius: 3.0,
+                        mat: PtMaterial::light(col * (light.intensity * 6.0).clamp(2.0, 40.0)),
+                    });
+                }
+                _ => {}
+            }
+        }
+        let Some(ref mesh_id) = ent.mesh else { continue };
+        if mesh_id == "sky_dome" {
+            continue;
+        }
+        let mat_opt = ent.material.as_deref().and_then(|m| mats.get(m));
+        let pt_mat = if let Some(m) = mat_opt {
+            PtMaterial {
+                albedo: Vec3::new(m.base_color[0], m.base_color[1], m.base_color[2]),
+                metallic: m.metallic,
+                roughness: m.roughness.clamp(0.02, 1.0),
+                emissive: Vec3::from_array(m.emissive),
+                transmission: m.pbr_ext.transmission,
+                ior: m.pbr_ext.ior.max(1.05),
+            }
+        } else {
+            PtMaterial::diffuse(0.55, 0.55, 0.58)
+        };
+
+        let mesh_opt = reg
+            .lookup_mesh_handle(mesh_id)
+            .and_then(|h| reg.get_mesh(h))
+            .or_else(|| match mesh_id.as_str() {
+                "cube" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::cube(1.0))),
+                "sphere" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::sphere(0.5, 24, 36))),
+                "plane" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::plane(1.0, 1.0, 1))),
+                _ => None,
+            });
+        let Some(mesh) = mesh_opt else { continue };
+        let model = ent.transform.matrix();
+        let nmat = model.inverse().transpose();
+        for tri in mesh.indices.chunks_exact(3) {
+            if tri_count >= max_triangles {
+                break;
+            }
+            let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+            if i0 >= mesh.vertices.len() || i1 >= mesh.vertices.len() || i2 >= mesh.vertices.len() {
+                continue;
+            }
+            let v0 = model.transform_point3(Vec3::from_array(mesh.vertices[i0].position));
+            let v1 = model.transform_point3(Vec3::from_array(mesh.vertices[i1].position));
+            let v2 = model.transform_point3(Vec3::from_array(mesh.vertices[i2].position));
+            let n0 = nmat.transform_vector3(Vec3::from_array(mesh.vertices[i0].normal)).normalize_or_zero();
+            let n1 = nmat.transform_vector3(Vec3::from_array(mesh.vertices[i1].normal)).normalize_or_zero();
+            let n2 = nmat.transform_vector3(Vec3::from_array(mesh.vertices[i2].normal)).normalize_or_zero();
+            primitives.push(PtPrimitive::Triangle { v0, v1, v2, n0, n1, n2, mat: pt_mat });
+            tri_count += 1;
+        }
+    }
+
+    PtScene {
+        name: format!("SharedWorld_{}", w.level_name),
+        primitives,
+        sky_zenith: Vec3::new(0.18, 0.34, 0.65),
+        sky_horizon: Vec3::new(0.62, 0.70, 0.80),
+        hdri_env: None,
+        hdri_rotation_rad: 0.0,
+        hdri_intensity: 1.0,
+        cam_pos: cam.position,
+        cam_target: cam.target,
+        fov_deg: 45.0,
     }
 }
 

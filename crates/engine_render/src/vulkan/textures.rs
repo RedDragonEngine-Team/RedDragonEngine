@@ -116,10 +116,30 @@ impl VulkanRenderer {
         }
     }
 
-    /// Retires all managed BCn PBR textures cleanly through the deferred GPU deletion queue
-    /// (zero `device_wait_idle()` stalls, zero VRAM leaks on scene/project switch!).
+    /// Retires all managed BCn PBR textures cleanly through the deferred GPU deletion queue,
+    /// recycles `material_textures` descriptor sets (zero `ERROR_OUT_OF_POOL_MEMORY` across infinite
+    /// scene switches), and invalidates cached batches (`Mandato 33 WS27` Vulkan lifetime fix).
     pub fn clear_managed_textures(&mut self) {
-        let retire = self.frame_counter.wrapping_add(1);
+        let _ = unsafe { self.wait_in_flight_graphics_fences() };
+        let retire = self.frame_counter.wrapping_add(3);
+        for (_, (img, mem, view, ds)) in self.material_textures.drain() {
+            unsafe {
+                if view != vk::ImageView::null() {
+                    self.device.destroy_image_view(view, None);
+                }
+                if img != vk::Image::null() {
+                    self.device.destroy_image(img, None);
+                }
+                if mem != vk::DeviceMemory::null() {
+                    self.device.free_memory(mem, None);
+                }
+            }
+            if ds != vk::DescriptorSet::null() {
+                self.recycled_material_ds.push(ds);
+            }
+        }
+        self.scene_cache.synced_world_instance_id = u64::MAX;
+        self.scene_cache.batches_dirty = true;
         for (_, img) in self.managed_pbr_images.drain() {
             self.mem_mgr.defer_free_image(retire, img);
         }
@@ -637,11 +657,15 @@ impl VulkanRenderer {
                 let ds = if let Some(existing_ds) = existing_ds {
                     existing_ds
                 } else {
-                    let new_ds = self.device.allocate_descriptor_sets(
-                        &vk::DescriptorSetAllocateInfo::default()
-                            .descriptor_pool(self.scene_desc_pool)
-                            .set_layouts(&[self.scene_desc_layout]),
-                    )?[0];
+                    let new_ds = if let Some(recycled) = self.recycled_material_ds.pop() {
+                        recycled
+                    } else {
+                        self.device.allocate_descriptor_sets(
+                            &vk::DescriptorSetAllocateInfo::default()
+                                .descriptor_pool(self.scene_desc_pool)
+                                .set_layouts(&[self.scene_desc_layout]),
+                        )?[0]
+                    };
                     self.material_textures.insert(
                         mat_name.clone(),
                         (vk::Image::null(), vk::DeviceMemory::null(), vk::ImageView::null(), new_ds),

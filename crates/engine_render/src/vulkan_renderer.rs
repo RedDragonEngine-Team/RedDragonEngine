@@ -386,6 +386,8 @@ pub struct VulkanRenderer {
 
     // Per-Material GPU PBR Textures (material_name -> (image, memory, view, descriptor_set))
     material_textures: HashMap<String, (vk::Image, vk::DeviceMemory, vk::ImageView, vk::DescriptorSet)>,
+    /// Mandato 33 WS27: Recycled material descriptor sets so infinite scene switches allocate zero extra pool slots.
+    recycled_material_ds: Vec<vk::DescriptorSet>,
     extra_pbr_textures: Vec<(vk::Image, vk::DeviceMemory, vk::ImageView)>,
     managed_pbr_images: HashMap<(std::path::PathBuf, u8, u8), resource_manager::AllocatedImage>,
 
@@ -1166,6 +1168,7 @@ impl VulkanRenderer {
                 pending_skin_uniform_slots: 0,
                 post_process: crate::post_process::PostProcessSettings::default(),
                 material_textures: HashMap::new(),
+                recycled_material_ds: Vec::new(),
                 extra_pbr_textures: Vec::new(),
                 managed_pbr_images: HashMap::new(),
                 pre_desc_layout,
@@ -1315,6 +1318,48 @@ impl VulkanRenderer {
     pub fn reset_rtx_temporal_history(&mut self) {
         if let Some(ref mut p) = self.prod_rtx {
             p.reset_temporal_history();
+        }
+    }
+
+    /// Mandato 33 WS09: Uploads a real Radiance `.hdr` equirectangular environment map to the
+    /// Hardware RTX pipeline (`R16G16B16A16_SFLOAT`) with real-time rotation & intensity controls.
+    pub fn load_rtx_hdri_environment(
+        &mut self,
+        path: &std::path::Path,
+        rotation_deg: f32,
+        intensity: f32,
+    ) -> Result<(u32, u32)> {
+        self.settings.hdri_rotation_deg = rotation_deg;
+        self.settings.hdri_intensity = intensity;
+        anyhow::ensure!(
+            self.rt_hw_enabled,
+            "Hardware RTX ray queries are unavailable on this GPU ({})",
+            self.gpu_name
+        );
+        if self.prod_rtx.is_none() {
+            self.prod_rtx = Some(rtx_production::PersistentRtxEngine::new(
+                &self.device,
+                self.command_pool,
+                &mut self.mem_mgr,
+                self.pbr_albedo_view,
+            )?);
+        }
+        let p = self.prod_rtx.as_mut().unwrap();
+        p.load_hdri_environment(
+            &self.instance,
+            self.physical_device,
+            &self.device,
+            self.command_pool,
+            self.graphics_queue,
+            &mut self.mem_mgr,
+            path,
+        )
+    }
+
+    /// Clears any bound `.hdr` equirectangular environment and returns to procedural Rayleigh/Mie sky.
+    pub fn clear_rtx_hdri_environment(&mut self) {
+        if let Some(ref mut p) = self.prod_rtx {
+            p.clear_hdri_environment(&self.device, &mut self.mem_mgr);
         }
     }
 

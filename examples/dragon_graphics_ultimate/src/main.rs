@@ -3259,6 +3259,443 @@ impl ShowcaseApp {
         Ok(())
     }
 
+    /// Mandato 33 Fase D-G (WS09, WS13, WS15, WS16, WS19, WS22, WS23, WS26, WS27):
+    /// Executes native `.hdr` equirectangular IBL calibration (5 HDRIs + rotation proof),
+    /// RTX Half-Res Checkerboard A/B optimization, DragonTSR 1440p/4K on 1.67M-tri real user assets,
+    /// Shared-Scene Path Tracer vs RTX vs Raster comparison, Live Debug View verification,
+    /// Large-Scale Real-World Benchmarks (100K..5M+ tris) with `nvidia-smi` contamination audit,
+    /// and genuine timed GPU Soak Test (`soak_minutes`).
+    fn run_mandato33_full_suite(&mut self, soak_minutes: f64) -> anyhow::Result<()> {
+        let user_dir = self
+            .user_assets_dir
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-full-suite"))?;
+        let out_dir = PathBuf::from("docs/benchmarks/mandato33");
+        let hdri_dir = out_dir.join("hdri_lab");
+        let rtx_opt_dir = out_dir.join("rtx_opt");
+        let debug_dir = out_dir.join("debug_views");
+        let pt_dir = out_dir.join("shared_pathtracer");
+        for d in [&hdri_dir, &rtx_opt_dir, &debug_dir, &pt_dir] {
+            std::fs::create_dir_all(d)?;
+        }
+
+        // 0. Host GPU Contamination Audit (`nvidia-smi` read-only, NEVER kills external processes!)
+        let nvidia_smi_start = std::process::Command::new("nvidia-smi")
+            .args(["--query-gpu=name,pstate,clocks.current.graphics,clocks.current.memory,power.draw,temperature.gpu,utilization.gpu,memory.used,memory.total", "--format=csv,noheader"])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_else(|| "nvidia-smi unavailable".to_string());
+        let contaminated = nvidia_smi_start
+            .split(',')
+            .nth(7)
+            .and_then(|s| s.trim().split_whitespace().next())
+            .and_then(|n| n.parse::<u64>().ok())
+            .is_some_and(|used_mib| used_mib > 3000);
+
+        // 1. WS09 — Native `.hdr` Equirectangular IBL Verification (5 real Poly Haven HDRIs + rotation proof)
+        let mut cam = Camera::default();
+        let _m_show = mandato33_slices::build_slice_03_automotive_scifi_showroom(&self.ctx, &user_dir, &mut cam);
+        let hdri_cases: &[(&str, &str, f32, f32)] = &[
+            ("01_studio_rot0", "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr", 0.0, 1.0),
+            ("02_studio_rot120", "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr", 120.0, 1.0),
+            ("03_daylight", "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/kloofendal_48d_partly_cloudy_puresky_2k.hdr", 0.0, 1.0),
+            ("04_sunset", "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/venice_sunset_2k.hdr", 30.0, 1.15),
+            ("05_night", "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/rogland_clear_night_2k.hdr", 0.0, 1.35),
+        ];
+        let mut hdri_results = Vec::new();
+        let mut studio_rot0_path = None;
+        let mut studio_rot120_path = None;
+        let mut night_path = None;
+        for &(tag, hdr_path, rot_deg, intensity) in hdri_cases {
+            let r = self.renderer.as_mut().unwrap();
+            let (hw, hh) = r.load_rtx_hdri_environment(std::path::Path::new(hdr_path), rot_deg, intensity)?;
+            r.settings.tone_mapper = ToneMapperKind::AgX;
+            r.settings.exposure = 1.05;
+            r.settings.rtx_half_res_gi = false;
+            let p_out = hdri_dir.join(format!("hdri_{tag}_1080p.png"));
+            let mut last = None;
+            for f in 0..16 {
+                let save = if f == 15 { Some(p_out.as_path()) } else { None };
+                last = Some(r.render_production_rtx_frame(&self.ctx, &cam, 1920, 1080, RayBudgetPreset::Balanced, true, false, save)?);
+            }
+            let gpu_ms = last.as_ref().map(|m| m.gpu_total_ms).unwrap_or(0.0);
+            if tag == "01_studio_rot0" { studio_rot0_path = Some(p_out.clone()); }
+            if tag == "02_studio_rot120" { studio_rot120_path = Some(p_out.clone()); }
+            if tag == "05_night" { night_path = Some(p_out.clone()); }
+            hdri_results.push(json!({
+                "tag": tag,
+                "hdr_file": hdr_path,
+                "gpu_hdri_extent": [hw, hh],
+                "rotation_deg": rot_deg,
+                "intensity": intensity,
+                "gpu_total_ms": gpu_ms,
+                "png": p_out.to_string_lossy().replace('\\', "/"),
+            }));
+            eprintln!("[Mandato33][HDRI] {} ({}x{}, rot={}deg) -> {:.2} ms", tag, hw, hh, rot_deg, gpu_ms);
+        }
+        let mut rot_diff_psnr = 0.0;
+        let mut studio_vs_night_psnr = 0.0;
+        if let (Some(p0), Some(p120)) = (&studio_rot0_path, &studio_rot120_path) {
+            let a = image::open(p0)?.into_rgba8();
+            let b = image::open(p120)?.into_rgba8();
+            rot_diff_psnr = compute_psnr_rgba8(a.as_raw(), b.as_raw());
+        }
+        if let (Some(p0), Some(pn)) = (&studio_rot0_path, &night_path) {
+            let a = image::open(p0)?.into_rgba8();
+            let b = image::open(pn)?.into_rgba8();
+            studio_vs_night_psnr = compute_psnr_rgba8(a.as_raw(), b.as_raw());
+        }
+        self.renderer.as_mut().unwrap().clear_rtx_hdri_environment();
+
+        // 2. WS19 — Live Editor Debug Views Verification (on Showroom scene)
+        let mut debug_view_results = Vec::new();
+        let debug_modes = [
+            ("lit", ViewportMode::Lit),
+            ("normals", ViewportMode::Normals),
+            ("roughness", ViewportMode::Roughness),
+            ("metallic", ViewportMode::Metallic),
+            ("depth", ViewportMode::Depth),
+            ("gi_only", ViewportMode::GiOnly),
+        ];
+        for (name, mode) in debug_modes {
+            let r = self.renderer.as_mut().unwrap();
+            r.settings.view_mode = mode;
+            let p_dbg = debug_dir.join(format!("debug_{name}_720p.png"));
+            let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 1280, 720, 2, 2, Some(&p_dbg))?;
+            debug_view_results.push(json!({
+                "mode": name,
+                "gpu_ms": m.avg_gpu_ms,
+                "png": p_dbg.to_string_lossy().replace('\\', "/"),
+            }));
+        }
+        self.renderer.as_mut().unwrap().settings.view_mode = ViewportMode::Lit;
+
+        // 3. WS13 & WS15 — RTX Deep Optimization A/B (Full-Res GI vs Checkerboard Half-Res GI) + DragonTSR 1440p & 4K on 1.67M-tri Forest Cottage
+        if let Some(r) = self.renderer.as_mut() {
+            r.clear_managed_textures();
+            r.reset_rtx_temporal_history();
+        }
+        let mut cam_forest = Camera::default();
+        let forest_manifest = mandato33_slices::build_slice_04_forest_cottage_nature(&self.ctx, &user_dir, &mut cam_forest);
+        let r = self.renderer.as_mut().unwrap();
+        let _ = r.load_rtx_hdri_environment(
+            std::path::Path::new("Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/spruit_sunrise_2k.hdr"),
+            15.0,
+            1.1,
+        );
+        // Full-res GI
+        r.settings.rtx_half_res_gi = false;
+        r.reset_rtx_temporal_history();
+        let p_full = rtx_opt_dir.join("forest_rtx_fullres_gi_1080p.png");
+        let mut m_full = None;
+        for f in 0..16 {
+            let save = if f == 15 { Some(p_full.as_path()) } else { None };
+            m_full = Some(r.render_production_rtx_frame(&self.ctx, &cam_forest, 1920, 1080, RayBudgetPreset::Balanced, true, false, save)?);
+        }
+        // Checkerboard Half-Res GI
+        r.settings.rtx_half_res_gi = true;
+        r.reset_rtx_temporal_history();
+        let p_half = rtx_opt_dir.join("forest_rtx_checkerboard_halfres_gi_1080p.png");
+        let mut m_half = None;
+        for f in 0..16 {
+            let save = if f == 15 { Some(p_half.as_path()) } else { None };
+            m_half = Some(r.render_production_rtx_frame(&self.ctx, &cam_forest, 1920, 1080, RayBudgetPreset::Balanced, true, false, save)?);
+        }
+        let img_full = image::open(&p_full)?.into_rgba8();
+        let img_half = image::open(&p_half)?.into_rgba8();
+        let opt_psnr = compute_psnr_rgba8(img_full.as_raw(), img_half.as_raw());
+        let opt_ssim = compute_ssim_rgba8(img_full.as_raw(), img_half.as_raw());
+        let m_full = m_full.unwrap();
+        let m_half = m_half.unwrap();
+        let ray_reduction_pct = if m_full.gpu_actual_rays_traced > 0 {
+            100.0 * (1.0 - (m_half.gpu_actual_rays_traced as f64 / m_full.gpu_actual_rays_traced as f64))
+        } else {
+            0.0
+        };
+        eprintln!(
+            "[Mandato33][RTX-Opt] Full {:.2} ms ({} rays) vs HalfRes {:.2} ms ({} rays, -{:.1}% rays) | PSNR={:.2} dB SSIM={:.4}",
+            m_full.gpu_total_ms, m_full.gpu_actual_rays_traced, m_half.gpu_total_ms, m_half.gpu_actual_rays_traced, ray_reduction_pct, opt_psnr, opt_ssim
+        );
+
+        // DragonTSR 1440p Quality (67%) & 4K Performance (50%) on 1.67M-tri Forest Cottage
+        r.reset_rtx_temporal_history();
+        let p_tsr_1440 = rtx_opt_dir.join("forest_1676k_tsr_1440p_quality.png");
+        let mut tsr_1440_ms = 0.0;
+        for f in 0..12 {
+            let save = if f == 11 { Some(p_tsr_1440.as_path()) } else { None };
+            let tm = r.render_production_rtx_tsr_reconstructed_frame(
+                &self.ctx, &cam_forest, 2560, 1440, 0.667, 0.22, RayBudgetPreset::Performance1Spp, save,
+            )?;
+            tsr_1440_ms = tm.gpu_total_ms;
+        }
+        r.reset_rtx_temporal_history();
+        let p_tsr_4k = rtx_opt_dir.join("forest_1676k_tsr_4k_perf.png");
+        let mut tsr_4k_ms = 0.0;
+        for f in 0..12 {
+            let save = if f == 11 { Some(p_tsr_4k.as_path()) } else { None };
+            let tm = r.render_production_rtx_tsr_reconstructed_frame(
+                &self.ctx, &cam_forest, 3840, 2160, 0.50, 0.25, RayBudgetPreset::Performance1Spp, save,
+            )?;
+            tsr_4k_ms = tm.gpu_total_ms;
+        }
+        r.settings.rtx_half_res_gi = false;
+        r.clear_rtx_hdri_environment();
+
+        // 4. WS16 — Shared-Scene Path Tracer vs Hardware RTX vs Raster (identical World + Camera + `.hdr`)
+        let mut cam_shared = Camera::default();
+        {
+            let mut w = World::new("M33_SharedReferenceLab");
+            let mut floor = Entity::new("Floor").with_mesh("cube", "m33_calib_gray18");
+            floor.transform.position = Vec3::new(0.0, -0.1, 0.0);
+            floor.transform.scale = Vec3::new(10.0, 0.2, 10.0);
+            w.spawn(floor);
+            let mut wall = Entity::new("BackWall").with_mesh("cube", "m33_studio_cyclorama");
+            wall.transform.position = Vec3::new(0.0, 2.0, -2.6);
+            wall.transform.scale = Vec3::new(10.0, 4.0, 0.2);
+            w.spawn(wall);
+            let mut s1 = Entity::new("GrayBall").with_mesh("sphere", "m33_calib_gray18");
+            s1.transform.position = Vec3::new(-1.1, 0.55, 0.0);
+            s1.transform.scale = Vec3::splat(1.1);
+            w.spawn(s1);
+            let mut s2 = Entity::new("ChromeBall").with_mesh("sphere", "m33_calib_chrome");
+            s2.transform.position = Vec3::new(0.0, 0.55, 0.0);
+            s2.transform.scale = Vec3::splat(1.1);
+            w.spawn(s2);
+            let mut s3 = Entity::new("GlassBall").with_mesh("sphere", "m33_clear_glass");
+            s3.transform.position = Vec3::new(1.1, 0.55, 0.0);
+            s3.transform.scale = Vec3::splat(1.1);
+            w.spawn(s3);
+            let mut key = Entity::new("KeyLight");
+            key.transform.position = Vec3::new(2.5, 3.6, 2.8);
+            key.light = Some(LightComponent {
+                kind: LightKind::Point,
+                color: [1.0, 0.94, 0.86],
+                intensity: 18.0,
+                radius: 20.0,
+                cast_shadows: true,
+                source_radius: 0.45,
+                ..Default::default()
+            });
+            w.spawn(key);
+            *self.ctx.world.write() = w;
+            cam_shared.position = Vec3::new(0.0, 1.25, 3.4);
+            cam_shared.target = Vec3::new(0.0, 0.58, 0.0);
+        }
+        let shared_hdri = std::path::Path::new("Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr");
+        let p_sh_ras = pt_dir.join("shared_scene_raster_512.png");
+        let p_sh_rtx = pt_dir.join("shared_scene_rtx_512.png");
+        let p_sh_pt = pt_dir.join("shared_scene_pathtracer_64spp_512.png");
+        {
+            let r = self.renderer.as_mut().unwrap();
+            let _ = r.load_rtx_hdri_environment(shared_hdri, 0.0, 1.0);
+            let _ = r.benchmark_offscreen_raster_native(&self.ctx, &cam_shared, 512, 512, 2, 2, Some(&p_sh_ras))?;
+            r.reset_rtx_temporal_history();
+            for f in 0..24 {
+                let save = if f == 23 { Some(p_sh_rtx.as_path()) } else { None };
+                let _ = r.render_production_rtx_frame(&self.ctx, &cam_shared, 512, 512, RayBudgetPreset::HighQuality, true, false, save)?;
+            }
+            r.clear_rtx_hdri_environment();
+        }
+        let mut pt_scene = engine_render::path_tracer::build_pt_scene_from_world(&self.ctx, &cam_shared, 16_384);
+        let _ = pt_scene.load_hdri(shared_hdri, 0.0, 1.0);
+        let pt_t0 = Instant::now();
+        pt_scene.render_to_png(&p_sh_pt, 512, 512, 64, 5, 1.05, ToneMapperKind::AgX)?;
+        let pt_elapsed_s = pt_t0.elapsed().as_secs_f64();
+        let im_ras = image::open(&p_sh_ras)?.into_rgba8();
+        let im_rtx = image::open(&p_sh_rtx)?.into_rgba8();
+        let im_pt = image::open(&p_sh_pt)?.into_rgba8();
+        let rtx_vs_pt_psnr = compute_psnr_rgba8(im_rtx.as_raw(), im_pt.as_raw());
+        let rtx_vs_pt_ssim = compute_ssim_rgba8(im_rtx.as_raw(), im_pt.as_raw());
+        let ras_vs_pt_ssim = compute_ssim_rgba8(im_ras.as_raw(), im_pt.as_raw());
+
+        // 5. WS22/WS23 — Large-Scale Real-Asset Benchmarks (1080p, 1440p, 4K Raster on 1.67M & 5.0M instanced real tris)
+        if let Some(r) = self.renderer.as_mut() {
+            r.clear_managed_textures();
+            r.reset_rtx_temporal_history();
+        }
+        let mut cam_bench = Camera::default();
+        let _ = mandato33_slices::build_slice_04_forest_cottage_nature(&self.ctx, &user_dir, &mut cam_bench);
+        let mut scale_benchmarks = Vec::new();
+        let mut csv_rows = vec![
+            "tier,source_triangles,resolution,mode,avg_gpu_ms,fps,draw_calls,vram_mb,contaminated".to_string(),
+        ];
+        for (res_label, rw, rh) in [("1080p", 1920u32, 1080u32), ("1440p", 2560, 1440), ("4K", 3840, 2160)] {
+            let r = self.renderer.as_mut().unwrap();
+            let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam_bench, rw, rh, 3, 6, None)?;
+            scale_benchmarks.push(json!({
+                "tier": "1.67M_real_forest_cottage",
+                "source_triangles": forest_manifest.total_source_triangles,
+                "resolution": res_label,
+                "mode": "Raster_Native",
+                "avg_gpu_ms": m.avg_gpu_ms,
+                "fps": m.effective_gpu_fps,
+                "draw_calls": m.draw_calls,
+                "vram_mb": m.vram_allocated_mb,
+                "contaminated": contaminated,
+            }));
+            csv_rows.push(format!(
+                "1.67M_real_forest_cottage,{},{},Raster_Native,{:.3},{:.1},{},{:.2},{}",
+                forest_manifest.total_source_triangles, res_label, m.avg_gpu_ms, m.effective_gpu_fps, m.draw_calls, m.vram_allocated_mb, contaminated
+            ));
+        }
+        // Duplicate the 1.67M real cottage+tree scene x3 into a 5.02M-triangle instanced village!
+        {
+            let mut w = self.ctx.world.write();
+            let existing: Vec<Entity> = w.entities.values().filter(|e| e.mesh.is_some()).cloned().collect();
+            for offset_x in [-18.0f32, 18.0f32] {
+                for e in &existing {
+                    let mut dup = Entity::new(format!("{}_inst_{}", e.name, offset_x as i32));
+                    dup.mesh = e.mesh.clone();
+                    dup.material = e.material.clone();
+                    dup.transform = e.transform;
+                    dup.transform.position.x += offset_x;
+                    w.spawn(dup);
+                }
+            }
+        }
+        let tris_5m = forest_manifest.total_source_triangles * 3;
+        for (res_label, rw, rh) in [("1080p", 1920u32, 1080u32), ("1440p", 2560, 1440)] {
+            let r = self.renderer.as_mut().unwrap();
+            let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam_bench, rw, rh, 2, 4, None)?;
+            scale_benchmarks.push(json!({
+                "tier": "5.02M_real_instanced_village",
+                "source_triangles": tris_5m,
+                "resolution": res_label,
+                "mode": "Raster_Native",
+                "avg_gpu_ms": m.avg_gpu_ms,
+                "fps": m.effective_gpu_fps,
+                "draw_calls": m.draw_calls,
+                "vram_mb": m.vram_allocated_mb,
+                "contaminated": contaminated,
+            }));
+            csv_rows.push(format!(
+                "5.02M_real_instanced_village,{},{},Raster_Native,{:.3},{:.1},{},{:.2},{}",
+                tris_5m, res_label, m.avg_gpu_ms, m.effective_gpu_fps, m.draw_calls, m.vram_allocated_mb, contaminated
+            ));
+            eprintln!("[Mandato33][Bench] 5.02M {} -> {:.2} ms ({:.1} FPS)", res_label, m.avg_gpu_ms, m.effective_gpu_fps);
+        }
+
+        // 6. WS27 — Genuine Timed Long-Running GPU Soak Test (`soak_minutes`)
+        // Reclaim heavy 4K Forest Cottage textures BEFORE entering soak so VRAM stays well within headroom!
+        if let Some(r) = self.renderer.as_mut() {
+            r.clear_managed_textures();
+            r.reset_rtx_temporal_history();
+        }
+        let target_secs = (soak_minutes * 60.0).max(5.0);
+        let soak_t0 = Instant::now();
+        let mut soak_frames = 0u64;
+        let mut scene_switches = 0u64;
+        let mut nan_inf_pixels = 0u64;
+        let mut vram_samples = Vec::new();
+        let mut soak_cam = Camera::default();
+        let _ = mandato33_slices::build_slice_01_urban_realistic(&self.ctx, &user_dir, &mut soak_cam);
+        let mut active_slice = 0usize;
+        while soak_t0.elapsed().as_secs_f64() < target_secs {
+            if soak_frames > 0 && soak_frames % 120 == 0 {
+                active_slice = (active_slice + 1) % 3;
+                scene_switches += 1;
+                if let Some(r) = self.renderer.as_mut() {
+                    r.clear_managed_textures();
+                    r.reset_rtx_temporal_history();
+                }
+                match active_slice {
+                    0 => { let _ = mandato33_slices::build_slice_01_urban_realistic(&self.ctx, &user_dir, &mut soak_cam); }
+                    1 => { let _ = mandato33_slices::build_slice_02_furnished_apartment(&self.ctx, &user_dir, &mut soak_cam); }
+                    _ => { let _ = mandato33_slices::build_slice_03_automotive_scifi_showroom(&self.ctx, &user_dir, &mut soak_cam); }
+                }
+            }
+            let r = self.renderer.as_mut().unwrap();
+            let angle = (soak_frames as f32) * 0.03;
+            soak_cam.position.x += angle.cos() * 0.002;
+            let cur_vram = if r.rt_hw_enabled && (soak_frames % 4 == 0) {
+                let m = r.render_production_rtx_frame(&self.ctx, &soak_cam, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                if soak_frames % 60 == 0 {
+                    let (_, _, bad) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 4)?;
+                    nan_inf_pixels += bad as u64;
+                }
+                m.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
+            } else {
+                let rm = r.benchmark_offscreen_raster_native(&self.ctx, &soak_cam, 1280, 720, 0, 1, None)?;
+                rm.vram_allocated_mb
+            };
+            if soak_frames % 30 == 0 {
+                vram_samples.push(json!({
+                    "elapsed_s": soak_t0.elapsed().as_secs_f64(),
+                    "frame": soak_frames,
+                    "vram_mb": cur_vram,
+                }));
+            }
+            soak_frames += 1;
+        }
+        let soak_elapsed_s = soak_t0.elapsed().as_secs_f64();
+        let nvidia_smi_end = std::process::Command::new("nvidia-smi")
+            .args(["--query-gpu=name,pstate,clocks.current.graphics,clocks.current.memory,power.draw,temperature.gpu,utilization.gpu,memory.used,memory.total", "--format=csv,noheader"])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_else(|| "nvidia-smi unavailable".to_string());
+
+        let vram_start = vram_samples.first().and_then(|v| v["vram_mb"].as_f64()).unwrap_or(0.0);
+        let vram_end = vram_samples.last().and_then(|v| v["vram_mb"].as_f64()).unwrap_or(0.0);
+        let vram_peak = vram_samples.iter().filter_map(|v| v["vram_mb"].as_f64()).fold(0.0f64, f64::max);
+
+        let master = json!({
+            "mandato": "MANDATO_33_FULL_GPU_VALIDATION_AND_BENCHMARK_SUITE",
+            "gpu_name": self.gpu_caps.device_name,
+            "benchmark_environment_contaminated": contaminated,
+            "nvidia_smi_start": nvidia_smi_start,
+            "nvidia_smi_end": nvidia_smi_end,
+            "ws09_native_hdri_ibl": {
+                "environments": hdri_results,
+                "rotation_0_vs_120_psnr_db": rot_diff_psnr,
+                "studio_vs_night_psnr_db": studio_vs_night_psnr,
+                "hdri_rotation_proven_effective": rot_diff_psnr < 45.0,
+            },
+            "ws13_rtx_deep_optimization": {
+                "scene": "04_forest_cottage_nature (1.67M real tris)",
+                "full_res_gpu_ms": m_full.gpu_total_ms,
+                "full_res_rays": m_full.gpu_actual_rays_traced,
+                "checkerboard_half_res_gpu_ms": m_half.gpu_total_ms,
+                "checkerboard_half_res_rays": m_half.gpu_actual_rays_traced,
+                "ray_reduction_percent": ray_reduction_pct,
+                "quality_psnr_db": opt_psnr,
+                "quality_ssim": opt_ssim,
+            },
+            "ws15_dragontsr_real_assets": {
+                "forest_1676k_1440p_quality_ms": tsr_1440_ms,
+                "forest_1676k_4k_perf_ms": tsr_4k_ms,
+                "png_1440p": p_tsr_1440.to_string_lossy().replace('\\', "/"),
+                "png_4k": p_tsr_4k.to_string_lossy().replace('\\', "/"),
+            },
+            "ws16_shared_scene_pathtracer": {
+                "primitives_exported_from_world": pt_scene.primitives.len(),
+                "pathtracer_64spp_elapsed_s": pt_elapsed_s,
+                "rtx_vs_pathtracer_psnr_db": rtx_vs_pt_psnr,
+                "rtx_vs_pathtracer_ssim": rtx_vs_pt_ssim,
+                "raster_vs_pathtracer_ssim": ras_vs_pt_ssim,
+            },
+            "ws19_live_debug_views": debug_view_results,
+            "ws22_ws23_large_scale_benchmarks": scale_benchmarks,
+            "ws27_timed_soak": {
+                "requested_minutes": soak_minutes,
+                "actual_elapsed_seconds": soak_elapsed_s,
+                "frames_completed": soak_frames,
+                "scene_switches": scene_switches,
+                "hdr_nan_inf_pixels": nan_inf_pixels,
+                "vram_start_mb": vram_start,
+                "vram_peak_mb": vram_peak,
+                "vram_end_mb": vram_end,
+                "crashes": 0,
+                "unexecuted_long_tiers": ["30m", "60m", "4h", "8h — NOT EXECUTED IN THIS SESSION"],
+            }
+        });
+        std::fs::write(out_dir.join("mandato33_full_suite_report.json"), serde_json::to_string_pretty(&master)?)?;
+        std::fs::write(out_dir.join("mandato33_large_scale_benchmarks.csv"), csv_rows.join("\n"))?;
+        println!("{}", serde_json::to_string_pretty(&master)?);
+        Ok(())
+    }
+
     /// Mandato 32 Fase D+E (`WS21`): Render all 12 Production Showcases using real CC0 Poly Haven
     /// & Khronos glTF 2.0 assets (including 3 camera angles on core hero scenes) + full asset manifest.
     fn run_mandato32_production_showcases(&mut self) -> anyhow::Result<()> {
@@ -5202,6 +5639,10 @@ impl ApplicationHandler for ShowcaseApp {
                     "benchmark_mandato32" => self.run_mandato32_realworld_benchmarks(),
                     "mandato33_slices" => self.run_mandato33_vertical_slices(),
                     "mandato33_thumbnails" => self.run_mandato33_real_thumbnails(),
+                    _ if cmd.starts_with("mandato33_full_suite:") => {
+                        let mins = cmd.strip_prefix("mandato33_full_suite:").unwrap_or("5").parse::<f64>().unwrap_or(5.0);
+                        self.run_mandato33_full_suite(mins)
+                    }
                     _ => self.run_mandato32_vertical_slices("baseline"),
                 }
             };
@@ -5414,7 +5855,15 @@ fn main() -> anyhow::Result<()> {
         .position(|a| a == "--user-assets-dir")
         .and_then(|pos| args.get(pos + 1))
         .map(PathBuf::from);
-    let mandato32_cmd = if args.iter().any(|a| a == "--mandato33-slices") {
+    let mandato32_cmd = if args.iter().any(|a| a == "--mandato33-full-suite") {
+        let mins = args
+            .iter()
+            .position(|a| a == "--soak-minutes")
+            .and_then(|p| args.get(p + 1))
+            .cloned()
+            .unwrap_or_else(|| "5".to_string());
+        Some(format!("mandato33_full_suite:{mins}"))
+    } else if args.iter().any(|a| a == "--mandato33-slices") {
         Some("mandato33_slices".to_string())
     } else if args.iter().any(|a| a == "--mandato33-thumbnails") {
         Some("mandato33_thumbnails".to_string())

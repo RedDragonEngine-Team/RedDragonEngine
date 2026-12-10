@@ -169,6 +169,15 @@ pub struct RenderSettings {
     /// Apply height fog to production RTX surface hits in Lit mode.
     #[serde(default)]
     pub rtx_height_fog_enabled: bool,
+    /// Mandato 33 WS09: Equirectangular HDRI environment rotation in degrees.
+    #[serde(default)]
+    pub hdri_rotation_deg: f32,
+    /// Mandato 33 WS09: Equirectangular HDRI environment intensity multiplier.
+    #[serde(default = "default_one")]
+    pub hdri_intensity: f32,
+    /// Mandato 33 WS13: Checkerboard half-resolution secondary GI/reflection ray optimization.
+    #[serde(default)]
+    pub rtx_half_res_gi: bool,
 }
 
 impl Default for RenderSettings {
@@ -214,6 +223,9 @@ impl Default for RenderSettings {
             rtx_ray_budget: crate::vulkan_renderer::rtx_production::RayBudgetPreset::Performance1Spp,
             rtx_temporal_denoise: true,
             rtx_height_fog_enabled: false,
+            hdri_rotation_deg: 0.0,
+            hdri_intensity: 1.0,
+            rtx_half_res_gi: false,
         }
     }
 }

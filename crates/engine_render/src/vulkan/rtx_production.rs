@@ -39,6 +39,8 @@ use std::path::PathBuf;
 use engine_core::material::MaterialSampler;
 
 const RT_TEXTURE_DESCRIPTOR_COUNT: u32 = 128;
+/// Mandato 33 WS09: Reserved descriptor slot for native equirectangular `R16G16B16A16_SFLOAT` `.hdr` IBL.
+const RT_HDRI_TEXTURE_SLOT: u32 = 127;
 // Vulkan guarantees at least 16 per-stage samplers. Slot 0 is the legacy default.
 const RT_SAMPLER_DESCRIPTOR_COUNT: u32 = 16;
 
@@ -265,9 +267,11 @@ struct ProdParamsGpu {
     geometry_bases: [u32; 4],
     budget_cfg: [u32; 4],      // x=gi_spp, y=sh_spp, z=ao_spp, w=refl_rough_max_x1000
     prev_cam_pos: [f32; 4],
+    /// Mandato 33 WS09/WS13: x=hdri_enabled (0/1), y=hdri_rotation_rad, z=hdri_intensity, w=checkerboard_gi (0/1)
+    hdri_cfg: [f32; 4],
 }
 
-const _: () = assert!(std::mem::size_of::<ProdParamsGpu>() == 480);
+const _: () = assert!(std::mem::size_of::<ProdParamsGpu>() == 496);
 
 const PROD_RT_WGSL: &str = concat!(r#"
 enable wgpu_ray_query;
@@ -318,6 +322,7 @@ struct ProdParams {
     geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
     prev_cam_pos: vec4<f32>,
+    hdri_cfg: vec4<f32>,
 };
 
 @group(0) @binding(0) var tlas: acceleration_structure;
@@ -486,9 +491,19 @@ fn sample_rt_material(tri: ProdTri, bary: vec2<f32>, geom_normal: vec3<f32>, foo
     );
 }
 
-// Physically-based Rayleigh + Mie + Atmospheric Horizon Haze Sky (NO artificial brown ground cut! §14)
+// Physically-based Sky + Native Equirectangular `.hdr` IBL (`WS09`: R16G16B16A16_SFLOAT in slot 127)
 fn eval_physical_sky(dir: vec3<f32>) -> vec3<f32> {
     let d = normalize(dir);
+    if (params.hdri_cfg.x > 0.5) {
+        let ang = params.hdri_cfg.y;
+        let ca = cos(ang);
+        let sa = sin(ang);
+        let rd = vec3<f32>(d.x * ca - d.z * sa, d.y, d.x * sa + d.z * ca);
+        let u = fract(atan2(rd.z, rd.x) * (0.5 / PI) + 0.5);
+        let v = acos(clamp(rd.y, -1.0, 1.0)) / PI;
+        let hdr = textureSampleLevel(pbr_textures[127u], pbr_samplers[0u], vec2<f32>(u, v), 0.0).rgb;
+        return max(hdr * max(params.hdri_cfg.z, 0.01), vec3<f32>(0.0));
+    }
     let sun_dir = normalize(params.sun_dir_int.xyz);
     let sun_col = params.sun_col_rad.xyz;
     let sun_int = params.sun_dir_int.w;
@@ -917,17 +932,23 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     contact_ao *= material.occlusion;
 
-    // 3. 1-Bounce RT Diffuse GI (R2 low-discrepancy + firefly-clamped real Color Bleeding!)
+    // 3. 1-Bounce RT Diffuse GI (R2 low-discrepancy + firefly-clamped real Color Bleeding + WS13 Checkerboard Half-Res!)
     var indirect_diff = vec3<f32>(0.0);
+    let checker_half_res = params.hdri_cfg.w > 0.5;
+    let trace_gi_this_pixel = !checker_half_res || (((gid.x + gid.y + frame_idx) & 1u) == 0u);
     if (enable_gi && metallic < 0.98) {
-        var gi_acc = vec3<f32>(0.0);
-        for (var i: u32 = 0u; i < gi_spp; i = i + 1u) {
-            let u = r2_jitter(gid.xy, frame_idx, 31u + i);
-            let bdir = sample_cosine_hemisphere(n, u.x, u.y);
-            gi_acc = gi_acc + trace_secondary(hit_pos + n * 0.006, bdir, 40.0, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays);
-        }
         let kd = (vec3<f32>(1.0) - f_schlick(ndv, f0)) * (1.0 - metallic);
-        indirect_diff = kd * albedo * (gi_acc / f32(gi_spp)) * max(params.sky_col_gi.w, 0.35) * contact_ao;
+        if (trace_gi_this_pixel) {
+            var gi_acc = vec3<f32>(0.0);
+            for (var i: u32 = 0u; i < gi_spp; i = i + 1u) {
+                let u = r2_jitter(gid.xy, frame_idx, 31u + i);
+                let bdir = sample_cosine_hemisphere(n, u.x, u.y);
+                gi_acc = gi_acc + trace_secondary(hit_pos + n * 0.006, bdir, 40.0, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays);
+            }
+            indirect_diff = kd * albedo * (gi_acc / f32(gi_spp)) * max(params.sky_col_gi.w, 0.35) * contact_ao;
+        } else if (enable_ibl) {
+            indirect_diff = kd * albedo * eval_physical_sky(n) * 0.48 * max(params.sky_col_gi.w, 0.35) * contact_ao;
+        }
     }
 
     // 4. Adaptive Roughness-Skipped Hardware RT Reflections + ClearCoat + Snell Glass Transmission (`WS07`/`WS11`/`WS16`)
@@ -1015,6 +1036,7 @@ struct ProdParams {
     geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
     prev_cam_pos: vec4<f32>,
+    hdri_cfg: vec4<f32>,
 };
 
 @group(0) @binding(0) var<storage, read> params: ProdParams;
@@ -1201,6 +1223,7 @@ struct ProdParams {
     geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
     prev_cam_pos: vec4<f32>,
+    hdri_cfg: vec4<f32>,
 };
 
 @group(0) @binding(0) var<storage, read> params: ProdParams;
@@ -1588,6 +1611,7 @@ pub struct PersistentRtxEngine {
     fallback_texture_view: vk::ImageView,
     texture_views: Vec<vk::ImageView>,
     texture_images: std::collections::HashMap<(PathBuf, u8, bool), RtTextureImage>,
+    hdri_image: Option<RtTextureImage>,
     accel: Option<PersistentAccel>,
     targets: Option<PersistentFrameTargets>,
     frame_index: u32,
@@ -1707,6 +1731,7 @@ impl PersistentRtxEngine {
             fallback_texture_view,
             texture_views: vec![fallback_texture_view; RT_TEXTURE_DESCRIPTOR_COUNT as usize],
             texture_images: std::collections::HashMap::new(),
+            hdri_image: None,
             accel: None,
             targets: None,
             frame_index: 0,
@@ -1719,6 +1744,92 @@ impl PersistentRtxEngine {
     pub(crate) fn reset_temporal_history(&mut self) {
         self.frame_index = 0;
         self.tsr_history_valid = false;
+    }
+
+    /// Mandato 33 WS09: Decodes a native Radiance `.hdr` equirectangular image (downsampling to
+    /// `<= 1024x512` for bounded VRAM), converts to `R16G16B16A16_SFLOAT`, uploads to GPU with
+    /// hardware mipmaps, and binds it to `RT_HDRI_TEXTURE_SLOT` (slot 127).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn load_hdri_environment(
+        &mut self,
+        instance: &ash::Instance,
+        physical_device: vk::PhysicalDevice,
+        device: &ash::Device,
+        command_pool: vk::CommandPool,
+        graphics_queue: vk::Queue,
+        mem: &mut VulkanMemoryManager,
+        path: &Path,
+    ) -> Result<(u32, u32)> {
+        let dyn_img = image::open(path)
+            .with_context(|| format!("failed to decode native .hdr environment '{}'", path.display()))?;
+        let rgb32 = dyn_img.into_rgb32f();
+        let (src_w, src_h) = rgb32.dimensions();
+        let (dst_w, dst_h) = if src_w > 1024 || src_h > 512 {
+            (1024u32, 512u32)
+        } else {
+            (src_w.max(1), src_h.max(1))
+        };
+
+        let f32_to_f16 = |val: f32| -> u16 {
+            let v = if val.is_finite() { val.clamp(0.0, 65000.0) } else { 0.0 };
+            let bits = v.to_bits();
+            let sign = ((bits >> 16) & 0x8000) as u16;
+            let exp = ((bits >> 23) & 0xff) as i32 - 127 + 15;
+            let mant = bits & 0x007f_ffff;
+            if exp <= 0 {
+                sign
+            } else if exp >= 31 {
+                sign | 0x7bff
+            } else {
+                sign | ((exp as u16) << 10) | ((mant >> 13) as u16)
+            }
+        };
+
+        let mut rgba16_bytes = Vec::with_capacity((dst_w * dst_h * 8) as usize);
+        for y in 0..dst_h {
+            let sy = ((y as u64 * src_h as u64) / dst_h as u64).min(src_h.saturating_sub(1) as u64) as u32;
+            for x in 0..dst_w {
+                let sx = ((x as u64 * src_w as u64) / dst_w as u64).min(src_w.saturating_sub(1) as u64) as u32;
+                let px = rgb32.get_pixel(sx, sy).0;
+                rgba16_bytes.extend_from_slice(&f32_to_f16(px[0]).to_le_bytes());
+                rgba16_bytes.extend_from_slice(&f32_to_f16(px[1]).to_le_bytes());
+                rgba16_bytes.extend_from_slice(&f32_to_f16(px[2]).to_le_bytes());
+                rgba16_bytes.extend_from_slice(&f32_to_f16(1.0).to_le_bytes());
+            }
+        }
+
+        let (image, memory, view) = unsafe {
+            create_rgba_texture_with_format(
+                instance,
+                physical_device,
+                device,
+                command_pool,
+                graphics_queue,
+                dst_w,
+                dst_h,
+                &rgba16_bytes,
+                vk::Format::R16G16B16A16_SFLOAT,
+            )?
+        };
+        let bytes = unsafe { device.get_image_memory_requirements(image).size };
+        if let Some(old) = self.hdri_image.take() {
+            unsafe { old.free(device, mem) };
+        }
+        self.texture_views[RT_HDRI_TEXTURE_SLOT as usize] = view;
+        self.hdri_image = Some(RtTextureImage {
+            allocation: RtTextureAllocation::Dedicated(image, memory, view),
+            size_bytes: bytes,
+        });
+        self.reset_temporal_history();
+        Ok((dst_w, dst_h))
+    }
+
+    pub(crate) fn clear_hdri_environment(&mut self, device: &ash::Device, mem: &mut VulkanMemoryManager) {
+        if let Some(old) = self.hdri_image.take() {
+            unsafe { old.free(device, mem) };
+        }
+        self.texture_views[RT_HDRI_TEXTURE_SLOT as usize] = self.fallback_texture_view;
+        self.reset_temporal_history();
     }
 
     fn compute_scene_signature(ctx: &EngineContext) -> u64 {
@@ -1883,6 +1994,9 @@ impl PersistentRtxEngine {
         let mut texture_indices = std::collections::HashMap::<(PathBuf, u8, bool), u32>::new();
         let mut active_texture_paths = std::collections::HashSet::<(PathBuf, u8, bool)>::new();
         self.texture_views.fill(self.fallback_texture_view);
+        if let Some(hdri) = &self.hdri_image {
+            self.texture_views[RT_HDRI_TEXTURE_SLOT as usize] = hdri.view();
+        }
         for (&eid, ent) in &w.entities {
             if !ent.active { continue; }
             let Some(ref mesh_id) = ent.mesh else { continue };
@@ -1929,7 +2043,7 @@ impl PersistentRtxEngine {
                         active_texture_paths.insert(key.clone());
                         let texture_index = if let Some(index) = texture_indices.get(&key) {
                             Some(*index)
-                        } else if texture_indices.len() + 1 >= RT_TEXTURE_DESCRIPTOR_COUNT as usize {
+                        } else if texture_indices.len() + 1 >= RT_HDRI_TEXTURE_SLOT as usize {
                             texture_descriptor_overflow += 1;
                             None
                         } else {
@@ -2425,6 +2539,12 @@ impl PersistentRtxEngine {
             geometry_bases: [0, accel.opaque_tri_count, 0, 0],
             budget_cfg: [gi_spp, sh_spp, ao_spp, (refl_rough_max * 1000.0) as u32],
             prev_cam_pos: prev_eye.extend(0.0).to_array(),
+            hdri_cfg: [
+                if self.hdri_image.is_some() { 1.0 } else { 0.0 },
+                settings.hdri_rotation_deg.to_radians(),
+                settings.hdri_intensity.max(0.01),
+                if settings.rtx_half_res_gi { 1.0 } else { 0.0 },
+            ],
         };
         self.params_buf.write_mapped(bytemuck::bytes_of(&params));
         self.ray_counter_buf.write_mapped(&[0u8; 16]);
@@ -3017,6 +3137,9 @@ impl PersistentRtxEngine {
         device.destroy_descriptor_pool(self.dpool, None);
         for (_, texture) in self.texture_images.drain() {
             texture.free(device, mem);
+        }
+        if let Some(hdri) = self.hdri_image.take() {
+            hdri.free(device, mem);
         }
         device.destroy_sampler(self.texture_sampler, None);
         for (_, sampler) in self.sampler_handles.drain() {
