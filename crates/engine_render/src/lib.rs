@@ -33,3 +33,6 @@ pub mod virtual_texture;
 pub mod volumetric;
 pub mod vulkan_helpers;
 pub mod vulkan_renderer;
+
+#[cfg(test)]
+mod ggx_vulkan_test;

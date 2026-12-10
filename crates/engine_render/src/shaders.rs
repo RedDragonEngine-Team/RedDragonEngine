@@ -254,13 +254,21 @@ fn vs_main(in: VsIn, @builtin(instance_index) instance_index: u32) -> VsOut {
 
     out.clip_pos = clip;
     out.world_pos = wp.xyz;
-    let n3 = (model_mat * vec4<f32>(in.normal, 0.0)).xyz;
     // The Niagara draw stores mode, variant, and phase in the normal attribute.
     // Preserve those attributes verbatim for particles and transform actual mesh normals.
     if (obj.emissive_flags.w == f32(VFX_SHADING_MODEL)) {
         out.world_normal = in.normal;
     } else {
-        out.world_normal = normalize(n3 + vec3<f32>(0.0, 0.0001, 0.0));
+        let x = model_mat[0].xyz;
+        let y = model_mat[1].xyz;
+        let z = model_mat[2].xyz;
+        let c0 = cross(y, z);
+        // Cofactors give the inverse-transpose direction without dividing by the
+        // determinant. Its sign still matters for mirrored meshes.
+        let parity = select(1.0, -1.0, dot(x, c0) < 0.0);
+        let n3 = parity * (mat3x3<f32>(c0, cross(z, x), cross(x, y)) * in.normal);
+        // Keep relative vertex lengths; the fragment shader normalizes after interpolation.
+        out.world_normal = n3;
     }
     out.uv = in.uv;
     out.color = in.color;
@@ -578,7 +586,11 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let mode = u32(scene.mode_snap.x + 0.5);
-    let n_geom = normalize(in.world_normal);
+    let normal_scale = max(max(abs(in.world_normal.x), abs(in.world_normal.y)), abs(in.world_normal.z));
+    var n_geom = vec3<f32>(0.0, 1.0, 0.0);
+    if (normal_scale > 0.0) {
+        n_geom = normalize(in.world_normal / normal_scale);
+    }
 
     // Resolve per-instance properties from Set 1 GPU SSBO when instanced, or from ObjectPush in traditional path (Mandato 11D §4)
     var obj_base_color = obj.base_color;

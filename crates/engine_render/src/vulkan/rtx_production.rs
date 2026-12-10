@@ -1520,8 +1520,15 @@ impl PersistentRtxEngine {
                         material.normal_texture.as_deref(),
                         material.metallic_roughness_texture.as_deref(),
                         material.emissive_texture.as_deref(),
-                    ].into_iter().flatten() {
-                        for byte in path.as_bytes() { h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(*byte); }
+                    ] {
+                        // Frame each slot: zero for absent, byte length plus one for present.
+                        let slot_len = path.map_or(0, |path| path.len() as u64 + 1);
+                        h = h.wrapping_mul(0x0100_0000_01b3) ^ slot_len;
+                        if let Some(path) = path {
+                            for byte in path.bytes() {
+                                h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(byte);
+                            }
+                        }
                     }
                 }
             }
@@ -2522,6 +2529,47 @@ impl PersistentRtxEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scene_signature_distinguishes_texture_slots_and_presence() {
+        use engine_core::material::{Material, PhysicalSurfaceType};
+        use engine_core::world::Entity;
+
+        let ctx = EngineContext::new();
+        let material_id = "rtx_signature_test";
+        ctx.materials
+            .write()
+            .insert(Material::preset(material_id, PhysicalSurfaceType::Metal));
+        ctx.world
+            .write()
+            .spawn(Entity::new("textured cube").with_mesh("cube", material_id));
+
+        let signature = |albedo: Option<&str>, normal: Option<&str>| {
+            {
+                let mut materials = ctx.materials.write();
+                let material = materials.get_mut(material_id).unwrap();
+                material.albedo_texture = albedo.map(str::to_owned);
+                material.normal_texture = normal.map(str::to_owned);
+            }
+            PersistentRtxEngine::compute_scene_signature(&ctx)
+        };
+
+        assert_ne!(
+            signature(Some("texture.png"), None),
+            signature(None, Some("texture.png")),
+            "moving the same path to a different slot must invalidate the signature"
+        );
+        assert_ne!(
+            signature(None, None),
+            signature(Some(""), None),
+            "an absent slot must differ from a present, empty path"
+        );
+        assert_ne!(
+            signature(Some("a"), Some("bc")),
+            signature(Some("ab"), Some("c")),
+            "path boundaries must affect the signature"
+        );
+    }
 
     #[test]
     fn masked_blas_geometry_has_local_primitive_indices() {
