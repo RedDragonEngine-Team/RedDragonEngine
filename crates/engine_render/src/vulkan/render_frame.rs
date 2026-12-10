@@ -542,6 +542,7 @@ impl VulkanRenderer {
             camera.target,
             self.settings.sun_direction,
             glam::Vec3::from_array(self.settings.sun_color),
+            self.settings.sun_intensity,
             glam::Vec3::from_array(self.settings.sky_color),
             glam::Vec3::from_array(self.settings.ground_bounce_color),
             self.settings.gi_bounce_strength,
@@ -780,36 +781,36 @@ impl VulkanRenderer {
                     point_col_int[i] = rec.color_intensity;
                     point_dir_type[i] = rec.dir_type;
                     point_spot_rect[i] = rec.shape_params;
+                }
 
-                    // Assign Shadow Atlas Tile (1, 2, or 3) to up to 3 shadow-casting local lights!
+                // The selected shadow casters refer to the same light slots seen by the shader.
+                for (tile, &i) in self.light_culler.shadow_caster_indices.iter().enumerate() {
+                    let rec = &self.light_culler.gpu_records[i];
                     let lpos = glam::Vec3::new(rec.pos_radius[0], rec.pos_radius[1], rec.pos_radius[2]);
                     let lrad = rec.pos_radius[3];
-                    let lint = rec.color_intensity[3];
                     let lfwd = glam::Vec3::new(rec.dir_type[0], rec.dir_type[1], rec.dir_type[2]);
                     let ltype = rec.dir_type[3];
-                    if lint > 0.05 && local_shadow_count < max_local_shadows {
-                        let base_type = if ltype >= 10.0 { ltype - 10.0 } else { ltype };
-                        let aim_dir = if base_type < 0.5 || base_type > 3.5 {
-                            let to_floor = glam::Vec3::new(-lpos.x * 0.25, -2.5, -lpos.z * 0.25).normalize_or_zero();
-                            if to_floor.length_squared() > 0.05 { to_floor } else { glam::Vec3::NEG_Y }
-                        } else {
-                            let d = lfwd.normalize_or_zero();
-                            if d.length_squared() > 0.05 { d } else { glam::Vec3::NEG_Y }
-                        };
-                        let up_ref = if aim_dir.y.abs() > 0.95 { glam::Vec3::Z } else { glam::Vec3::Y };
-                        let lview = Mat4::look_at_rh(lpos, lpos + aim_dir, up_ref);
-                        let fov_deg = if (base_type - 1.0).abs() < 0.25 {
-                            (rec.shape_params[2] * 2.05).clamp(24.0, 145.0)
-                        } else {
-                            118.0
-                        };
-                        let mut lproj = Mat4::perspective_rh(fov_deg.to_radians(), 1.0, 0.2, lrad.max(2.0));
-                        lproj.y_axis.y *= -1.0;
-                        local_shadow_vp_mat[local_shadow_count] = lproj * lview;
-                        local_shadow_idx[local_shadow_count] = i as f32;
-                        local_shadow_count += 1;
-                    }
+                    let base_type = if ltype >= 10.0 { ltype - 10.0 } else { ltype };
+                    let aim_dir = if base_type < 0.5 || base_type > 3.5 {
+                        let to_floor = glam::Vec3::new(-lpos.x * 0.25, -2.5, -lpos.z * 0.25).normalize_or_zero();
+                        if to_floor.length_squared() > 0.05 { to_floor } else { glam::Vec3::NEG_Y }
+                    } else {
+                        let d = lfwd.normalize_or_zero();
+                        if d.length_squared() > 0.05 { d } else { glam::Vec3::NEG_Y }
+                    };
+                    let up_ref = if aim_dir.y.abs() > 0.95 { glam::Vec3::Z } else { glam::Vec3::Y };
+                    let lview = Mat4::look_at_rh(lpos, lpos + aim_dir, up_ref);
+                    let fov_deg = if (base_type - 1.0).abs() < 0.25 {
+                        (rec.shape_params[2] * 2.05).clamp(24.0, 145.0)
+                    } else {
+                        118.0
+                    };
+                    let mut lproj = Mat4::perspective_rh(fov_deg.to_radians(), 1.0, 0.2, lrad.max(2.0));
+                    lproj.y_axis.y *= -1.0;
+                    local_shadow_vp_mat[tile] = lproj * lview;
+                    local_shadow_idx[tile] = i as f32;
                 }
+                local_shadow_count = self.light_culler.shadow_caster_indices.len();
                 local_shadow_idx[3] = local_shadow_count as f32;
                 cnt
             } else {
@@ -847,6 +848,8 @@ impl VulkanRenderer {
             light_proj.y_axis.y *= -1.0;
             let light_view_proj = light_proj * light_view;
 
+            let sky_color = self.settings.sky_color;
+            let ground_color = self.settings.ground_bounce_color;
             let uniforms = SceneUniforms {
                 view_proj: view_proj.to_cols_array_2d(),
                 light_view_proj: light_view_proj.to_cols_array_2d(),
@@ -862,6 +865,8 @@ impl VulkanRenderer {
                     gi_up.z,
                     if self.settings.gi_enabled { self.settings.gi_intensity } else { 0.0 },
                 ],
+                sky_environment: [sky_color[0], sky_color[1], sky_color[2], 0.0],
+                ground_environment: [ground_color[0], ground_color[1], ground_color[2], 0.0],
                 ground_and_color_levels: [gi_down.x, gi_down.y, gi_down.z, self.settings.color_levels],
                 cam_pos_exp: [
                     camera.position.x,
@@ -1170,6 +1175,7 @@ impl VulkanRenderer {
                 }
             }
             if any_tile_dirty {
+                self.shadow_cache.invalidate_undrawn_tiles(active_tiles);
                 let shadow_clear = [vk::ClearValue {
                     depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
                 }];
