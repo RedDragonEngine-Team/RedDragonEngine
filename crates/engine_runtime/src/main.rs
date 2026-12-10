@@ -203,7 +203,21 @@ pub(crate) struct RuntimeZombie {
     pub(crate) attack_cooldown: f32,
 }
 
+#[derive(serde::Deserialize)]
+struct CaptureView {
+    position: Vec3,
+    target: Vec3,
+    fov: f32,
+}
+
+struct RuntimeCapture {
+    view: CaptureView,
+    file: PathBuf,
+    frames: u8,
+}
+
 pub(crate) struct StandaloneGame {
+    capture: Option<RuntimeCapture>,
     pub(crate) window: Option<Arc<Window>>,
     pub(crate) renderer: Option<VulkanRenderer>,
     pub(crate) egui_ctx: egui::Context,
@@ -755,6 +769,7 @@ impl StandaloneGame {
             metasound_patches,
             audio,
             camera: Camera::default(),
+            capture: None,
             keys: HashSet::new(),
             window_focused: true,
             mouse_down: false,
@@ -779,6 +794,7 @@ impl ApplicationHandler for StandaloneGame {
             };
             let mut attrs = Window::default_attributes()
                 .with_title(title)
+                .with_active(self.capture.is_none())
                 .with_resizable(self.config.resizable)
                 .with_inner_size(PhysicalSize::new(
                     self.config.window_width.max(1),
@@ -817,18 +833,13 @@ impl ApplicationHandler for StandaloneGame {
                     // 1) Remy diffuse + normal maps
                     if let Some(ref rdir) = self.remy_dir {
                         let lower = mname.to_lowercase();
-                        let prefix = if lower.contains("body") && !lower.contains("ch10") {
-                            Some("Remy_Body")
-                        } else if lower.contains("top") {
-                            Some("Remy_Top")
-                        } else if lower.contains("bottom") {
-                            Some("Remy_Bottom")
-                        } else if lower.contains("shoe") {
-                            Some("Remy_Shoes")
-                        } else if lower.contains("hair") {
-                            Some("Remy_Hair")
-                        } else {
-                            None
+                        let prefix = match lower.as_str() {
+                            "bodymat" | "remy_body_mat" => Some("Remy_Body"),
+                            "topmat" | "remy_top_mat" => Some("Remy_Top"),
+                            "bottommat" | "remy_bottom_mat" => Some("Remy_Bottom"),
+                            "shoesmat" | "remy_shoes_mat" => Some("Remy_Shoes"),
+                            "hairmat" | "remy_hair_mat" => Some("Remy_Hair"),
+                            _ => None,
                         };
                         if let Some(pref) = prefix {
                             let diff = rdir.join(format!("{}_Diffuse.png", pref));
@@ -1886,6 +1897,11 @@ impl ApplicationHandler for StandaloneGame {
                     }
                 }
 
+                if let Some(capture) = self.capture.as_ref() {
+                    self.camera.position = capture.view.position;
+                    self.camera.target = capture.view.target;
+                    self.camera.fov_degrees = capture.view.fov;
+                }
                 let forward = (self.camera.target - self.camera.position).normalize_or_zero();
                 let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
                 let cam_up = cam_right.cross(forward).normalize_or_zero();
@@ -1894,7 +1910,19 @@ impl ApplicationHandler for StandaloneGame {
                     if let Some(td) = tex_delta {
                         let _ = r.update_egui_textures(&td);
                     }
-                    let _ = r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt);
+                    if let Some(capture) = self.capture.as_mut() {
+                        if capture.frames == 8 {
+                            r.request_screenshot_png(&self.ctx, &capture.file).expect("Queue standalone screenshot");
+                        }
+                        r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt)
+                            .expect("Render standalone capture frame");
+                        capture.frames += 1;
+                        if capture.frames == 12 {
+                            event_loop.exit();
+                        }
+                    } else {
+                        let _ = r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt);
+                    }
                 }
                 let effective_cap = self
                     .config
@@ -2082,9 +2110,20 @@ mod runtime_vfx_tests {
     }
 }
 
-fn main() {
-    let scene_path = std::env::args()
-        .nth(1)
+fn main() -> anyhow::Result<()> {
+    let mut args = std::env::args_os().skip(1).peekable();
+    let mut capture = None;
+    if args.peek().is_some_and(|s| s == "--capture") {
+        args.next();
+        let view_path = args.next().ok_or_else(|| anyhow::anyhow!("Usage: --capture VIEW.json OUTPUT.png [SCENE.json]"))?;
+        let output = PathBuf::from(args.next().ok_or_else(|| anyhow::anyhow!("Missing capture output path"))?);
+        let view: CaptureView = serde_json::from_slice(&std::fs::read(view_path)?)?;
+        anyhow::ensure!(view.position.is_finite() && view.target.is_finite()
+            && view.position.distance_squared(view.target) > 1e-8 && (1.0..179.0).contains(&view.fov), "Invalid capture camera");
+        let pending = output.with_extension(format!("{}.pending.png", std::process::id()));
+        capture = Some((RuntimeCapture { view, file: pending, frames: 0 }, output));
+    }
+    let scene_path = args.next()
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             // Look beside the packaged .exe first so double-clicking from any folder works!
@@ -2098,8 +2137,29 @@ fn main() {
             }
             PathBuf::from("game.scene.json")
         });
-    let event_loop = EventLoop::new().expect("EventLoop::new");
+    if capture.is_some() {
+        anyhow::ensure!(scene_path.is_file(), "Missing capture scene {}", scene_path.display());
+    }
+    let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = StandaloneGame::new(scene_path);
-    event_loop.run_app(&mut app).expect("run_app");
+    let destination = capture.map(|(capture, output)| {
+        app.config.lock_cursor = false;
+        app.config.fullscreen = false;
+        app.config.enable_splash_screen = false;
+        app.capture = Some(capture);
+        output
+    });
+    event_loop.run_app(&mut app)?;
+    if let Some(output) = destination {
+        if let (Some(renderer), Some(frame)) = (app.renderer.as_ref(), app.ctx.profiler.latest()) {
+            println!("Standalone capture on {}: {} draw calls, {} triangles, {:.2} ms GPU",
+                renderer.gpu_name, frame.draw_calls, frame.triangles, frame.gpu_frame_ms);
+        }
+        drop(app.renderer.take());
+        let pending = &app.capture.as_ref().unwrap().file;
+        image::image_dimensions(pending)?;
+        std::fs::rename(pending, output)?;
+    }
+    Ok(())
 }
