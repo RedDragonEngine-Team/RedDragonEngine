@@ -1,0 +1,664 @@
+{
+  "scanned_root": "C:\\Users\\Michele\\Desktop\\Asset 3D",
+  "total_files_found": 11,
+  "valid_count": 8,
+  "valid_with_warnings_count": 3,
+  "incomplete_count": 0,
+  "incompatible_count": 0,
+  "damaged_count": 0,
+  "exact_duplicate_count": 0,
+  "total_size_bytes": 1003532539,
+  "total_triangles": 1306702,
+  "total_vertices": 936114,
+  "elapsed_ms": 9376.0671,
+  "extension_summary": {
+    "KHR_materials_emissive_strength": 1,
+    "KHR_materials_specular": 3
+  },
+  "assets": [
+    {
+      "file_name": "Realistic Beech Tree 3D Vegetation.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\Realistic Beech Tree 3D Vegetation.glb",
+      "size_bytes": 18355780,
+      "blake3_hash": "71087b6aec7fb1605e7fc0f98ff468369bcaeb50f9e1ed459ed2c60316409bf9",
+      "duplicate_of": null,
+      "mesh_count": 2,
+      "primitive_count": 2,
+      "vertex_count": 92381,
+      "triangle_count": 70868,
+      "material_count": 2,
+      "texture_count": 4,
+      "texture_resolutions": [
+        "2048x2048",
+        "2048x2048",
+        "2048x2048",
+        "2048x2048"
+      ],
+      "skeleton_count": 0,
+      "bone_count": 0,
+      "animation_count": 0,
+      "animation_names": [],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -4.573544,
+        -4.2525983,
+        -3.3873158
+      ],
+      "aabb_max": [
+        4.7502356,
+        4.744982,
+        8.055383
+      ],
+      "physical_dimensions_m": [
+        9.32378,
+        8.99758,
+        11.4426985
+      ],
+      "hierarchy_node_count": 10,
+      "hierarchy_max_depth": 6,
+      "gltf_extensions": [
+        {
+          "extension": "KHR_materials_specular",
+          "required": false,
+          "support": "DeserializedOnly"
+        }
+      ],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [
+        "glTF extension 'KHR_materials_specular' is deserialized into Material::pbr_ext (partial shader parity)"
+      ],
+      "compatibility": "ValidWithWarnings",
+      "scan_ms": 114.5236
+    },
+    {
+      "file_name": "ak47fbx.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\ak47fbx.glb",
+      "size_bytes": 23353456,
+      "blake3_hash": "37b23afaa43db8cae6d3ed8185214b7a1af6a04fe6c722c60645d671bf273e3f",
+      "duplicate_of": null,
+      "mesh_count": 1,
+      "primitive_count": 1,
+      "vertex_count": 21440,
+      "triangle_count": 31020,
+      "material_count": 1,
+      "texture_count": 3,
+      "texture_resolutions": [
+        "4096x4096",
+        "4096x4096",
+        "4096x4096"
+      ],
+      "skeleton_count": 0,
+      "bone_count": 0,
+      "animation_count": 0,
+      "animation_names": [],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -0.048676267,
+        -0.5220779,
+        -0.17264543
+      ],
+      "aabb_max": [
+        0.022615235,
+        0.3655841,
+        0.09016797
+      ],
+      "physical_dimensions_m": [
+        0.07129151,
+        0.88766205,
+        0.2628134
+      ],
+      "hierarchy_node_count": 7,
+      "hierarchy_max_depth": 5,
+      "gltf_extensions": [],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [],
+      "compatibility": "Valid",
+      "scan_ms": 289.8726
+    },
+    {
+      "file_name": "cyborg_with_thermal_katana.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\cyborg_with_thermal_katana.glb",
+      "size_bytes": 273207152,
+      "blake3_hash": "f25e2ee92b3642cae08d02e82c1a62c2b761224d72a051ce04ef11248078d1b3",
+      "duplicate_of": null,
+      "mesh_count": 12,
+      "primitive_count": 12,
+      "vertex_count": 80629,
+      "triangle_count": 106059,
+      "material_count": 9,
+      "texture_count": 30,
+      "texture_resolutions": [
+        "2048x2048",
+        "2048x2048",
+        "2048x2048",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "2048x2048",
+        "2048x2048",
+        "2048x2048",
+        "2048x2048",
+        "2048x2048",
+        "2048x2048",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096"
+      ],
+      "skeleton_count": 7,
+      "bone_count": 102,
+      "animation_count": 0,
+      "animation_names": [],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -1.1391996,
+        -3.033564,
+        -3.7237668
+      ],
+      "aabb_max": [
+        0.87303275,
+        9.37974,
+        3.4725573
+      ],
+      "physical_dimensions_m": [
+        2.0122323,
+        12.413303,
+        7.1963243
+      ],
+      "hierarchy_node_count": 88,
+      "hierarchy_max_depth": 17,
+      "gltf_extensions": [
+        {
+          "extension": "KHR_materials_emissive_strength",
+          "required": false,
+          "support": "RuntimeRendered"
+        }
+      ],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [],
+      "compatibility": "Valid",
+      "scan_ms": 2654.9214
+    },
+    {
+      "file_name": "free_game_character_ancient.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\free_game_character_ancient.glb",
+      "size_bytes": 278036524,
+      "blake3_hash": "9927ed49869b9d786c8089d2c6c2c583ee837cb35be30dfe70fab8d79e5a667d",
+      "duplicate_of": null,
+      "mesh_count": 5,
+      "primitive_count": 5,
+      "vertex_count": 30136,
+      "triangle_count": 52076,
+      "material_count": 5,
+      "texture_count": 15,
+      "texture_resolutions": [
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096"
+      ],
+      "skeleton_count": 5,
+      "bone_count": 63,
+      "animation_count": 1,
+      "animation_names": [
+        "Armature|Armature|mixamo.com|Layer0.001"
+      ],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -1.0967609,
+        -0.3074431,
+        -0.0060059493
+      ],
+      "aabb_max": [
+        1.0967609,
+        0.2835736,
+        2.9448845
+      ],
+      "physical_dimensions_m": [
+        2.1935217,
+        0.5910167,
+        2.9508905
+      ],
+      "hierarchy_node_count": 112,
+      "hierarchy_max_depth": 20,
+      "gltf_extensions": [],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [],
+      "compatibility": "Valid",
+      "scan_ms": 1712.9022
+    },
+    {
+      "file_name": "free_male_body_low_poly_fre.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\free_male_body_low_poly_fre.glb",
+      "size_bytes": 47222240,
+      "blake3_hash": "b3e56e0d77668d22e6d80fc62d8bf45aed87a13e28f9af221ce5fe07e388fef8",
+      "duplicate_of": null,
+      "mesh_count": 7,
+      "primitive_count": 7,
+      "vertex_count": 32068,
+      "triangle_count": 49437,
+      "material_count": 3,
+      "texture_count": 6,
+      "texture_resolutions": [
+        "4096x2048",
+        "1024x1024",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096"
+      ],
+      "skeleton_count": 7,
+      "bone_count": 181,
+      "animation_count": 1,
+      "animation_names": [
+        "Take 001"
+      ],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -41.742825,
+        0.06682848,
+        -19.082071
+      ],
+      "aabb_max": [
+        27.285917,
+        189.04779,
+        17.50197
+      ],
+      "physical_dimensions_m": [
+        69.02874,
+        188.98096,
+        36.58404
+      ],
+      "hierarchy_node_count": 214,
+      "hierarchy_max_depth": 26,
+      "gltf_extensions": [
+        {
+          "extension": "KHR_materials_specular",
+          "required": false,
+          "support": "DeserializedOnly"
+        }
+      ],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [
+        "glTF extension 'KHR_materials_specular' is deserialized into Material::pbr_ext (partial shader parity)"
+      ],
+      "compatibility": "ValidWithWarnings",
+      "scan_ms": 509.8091
+    },
+    {
+      "file_name": "hospital_waiting_bench_glb.zip",
+      "format": "ZIP(GLB)",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\hospital_waiting_bench_glb.zip",
+      "size_bytes": 17367059,
+      "blake3_hash": "778fc769e76e61298ad9e515aa2db0c4dc79f78cfbbc80d007f7221767960433",
+      "duplicate_of": null,
+      "mesh_count": 1,
+      "primitive_count": 1,
+      "vertex_count": 3081,
+      "triangle_count": 4756,
+      "material_count": 1,
+      "texture_count": 3,
+      "texture_resolutions": [
+        "2048x2048",
+        "2048x2048",
+        "2048x2048"
+      ],
+      "skeleton_count": 0,
+      "bone_count": 0,
+      "animation_count": 0,
+      "animation_names": [],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -1.245854,
+        -2.172689,
+        -0.24231702
+      ],
+      "aabb_max": [
+        -0.25344333,
+        0.100682855,
+        0.3558047
+      ],
+      "physical_dimensions_m": [
+        0.99241066,
+        2.2733717,
+        0.59812176
+      ],
+      "hierarchy_node_count": 1,
+      "hierarchy_max_depth": 1,
+      "gltf_extensions": [],
+      "dependencies": [
+        "extracted_cache:Saved/DDC/user_zip_extract\\hospital_waiting_bench_glb\\Hospital_Waiting_Bench_GLB\\Hospital_Waiting_Bench.glb"
+      ],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [],
+      "compatibility": "Valid",
+      "scan_ms": 88.4728
+    },
+    {
+      "file_name": "realistic_man_base_mesh_rigged_and_ready_free.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\realistic_man_base_mesh_rigged_and_ready_free.glb",
+      "size_bytes": 49162180,
+      "blake3_hash": "bb7d7ace2c754ea3f080da1a70388fb92c19e02776a23eecbbda9664e623fff6",
+      "duplicate_of": null,
+      "mesh_count": 7,
+      "primitive_count": 7,
+      "vertex_count": 57101,
+      "triangle_count": 69480,
+      "material_count": 1,
+      "texture_count": 4,
+      "texture_resolutions": [
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096"
+      ],
+      "skeleton_count": 7,
+      "bone_count": 169,
+      "animation_count": 1,
+      "animation_names": [
+        "Take 001"
+      ],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -34.010155,
+        0.028164117,
+        -15.916698
+      ],
+      "aabb_max": [
+        33.407097,
+        183.55797,
+        18.845823
+      ],
+      "physical_dimensions_m": [
+        67.41725,
+        183.5298,
+        34.76252
+      ],
+      "hierarchy_node_count": 220,
+      "hierarchy_max_depth": 27,
+      "gltf_extensions": [
+        {
+          "extension": "KHR_materials_specular",
+          "required": false,
+          "support": "DeserializedOnly"
+        }
+      ],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [
+        "glTF extension 'KHR_materials_specular' is deserialized into Material::pbr_ext (partial shader parity)"
+      ],
+      "compatibility": "ValidWithWarnings",
+      "scan_ms": 437.96950000000004
+    },
+    {
+      "file_name": "realistic_wooden_cottage_garden_house_3d_model.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\realistic_wooden_cottage_garden_house_3d_model.glb",
+      "size_bytes": 256978772,
+      "blake3_hash": "de8a7bd4d9bff24640795bae7022bd5e022ce775e780a5473dddf1f7a4127753",
+      "duplicate_of": null,
+      "mesh_count": 392,
+      "primitive_count": 392,
+      "vertex_count": 555205,
+      "triangle_count": 859352,
+      "material_count": 12,
+      "texture_count": 33,
+      "texture_resolutions": [
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096"
+      ],
+      "skeleton_count": 0,
+      "bone_count": 0,
+      "animation_count": 0,
+      "animation_names": [],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -1267.185,
+        136.77892,
+        -597.4076
+      ],
+      "aabb_max": [
+        455.68402,
+        774.57294,
+        769.9953
+      ],
+      "physical_dimensions_m": [
+        1722.8691,
+        637.794,
+        1367.4028
+      ],
+      "hierarchy_node_count": 787,
+      "hierarchy_max_depth": 6,
+      "gltf_extensions": [],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [],
+      "compatibility": "Valid",
+      "scan_ms": 2249.6601
+    },
+    {
+      "file_name": "sci_fi_turret.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\sci_fi_turret.glb",
+      "size_bytes": 38050540,
+      "blake3_hash": "1291d0fbc135a10f404dd2831b298f05039d50c7c0bb256129ebbeac5c180e00",
+      "duplicate_of": null,
+      "mesh_count": 130,
+      "primitive_count": 130,
+      "vertex_count": 24487,
+      "triangle_count": 19618,
+      "material_count": 1,
+      "texture_count": 4,
+      "texture_resolutions": [
+        "4096x4096",
+        "4096x4096",
+        "4096x4096",
+        "4096x4096"
+      ],
+      "skeleton_count": 0,
+      "bone_count": 0,
+      "animation_count": 0,
+      "animation_names": [],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -116.27318,
+        -2.170853,
+        -76.10171
+      ],
+      "aabb_max": [
+        116.27318,
+        200.93109,
+        80.168564
+      ],
+      "physical_dimensions_m": [
+        232.54636,
+        203.10194,
+        156.27026
+      ],
+      "hierarchy_node_count": 262,
+      "hierarchy_max_depth": 4,
+      "gltf_extensions": [],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [],
+      "compatibility": "Valid",
+      "scan_ms": 391.5285
+    },
+    {
+      "file_name": "sm_custom_sneakers_lod0.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\sm_custom_sneakers_lod0.glb",
+      "size_bytes": 1784648,
+      "blake3_hash": "715477a3ea9c1a27d9b55d045e152beda629ddfbfba7c0cac59ba3b6b8acf6aa",
+      "duplicate_of": null,
+      "mesh_count": 1,
+      "primitive_count": 1,
+      "vertex_count": 39336,
+      "triangle_count": 43672,
+      "material_count": 1,
+      "texture_count": 0,
+      "texture_resolutions": [],
+      "skeleton_count": 0,
+      "bone_count": 0,
+      "animation_count": 0,
+      "animation_names": [],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -0.2091718,
+        -0.21245731,
+        -0.03466275
+      ],
+      "aabb_max": [
+        0.2091718,
+        0.051453635,
+        0.09969035
+      ],
+      "physical_dimensions_m": [
+        0.4183436,
+        0.26391095,
+        0.1343531
+      ],
+      "hierarchy_node_count": 5,
+      "hierarchy_max_depth": 5,
+      "gltf_extensions": [],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [],
+      "compatibility": "Valid",
+      "scan_ms": 1.1015000000000001
+    },
+    {
+      "file_name": "source.glb",
+      "format": "GLB",
+      "source_path": "C:\\Users\\Michele\\Desktop\\Asset 3D\\source.glb",
+      "size_bytes": 14188,
+      "blake3_hash": "24835a65475b6f6dc72424c4e7b1947e3e2c777f59c7743808ed4bf04b97262f",
+      "duplicate_of": null,
+      "mesh_count": 1,
+      "primitive_count": 1,
+      "vertex_count": 250,
+      "triangle_count": 364,
+      "material_count": 1,
+      "texture_count": 0,
+      "texture_resolutions": [],
+      "skeleton_count": 0,
+      "bone_count": 0,
+      "animation_count": 0,
+      "animation_names": [],
+      "morph_target_count": 0,
+      "aabb_min": [
+        -0.9407654,
+        -0.99235535,
+        -2.420454
+      ],
+      "aabb_max": [
+        1.0592346,
+        1.0076447,
+        3.006764
+      ],
+      "physical_dimensions_m": [
+        2.0,
+        2.0,
+        5.427218
+      ],
+      "hierarchy_node_count": 5,
+      "hierarchy_max_depth": 5,
+      "gltf_extensions": [],
+      "dependencies": [],
+      "copyright_metadata": null,
+      "license_classification": "UserLocalLicenseUnknown",
+      "distributable_in_public_packs": false,
+      "issues": [],
+      "compatibility": "Valid",
+      "scan_ms": 0.1288
+    }
+  ]
+}

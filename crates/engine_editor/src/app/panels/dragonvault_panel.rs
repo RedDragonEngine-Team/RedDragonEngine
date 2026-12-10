@@ -11,8 +11,9 @@
 use crate::{theme, ue5_panels, EditorApp};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Rounding, Sense, Shape, Stroke, Vec2};
 use engine_assets::dragonvault::{
-    inspect_compatibility, open_default_dragonvault, resolve_selective_package_closure,
-    ContentMetadata, DragonVaultIndex, UserCollections, VaultQuery, VaultSortOrder,
+    inspect_compatibility, open_default_dragonvault, register_user_local_inventory,
+    resolve_selective_package_closure, ContentMetadata, DragonVaultIndex, UserCollections,
+    VaultQuery, VaultSortOrder,
 };
 use engine_core::plugin_sdk::SemVer;
 use engine_core::world::{Entity, Transform};
@@ -40,6 +41,9 @@ pub(crate) struct DragonVaultPanelState {
     pub(crate) search_text: String,
     pub(crate) selected_category: Option<String>,
     pub(crate) selected_provider: Option<String>,
+    pub(crate) license_filter: Option<String>,
+    pub(crate) preview_wireframe: bool,
+    pub(crate) preview_lighting_idx: usize,
     pub(crate) collection_filter: VaultCollectionFilter,
     pub(crate) view_mode: VaultViewMode,
     pub(crate) sort: VaultSortOrder,
@@ -58,10 +62,20 @@ impl DragonVaultPanelState {
     pub(crate) fn reload(&mut self, project_dir: &std::path::Path) {
         let proj_content = project_dir.join("Content");
         match open_default_dragonvault(Some(&proj_content)) {
-            Ok(idx) => {
+            Ok(mut idx) => {
+                // Mandato 33 WS05: Also register scanned USER_LOCAL 3D assets if an inventory cache exists.
+                let inv_path = std::path::Path::new("docs/benchmarks/mandato33/user_asset_inventory.json");
+                let thumb_dir = std::path::Path::new("Saved/DDC/thumbnails");
+                let mut user_added = 0usize;
+                if let Ok(raw) = std::fs::read_to_string(inv_path) {
+                    if let Ok(inv) = serde_json::from_str::<engine_assets::import_manager::AssetDirectoryInventory>(&raw) {
+                        user_added = register_user_local_inventory(&mut idx, &inv, Some(thumb_dir));
+                    }
+                }
                 self.status_note = format!(
-                    "{} asset · {} tipi (Offline-First)",
+                    "{} asset ({} user local) · {} tipi",
                     idx.len(),
+                    user_added,
                     idx.type_registry.all_types().len()
                 );
                 self.index = Some(idx);
@@ -223,13 +237,23 @@ fn paint_asset_thumbnail(
     meta: &ContentMetadata,
     large: bool,
 ) {
-    if large && meta.tags.iter().any(|tag| tag == "pbr_material_pack") {
-        if let Some(path) = meta.install_location.as_ref().zip(meta.thumbnail.as_ref())
-            .map(|(folder, name)| folder.join(name))
-        {
-            let key = egui::Id::new(("dragonvault_pbr_preview", &path, &meta.content_hash));
+    // Mandato 33 WS05: Lazy real PNG thumbnail loading for all 3D models & PBR packs
+    // (never substitute procedural spheres when a real rendered thumbnail exists on disk).
+    if let Some(thumb_name) = meta.thumbnail.as_ref() {
+        let candidate_path = meta
+            .install_location
+            .as_ref()
+            .map(|folder| folder.join(thumb_name))
+            .filter(|path| path.is_file())
+            .or_else(|| {
+                let ddc = std::path::Path::new("Saved/DDC/thumbnails").join(thumb_name);
+                if ddc.is_file() { Some(ddc) } else { None }
+            });
+        if let Some(path) = candidate_path {
+            let max_dim = if large { 320 } else { 192 };
+            let key = egui::Id::new(("dragonvault_real_thumb", &path, &meta.content_hash, max_dim));
             let texture = p.ctx().data(|data| data.get_temp::<egui::TextureHandle>(key)).or_else(|| {
-                let pixels = image::open(&path).ok()?.thumbnail(320, 320).into_rgba8();
+                let pixels = image::open(&path).ok()?.thumbnail(max_dim, max_dim).into_rgba8();
                 let image = egui::ColorImage::from_rgba_unmultiplied(
                     [pixels.width() as usize, pixels.height() as usize], &pixels,
                 );
@@ -700,6 +724,7 @@ impl EditorApp {
                         ("Tutti", None),
                         ("Official", Some("official")),
                         ("Project", Some("project")),
+                        ("User Local", Some("user_local")),
                         ("Installed", Some("installed_packs")),
                     ] {
                         let active = self.dragonvault_state.selected_provider.as_deref() == prov;
@@ -750,6 +775,7 @@ impl EditorApp {
                     text: self.dragonvault_state.search_text.clone(),
                     category: self.dragonvault_state.selected_category.clone(),
                     provider: self.dragonvault_state.selected_provider.clone(),
+                    license_filter: self.dragonvault_state.license_filter.clone(),
                     sort: self.dragonvault_state.sort,
                     offset: 0,
                     limit: 200,
@@ -1147,6 +1173,24 @@ impl EditorApp {
                                                     meta.source_provider,
                                                     format_bytes(meta.size_bytes)
                                                 ));
+                                                let lic_col = if meta.license.contains("LICENSE_UNKNOWN") {
+                                                    Color32::from_rgb(240, 176, 64)
+                                                } else {
+                                                    Color32::from_rgb(112, 218, 156)
+                                                };
+                                                ui.colored_label(
+                                                    lic_col,
+                                                    RichText::new(format!("Licenza: {}", meta.license)).size(9.5),
+                                                );
+                                                ui.horizontal(|ui| {
+                                                    ui.checkbox(&mut self.dragonvault_state.preview_wireframe, "Wireframe");
+                                                    let lights = ["Studio", "Daylight", "Night"];
+                                                    let cur = lights[self.dragonvault_state.preview_lighting_idx % lights.len()];
+                                                    if ui.small_button(format!("Luce: {cur}")).clicked() {
+                                                        self.dragonvault_state.preview_lighting_idx =
+                                                            (self.dragonvault_state.preview_lighting_idx + 1) % lights.len();
+                                                    }
+                                                });
                                                 if let Some(base) = &meta.base_asset_id {
                                                     ui.colored_label(
                                                         Color32::from_rgb(112, 218, 156),
