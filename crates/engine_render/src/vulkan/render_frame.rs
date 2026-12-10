@@ -1742,8 +1742,72 @@ impl VulkanRenderer {
             if self.profile_gpu_passes {
                 self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.timestamp_query_pool, query_base + 7);
             }
+            let mut live_hiz_ran = false;
+            let mut live_ssr_ran = false;
+            let mut live_half_res_vfx_ran = false;
             if let Some(resolve) = self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
                 self.device.cmd_end_render_pass(cmd);
+                // Mandato 26-C P1/P2/P5: Dispatch live GPU Hi-Z, SSR, and Half-Res Bilateral VFX passes
+                // directly on the live scene color + depth buffers before temporal resolve!
+                let res_ext = resolve.extent();
+                let need_new = self
+                    .live_compute_passes
+                    .as_ref()
+                    .map(|lp| lp.extent() != res_ext)
+                    .unwrap_or(true);
+                if need_new {
+                    if let Some(old) = self.live_compute_passes.take() {
+                        old.destroy();
+                    }
+                    if let Ok(lp) = super::live_passes::LiveFrameComputePasses::new(
+                        &self.instance,
+                        self.physical_device,
+                        &self.device,
+                        res_ext,
+                        self.pipeline_cache,
+                    ) {
+                        self.live_compute_passes = Some(lp);
+                    }
+                }
+                if let Some(lp) = self.live_compute_passes.as_mut() {
+                    lp.poll_last_hiz_counters();
+                    let hiz_objs: Vec<super::live_passes::LiveHiZObjectPod> = self
+                        .scene_cache
+                        .cached_draw_items
+                        .iter()
+                        .take(4096)
+                        .enumerate()
+                        .map(|(i, item)| super::live_passes::LiveHiZObjectPod {
+                            sphere_world: [
+                                item.world_center.x,
+                                item.world_center.y,
+                                item.world_center.z,
+                                item.world_radius.max(0.25),
+                            ],
+                            object_id_and_flags: [i as u32, if item.translucent { 1 } else { 0 }, 0, 0],
+                        })
+                        .collect();
+                    let run_ssr = self.settings.ssr_enabled && self.settings.raster_detail.reflections;
+                    let run_vfx = (particle_index_count + particle_add_index_count) > 0;
+                    if let Ok((h_ok, s_ok, v_ok)) = lp.record_live_passes(
+                        cmd,
+                        resolve.scene_color_view(),
+                        resolve.scene_depth_view(),
+                        stable_view_proj,
+                        camera.view_matrix(),
+                        camera.projection_matrix_vulkan(vp_w / vp_h.max(1.0)),
+                        camera.position,
+                        (camera.target - camera.position).normalize_or_zero(),
+                        &hiz_objs,
+                        run_ssr,
+                        run_vfx,
+                        self.frame_counter as u32,
+                    ) {
+                        live_hiz_ran = h_ok;
+                        live_ssr_ran = s_ok;
+                        live_half_res_vfx_ran = v_ok;
+                    }
+                }
                 let current = super::raster_resolve::HistoryCamera {
                     matrix: view_proj, viewport: [vp_x, vp_y, vp_w, vp_h], eye: camera.position,
                     direction: (camera.target - camera.position).normalize_or_zero(), fov: camera.fov_degrees,
@@ -2019,20 +2083,30 @@ impl VulkanRenderer {
                 features: crate::render_graph::ExecutedFeatureFlags {
                     shadow_pass: self.scene_cache.last_shadow_draw_calls > 0,
                     main_lit_pass: true,
-                    hiz_cull_pass: false,
-                    ssr_pass: false,
+                    hiz_cull_pass: live_hiz_ran,
+                    ssr_pass: live_ssr_ran,
                     taa_resolve_pass: self.raster_resolve.is_some(),
                     rt_rayquery_pass: false,
                     hybrid_compose_pass: false,
-                    half_res_vfx_pass: false,
+                    half_res_vfx_pass: live_half_res_vfx_ran,
                 },
             };
             if sig.features.shadow_pass {
                 sig.record_pass("ShadowMapPass");
             }
             sig.record_pass("MainLitRasterPass");
+            if sig.features.hiz_cull_pass {
+                sig.record_pass("HiZDepthPyramidPass");
+                sig.record_pass("HiZOcclusionCullPass");
+            }
+            if sig.features.ssr_pass {
+                sig.record_pass("DragonReflectionsSsrPass");
+            }
             if sig.particles_rendered > 0 {
                 sig.record_pass("ParticlesPass");
+            }
+            if sig.features.half_res_vfx_pass {
+                sig.record_pass("DragonFxHalfResBilateralPass");
             }
             if sig.features.taa_resolve_pass {
                 sig.record_pass("DragonTemporal2ResolvePass");
