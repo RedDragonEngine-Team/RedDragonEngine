@@ -35,6 +35,7 @@ pub mod urban_scene;
 pub mod urban_surfaces;
 mod noce_square;
 pub mod vehicle_mesh_builder;
+pub mod visual_fidelity_presets;
 pub mod visual_labs;
 pub mod volumes;
 pub mod water;
