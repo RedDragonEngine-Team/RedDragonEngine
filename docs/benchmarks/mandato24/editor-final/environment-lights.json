@@ -1,0 +1,24 @@
+[
+    {
+        "cast_shadows":  false,
+        "intensity":  0.949999988079071,
+        "kind":  "SkyLight",
+        "name":  "Cielo_Notturno_Ambiente",
+        "position":  [
+                         0.0,
+                         40.0,
+                         0.0
+                     ]
+    },
+    {
+        "cast_shadows":  true,
+        "intensity":  2.3499999046325684,
+        "kind":  "Directional",
+        "name":  "Luna_Palermo_Notte",
+        "position":  [
+                         -20.0,
+                         35.0,
+                         -18.0
+                     ]
+    }
+]

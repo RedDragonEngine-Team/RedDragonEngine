@@ -1,0 +1,62 @@
+[
+    {
+        "repetition":  1,
+        "process_peak_working_set_bytes":  513597440,
+        "process_gpu_dedicated_bytes_sampled_peak":  0,
+        "process_gpu_shared_bytes_sampled_peak":  465625088,
+        "benchmark":  {
+                          "avg_fps":  193.46532369616793,
+                          "camera_motion":  true,
+                          "cpu_active_avg_ms":  0.2971105999999992,
+                          "frame_avg_ms":  5.168884949999996,
+                          "frame_p95_ms":  5.8696,
+                          "frame_p99_ms":  7.0813999999999995,
+                          "gpu_timestamp_avg_ms":  4.436291402108776,
+                          "measured_frames":  2000,
+                          "one_percent_low_fps":  44.26830577446847,
+                          "scene":  "palermo_showcase_street",
+                          "tracked_device_local_bytes_peak":  3903424,
+                          "warmup_frames":  180
+                      }
+    },
+    {
+        "repetition":  2,
+        "process_peak_working_set_bytes":  513454080,
+        "process_gpu_dedicated_bytes_sampled_peak":  0,
+        "process_gpu_shared_bytes_sampled_peak":  465362944,
+        "benchmark":  {
+                          "avg_fps":  193.31614082678732,
+                          "camera_motion":  true,
+                          "cpu_active_avg_ms":  0.2963338499999993,
+                          "frame_avg_ms":  5.172873800000008,
+                          "frame_p95_ms":  6.2702,
+                          "frame_p99_ms":  8.1194,
+                          "gpu_timestamp_avg_ms":  4.472260489772284,
+                          "measured_frames":  2000,
+                          "one_percent_low_fps":  63.62480705777261,
+                          "scene":  "palermo_showcase_street",
+                          "tracked_device_local_bytes_peak":  3903424,
+                          "warmup_frames":  180
+                      }
+    },
+    {
+        "repetition":  3,
+        "process_peak_working_set_bytes":  519266304,
+        "process_gpu_dedicated_bytes_sampled_peak":  0,
+        "process_gpu_shared_bytes_sampled_peak":  466415616,
+        "benchmark":  {
+                          "avg_fps":  171.39493150051618,
+                          "camera_motion":  true,
+                          "cpu_active_avg_ms":  0.4082482999999996,
+                          "frame_avg_ms":  5.834478249999991,
+                          "frame_p95_ms":  7.8037,
+                          "frame_p99_ms":  12.026399999999999,
+                          "gpu_timestamp_avg_ms":  4.905674906274202,
+                          "measured_frames":  2000,
+                          "one_percent_low_fps":  39.39219420036603,
+                          "scene":  "palermo_showcase_street",
+                          "tracked_device_local_bytes_peak":  3903424,
+                          "warmup_frames":  180
+                      }
+    }
+]

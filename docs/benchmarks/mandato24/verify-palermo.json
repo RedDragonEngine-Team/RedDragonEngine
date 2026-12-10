@@ -1,0 +1,23 @@
+{
+    "abilities_verified":  5,
+    "blueprints_loaded":  3,
+    "crowd_250_active":  98,
+    "crowd_250_fleeing":  30,
+    "crowd_250_tick_ms":  0.1639,
+    "entities_loaded":  71,
+    "level":  "Palermo_LaNoce_VerticalSlice",
+    "levels_gained":  2,
+    "locked_target":  101,
+    "materials_stylized_anime":  17,
+    "materials_total":  83,
+    "minimap_markers":  16,
+    "project":  "MetallariVsTruzzi",
+    "roundtrip_entities_match":  true,
+    "rpg_level_after_quest":  3,
+    "scene_load_ms":  3.4783,
+    "status":  "VERIFIED",
+    "style_rank":  "SSS",
+    "ui_widgets_loaded":  7,
+    "vertical_slice_damage":  1027.824951171875,
+    "vertical_slice_hits":  10
+}

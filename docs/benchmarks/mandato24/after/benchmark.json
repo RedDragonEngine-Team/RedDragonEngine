@@ -1,0 +1,2372 @@
+[
+    {
+        "repetition":  1,
+        "process_peak_working_set_bytes":  513466368,
+        "process_gpu_dedicated_bytes_sampled_peak":  0,
+        "process_gpu_shared_bytes_sampled_peak":  463605760,
+        "benchmark":  {
+                          "anomalous_frames":  9,
+                          "anomaly_threshold_ms":  9.92,
+                          "avg_fps":  194.38260890676864,
+                          "camera_motion":  true,
+                          "cpu_active_avg_ms":  0.3125145000000004,
+                          "cpu_scopes_avg_ms":  {
+                                                    "vulkan.batch_update":  0.036007799999999875,
+                                                    "vulkan.gi_probes":  0.007921800000000043,
+                                                    "vulkan.render_frame":  5.141052649999997,
+                                                    "vulkan.shadow_record":  0.019848950000000126,
+                                                    "vulkan.world_extract":  0.001281949999999992
+                                                },
+                          "draw_calls_avg":  9.0,
+                          "frame_avg_ms":  5.144493149999999,
+                          "frame_p50_ms":  4.843,
+                          "frame_p95_ms":  6.3481,
+                          "frame_p99_ms":  8.196200000000001,
+                          "gpu_timestamp_avg_ms":  4.419570933766977,
+                          "measured_frames":  2000,
+                          "one_percent_low_fps":  65.35738397920589,
+                          "scene":  "palermo_showcase_street",
+                          "shadow_draw_calls":  111506,
+                          "shadow_tiles_drawn":  254,
+                          "slowest_frames":  [
+                                                 {
+                                                     "acquire_wait_ms":  0.0014,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 58.90 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.46300000000000807,
+                                                     "culled_entities":  97,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  58.1852,
+                                                     "fps":  16.976401104824184,
+                                                     "frame_index":  449,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.134270732398987,
+                                                     "gpu_wait_ms":  58.442299999999996,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2557,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  58.900800000000004,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.031099999999999996,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0009,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007999999999999999,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  58.905300000000004,
+                                                     "triangles":  5160,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0012,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 42.65 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  8.1969,
+                                                     "culled_entities":  120,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  34.1691,
+                                                     "fps":  23.444679933229555,
+                                                     "frame_index":  563,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.565416555206299,
+                                                     "gpu_wait_ms":  34.4567,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.28640000000000004,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  42.6489,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.039700000000000006,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0023,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0015,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  42.6536,
+                                                     "triangles":  4884,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0006,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 40.27 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.7369999999999948,
+                                                     "culled_entities":  95,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  39.2259,
+                                                     "fps":  24.829915081690423,
+                                                     "frame_index":  1936,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.501562390098572,
+                                                     "gpu_wait_ms":  39.537,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.3105,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  40.2677,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.1581,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0392,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0292,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0009,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  40.273999999999994,
+                                                     "triangles":  5184,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0015,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 12.01 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.8429999999999982,
+                                                     "culled_entities":  108,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  11.125200000000001,
+                                                     "fps":  83.2348387741173,
+                                                     "frame_index":  262,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.574010304996491,
+                                                     "gpu_wait_ms":  11.1712,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0445,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  12.008,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.1942,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0641,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0009,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  12.014199999999999,
+                                                     "triangles":  5028,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.001,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.84 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  1.8064000000000018,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  9.0222,
+                                                     "fps":  92.22880121004187,
+                                                     "frame_index":  239,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.601458220993042,
+                                                     "gpu_wait_ms":  9.0362,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.013,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.8383,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.399,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.2074,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0006,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.842600000000001,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0009,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.83 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  1.1076000000000015,
+                                                     "culled_entities":  106,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  9.4439,
+                                                     "fps":  92.28412436208599,
+                                                     "frame_index":  266,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.558124888717652,
+                                                     "gpu_wait_ms":  9.728499999999999,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2837,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.8322,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0597,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0013,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0012,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007999999999999999,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.8361,
+                                                     "triangles":  5052,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0025,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.72 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  1.1464000000000016,
+                                                     "culled_entities":  106,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  9.5404,
+                                                     "fps":  93.27053117567505,
+                                                     "frame_index":  486,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.4733332241210935,
+                                                     "gpu_wait_ms":  9.575099999999999,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0322,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.7185,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.7017,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.032499999999999994,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0019,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0005,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.7215,
+                                                     "triangles":  5052,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.001,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.36 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.31840000000000046,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  10.0196,
+                                                     "fps":  96.52323314221732,
+                                                     "frame_index":  241,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.75520821723938,
+                                                     "gpu_wait_ms":  10.0418,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0212,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.3561,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0347,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0006,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.3602,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0009,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.30 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  1.0997000000000003,
+                                                     "culled_entities":  98,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  9.1895,
+                                                     "fps":  97.0026190707149,
+                                                     "frame_index":  454,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.525624889511108,
+                                                     "gpu_wait_ms":  9.2093,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0189,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.3046,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0999,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0024,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0022,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.001,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.309000000000001,
+                                                     "triangles":  5148,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 }
+                                             ],
+                          "tracked_device_local_bytes_peak":  3903424,
+                          "triangles_avg":  5069.292,
+                          "waits_avg_ms":  {
+                                               "acquire":  0.0011521499999999872,
+                                               "fence":  4.811414049999999,
+                                               "present":  0.019412449999999956,
+                                               "upload":  0.0
+                                           },
+                          "warmup_frames":  180
+                      }
+    },
+    {
+        "repetition":  2,
+        "process_peak_working_set_bytes":  514023424,
+        "process_gpu_dedicated_bytes_sampled_peak":  0,
+        "process_gpu_shared_bytes_sampled_peak":  465895424,
+        "benchmark":  {
+                          "anomalous_frames":  9,
+                          "anomaly_threshold_ms":  9.92,
+                          "avg_fps":  196.46377387774064,
+                          "camera_motion":  true,
+                          "cpu_active_avg_ms":  0.28770174999999953,
+                          "cpu_scopes_avg_ms":  {
+                                                    "vulkan.batch_update":  0.03086904999999999,
+                                                    "vulkan.gi_probes":  0.006952950000000067,
+                                                    "vulkan.render_frame":  5.087105000000005,
+                                                    "vulkan.shadow_record":  0.018098150000000042,
+                                                    "vulkan.world_extract":  0.0012942499999999875
+                                                },
+                          "draw_calls_avg":  9.0,
+                          "frame_avg_ms":  5.089996899999996,
+                          "frame_p50_ms":  4.787999999999999,
+                          "frame_p95_ms":  6.275799999999999,
+                          "frame_p99_ms":  7.5992999999999995,
+                          "gpu_timestamp_avg_ms":  4.39946163738293,
+                          "measured_frames":  2000,
+                          "one_percent_low_fps":  61.96189962791879,
+                          "scene":  "palermo_showcase_street",
+                          "shadow_draw_calls":  111506,
+                          "shadow_tiles_drawn":  254,
+                          "slowest_frames":  [
+                                                 {
+                                                     "acquire_wait_ms":  0.0023,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 42.75 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.38700000000000045,
+                                                     "culled_entities":  106,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  42.1139,
+                                                     "fps":  23.391593996781317,
+                                                     "frame_index":  482,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.489166557067871,
+                                                     "gpu_wait_ms":  42.3634,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2472,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  42.7472,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0293,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0047,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0015,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0014,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  42.7504,
+                                                     "triangles":  5052,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0007,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 38.50 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  31.2516,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  6.977,
+                                                     "fps":  25.96883220758446,
+                                                     "frame_index":  1746,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.166301981616974,
+                                                     "gpu_wait_ms":  7.2561,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2784,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  38.504200000000004,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.028399999999999998,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0018,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.001,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0006,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  38.5077,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0007,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 36.26 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.40380000000000393,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  35.8416,
+                                                     "fps":  27.578903242175862,
+                                                     "frame_index":  1747,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.634062386863708,
+                                                     "gpu_wait_ms":  35.8558,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0135,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  36.256499999999996,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.1572,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0285,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007999999999999999,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  36.259600000000006,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0007999999999999999,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 32.56 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.3663999999999987,
+                                                     "culled_entities":  94,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  25.750000000000004,
+                                                     "fps":  30.707343661236585,
+                                                     "frame_index":  1154,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.59609363779068,
+                                                     "gpu_wait_ms":  32.1991,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  6.4483,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  32.5601,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.032100000000000004,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0013,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0009,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0006,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  32.5655,
+                                                     "triangles":  5196,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0012,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 31.32 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.37670000000000314,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  30.7088,
+                                                     "fps":  31.923485789260297,
+                                                     "frame_index":  1748,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.489843640384674,
+                                                     "gpu_wait_ms":  30.9482,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2382,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  31.3217,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0334,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0248,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.001,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0009,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  31.324900000000003,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0015,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 13.29 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  5.820200000000002,
+                                                     "culled_entities":  106,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  7.4346,
+                                                     "fps":  75.1941889930746,
+                                                     "frame_index":  2160,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.394895726036072,
+                                                     "gpu_wait_ms":  7.4787,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0426,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  13.2897,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0898,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0244,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0039,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.001,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  13.298900000000001,
+                                                     "triangles":  5052,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0007,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 12.57 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.7120000000000015,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  11.414599999999998,
+                                                     "fps":  79.51653944020356,
+                                                     "frame_index":  1755,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.296562395103455,
+                                                     "gpu_wait_ms":  11.863999999999999,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.4487,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  12.568299999999999,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0969,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0022,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0015,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  12.576,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0009,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.38 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  1.7068000000000012,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  8.6657,
+                                                     "fps":  96.31313325885118,
+                                                     "frame_index":  1749,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.639270720069885,
+                                                     "gpu_wait_ms":  8.675999999999998,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0094,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.3777,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0327,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0013,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.3828,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0012,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.02 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.9425999999999988,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  9.0677,
+                                                     "fps":  99.74863344372183,
+                                                     "frame_index":  237,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.6844790522994995,
+                                                     "gpu_wait_ms":  9.082600000000001,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.013699999999999999,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.0195,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0465,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0023,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0018,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.001,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.0252,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 }
+                                             ],
+                          "tracked_device_local_bytes_peak":  3903424,
+                          "triangles_avg":  5069.292,
+                          "waits_avg_ms":  {
+                                               "acquire":  0.0010649499999999883,
+                                               "fence":  4.780219400000003,
+                                               "present":  0.021010799999999975,
+                                               "upload":  0.0
+                                           },
+                          "warmup_frames":  180
+                      }
+    },
+    {
+        "repetition":  3,
+        "process_peak_working_set_bytes":  513949696,
+        "process_gpu_dedicated_bytes_sampled_peak":  0,
+        "process_gpu_shared_bytes_sampled_peak":  464388096,
+        "benchmark":  {
+                          "anomalous_frames":  18,
+                          "anomaly_threshold_ms":  9.92,
+                          "avg_fps":  194.89231103546078,
+                          "camera_motion":  true,
+                          "cpu_active_avg_ms":  0.3061333000000001,
+                          "cpu_scopes_avg_ms":  {
+                                                    "vulkan.batch_update":  0.03177825,
+                                                    "vulkan.gi_probes":  0.006956500000000046,
+                                                    "vulkan.render_frame":  5.127895049999999,
+                                                    "vulkan.shadow_record":  0.01848765000000002,
+                                                    "vulkan.world_extract":  0.001322949999999996
+                                                },
+                          "draw_calls_avg":  9.0,
+                          "frame_avg_ms":  5.13103874999999,
+                          "frame_p50_ms":  4.8049,
+                          "frame_p95_ms":  6.2193,
+                          "frame_p99_ms":  9.484,
+                          "gpu_timestamp_avg_ms":  4.3668311173462335,
+                          "measured_frames":  2000,
+                          "one_percent_low_fps":  50.2873924478394,
+                          "scene":  "palermo_showcase_street",
+                          "shadow_draw_calls":  111506,
+                          "shadow_tiles_drawn":  254,
+                          "slowest_frames":  [
+                                                 {
+                                                     "acquire_wait_ms":  0.001,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 47.06 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  40.857400000000005,
+                                                     "culled_entities":  117,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  5.9117999999999995,
+                                                     "fps":  21.245495954857567,
+                                                     "frame_index":  1347,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  7.422343568790436,
+                                                     "gpu_wait_ms":  6.211399999999999,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2986,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  47.0647,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.17,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.032499999999999994,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0012,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0005,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  47.0688,
+                                                     "triangles":  4920,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0015,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 43.25 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.4269999999999996,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  42.7716,
+                                                     "fps":  23.117378489279314,
+                                                     "frame_index":  616,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.529166556091309,
+                                                     "gpu_wait_ms":  42.8305,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0574,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  43.2545,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.1615,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.032,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.025400000000000002,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0025,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  43.2575,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0015,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 35.82 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.6069999999999993,
+                                                     "culled_entities":  94,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  34.976499999999994,
+                                                     "fps":  27.91362408164177,
+                                                     "frame_index":  356,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.040260318027497,
+                                                     "gpu_wait_ms":  35.2178,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2398,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  35.8204,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.29500000000000004,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.034,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0263,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0013,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  35.824799999999996,
+                                                     "triangles":  5196,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0022,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 27.61 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.9713999999999992,
+                                                     "culled_entities":  97,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  25.7984,
+                                                     "fps":  36.20643460755846,
+                                                     "frame_index":  1065,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.51005197322464,
+                                                     "gpu_wait_ms":  26.648,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.8474,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  27.613599999999998,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.2261,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0024,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  27.6194,
+                                                     "triangles":  5160,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0007999999999999999,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 26.52 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.3766999999999996,
+                                                     "culled_entities":  94,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  26.112,
+                                                     "fps":  37.70426284395714,
+                                                     "frame_index":  1099,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.584062388084412,
+                                                     "gpu_wait_ms":  26.1455,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0327,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  26.5185,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0365,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0036,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0013,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.001,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  26.522199999999998,
+                                                     "triangles":  5196,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0007,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 24.40 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.33910000000000196,
+                                                     "culled_entities":  106,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  23.7933,
+                                                     "fps":  40.97789652261571,
+                                                     "frame_index":  1399,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.0936978167228695,
+                                                     "gpu_wait_ms":  24.064299999999996,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2703,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  24.3972,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0314,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0012,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0005,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.00039999999999999996,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  24.403399999999998,
+                                                     "triangles":  5052,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0012,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 23.63 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.29879999999999995,
+                                                     "culled_entities":  106,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  23.3237,
+                                                     "fps":  42.30619531924255,
+                                                     "frame_index":  1400,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.10723948305893,
+                                                     "gpu_wait_ms":  23.3384,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0135,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  23.6343,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0323,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.024,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0015999999999999999,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0011,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  23.6372,
+                                                     "triangles":  5052,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0007999999999999999,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 19.93 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  7.931700000000001,
+                                                     "culled_entities":  106,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  11.962299999999999,
+                                                     "fps":  50.171586826948165,
+                                                     "frame_index":  1405,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.480468640613556,
+                                                     "gpu_wait_ms":  11.999899999999998,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0368,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  19.9285,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0298,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0014,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007999999999999999,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  19.9316,
+                                                     "triangles":  5052,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0009,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 17.28 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.32150000000000034,
+                                                     "culled_entities":  94,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  16.9453,
+                                                     "fps":  57.87070527028512,
+                                                     "frame_index":  1105,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.283020728767395,
+                                                     "gpu_wait_ms":  16.9584,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0122,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  17.276799999999998,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0496,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0023,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.001,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0005,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  17.2799,
+                                                     "triangles":  5196,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0013,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 16.09 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.8713999999999995,
+                                                     "culled_entities":  106,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  14.974,
+                                                     "fps":  62.144996706315176,
+                                                     "frame_index":  1402,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.469999890869141,
+                                                     "gpu_wait_ms":  15.22,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.24469999999999997,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  16.0872,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.3411,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.1066,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007999999999999999,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0005,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  16.0914,
+                                                     "triangles":  5052,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0007,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 15.20 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.4756999999999998,
+                                                     "culled_entities":  97,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  14.679300000000001,
+                                                     "fps":  65.78860804463099,
+                                                     "frame_index":  1074,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.452968641284943,
+                                                     "gpu_wait_ms":  14.7245,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0445,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  15.1973,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.047,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0022,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0012,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  15.2002,
+                                                     "triangles":  5160,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0011,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 14.23 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.30820000000000114,
+                                                     "culled_entities":  94,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  13.6108,
+                                                     "fps":  70.25925665706457,
+                                                     "frame_index":  1101,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.423801975330353,
+                                                     "gpu_wait_ms":  13.9248,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.3129,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  14.2289,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.029,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.002,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.001,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0007999999999999999,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  14.233,
+                                                     "triangles":  5196,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.001,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 13.68 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.5013000000000023,
+                                                     "culled_entities":  117,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  13.162199999999999,
+                                                     "fps":  73.08712716429255,
+                                                     "frame_index":  1348,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.800208216140747,
+                                                     "gpu_wait_ms":  13.180999999999997,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.0178,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  13.6781,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.1373,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.025599999999999998,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0024,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0014,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  13.6823,
+                                                     "triangles":  4920,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0012,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 11.80 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.4665999999999997,
+                                                     "culled_entities":  111,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  11.0759,
+                                                     "fps":  84.69551960701278,
+                                                     "frame_index":  617,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  6.658749837432861,
+                                                     "gpu_wait_ms":  11.3404,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2633,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  11.802200000000001,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.043000000000000003,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0018,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0009,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0009,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  11.807,
+                                                     "triangles":  4992,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.00005208333206176758,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0011,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.73 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.3800000000000008,
+                                                     "culled_entities":  94,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  10.1308,
+                                                     "fps":  93.10553512406312,
+                                                     "frame_index":  1100,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.536093639255523,
+                                                     "gpu_wait_ms":  10.3605,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.2286,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.732000000000001,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0297,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0235,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0047,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0013,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.7405,
+                                                     "triangles":  5196,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 },
+                                                 {
+                                                     "acquire_wait_ms":  0.0015,
+                                                     "active_particles":  0,
+                                                     "bottlenecks":  [
+                                                                         "vulkan.render_frame [Render] took 10.42 ms (1 calls)"
+                                                                     ],
+                                                     "cpu_active_ms":  0.6028999999999982,
+                                                     "culled_entities":  97,
+                                                     "draw_calls":  9,
+                                                     "entity_count":  0,
+                                                     "fence_wait_ms":  9.689000000000002,
+                                                     "fps":  95.91314105945656,
+                                                     "frame_index":  1067,
+                                                     "frame_limiter_sleep_ms":  0.0,
+                                                     "gpu_frame_ms":  4.480051973957062,
+                                                     "gpu_wait_ms":  9.823200000000002,
+                                                     "physics_bodies":  0,
+                                                     "present_wait_ms":  0.1327,
+                                                     "scopes":  [
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  10.4216,
+                                                                        "name":  "vulkan.render_frame"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.1571,
+                                                                        "name":  "vulkan.shadow_record"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.030800000000000004,
+                                                                        "name":  "vulkan.batch_update"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0006,
+                                                                        "name":  "vulkan.gi_probes"
+                                                                    },
+                                                                    {
+                                                                        "calls":  1,
+                                                                        "category":  "Render",
+                                                                        "duration_ms":  0.0006,
+                                                                        "name":  "vulkan.world_extract"
+                                                                    }
+                                                                ],
+                                                     "sim_dt_ms":  0.0,
+                                                     "state_binds":  11,
+                                                     "total_frame_ms":  10.4261,
+                                                     "triangles":  5160,
+                                                     "ui_geometry_upload":  {
+                                                                                "allocations":  0,
+                                                                                "bytes_avoided":  0,
+                                                                                "copies":  0,
+                                                                                "index_bytes":  0,
+                                                                                "vertex_bytes":  0
+                                                                            },
+                                                     "ui_gpu_ms":  0.0,
+                                                     "upload_wait_ms":  0.0,
+                                                     "vram_allocated_mb":  3.72259521484375,
+                                                     "vram_device_local_mb":  3.72259521484375
+                                                 }
+                                             ],
+                          "tracked_device_local_bytes_peak":  3903424,
+                          "triangles_avg":  5069.292,
+                          "waits_avg_ms":  {
+                                               "acquire":  0.0011424999999999873,
+                                               "fence":  4.804651700000004,
+                                               "present":  0.019111249999999958,
+                                               "upload":  0.0
+                                           },
+                          "warmup_frames":  180
+                      }
+    }
+]
