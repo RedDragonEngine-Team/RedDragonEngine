@@ -1,0 +1,119 @@
+{
+  "benchmark": {
+    "avg_fps": 176.78889456008034,
+    "camera_motion": true,
+    "cpu_active_avg_ms": 0.4875649999999994,
+    "frame_avg_ms": 5.656463899999996,
+    "frame_p95_ms": 7.9232000000000005,
+    "frame_p99_ms": 14.1024,
+    "gpu_timestamp_avg_ms": 4.542370045352287,
+    "measured_frames": 2000,
+    "one_percent_low_fps": 39.23945307265519,
+    "scene": "palermo_showcase_street",
+    "tracked_device_local_bytes_peak": 3903424,
+    "warmup_frames": 180
+  },
+  "gpu": {
+    "detected_vulkan": true,
+    "device_name": "Intel(R) Iris(R) Xe Graphics",
+    "device_type": "IntegratedGPU",
+    "driver_version_raw": 1661872,
+    "max_image_dimension_2d": 16384,
+    "recommended_profile": "Low",
+    "supports_acceleration_structure": false,
+    "supports_buffer_device_address": true,
+    "supports_compute_queue": true,
+    "supports_deferred_host_ops": false,
+    "supports_dlss_frame_gen_hw": false,
+    "supports_dlss_sr_capable_hw": false,
+    "supports_mesh_shader": false,
+    "supports_ray_query": false,
+    "supports_ray_tracing_pipeline": false,
+    "timestamp_period_ns": 52.08333206176758,
+    "vendor_id": 32902,
+    "vendor_name": "Intel",
+    "vram_mb": 8055,
+    "vulkan_api_version": "1.4.323"
+  },
+  "hardware_rt_enabled": false,
+  "internal_resolution": [
+    960,
+    540
+  ],
+  "lighting_profile": "NeutralPbrStudio",
+  "output_resolution": [
+    960,
+    540
+  ],
+  "palermo_project": null,
+  "present_mode": "IMMEDIATE",
+  "render_path": "Raster",
+  "renderer_gpu": "Intel(R) Iris(R) Xe Graphics",
+  "scenes": [
+    {
+      "exposure": 1.0,
+      "file": "survival_horror_corridor.png",
+      "position": [
+        0.0,
+        1.649999976158142,
+        8.199999809265137
+      ],
+      "target": [
+        0.0,
+        1.350000023841858,
+        -4.0
+      ],
+      "world": "1. Survival Horror Corridor"
+    },
+    {
+      "exposure": 1.0,
+      "file": "pbr_material_studio.png",
+      "position": [
+        0.0,
+        2.3499999046325684,
+        7.599999904632568
+      ],
+      "target": [
+        0.0,
+        2.049999952316284,
+        -0.5
+      ],
+      "world": "11. Material Laboratory (Roughness x Metallic)"
+    },
+    {
+      "exposure": 1.0,
+      "file": "cornell_box.png",
+      "position": [
+        0.0,
+        1.9500000476837158,
+        5.0
+      ],
+      "target": [
+        0.0,
+        1.850000023841858,
+        -0.5
+      ],
+      "world": "14. Path Tracing Laboratory (Cornell Box)"
+    },
+    {
+      "exposure": 1.0,
+      "file": "palermo_showcase_street.png",
+      "position": [
+        0.0,
+        2.799999952316284,
+        13.5
+      ],
+      "target": [
+        0.0,
+        2.4000000953674316,
+        -4.0
+      ],
+      "world": "4. Mediterranean Urban Street"
+    }
+  ],
+  "textured_materials": {
+    "requested_materials": 20,
+    "unresolved_texture_paths": 0,
+    "uploaded_materials": 20
+  }
+}

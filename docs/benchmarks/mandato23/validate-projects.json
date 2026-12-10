@@ -1,0 +1,67 @@
+{
+  "independent_projects_verified": 7,
+  "projects": [
+    {
+      "blueprint_ticks": 60.0,
+      "elapsed_ms": 281.4215,
+      "entities": 2,
+      "genre": "Third-Person Action",
+      "hero_distance_traveled_m": 4.548436164855957,
+      "project": "Val_ThirdPersonAction"
+    },
+    {
+      "camera_mode": "FirstPerson",
+      "elapsed_ms": 76.3808,
+      "genre": "First-Person",
+      "hitscan_hit_z": -7.800000190734863,
+      "hud_widgets": 1,
+      "project": "Val_FirstPersonArena"
+    },
+    {
+      "camera_sockets": 6,
+      "distance_driven_m": 45.132904052734375,
+      "elapsed_ms": 39.075199999999995,
+      "final_speed_kmh": 93.3720474243164,
+      "genre": "Driving Simulator",
+      "project": "Val_DrivingSimulator"
+    },
+    {
+      "anim_cues": 1,
+      "audio_cues": 1,
+      "camera_cues": 1,
+      "damage_cues": 1,
+      "elapsed_ms": 5.6574,
+      "fracture_cues": 1,
+      "genre": "Physics Sandbox",
+      "project": "Val_PhysicsSandbox",
+      "vfx_cues": 1
+    },
+    {
+      "elapsed_ms": 5.3425,
+      "genre": "Urban Scene",
+      "project": "Val_UrbanGeoScene",
+      "registered_meshes": 6,
+      "spawned_urban_actors": 3,
+      "streamed_cells_dispatched": 4
+    },
+    {
+      "active_particles": 269,
+      "compiled_spirv_words": 519,
+      "elapsed_ms": 9.243599999999999,
+      "genre": "VFX Scene",
+      "project": "Val_VfxShowcaseScene"
+    },
+    {
+      "active_hooks": 0,
+      "active_optional_plugins": 0,
+      "elapsed_ms": 32.8353,
+      "exported_bundle_verified": true,
+      "exported_entities": 1,
+      "genre": "Minimal (Zero Optional Plugins)",
+      "project": "Val_MinimalZeroPlugin"
+    }
+  ],
+  "status": "ALL_VERIFIED",
+  "total_validation_ms": 651.3046999999999,
+  "user_projects_verified": []
+}
