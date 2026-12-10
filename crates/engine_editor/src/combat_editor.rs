@@ -1095,10 +1095,56 @@ impl CombatEditorState {
                                     );
                                 }
                             });
+                        egui::ComboBox::from_id_salt(format!("bm_{}", m.name))
+                            .selected_text(format!("{:?}", m.blend_mode))
+                            .show_ui(ui, |ui| {
+                                for bm in [
+                                    engine_core::material::MaterialBlendMode::Opaque,
+                                    engine_core::material::MaterialBlendMode::Masked,
+                                    engine_core::material::MaterialBlendMode::Translucent,
+                                    engine_core::material::MaterialBlendMode::Additive,
+                                ] {
+                                    ui.selectable_value(&mut m.blend_mode, bm, format!("{bm:?}"));
+                                }
+                            });
+                    });
+                    // Mandato 26-B §10-§11: One-click generic Character / Surface presets
+                    ui.horizontal_wrapped(|ui| {
+                        ui.small("Preset:");
+                        if ui.small_button("Skin").clicked() {
+                            m.shading_model = MaterialShadingModel::Subsurface;
+                            m.roughness = 0.72;
+                            m.metallic = 0.0;
+                        }
+                        if ui.small_button("Anime").clicked() {
+                            m.shading_model = MaterialShadingModel::StylizedAnime;
+                            m.roughness = 0.65;
+                            m.metallic = 0.0;
+                        }
+                        if ui.small_button("ClearCoat").clicked() {
+                            m.shading_model = MaterialShadingModel::ClearCoat;
+                            m.roughness = 0.14;
+                            m.metallic = 0.65;
+                        }
+                        if ui.small_button("Cloth").clicked() {
+                            m.shading_model = MaterialShadingModel::DefaultLit;
+                            m.roughness = 0.88;
+                            m.metallic = 0.0;
+                        }
                     });
                     ui.add(egui::Slider::new(&mut m.roughness, 0.04..=1.0).text("Roughness"));
                     ui.add(egui::Slider::new(&mut m.metallic, 0.0..=1.0).text("Metallic"));
                     ui.add(egui::Slider::new(&mut m.ambient_occlusion, 0.1..=1.0).text("Ambient Occlusion"));
+                    ui.horizontal(|ui| {
+                        ui.label("Emissive:");
+                        ui.color_edit_button_rgb(&mut m.emissive);
+                        ui.add(egui::Slider::new(&mut m.emissive_strength, 0.0..=12.0).text("HDR Strength"));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Slider::new(&mut m.opacity, 0.0..=1.0).text("Opacity"));
+                        ui.add(egui::Slider::new(&mut m.alpha_cutoff, 0.0..=1.0).text("Alpha Cutoff"));
+                        ui.checkbox(&mut m.double_sided, "Double-Sided");
+                    });
                 });
             }
         });
