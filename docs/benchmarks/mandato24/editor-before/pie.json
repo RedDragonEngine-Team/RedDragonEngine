@@ -1,0 +1,675 @@
+{
+    "cpu_scopes_avg_ms":  [
+                              {
+                                  "average_ms":  47.375252777777774,
+                                  "name":  "vulkan.render_frame"
+                              },
+                              {
+                                  "average_ms":  0.49016527777777785,
+                                  "name":  "vulkan.ui_geometry_upload"
+                              },
+                              {
+                                  "average_ms":  0.26860972222222224,
+                                  "name":  "physics.step"
+                              }
+                          ],
+    "mean_gpu_ms":  67.3445664982066,
+    "mean_fence_wait_ms":  41.929709722222221,
+    "peak_process_working_set_bytes":  1084456960,
+    "level":  "Palermo_LaNoce_VerticalSlice",
+    "p99_ms":  103.40920000000001,
+    "mean_cpu_active_ms":  23.488126388888887,
+    "mean_frame_ms":  68.975372222222219,
+    "mean_acquire_wait_ms":  0.015416666666666665,
+    "slowest_frames":  [
+                           {
+                               "acquire_wait_ms":  0.022699999999999998,
+                               "active_particles":  4,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 53.73 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  20.020300000000013,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  49.014799999999994,
+                               "fps":  13.775888338159485,
+                               "frame_index":  307,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  71.40135242346955,
+                               "gpu_wait_ms":  52.570299999999996,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.016900000000000002,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  53.7273,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.4439,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.3792,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  72.59060000000001,
+                               "triangles":  2489786,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  703936,
+                                                          "copies":  13,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  152320
+                                                      },
+                               "ui_gpu_ms":  0.5972395687522888,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0051,
+                               "active_particles":  72,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 4.53 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  69.1019,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  0.0057,
+                               "fps":  13.766311358170514,
+                               "frame_index":  296,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  70.03432120684433,
+                               "gpu_wait_ms":  3.5391999999999992,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0125,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  4.5306,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2997,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.2349,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  72.6411,
+                               "triangles":  2489922,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  483584,
+                                                          "copies":  3,
+                                                          "index_bytes":  151612,
+                                                          "vertex_bytes":  221060
+                                                      },
+                               "ui_gpu_ms":  0.2731249933319092,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.021500000000000002,
+                               "active_particles":  44,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 41.72 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  34.06629999999999,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  35.8581,
+                               "fps":  13.61062717770035,
+                               "frame_index":  303,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  79.86952930006028,
+                               "gpu_wait_ms":  39.4057,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0102,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  41.7229,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5477000000000001,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.34909999999999997,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  73.472,
+                               "triangles":  2489866,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  703936,
+                                                          "copies":  13,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  152320
+                                                      },
+                               "ui_gpu_ms":  0.24307291073226928,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.018099999999999998,
+                               "active_particles":  72,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 47.66 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  29.04370000000001,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  41.0213,
+                               "fps":  13.581771090113692,
+                               "frame_index":  299,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  74.82301900659942,
+                               "gpu_wait_ms":  44.584399999999995,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0291,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  47.6609,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5511,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.3137,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  73.6281,
+                               "triangles":  2489922,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  703936,
+                                                          "copies":  13,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  152320
+                                                      },
+                               "ui_gpu_ms":  0.25036457722091676,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0201,
+                               "active_particles":  15,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 54.70 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  20.823800000000013,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  49.274499999999996,
+                               "fps":  13.574543929260335,
+                               "frame_index":  306,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  69.70807121480942,
+                               "gpu_wait_ms":  52.8435,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.033,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  54.7013,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.6679,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2172,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  73.66730000000001,
+                               "triangles":  2489808,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  348928,
+                                                          "copies":  13,
+                                                          "index_bytes":  343308,
+                                                          "vertex_bytes":  163912
+                                                      },
+                               "ui_gpu_ms":  0.22078124460983276,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0204,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 41.78 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  35.0259,
+                               "culled_entities":  63,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  36.292899999999996,
+                               "fps":  13.349780262616877,
+                               "frame_index":  310,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  69.53682121899033,
+                               "gpu_wait_ms":  39.8817,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.052500000000000005,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  41.7836,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5254,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.313,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  74.9076,
+                               "triangles":  2489778,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  355328,
+                                                          "copies":  16,
+                                                          "index_bytes":  343356,
+                                                          "vertex_bytes":  157572
+                                                      },
+                               "ui_gpu_ms":  0.2107812448539734,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0055,
+                               "active_particles":  72,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 5.11 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  71.7468,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  0.0061,
+                               "fps":  13.282029281561755,
+                               "frame_index":  295,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  72.73312322428895,
+                               "gpu_wait_ms":  3.5428999999999995,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.015400000000000002,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  5.1065,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.3156,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.28400000000000003,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  75.2897,
+                               "triangles":  2489922,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  484352,
+                                                          "copies":  5,
+                                                          "index_bytes":  150940,
+                                                          "vertex_bytes":  221380
+                                                      },
+                               "ui_gpu_ms":  0.22901041107559203,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0049,
+                               "active_particles":  53,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 56.47 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  43.244,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  32.3459,
+                               "fps":  12.638981399211074,
+                               "frame_index":  302,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  70.8815607694931,
+                               "gpu_wait_ms":  35.8763,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0096,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  56.4657,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.7414999999999999,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.33359999999999995,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  79.1203,
+                               "triangles":  2489884,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  703936,
+                                                          "copies":  13,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  152320
+                                                      },
+                               "ui_gpu_ms":  0.2245833278503418,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0144,
+                               "active_particles":  72,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 65.33 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  19.336099999999988,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  56.6556,
+                               "fps":  12.57336558820719,
+                               "frame_index":  298,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  67.69567543060684,
+                               "gpu_wait_ms":  60.197100000000006,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0112,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  65.3331,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5846,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2115,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  79.5332,
+                               "triangles":  2489922,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  703936,
+                                                          "copies":  13,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  152320
+                                                      },
+                               "ui_gpu_ms":  0.21531249474334715,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0063,
+                               "active_particles":  62,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 4.01 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  77.00460000000001,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  0.0072,
+                               "fps":  12.415127087448429,
+                               "frame_index":  301,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  72.7973419727211,
+                               "gpu_wait_ms":  3.5422999999999996,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0129,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  4.0069,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.3042,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.26630000000000004,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  80.54690000000001,
+                               "triangles":  2489902,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  703936,
+                                                          "copies":  13,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  152320
+                                                      },
+                               "ui_gpu_ms":  0.27296874333572385,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0058000000000000005,
+                               "active_particles":  72,
+                               "bottlenecks":  [
+
+                                               ],
+                               "cpu_active_ms":  87.1232,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  0.0039,
+                               "fps":  11.024653329776045,
+                               "frame_index":  294,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  68.31182124889756,
+                               "gpu_wait_ms":  3.5825999999999993,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.057,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  2.9428,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.2208,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.12210000000000001,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  90.7058,
+                               "triangles":  2489922,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  483584,
+                                                          "copies":  3,
+                                                          "index_bytes":  152908,
+                                                          "vertex_bytes":  222940
+                                                      },
+                               "ui_gpu_ms":  0.19343749527740478,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0205,
+                               "active_particles":  68,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 81.29 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  24.511899999999997,
+                               "culled_entities":  63,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  75.30290000000001,
+                               "fps":  9.670319468673966,
+                               "frame_index":  300,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  73.17437321351623,
+                               "gpu_wait_ms":  78.89730000000002,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.058,
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  81.2856,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.6808,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2673,
+                                                  "name":  "physics.step"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  103.40920000000001,
+                               "triangles":  2489914,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  703936,
+                                                          "copies":  13,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  152320
+                                                      },
+                               "ui_gpu_ms":  0.24442707736587524,
+                               "upload_wait_ms":  3.5158999999999994,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           }
+                       ],
+    "sample_count":  72
+}

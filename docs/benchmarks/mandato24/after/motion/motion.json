@@ -1,0 +1,11 @@
+{
+  "animated_meshes": 2,
+  "animation": "ZombieWalk.glb",
+  "capture_stride": 6,
+  "frames": 12,
+  "particle_system": "NS_Impact_MetalSparks",
+  "peak_particles": 115,
+  "sample_rate_hz": 60,
+  "scene": "survival_horror_corridor",
+  "ui": "egui HUD"
+}
