@@ -39,3 +39,15 @@ Cinque coppie alternate sullo stesso percorso, con un nuovo processo per esecuzi
 | GPU media | 4,566 ms | 4,579 ms |
 
 Il tempo GPU medio è vicino tra le due serie. Questo confronto precede le ottimizzazioni geometriche. Le mediane del candidato restano fuori dai tre obiettivi iniziali. [Baseline](benchmarks/mandato25/before.json) · [Candidato](benchmarks/mandato25/after.json)
+
+### Baseline Palermo La Noce
+
+Il commit locale `b8a8d6c` introduce la diagnostica. Il flight recorder della build Release ha acquisito i timestamp dal progetto reale sul portatile. È stata eseguita una cattura per modalità.
+
+| Modalità | Frame | GPU media | Ombre | Geometria | Triangoli medi della scena |
+|---|---:|---:|---:|---:|---:|
+| Editor idle | 81 | 59,95 ms | 40,77 ms | 18,77 ms | 2.658.720 |
+| Camera in movimento | 82 | 61,91 ms | 40,63 ms | 20,89 ms | 2.478.026 |
+| Play In Editor | 68 | 71,33 ms | 38,90 ms | 31,62 ms | 2.496.059 |
+
+Le ombre occupano il 68% del frame GPU in idle. Il numero di triangoli della tabella si riferisce ai disegni di scena e non comprende le ripetizioni per luce. [Cattura idle](benchmarks/mandato25/palermo-before/idle.json) · [Camera](benchmarks/mandato25/palermo-before/camera.json) · [Play In Editor](benchmarks/mandato25/palermo-before/pie.json) · [Immagine](benchmarks/mandato25/palermo-before/pie.png)
