@@ -1,0 +1,572 @@
+[
+    {
+        "variant":  "before",
+        "pair":  1,
+        "mode":  "idle",
+        "frames":  78,
+        "frame_ms":  62.300055128205152,
+        "p99_ms":  93.57690000000001,
+        "gpu_ms":  61.901503563519128,
+        "gpu_pass_ms":  {
+                            "geometry":  19.667922196108162,
+                            "shadows":  41.843857151498348,
+                            "particles":  9.3482903700608487E-06,
+                            "setup_culling":  0.020077456774784973,
+                            "sky":  0.17514622969832785
+                        },
+        "triangles":  2658720,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1093820416
+    },
+    {
+        "variant":  "before",
+        "pair":  1,
+        "mode":  "camera",
+        "frames":  77,
+        "frame_ms":  68.76248441558441,
+        "p99_ms":  155.98680000000002,
+        "gpu_ms":  69.107051207837713,
+        "gpu_pass_ms":  {
+                            "geometry":  25.339097730936775,
+                            "shadows":  43.324193341631059,
+                            "particles":  0.00098079001934497424,
+                            "setup_culling":  0.019436552555777815,
+                            "sky":  0.20223416714056436
+                        },
+        "triangles":  2493341.987012987,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1093820416
+    },
+    {
+        "variant":  "before",
+        "pair":  1,
+        "mode":  "pie",
+        "frames":  67,
+        "frame_ms":  73.945271641791052,
+        "p99_ms":  80.5615,
+        "gpu_ms":  73.2046460672548,
+        "gpu_pass_ms":  {
+                            "geometry":  31.722885575017965,
+                            "shadows":  40.7880672566851,
+                            "particles":  0.0844690588830407,
+                            "setup_culling":  0.01884328312204845,
+                            "sky":  0.27459187762445481
+                        },
+        "triangles":  2490408.7462686566,
+        "draw_calls":  48.552238805970148,
+        "peak_working_set_bytes":  1093820416
+    },
+    {
+        "variant":  "after",
+        "pair":  1,
+        "mode":  "idle",
+        "frames":  134,
+        "frame_ms":  35.961479104477618,
+        "p99_ms":  103.4177,
+        "gpu_ms":  32.06774680727014,
+        "gpu_pass_ms":  {
+                            "geometry":  21.370036403021849,
+                            "shadows":  10.329722229152798,
+                            "particles":  2.0988805457727231E-05,
+                            "setup_culling":  0.018182524431712591,
+                            "sky":  0.17313393544971398
+                        },
+        "triangles":  2658300.8955223882,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1079529472
+    },
+    {
+        "variant":  "after",
+        "pair":  1,
+        "mode":  "camera",
+        "frames":  140,
+        "frame_ms":  35.815830714285717,
+        "p99_ms":  72.1777,
+        "gpu_ms":  34.35091024766421,
+        "gpu_pass_ms":  {
+                            "geometry":  22.854628162263754,
+                            "shadows":  11.156099057991428,
+                            "particles":  0.0008776041452407833,
+                            "setup_culling":  0.017943451942879812,
+                            "sky":  0.16825371613033832
+                        },
+        "triangles":  2467207.3357142857,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1079529472
+    },
+    {
+        "variant":  "after",
+        "pair":  1,
+        "mode":  "pie",
+        "frames":  131,
+        "frame_ms":  37.518038931297717,
+        "p99_ms":  53.6783,
+        "gpu_ms":  36.429361387964967,
+        "gpu_pass_ms":  {
+                            "geometry":  24.970136158825358,
+                            "shadows":  10.989585052946401,
+                            "particles":  0.02307609676486299,
+                            "setup_culling":  0.01719664398219568,
+                            "sky":  0.20086791812398783
+                        },
+        "triangles":  2486225.6793893129,
+        "draw_calls":  48.6793893129771,
+        "peak_working_set_bytes":  1079529472
+    },
+    {
+        "variant":  "after",
+        "pair":  2,
+        "mode":  "idle",
+        "frames":  148,
+        "frame_ms":  32.683860135135127,
+        "p99_ms":  69.7507,
+        "gpu_ms":  31.398670052687638,
+        "gpu_pass_ms":  {
+                            "geometry":  20.400710369052902,
+                            "shadows":  10.639191744758607,
+                            "particles":  9.50168895721435E-06,
+                            "setup_culling":  0.019809261903762813,
+                            "sky":  0.18050816000747677
+                        },
+        "triangles":  2658228.9729729728,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1081663488
+    },
+    {
+        "variant":  "after",
+        "pair":  2,
+        "mode":  "camera",
+        "frames":  148,
+        "frame_ms":  34.806927027027022,
+        "p99_ms":  60.775000000000006,
+        "gpu_ms":  33.778707649423588,
+        "gpu_pass_ms":  {
+                            "geometry":  22.248273316626548,
+                            "shadows":  11.170943209816933,
+                            "particles":  0.00083298139858245784,
+                            "setup_culling":  0.019221564846038812,
+                            "sky":  0.18221001807403561
+                        },
+        "triangles":  2468463.0810810812,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1081663488
+    },
+    {
+        "variant":  "after",
+        "pair":  2,
+        "mode":  "pie",
+        "frames":  132,
+        "frame_ms":  36.882121969696996,
+        "p99_ms":  40.754400000000004,
+        "gpu_ms":  36.064779343628388,
+        "gpu_pass_ms":  {
+                            "geometry":  24.356432880739305,
+                            "shadows":  11.220237257634071,
+                            "particles":  0.023300188825087116,
+                            "setup_culling":  0.018550346769332888,
+                            "sky":  0.22370225148296358
+                        },
+        "triangles":  2485942.4696969697,
+        "draw_calls":  48.689393939393938,
+        "peak_working_set_bytes":  1081663488
+    },
+    {
+        "variant":  "before",
+        "pair":  2,
+        "mode":  "idle",
+        "frames":  79,
+        "frame_ms":  61.537170886075948,
+        "p99_ms":  160.16320000000002,
+        "gpu_ms":  59.518800630237592,
+        "gpu_pass_ms":  {
+                            "geometry":  18.979531445915224,
+                            "shadows":  40.170818507663739,
+                            "particles":  6.5928268432617186E-06,
+                            "setup_culling":  0.01868209342575073,
+                            "sky":  0.17191191563415525
+                        },
+        "triangles":  2658723.9493670887,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1070202880
+    },
+    {
+        "variant":  "before",
+        "pair":  2,
+        "mode":  "camera",
+        "frames":  78,
+        "frame_ms":  67.173334615384618,
+        "p99_ms":  155.1412,
+        "gpu_ms":  64.211141594738308,
+        "gpu_pass_ms":  {
+                            "geometry":  20.809946740876278,
+                            "shadows":  43.049301833607011,
+                            "particles":  0.000894097200393677,
+                            "setup_culling":  0.018046206824376035,
+                            "sky":  0.1656530408275311
+                        },
+        "triangles":  2471010.576923077,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1070202880
+    },
+    {
+        "variant":  "before",
+        "pair":  2,
+        "mode":  "pie",
+        "frames":  57,
+        "frame_ms":  84.964175438596484,
+        "p99_ms":  182.5019,
+        "gpu_ms":  72.09148672679602,
+        "gpu_pass_ms":  {
+                            "geometry":  26.106628565847494,
+                            "shadows":  45.314744873215119,
+                            "particles":  0.085148024236980244,
+                            "setup_culling":  0.01787280658119603,
+                            "sky":  0.19918676414288969
+                        },
+        "triangles":  2486554.9122807016,
+        "draw_calls":  48.526315789473685,
+        "peak_working_set_bytes":  1070202880
+    },
+    {
+        "variant":  "before",
+        "pair":  3,
+        "mode":  "idle",
+        "frames":  71,
+        "frame_ms":  69.184445070422512,
+        "p99_ms":  155.7184,
+        "gpu_ms":  62.082535896284881,
+        "gpu_pass_ms":  {
+                            "geometry":  19.832828887865784,
+                            "shadows":  41.88140962891309,
+                            "particles":  2.7875586173903765E-05,
+                            "setup_culling":  0.018430897437350848,
+                            "sky":  0.17251173287748947
+                        },
+        "triangles":  2658727.0985915493,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1076027392
+    },
+    {
+        "variant":  "before",
+        "pair":  3,
+        "mode":  "camera",
+        "frames":  79,
+        "frame_ms":  65.8716417721519,
+        "p99_ms":  150.9579,
+        "gpu_ms":  62.817953371421808,
+        "gpu_pass_ms":  {
+                            "geometry":  20.752807378360746,
+                            "shadows":  41.718683712490062,
+                            "particles":  0.00081091770172119144,
+                            "setup_culling":  0.019030853965759272,
+                            "sky":  0.15962222711563104
+                        },
+        "triangles":  2472025.9620253164,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1076027392
+    },
+    {
+        "variant":  "before",
+        "pair":  3,
+        "mode":  "pie",
+        "frames":  74,
+        "frame_ms":  66.370272972972955,
+        "p99_ms":  94.9817,
+        "gpu_ms":  65.277879881526957,
+        "gpu_pass_ms":  {
+                            "geometry":  23.448446077302936,
+                            "shadows":  41.344212813817968,
+                            "particles":  0.060698196716308613,
+                            "setup_culling":  0.018700731525421139,
+                            "sky":  0.18858670710754397
+                        },
+        "triangles":  2484790.9189189188,
+        "draw_calls":  48.608108108108105,
+        "peak_working_set_bytes":  1076027392
+    },
+    {
+        "variant":  "after",
+        "pair":  3,
+        "mode":  "idle",
+        "frames":  137,
+        "frame_ms":  35.4464905109489,
+        "p99_ms":  104.2871,
+        "gpu_ms":  31.544968055893229,
+        "gpu_pass_ms":  {
+                            "geometry":  20.098563225857422,
+                            "shadows":  11.084802040810471,
+                            "particles":  1.0264598289545431E-05,
+                            "setup_culling":  0.018432937506181482,
+                            "sky":  0.17627432659667083
+                        },
+        "triangles":  2658253.1386861312,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1075511296
+    },
+    {
+        "variant":  "after",
+        "pair":  3,
+        "mode":  "camera",
+        "frames":  139,
+        "frame_ms":  36.628563309352529,
+        "p99_ms":  92.089,
+        "gpu_ms":  33.393856348988869,
+        "gpu_pass_ms":  {
+                            "geometry":  21.586757191804494,
+                            "shadows":  11.456765307823787,
+                            "particles":  0.0010334232361608271,
+                            "setup_culling":  0.017281924038509668,
+                            "sky":  0.16429443543734656
+                        },
+        "triangles":  2466546.705035971,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1075511296
+    },
+    {
+        "variant":  "after",
+        "pair":  3,
+        "mode":  "pie",
+        "frames":  119,
+        "frame_ms":  40.740256302521018,
+        "p99_ms":  106.2278,
+        "gpu_ms":  36.531026331518561,
+        "gpu_pass_ms":  {
+                            "geometry":  24.409534593139714,
+                            "shadows":  11.627327272152106,
+                            "particles":  0.023494834860569289,
+                            "setup_culling":  0.017165178152356832,
+                            "sky":  0.22003632165883177
+                        },
+        "triangles":  2487248.8571428573,
+        "draw_calls":  48.663865546218489,
+        "peak_working_set_bytes":  1075511296
+    },
+    {
+        "variant":  "after",
+        "pair":  4,
+        "mode":  "idle",
+        "frames":  109,
+        "frame_ms":  44.323575229357814,
+        "p99_ms":  167.0771,
+        "gpu_ms":  32.428775488862868,
+        "gpu_pass_ms":  {
+                            "geometry":  21.612143967772589,
+                            "shadows":  10.457787397588113,
+                            "particles":  4.5871558513116386E-05,
+                            "setup_culling":  0.017104357380578278,
+                            "sky":  0.17627866542109213
+                        },
+        "triangles":  2658506.2018348626,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1069166592
+    },
+    {
+        "variant":  "after",
+        "pair":  4,
+        "mode":  "camera",
+        "frames":  133,
+        "frame_ms":  36.562938345864687,
+        "p99_ms":  83.90549999999999,
+        "gpu_ms":  33.674078125247348,
+        "gpu_pass_ms":  {
+                            "geometry":  22.42486748196648,
+                            "shadows":  10.876279496370595,
+                            "particles":  0.0011853853094057926,
+                            "setup_culling":  0.016652176911748442,
+                            "sky":  0.18034813156188151
+                        },
+        "triangles":  2468206.4135338347,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1069166592
+    },
+    {
+        "variant":  "after",
+        "pair":  4,
+        "mode":  "pie",
+        "frames":  137,
+        "frame_ms":  35.387674452554727,
+        "p99_ms":  40.2972,
+        "gpu_ms":  34.971407297057439,
+        "gpu_pass_ms":  {
+                            "geometry":  23.415159480043982,
+                            "shadows":  11.080394726441181,
+                            "particles":  0.022856219028361522,
+                            "setup_culling":  0.016481143149939766,
+                            "sky":  0.20516004669437277
+                        },
+        "triangles":  2487840.4233576641,
+        "draw_calls":  48.7007299270073,
+        "peak_working_set_bytes":  1069166592
+    },
+    {
+        "variant":  "before",
+        "pair":  4,
+        "mode":  "idle",
+        "frames":  68,
+        "frame_ms":  72.494327941176479,
+        "p99_ms":  182.9066,
+        "gpu_ms":  63.249969350419114,
+        "gpu_pass_ms":  {
+                            "geometry":  20.089221323265974,
+                            "shadows":  42.805184310343691,
+                            "particles":  0.00010263480141583611,
+                            "setup_culling":  0.018422946854142579,
+                            "sky":  0.17600566359514347
+                        },
+        "triangles":  2658747.3529411764,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1077989376
+    },
+    {
+        "variant":  "before",
+        "pair":  4,
+        "mode":  "camera",
+        "frames":  71,
+        "frame_ms":  76.89034225352114,
+        "p99_ms":  169.3028,
+        "gpu_ms":  65.325253686835268,
+        "gpu_pass_ms":  {
+                            "geometry":  21.76792640517619,
+                            "shadows":  43.206656808999696,
+                            "particles":  0.00073283448915078609,
+                            "setup_culling":  0.018175615753442467,
+                            "sky":  0.16483567672686508
+                        },
+        "triangles":  2474284.1126760566,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1077989376
+    },
+    {
+        "variant":  "before",
+        "pair":  4,
+        "mode":  "pie",
+        "frames":  64,
+        "frame_ms":  74.202309375000027,
+        "p99_ms":  180.23600000000002,
+        "gpu_ms":  69.986156331718149,
+        "gpu_pass_ms":  {
+                            "geometry":  24.912910361826714,
+                            "shadows":  44.493830293933158,
+                            "particles":  0.066022133804798128,
+                            "setup_culling":  0.018234049033999441,
+                            "sky":  0.19149332214778661
+                        },
+        "triangles":  2485613.96875,
+        "draw_calls":  48.515625,
+        "peak_working_set_bytes":  1077989376
+    },
+    {
+        "variant":  "before",
+        "pair":  5,
+        "mode":  "idle",
+        "frames":  71,
+        "frame_ms":  69.148805633802823,
+        "p99_ms":  147.28279999999998,
+        "gpu_ms":  64.439181965510144,
+        "gpu_pass_ms":  {
+                            "geometry":  20.817910289872295,
+                            "shadows":  43.236328169777671,
+                            "particles":  7.3356805720799406E-06,
+                            "setup_culling":  0.018562206119591078,
+                            "sky":  0.18249999554443352
+                        },
+        "triangles":  2658737.5774647887,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1074913280
+    },
+    {
+        "variant":  "before",
+        "pair":  5,
+        "mode":  "camera",
+        "frames":  74,
+        "frame_ms":  70.597022972972965,
+        "p99_ms":  164.3741,
+        "gpu_ms":  64.680809231689437,
+        "gpu_pass_ms":  {
+                            "geometry":  21.421896295698161,
+                            "shadows":  42.911925331850057,
+                            "particles":  0.000717905387878418,
+                            "setup_culling":  0.019757178571701048,
+                            "sky":  0.16606066599082947
+                        },
+        "triangles":  2473463.0405405406,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1074913280
+    },
+    {
+        "variant":  "before",
+        "pair":  5,
+        "mode":  "pie",
+        "frames":  72,
+        "frame_ms":  67.523720833333343,
+        "p99_ms":  77.1934,
+        "gpu_ms":  67.197862942760466,
+        "gpu_pass_ms":  {
+                            "geometry":  23.495272863884939,
+                            "shadows":  43.173898685533025,
+                            "particles":  0.064335212549686438,
+                            "setup_culling":  0.019059606016159057,
+                            "sky":  0.208457749540329
+                        },
+        "triangles":  2484652.388888889,
+        "draw_calls":  48.625,
+        "peak_working_set_bytes":  1074913280
+    },
+    {
+        "variant":  "after",
+        "pair":  5,
+        "mode":  "idle",
+        "frames":  123,
+        "frame_ms":  39.287149593495926,
+        "p99_ms":  169.1169,
+        "gpu_ms":  31.617882866290405,
+        "gpu_pass_ms":  {
+                            "geometry":  20.700867973605,
+                            "shadows":  10.539799454740292,
+                            "particles":  2.0748644479891135E-05,
+                            "setup_culling":  0.017447069357243987,
+                            "sky":  0.18864117086875737
+                        },
+        "triangles":  2658340.8780487804,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1077755904
+    },
+    {
+        "variant":  "after",
+        "pair":  5,
+        "mode":  "camera",
+        "frames":  148,
+        "frame_ms":  35.161403378378395,
+        "p99_ms":  72.8109,
+        "gpu_ms":  32.8381861352234,
+        "gpu_pass_ms":  {
+                            "geometry":  21.266093230808259,
+                            "shadows":  11.207973755084041,
+                            "particles":  0.00093186934661865152,
+                            "setup_culling":  0.017367679756164548,
+                            "sky":  0.18613914241504664
+                        },
+        "triangles":  2466929.9729729728,
+        "draw_calls":  48,
+        "peak_working_set_bytes":  1077755904
+    },
+    {
+        "variant":  "after",
+        "pair":  5,
+        "mode":  "pie",
+        "frames":  132,
+        "frame_ms":  36.89847727272727,
+        "p99_ms":  45.549,
+        "gpu_ms":  36.403354935109846,
+        "gpu_pass_ms":  {
+                            "geometry":  24.739511312043369,
+                            "shadows":  11.187988205391104,
+                            "particles":  0.022372947686108677,
+                            "setup_culling":  0.016746764111345451,
+                            "sky":  0.20670690783223242
+                        },
+        "triangles":  2487506.6666666665,
+        "draw_calls":  48.704545454545453,
+        "peak_working_set_bytes":  1077755904
+    }
+]

@@ -1,0 +1,1461 @@
+{
+    "sample_count":  67,
+    "frame_times_ms":  [
+                           79.82839999999999,
+                           73.0692,
+                           67.8141,
+                           72.122,
+                           70.1867,
+                           70.1001,
+                           73.1313,
+                           72.8554,
+                           75.8451,
+                           76.43650000000001,
+                           74.7647,
+                           74.15230000000001,
+                           74.3698,
+                           74.8442,
+                           68.84899999999999,
+                           71.7773,
+                           71.9127,
+                           75.2885,
+                           73.7411,
+                           75.1709,
+                           75.0721,
+                           69.8699,
+                           69.8151,
+                           74.0924,
+                           69.8609,
+                           73.60650000000001,
+                           80.5615,
+                           78.5301,
+                           75.7187,
+                           76.59530000000001,
+                           73.82289999999999,
+                           73.1365,
+                           75.1565,
+                           79.4997,
+                           76.4711,
+                           70.5823,
+                           76.844,
+                           72.255,
+                           73.548,
+                           75.7549,
+                           75.3093,
+                           74.15990000000001,
+                           74.1175,
+                           73.02690000000001,
+                           74.1876,
+                           75.17999999999999,
+                           74.78020000000001,
+                           70.6828,
+                           72.9231,
+                           69.04780000000001,
+                           68.4903,
+                           72.02250000000001,
+                           70.8656,
+                           74.0303,
+                           74.4047,
+                           74.9474,
+                           75.4179,
+                           76.0231,
+                           73.0403,
+                           73.0753,
+                           75.0355,
+                           75.44449999999999,
+                           71.32960000000001,
+                           74.0034,
+                           75.5445,
+                           80.2161,
+                           79.9744
+                       ],
+    "mean_acquire_wait_ms":  0.017197014925373132,
+    "cpu_scopes_avg_ms":  [
+                              {
+                                  "average_ms":  54.215873134328376,
+                                  "name":  "vulkan.render_frame"
+                              },
+                              {
+                                  "average_ms":  9.6928313432835846,
+                                  "name":  "editor.simulation"
+                              },
+                              {
+                                  "average_ms":  4.2421029850746255,
+                                  "name":  "editor.egui_layout"
+                              },
+                              {
+                                  "average_ms":  2.3824716417910445,
+                                  "name":  "editor.egui_tessellate"
+                              },
+                              {
+                                  "average_ms":  0.62380149253731365,
+                                  "name":  "vulkan.ui_geometry_upload"
+                              },
+                              {
+                                  "average_ms":  0.40298208955223874,
+                                  "name":  "vulkan.world_extract"
+                              },
+                              {
+                                  "average_ms":  0.44345522388059705,
+                                  "name":  "vulkan.batch_update"
+                              },
+                              {
+                                  "average_ms":  0.28161044776119404,
+                                  "name":  "physics.step"
+                              },
+                              {
+                                  "average_ms":  0.27589850746268646,
+                                  "name":  "vulkan.shadow_record"
+                              },
+                              {
+                                  "average_ms":  0.11262835820895518,
+                                  "name":  "vulkan.gi_probes"
+                              }
+                          ],
+    "mean_triangles":  2490408.7462686566,
+    "gpu_times_ms":  [
+                         74.72520650898743,
+                         73.52452945496749,
+                         72.80447738921356,
+                         66.75322753694915,
+                         71.47895658824157,
+                         69.67932121551132,
+                         70.15265453728867,
+                         72.19489407076263,
+                         72.43723781484604,
+                         75.302446078228,
+                         76.3290606364975,
+                         76.04374814346313,
+                         71.44359200577163,
+                         71.54593575327301,
+                         70.63406077553559,
+                         68.32223791530991,
+                         72.77041489004516,
+                         71.93395657713317,
+                         74.84182108947373,
+                         73.8285919475441,
+                         74.82166483996582,
+                         75.16437316493226,
+                         69.72984204761124,
+                         69.56937330152893,
+                         74.9492169201851,
+                         69.58968580103301,
+                         73.0057794676323,
+                         79.43281056072234,
+                         78.86255015797806,
+                         74.62432109478378,
+                         75.66505023604202,
+                         74.1829148555603,
+                         72.6953107252121,
+                         72.26807115230942,
+                         79.09551890229035,
+                         75.58338357136917,
+                         69.73853996406555,
+                         75.66791481930542,
+                         71.26103992689514,
+                         72.41973781527328,
+                         76.34968563599396,
+                         74.18265443889999,
+                         73.50645653874207,
+                         73.46833153967285,
+                         73.0259357171402,
+                         73.90239402907562,
+                         74.7691127579155,
+                         74.91739400429535,
+                         70.35838369893264,
+                         72.72525864114762,
+                         69.36348788988876,
+                         68.22546708433914,
+                         71.15572742946625,
+                         71.5095815874939,
+                         73.54327945450973,
+                         74.73833150866699,
+                         74.76083150811768,
+                         74.84468567273713,
+                         75.33999816064453,
+                         72.0241128249321,
+                         71.9021857445755,
+                         74.10739402407074,
+                         74.60088359535598,
+                         69.90577954331589,
+                         73.6659357015152,
+                         74.96531066979217,
+                         77.7792168510933
+                     ],
+    "raster_pass_avg_ms":  {
+                               "geometry":  31.722885575017965,
+                               "shadows":  40.7880672566851,
+                               "particles":  0.0844690588830407,
+                               "setup_culling":  0.01884328312204845,
+                               "sky":  0.27459187762445481
+                           },
+    "p99_ms":  80.5615,
+    "slowest_frames":  [
+                           {
+                               "acquire_wait_ms":  0.0171,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 61.62 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 8.01 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 4.62 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  19.201899999999995,
+                               "culled_entities":  58,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  56.603100000000005,
+                               "fps":  13.184767374556827,
+                               "frame_index":  288,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  72.43723781484604,
+                               "gpu_wait_ms":  56.64320000000001,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.023,
+                               "raster_pass_ms":  [
+                                                      0.02302083277130127,
+                                                      40.48312401164246,
+                                                      0.25942707699966433,
+                                                      31.387759650363922,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  61.6161,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  8.0076,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  4.624,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  1.5544,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.7173,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.358,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3064,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2397,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.2248,
+                                                  "name":  "vulkan.gi_probes"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.1598,
+                                                  "name":  "vulkan.shadow_record"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  75.8451,
+                               "triangles":  2495926,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  888000,
+                                                          "copies":  16,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  154368
+                                                      },
+                               "ui_gpu_ms":  0.28390624306869505,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0194,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 55.05 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 12.55 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 5.08 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  27.684000000000005,
+                               "culled_entities":  59,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  48.279999999999994,
+                               "fps":  13.153896644572505,
+                               "frame_index":  337,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  74.84468567273713,
+                               "gpu_wait_ms":  48.339099999999995,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.039700000000000006,
+                               "raster_pass_ms":  [
+                                                      0.017552082904815674,
+                                                      42.37906146535492,
+                                                      0.2915624928817749,
+                                                      31.84479088920593,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  55.0501,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  12.549299999999999,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  5.0815,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  3.2832999999999997,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.6002,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.4442,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3563,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.3402,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3318,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.1027,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  76.0231,
+                               "triangles":  2475154,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  658944,
+                                                          "copies":  3,
+                                                          "index_bytes":  155284,
+                                                          "vertex_bytes":  220012
+                                                      },
+                               "ui_gpu_ms":  0.31171874238967895,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.016399999999999998,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 58.68 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 9.62 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 5.05 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  24.061700000000016,
+                               "culled_entities":  58,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  52.342099999999995,
+                               "fps":  13.082754966540852,
+                               "frame_index":  289,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  75.302446078228,
+                               "gpu_wait_ms":  52.37479999999999,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0163,
+                               "raster_pass_ms":  [
+                                                      0.018385416217803954,
+                                                      41.40979065568543,
+                                                      0.2899999929199219,
+                                                      32.91739502968598,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  58.6789,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  9.623,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  5.0451999999999995,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  3.0261,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.6131,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5944,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.4444,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2989,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.2844,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.07669999999999999,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  76.43650000000001,
+                               "triangles":  2495926,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  890560,
+                                                          "copies":  22,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  151808
+                                                      },
+                               "ui_gpu_ms":  0.6668749837188721,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.018099999999999998,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 61.48 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 8.99 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 4.25 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  20.372000000000007,
+                               "culled_entities":  58,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  56.0422,
+                               "fps":  13.076835562715848,
+                               "frame_index":  314,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  79.09551890229035,
+                               "gpu_wait_ms":  56.0991,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0388,
+                               "raster_pass_ms":  [
+                                                      0.022291666122436524,
+                                                      43.130519780342105,
+                                                      0.27703124323654177,
+                                                      35.39406163588715,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  61.4827,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  8.9914,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  4.2523,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  1.6926,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.6262000000000001,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5479,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3337,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3194,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2574,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.07200000000000001,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  76.4711,
+                               "triangles":  2495926,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  416772,
+                                                          "copies":  1,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  622420
+                                                      },
+                               "ui_gpu_ms":  0.2716145767021179,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0159,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 60.84 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 8.97 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 4.70 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  22.989100000000008,
+                               "culled_entities":  58,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  53.569,
+                               "fps":  13.055631350748675,
+                               "frame_index":  309,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  74.62432109478378,
+                               "gpu_wait_ms":  53.6062,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0213,
+                               "raster_pass_ms":  [
+                                                      0.01505208296585083,
+                                                      41.845415645050046,
+                                                      0.24921874391555787,
+                                                      32.2172908801117,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  60.8449,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  8.966099999999999,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  4.701300000000001,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  2.0308,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  1.2329,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.602,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3815,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.31339999999999996,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.24409999999999998,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.0712,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  76.59530000000001,
+                               "triangles":  2495926,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  895636,
+                                                          "copies":  22,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  144180
+                                                      },
+                               "ui_gpu_ms":  0.2973437427406311,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.015400000000000002,
+                               "active_particles":  72,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 61.76 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 7.79 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  20.0766,
+                               "culled_entities":  58,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  56.7266,
+                               "fps":  13.013377752329395,
+                               "frame_index":  316,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  69.73853996406555,
+                               "gpu_wait_ms":  56.767399999999995,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.025400000000000002,
+                               "raster_pass_ms":  [
+                                                      0.01588541627883911,
+                                                      37.019582429534914,
+                                                      0.27286457667160036,
+                                                      32.13307213216782,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  61.7604,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  7.789199999999999,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  3.9292,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  3.3069,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5022,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.43019999999999997,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3706,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.2845,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2212,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.0669,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  76.844,
+                               "triangles":  2496070,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  659712,
+                                                          "copies":  3,
+                                                          "index_bytes":  154212,
+                                                          "vertex_bytes":  225684
+                                                      },
+                               "ui_gpu_ms":  0.29713540941238403,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0168,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 51.56 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 22.06 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  33.104299999999995,
+                               "culled_entities":  58,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  45.382200000000005,
+                               "fps":  12.733970795911375,
+                               "frame_index":  307,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  79.43281056072234,
+                               "gpu_wait_ms":  45.42580000000001,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0268,
+                               "raster_pass_ms":  [
+                                                      0.019010416202545167,
+                                                      45.52989472176361,
+                                                      0.27979165983581544,
+                                                      33.31833251989746,
+                                                      0.00005208333206176758
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  51.5641,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  22.064799999999998,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  3.2618,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  1.5973000000000002,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5427000000000001,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5192,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.3726,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3255,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3133,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.06810000000000001,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  78.5301,
+                               "triangles":  2495926,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  835072,
+                                                          "copies":  44,
+                                                          "index_bytes":  42644,
+                                                          "vertex_bytes":  162100
+                                                      },
+                               "ui_gpu_ms":  0.28572915969085694,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.015000000000000001,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 64.44 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 9.59 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  20.464799999999997,
+                               "culled_entities":  58,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  59.007400000000004,
+                               "fps":  12.578663818857178,
+                               "frame_index":  313,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  72.26807115230942,
+                               "gpu_wait_ms":  59.03490000000001,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0125,
+                               "raster_pass_ms":  [
+                                                      0.014010416324615478,
+                                                      37.736561578697206,
+                                                      0.2618749936065674,
+                                                      33.901874172317505,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  64.4396,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  9.5873,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  3.6297,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  1.7971000000000001,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5525,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5415,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3413,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3359,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.2361,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.0725,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  79.4997,
+                               "triangles":  2495926,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  659712,
+                                                          "copies":  3,
+                                                          "index_bytes":  154116,
+                                                          "vertex_bytes":  225364
+                                                      },
+                               "ui_gpu_ms":  0.3537499913635254,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.027,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "editor.simulation [Editor] took 12.03 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 4.72 ms (1 calls)",
+                                                   "vulkan.render_frame [Render] took 4.51 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  79.78179999999999,
+                               "culled_entities":  58,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  0.0086,
+                               "fps":  12.526870136442671,
+                               "frame_index":  280,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  74.72520650898743,
+                               "gpu_wait_ms":  0.0466,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.011,
+                               "raster_pass_ms":  [
+                                                      0.013645833000183105,
+                                                      41.61057190078354,
+                                                      0.26437499354553223,
+                                                      32.49104087342835,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  12.031099999999999,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  4.717,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  4.5119,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  2.8129,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.7778,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.5931000000000001,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.4757,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.4491,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.2725,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.0823,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  79.82839999999999,
+                               "triangles":  2495926,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  658432,
+                                                          "copies":  3,
+                                                          "index_bytes":  156836,
+                                                          "vertex_bytes":  227724
+                                                      },
+                               "ui_gpu_ms":  0.3455729082298279,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0174,
+                               "active_particles":  72,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 58.44 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 11.96 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 6.14 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  28.8559,
+                               "culled_entities":  59,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  51.0505,
+                               "fps":  12.50400128040973,
+                               "frame_index":  346,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  77.7792168510933,
+                               "gpu_wait_ms":  51.118500000000004,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0506,
+                               "raster_pass_ms":  [
+                                                      0.01807291622543335,
+                                                      44.850259321689606,
+                                                      0.3072916591644287,
+                                                      32.25286379590988,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  58.4367,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  11.9634,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  6.1382,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  3.2953,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.7556,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5011,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.4564,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.3997,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.3344,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.1183,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  79.9744,
+                               "triangles":  2475298,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  667904,
+                                                          "copies":  4,
+                                                          "index_bytes":  151580,
+                                                          "vertex_bytes":  214476
+                                                      },
+                               "ui_gpu_ms":  0.3507291581039429,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.0218,
+                               "active_particles":  72,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 61.64 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 10.87 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 4.60 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  25.156000000000006,
+                               "culled_entities":  59,
+                               "draw_calls":  49,
+                               "entity_count":  109,
+                               "fence_wait_ms":  55.016099999999994,
+                               "fps":  12.466325338678894,
+                               "frame_index":  345,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  74.96531066979217,
+                               "gpu_wait_ms":  55.06009999999999,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0222,
+                               "raster_pass_ms":  [
+                                                      0.019479166191101075,
+                                                      42.512707295425415,
+                                                      0.2891145762748718,
+                                                      31.809842973392488,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  61.6378,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  10.8678,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  4.6043,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  3.0244999999999997,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.7567,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.46900000000000003,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.36010000000000003,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.3253,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.2171,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.1009,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  66,
+                               "total_frame_ms":  80.2161,
+                               "triangles":  2475298,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  667904,
+                                                          "copies":  4,
+                                                          "index_bytes":  151580,
+                                                          "vertex_bytes":  214476
+                                                      },
+                               "ui_gpu_ms":  0.3341666585083008,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           },
+                           {
+                               "acquire_wait_ms":  0.014,
+                               "active_particles":  0,
+                               "bottlenecks":  [
+                                                   "vulkan.render_frame [Render] took 61.73 ms (1 calls)",
+                                                   "editor.simulation [Editor] took 9.49 ms (1 calls)",
+                                                   "editor.egui_layout [Editor] took 5.20 ms (1 calls)",
+                                                   "editor.egui_tessellate [Editor] took 4.08 ms (1 calls)"
+                                               ],
+                               "cpu_active_ms":  25.4527,
+                               "culled_entities":  58,
+                               "draw_calls":  48,
+                               "entity_count":  109,
+                               "fence_wait_ms":  55.073899999999995,
+                               "fps":  12.412877118722964,
+                               "frame_index":  306,
+                               "frame_limiter_sleep_ms":  0.0,
+                               "gpu_frame_ms":  73.0057794676323,
+                               "gpu_wait_ms":  55.108799999999995,
+                               "physics_bodies":  44,
+                               "present_wait_ms":  0.0209,
+                               "raster_pass_ms":  [
+                                                      0.017135416248321534,
+                                                      40.43296776286697,
+                                                      0.2558854104194641,
+                                                      31.994009635562897,
+                                                      0.0
+                                                  ],
+                               "scopes":  [
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  61.726299999999995,
+                                                  "name":  "vulkan.render_frame"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  9.4941,
+                                                  "name":  "editor.simulation"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  5.2033000000000005,
+                                                  "name":  "editor.egui_layout"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Editor",
+                                                  "duration_ms":  4.081,
+                                                  "name":  "editor.egui_tessellate"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.6756000000000001,
+                                                  "name":  "vulkan.ui_geometry_upload"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5291,
+                                                  "name":  "vulkan.world_extract"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5197999999999999,
+                                                  "name":  "vulkan.shadow_record"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.5065999999999999,
+                                                  "name":  "vulkan.batch_update"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Physics",
+                                                  "duration_ms":  0.4276,
+                                                  "name":  "physics.step"
+                                              },
+                                              {
+                                                  "calls":  1,
+                                                  "category":  "Render",
+                                                  "duration_ms":  0.09380000000000001,
+                                                  "name":  "vulkan.gi_probes"
+                                              }
+                                          ],
+                               "sim_dt_ms":  50.00000074505806,
+                               "state_binds":  65,
+                               "total_frame_ms":  80.5615,
+                               "triangles":  2495926,
+                               "ui_geometry_upload":  {
+                                                          "allocations":  0,
+                                                          "bytes_avoided":  892616,
+                                                          "copies":  17,
+                                                          "index_bytes":  0,
+                                                          "vertex_bytes":  147200
+                                                      },
+                               "ui_gpu_ms":  0.30578124253463745,
+                               "upload_wait_ms":  0.0,
+                               "vram_allocated_mb":  166.5330810546875,
+                               "vram_device_local_mb":  144.15924072265625
+                           }
+                       ],
+    "mean_draw_calls":  48.552238805970148,
+    "mean_fence_wait_ms":  48.34282537313431,
+    "mean_cpu_active_ms":  25.559886567164185,
+    "raster_pass_sample_count":  67,
+    "mean_frame_ms":  73.945271641791052,
+    "peak_process_working_set_bytes":  1093820416,
+    "mean_gpu_ms":  73.2046460672548,
+    "level":  "Palermo_LaNoce_VerticalSlice"
+}
