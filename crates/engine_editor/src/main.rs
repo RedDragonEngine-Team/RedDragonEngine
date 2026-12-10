@@ -490,7 +490,7 @@ pub(crate) struct EditorApp {
 }
 
 impl EditorApp {
-    fn new(args: &[String]) -> Self {
+    fn new(args: &[String], start_live_bridge: bool) -> Self {
         let ctx = EngineContext::new();
         ctx.logger.info("Engine", "Initializing AI-Native Rust + Vulkan 1.3 Engine (UE5 Interface)");
 
@@ -830,8 +830,10 @@ impl EditorApp {
 
         let ai_coord = Arc::new(MultiAgentCoordinator::new());
         let mcp = Arc::new(McpServer::with_blueprints(ctx.clone(), Arc::clone(&ai_coord), Arc::clone(&blueprints)));
-        if let Err(e) = mcp.spawn_live_tcp_bridge("127.0.0.1:7777") {
-            ctx.logger.warn("AI-MCP", format!("Could not bind 127.0.0.1:7777: {}", e));
+        if start_live_bridge {
+            if let Err(e) = mcp.spawn_live_tcp_bridge("127.0.0.1:7777") {
+                ctx.logger.warn("AI-MCP", format!("Could not bind 127.0.0.1:7777: {}", e));
+            }
         }
 
         // Bridge `blueprint.camera_shake` & `blueprint.quest_event` hooks into the live Editor!
@@ -1538,7 +1540,7 @@ fn main() -> anyhow::Result<()> {
     if args.get(1).is_some_and(|s| s == "--export-project") {
         anyhow::ensure!(args.len() == 4, "Usage: engine-editor --export-project MANIFEST OUTPUT_PARENT");
         let project = ProjectManifest::load_from_manifest_file(std::path::Path::new(&args[2]))?;
-        let mut app = EditorApp::new(&[]);
+        let mut app = EditorApp::new(&[], false);
         app.load_project(project);
         let mut settings = packager::ExportSettings::load_preset_from(&app.current_project.project_dir())
             .unwrap_or_else(|| packager::ExportSettings {
@@ -1566,7 +1568,7 @@ fn main() -> anyhow::Result<()> {
     }
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = EditorApp::new(&args);
+    let mut app = EditorApp::new(&args, true);
     event_loop.run_app(&mut app)?;
     Ok(())
 }

@@ -49,7 +49,7 @@ impl TestUi {
 
 #[test]
 fn outliner_and_inspector_edits_survive_undo_redo_and_project_reopen() {
-    let mut app = EditorApp::new(&[]);
+    let mut app = EditorApp::new(&[], false);
     let mut project = ProjectManifest::new("InspectorFixture", "Empty");
     let root = std::env::temp_dir().join(format!("rde-inspector-{}", EntityId::new_v4()));
     project.custom_root_dir = Some(root.clone());
