@@ -1,0 +1,39 @@
+
+running 6 tests
+test shader_vulkan_tests::shared_d_ggx_on_vulkan ... numerical check Vulkan device: Intel(R) Iris(R) Xe Graphics (INTEGRATED_GPU)
+d_ggx peak r=0.000: Vulkan=77624.726562, analytic=77624.724569, relative error=2.569e-8
+d_ggx peak r=0.020: Vulkan=77624.726562, analytic=77624.724569, relative error=2.569e-8
+d_ggx peak r=0.045: Vulkan=77624.726562, analytic=77624.712230, relative error=1.846e-7
+d_ggx peak r=0.050: Vulkan=50929.574219, analytic=50929.578754, relative error=8.904e-8
+d_ggx peak r=0.080: Vulkan=7771.238281, analytic=7771.238150, relative error=1.683e-8
+d_ggx peak r=0.250: Vulkan=81.487328, analytic=81.487331, relative error=4.034e-8
+d_ggx peak r=0.500: Vulkan=5.092958, analytic=5.092958, relative error=4.034e-8
+d_ggx peak r=1.000: Vulkan=0.318310, analytic=0.318310, relative error=4.034e-8
+d_ggx projected integral r=0.000: Vulkan=1.00083212, analytic=1
+d_ggx projected integral r=0.250: Vulkan=0.99999966, analytic=1
+d_ggx projected integral r=1.000: Vulkan=0.99999993, analytic=1
+ok
+test shader_vulkan_tests::shared_material_normal_on_vulkan ... numerical check Vulkan device: Intel(R) Iris(R) Xe Graphics (INTEGRATED_GPU)
+triangle + RGB: [0.36, 0.48000002, 0.79999995] (expected [0.36, 0.48, 0.8])
+screen Y-down + BC5: [0.36, 0.48000002, 0.8] (expected [0.36, 0.48, 0.8])
+mirrored U: [-0.36, 0.48000002, 0.79999995] (expected [-0.36, 0.48, 0.8])
+mirrored V: [0.36, -0.48000002, 0.79999995] (expected [0.36, -0.48, 0.8])
+stretched and skewed UV: [0.36, 0.48000002, 0.79999995] (expected [0.36, 0.48, 0.8])
+degenerate UV: [0.0, 0.0, 1.0] (expected [0.0, 0.0, 1.0])
+degenerate geometry: [0.0, 0.0, 1.0] (expected [0.0, 0.0, 1.0])
+ok
+test volumetric::tests::height_fog_on_vulkan ... numerical check Vulkan device: Intel(R) Iris(R) Xe Graphics (INTEGRATED_GPU)
+height fog 5->35, 120 m: Vulkan=52.578548, CPU=52.578545
+height fog -8->24, 40 m: Vulkan=28.344570, CPU=28.344570
+height fog 3->3.00001, 50 m: Vulkan=43.685787, CPU=43.685783
+height fog -4->-2, 20 m: Vulkan=20.000000, CPU=20.000000
+ok
+test vulkan_renderer::rtx_production::tests::svgf_reprojection_depth_on_vulkan ... numerical check Vulkan device: Intel(R) Iris(R) Xe Graphics (INTEGRATED_GPU)
+ok
+test vulkan_renderer::rtx_production::tests::svgf_reprojection_motion_on_vulkan ... numerical check Vulkan device: Intel(R) Iris(R) Xe Graphics (INTEGRATED_GPU)
+ok
+test vulkan_renderer::rtx_production::tests::svgf_reprojection_surface_on_vulkan ... numerical check Vulkan device: Intel(R) Iris(R) Xe Graphics (INTEGRATED_GPU)
+ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 8.51s
+

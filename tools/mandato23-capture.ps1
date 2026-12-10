@@ -4,10 +4,13 @@ param(
     [int]$Width = 1920,
     [int]$Height = 1080,
     [int]$Frames = 2000,
-    [int]$Repetitions = 3
+    [int]$Repetitions = 3,
+    [int]$GeometryTriangles = 0,
+    [ValidateSet('aggregate','separate','instanced')][string]$GeometryLayout = 'aggregate'
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'capture-window.ps1')
 $executablePath = (Resolve-Path -LiteralPath $Executable).Path
 $outputPath = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -21,8 +24,12 @@ for ($run = 1; $run -le $Repetitions; $run++) {
         (New-Item -ItemType Directory -Force -Path (Join-Path $repository "target/mandato23/repetition-$run")).FullName
     }
     $arguments = "--mandato23 `"$capturePath`" $Width $Height $Frames"
+    if ($GeometryTriangles -gt 0) {
+        $arguments += " geometry $GeometryTriangles $GeometryLayout"
+    }
     $startUtc = [DateTime]::UtcNow
     $process = Start-Process -FilePath $executablePath -ArgumentList $arguments -WorkingDirectory $repository -WindowStyle Hidden -PassThru
+    Set-CaptureWindowPlacement $process
     $peakWorkingSet = 0L
     $gpuPeak = @{}
     $systemSamples = @()
@@ -76,6 +83,7 @@ for ($run = 1; $run -le $Repetitions; $run++) {
         device_name = $report.gpu.device_name
         driver_version_raw = $report.gpu.driver_version_raw
         present_mode = $report.present_mode
+        startup_to_first_render_return_ms = $report.startup_to_first_render_return_ms
         internal_resolution = $report.internal_resolution
         output_resolution = $report.output_resolution
         process_peak_working_set_bytes = if ($peakWorkingSet -gt 0) { $peakWorkingSet } else { $null }
