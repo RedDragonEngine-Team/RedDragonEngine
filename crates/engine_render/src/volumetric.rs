@@ -115,6 +115,108 @@ pub fn evaluate_volumetric_segment(
     (in_scatter.max(Vec3::ZERO), transmittance)
 }
 
+/// Mandato 30 §9: 3D Volumetric Cloud Slab Configuration (Horizon Zero Dawn / Nubis Beer-Powder model).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct VolumetricCloudConfig {
+    pub enabled: bool,
+    pub base_altitude_m: f32,
+    pub top_altitude_m: f32,
+    pub coverage: f32,
+    pub density_extinction: f32,
+    pub wind_velocity_xz: [f32; 2],
+    pub silver_lining_g: f32,
+}
+
+impl Default for VolumetricCloudConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            base_altitude_m: 1400.0,
+            top_altitude_m: 3600.0,
+            coverage: 0.56,
+            density_extinction: 0.042,
+            wind_velocity_xz: [12.0, 4.5],
+            silver_lining_g: 0.72,
+        }
+    }
+}
+
+/// Mandato 30 §9: WGSL Compute Shader for 3D Volumetric Cloud Raymarching with Beer-Powder
+/// multiple-scattering approximation, silver-lining HG phase, and ground cloud-shadow transmittance.
+pub const VOLUMETRIC_CLOUDS_WGSL: &str = r#"
+struct CloudRaySample {
+    ray_dir_time: vec4<f32>,   // xyz = normalized ray_dir, w = time_s
+    sun_dir_cov: vec4<f32>,    // xyz = sun_dir, w = coverage [0..1]
+    sun_col_ext: vec4<f32>,    // rgb = sun_radiance, w = density_extinction
+    out_rgb_trans: vec4<f32>,  // rgb = cloud_inscatter, w = transmittance [0..1]
+};
+
+@group(0) @binding(0) var<storage, read_write> rays: array<CloudRaySample>;
+
+fn hash3(p: vec3<f32>) -> f32 {
+    return fract(sin(dot(p, vec3<f32>(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+
+fn cloud_fbm(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = smoothstep(vec3<f32>(0.0), vec3<f32>(1.0), fract(p));
+    let n0 = mix(hash3(i), hash3(i + vec3<f32>(1.0, 0.0, 0.0)), f.x);
+    let n1 = mix(hash3(i + vec3<f32>(0.0, 1.0, 0.0)), hash3(i + vec3<f32>(1.0, 1.0, 0.0)), f.x);
+    let base = mix(n0, n1, f.y);
+    let detail = hash3(floor(p * 2.3)) * 0.35;
+    return clamp(base * 0.75 + detail * 0.25, 0.0, 1.0);
+}
+
+fn hg_phase(cos_t: f32, g: f32) -> f32 {
+    let g2 = g * g;
+    let d = max(1.0 + g2 - 2.0 * g * cos_t, 1e-4);
+    return (1.0 - g2) / (12.56637 * d * sqrt(d));
+}
+
+@compute @workgroup_size(64)
+fn volumetric_clouds_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&rays)) { return; }
+    let r = rays[id.x];
+    let rd = normalize(r.ray_dir_time.xyz);
+    if (rd.y <= 0.02) {
+        rays[id.x].out_rgb_trans = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    let t0 = 1400.0 / rd.y;
+    let t1 = 3600.0 / rd.y;
+    let steps = 16u;
+    let dt = (t1 - t0) / f32(steps);
+    let sun_d = normalize(r.sun_dir_cov.xyz);
+    let cos_theta = dot(rd, sun_d);
+    let phase = 0.75 * hg_phase(cos_theta, 0.72) + 0.25 * hg_phase(cos_theta, -0.2);
+
+    var trans = 1.0;
+    var light_acc = vec3<f32>(0.0);
+    let wind = vec3<f32>(r.ray_dir_time.w * 0.02, 0.0, r.ray_dir_time.w * 0.01);
+
+    for (var s = 0u; s < steps; s = s + 1u) {
+        let t = t0 + (f32(s) + 0.5) * dt;
+        let wp = rd * t;
+        let h_frac = clamp((wp.y - 1400.0) / 2200.0, 0.0, 1.0);
+        let alt_profile = smoothstep(0.0, 0.18, h_frac) * smoothstep(1.0, 0.65, h_frac);
+        let n = cloud_fbm(wp * 0.0008 + wind);
+        let density = max(n - (1.0 - r.sun_dir_cov.w), 0.0) * alt_profile;
+        if (density > 0.001) {
+            let tau = density * r.sun_col_ext.w * dt;
+            let step_t = exp(-tau);
+            // Beer-Powder multiple-scattering dark-edge boost (Schneider / Nubis)
+            let powder = 1.0 - exp(-tau * 2.0);
+            let sun_trans = exp(-density * 0.85);
+            let scatter = r.sun_col_ext.xyz * phase * sun_trans * (0.45 + 0.55 * powder);
+            light_acc = light_acc + trans * (1.0 - step_t) * scatter;
+            trans = trans * step_t;
+            if (trans < 0.02) { break; }
+        }
+    }
+    rays[id.x].out_rgb_trans = vec4<f32>(light_acc, clamp(trans, 0.0, 1.0));
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;

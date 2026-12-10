@@ -188,6 +188,56 @@ impl ImpactFrameController {
     }
 }
 
+/// Mandato 30 §11: Evaluates artist-authored SDF Face Shadow threshold so anime facial shadows
+/// sweep cleanly across nose/cheeks without polygon self-shadowing artifacts.
+#[inline]
+pub fn evaluate_sdf_face_shadow(sdf_sample: f32, light_forward_dot: f32, softness: f32) -> f32 {
+    let threshold = (0.5 - 0.5 * light_forward_dot.clamp(-1.0, 1.0)).clamp(0.0, 1.0);
+    let half_w = softness.clamp(0.005, 0.35);
+    let t = ((sdf_sample - (threshold - half_w)) / (2.0 * half_w)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Mandato 30 §11: WGSL Compute Shader for Depth + Normal-Aware Screen-Space Anime Ink Outline,
+/// SDF Face Shadow thresholding, and Manga Halftone dot shading (validated via naga).
+pub const ANIME_OUTLINE_HALFTONE_WGSL: &str = r#"
+struct AnimePixelCase {
+    // x = center_depth, y = neighbor_max_depth_diff, z = normal_dot_neighbor, w = halftone_strength
+    depth_norm_ht: vec4<f32>,
+    // x = sdf_sample, y = light_forward_dot, z = sdf_softness, w = pixel_phase [0..1]
+    sdf_params: vec4<f32>,
+    lit_rgb_outline_w: vec4<f32>,
+    outline_rgb_pad: vec4<f32>,
+    out_rgba: vec4<f32>,
+};
+
+@group(0) @binding(0) var<storage, read_write> pixels: array<AnimePixelCase>;
+
+@compute @workgroup_size(64)
+fn anime_outline_sdf_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&pixels)) { return; }
+    let p = pixels[id.x];
+    // Depth + Normal discontinuity edge detector
+    let rel_depth_edge = p.depth_norm_ht.y / max(p.depth_norm_ht.x, 0.1);
+    let normal_edge = 1.0 - clamp(p.depth_norm_ht.z, -1.0, 1.0);
+    let edge_mask = clamp(smoothstep(0.04, 0.10, rel_depth_edge) + smoothstep(0.35, 0.70, normal_edge), 0.0, 1.0)
+        * clamp(p.lit_rgb_outline_w.w, 0.0, 1.0);
+
+    // SDF Face shadow factor
+    let thresh = clamp(0.5 - 0.5 * clamp(p.sdf_params.y, -1.0, 1.0), 0.0, 1.0);
+    let hw = clamp(p.sdf_params.z, 0.005, 0.35);
+    let sdf_lit = smoothstep(thresh - hw, thresh + hw, p.sdf_params.x);
+
+    // Manga halftone dot modulation in shadow regions
+    let dot_wave = 0.5 + 0.5 * cos(p.sdf_params.w * 6.2831853);
+    let halftone = mix(1.0, step(0.45, dot_wave), (1.0 - sdf_lit) * clamp(p.depth_norm_ht.w, 0.0, 1.0));
+
+    let shaded = p.lit_rgb_outline_w.xyz * mix(0.48, 1.0, sdf_lit) * mix(0.65, 1.0, halftone);
+    let final_rgb = mix(shaded, p.outline_rgb_pad.xyz, edge_mask);
+    pixels[id.x].out_rgba = vec4<f32>(final_rgb, edge_mask);
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,5 +257,16 @@ mod tests {
         fx.trigger(ImpactFrameMode::InvertedSilhouette, 0.08, 1.0, [1.0, 0.2, 0.8], true);
         assert_eq!(fx.mode, ImpactFrameMode::None);
         assert!(fx.speed_lines <= 0.35);
+
+        // SDF Face Shadow & Anime Outline WGSL SPIR-V verification
+        assert!(evaluate_sdf_face_shadow(0.85, 0.8, 0.05) > 0.95);
+        assert!(evaluate_sdf_face_shadow(0.15, -0.8, 0.05) < 0.05);
+        let spv = crate::shaders::compile_wgsl_to_spirv(
+            ANIME_OUTLINE_HALFTONE_WGSL,
+            "anime_outline_sdf_main",
+            crate::shaders::ShaderStage::Compute,
+        )
+        .expect("ANIME_OUTLINE_HALFTONE_WGSL must compile to SPIR-V");
+        assert!(!spv.is_empty());
     }
 }
