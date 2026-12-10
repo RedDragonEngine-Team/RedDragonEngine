@@ -464,7 +464,11 @@ impl ApplicationHandler for EditorApp {
                 self.ctx.materials.read().list(),
             );
             if !pbr_batch.is_empty() {
-                let _ = renderer.load_material_pbr_maps_batch(&pbr_batch);
+                let project_dir = self.current_project.project_dir();
+                let _ = renderer.load_material_pbr_maps_batch_with_project_root(
+                    &pbr_batch,
+                    Some(&project_dir),
+                );
             }
             super::panels::engine_settings_window::apply_render_settings(
                 &mut renderer.settings,

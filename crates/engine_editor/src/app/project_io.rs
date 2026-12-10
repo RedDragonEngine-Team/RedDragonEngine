@@ -1943,7 +1943,10 @@ impl EditorApp {
             let batch = engine_render::vulkan_renderer::material_pbr_batch(
                 self.ctx.materials.read().list(),
             );
-            let _ = r.load_material_pbr_maps_batch(&batch);
+            let _ = r.load_material_pbr_maps_batch_with_project_root(
+                &batch,
+                Some(&manifest.project_dir()),
+            );
         }
 
         // 5b. Load saved MetaSound Audio Middleware patches if present
