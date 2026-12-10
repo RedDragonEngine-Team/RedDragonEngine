@@ -1611,10 +1611,25 @@ impl VulkanRenderer {
                 }
             } else {
                 // Traditional CPU frustum-culled per-entity draw path (reliable fallback & optimal for tiny scenes)
-                for item in &self.scene_cache.cached_draw_items {
+                let prev_hiz_vis: &[u32] = self
+                    .live_compute_passes
+                    .as_ref()
+                    .filter(|_| scene_unchanged)
+                    .map(|lp| lp.last_hiz_visibility.as_slice())
+                    .unwrap_or(&[]);
+                for (item_idx, item) in self.scene_cache.cached_draw_items.iter().enumerate() {
                     if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
                         culled_entities += 1;
                         continue;
+                    }
+                    // Mandato 29 §2: Real Hi-Z GPU occlusion draw culling from completed previous frame!
+                    if !item.translucent && !prev_hiz_vis.is_empty() {
+                        if let Some(&vis) = prev_hiz_vis.get(item_idx) {
+                            if vis == 0 {
+                                culled_entities += 1;
+                                continue;
+                            }
+                        }
                     }
                     if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
                         let ds = self
