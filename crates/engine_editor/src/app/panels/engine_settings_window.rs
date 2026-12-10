@@ -649,6 +649,9 @@ fn draw_rendering_tab(
 
         ui.label("Volumetric Fog Density");
         dirty |= ui.add(egui::DragValue::new(&mut s.fog_density).speed(0.001).range(0.0..=f32::MAX)).changed();
+        dirty |= ui.checkbox(&mut s.rtx_height_fog_enabled, "Height fog in RTX")
+            .on_hover_text("Apply the configured density to surface hits in production RTX Lit mode. Raster fog is unchanged.")
+            .changed();
         ui.end_row();
 
         dirty |= draw_video_effect_controls(ui, &mut s.video_effects);

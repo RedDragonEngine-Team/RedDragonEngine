@@ -738,14 +738,16 @@ struct ShowcaseApp {
     mandato22_01b_mode: bool,
     mandato22_01_final_mode: bool,
     mandato22_03_fog_mode: bool,
+    mandato22_03_rtx_fog_mode: bool,
     mandato21_fixture_result: Option<anyhow::Result<()>>,
     benchmark_gpu_done: bool,
 }
 
 impl ShowcaseApp {
-    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool, mandato21_gpu_lod_mode: bool, mandato22_01b_mode: bool, mandato22_01_final_mode: bool, mandato22_03_fog_mode: bool) -> Self {
+    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool, mandato21_gpu_lod_mode: bool, mandato22_01b_mode: bool, mandato22_01_final_mode: bool, mandato22_03_fog_mode: bool, mandato22_03_rtx_fog_mode: bool) -> Self {
         let ctx = EngineContext::new();
-        if !mandato22_03_fog_mode {
+        let fog_fixture = mandato22_03_fog_mode || mandato22_03_rtx_fog_mode;
+        if !fog_fixture {
             // Register procedural urban vegetation and vehicle meshes for the interactive showcase.
             let mut reg = ctx.asset_registry.write();
             reg.register_mesh("mesh_sicilian_palm", engine_world::urban_tile_importer::build_palm_tree_mesh(), false);
@@ -755,7 +757,7 @@ impl ShowcaseApp {
         }
         register_showcase_materials(&ctx);
         let mut camera = Camera::default();
-        if !mandato22_03_fog_mode {
+        if !fog_fixture {
             build_environment(&ctx, 13, &mut camera); // Start in Cornell Box / GI Lab!
         }
         let gpu_caps = probe_vulkan_hardware();
@@ -779,7 +781,7 @@ impl ShowcaseApp {
             grading: ColorGradingPreset::Cinematic,
             view_mode: ViewportMode::Lit,
             orbit_angle: 0.0,
-            auto_orbit: !benchmark_gpu_mode && !mandato21_part4_mode && !mandato21_part5_mode && !mandato21_part6_mode && !mandato21_alpha_cutout_mode && !mandato21_gpu_lod_mode && !mandato22_03_fog_mode,
+            auto_orbit: !benchmark_gpu_mode && !mandato21_part4_mode && !mandato21_part5_mode && !mandato21_part6_mode && !mandato21_alpha_cutout_mode && !mandato21_gpu_lod_mode && !fog_fixture,
             last_frame: Instant::now(),
             fps_smooth: 60.0,
             status_msg: "Pronto — premi [1-9] o usa il pannello per esplorare i 14 ambienti.".into(),
@@ -792,6 +794,7 @@ impl ShowcaseApp {
             mandato22_01b_mode,
             mandato22_01_final_mode,
             mandato22_03_fog_mode,
+            mandato22_03_rtx_fog_mode,
             mandato21_fixture_result: None,
             benchmark_gpu_done: false,
         }
@@ -3081,6 +3084,113 @@ impl ShowcaseApp {
         Ok(())
     }
 
+    fn run_mandato22_03_rtx_fog_fixture(&mut self) -> anyhow::Result<()> {
+        const FOG_DENSITY: f32 = 0.022;
+        const OFF: &str = "rtx_fog_off.png";
+        const ZERO: &str = "rtx_fog_zero.png";
+        const ON: &str = "rtx_fog_on.png";
+        let renderer = self.renderer.as_mut()
+            .ok_or_else(|| anyhow::anyhow!("Vulkan renderer is not initialized"))?;
+        let out_dir = PathBuf::from("docs/benchmarks/mandato22_03/rtx");
+        std::fs::create_dir_all(&out_dir)?;
+        let report_path = out_dir.join("rtx_fog_metrics.json");
+        for path in [&report_path, &out_dir.join(OFF), &out_dir.join(ZERO), &out_dir.join(ON)] {
+            match std::fs::remove_file(path) {
+                Ok(()) => (),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => (),
+                Err(err) => return Err(err.into()),
+            }
+        }
+
+        let mut world = World::new("RTX Height Fog");
+        add_box(&mut world, "Ground", Vec3::new(0.0, -0.3, -48.0), Vec3::new(84.0, 0.6, 116.0), "lab_asphalt");
+        add_box(&mut world, "Near Block", Vec3::new(-5.0, 2.5, -9.0), Vec3::new(4.0, 5.0, 4.0), "lab_red");
+        add_box(&mut world, "Mid Block", Vec3::new(10.0, 4.0, -30.0), Vec3::new(7.0, 8.0, 4.0), "lab_red");
+        add_box(&mut world, "Far Tower", Vec3::new(0.0, 11.0, -48.0), Vec3::new(14.0, 22.0, 2.0), "lab_red");
+        *self.ctx.world.write() = world;
+        let camera = Camera {
+            position: Vec3::new(0.0, 5.0, 6.0),
+            target: Vec3::new(0.0, 5.0, -47.0),
+            fov_degrees: 52.0,
+            ..Default::default()
+        };
+
+        renderer.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
+        renderer.settings.view_mode = ViewportMode::Lit;
+        renderer.settings.rt_enabled = false; // The direct production call still uses hardware ray queries.
+        renderer.settings.ssr_enabled = false;
+        renderer.settings.gi_enabled = false;
+        renderer.settings.contact_shadows_enabled = false;
+        renderer.settings.tone_mapper = ToneMapperKind::Reinhard;
+        renderer.settings.color_grading = Default::default();
+        renderer.settings.exposure = 1.0;
+        renderer.settings.auto_exposure = false;
+        renderer.settings.use_physical_camera = false;
+        renderer.settings.bloom_intensity = 0.0;
+        renderer.settings.vignette = 0.0;
+
+        let (width, height) = renderer.swapchain_extent();
+        anyhow::ensure!(width >= 64 && height >= 64, "RTX fog capture is too small: {width}x{height}");
+        // Center rays hit the far red tower; the upper patch clears its top edge.
+        let geometry_center = (width / 2, height / 2);
+        let sky_center = (width / 2, height / 12);
+        let patch = |rgba: &image::RgbaImage, (x, y)| {
+            image::imageops::crop_imm(rgba, x - 2, y - 2, 5, 5).to_image()
+        };
+        let mut capture = |enabled, density, file: &str| -> anyhow::Result<_> {
+            renderer.settings.rtx_height_fog_enabled = enabled;
+            renderer.settings.fog_density = density;
+            // The production shader seeds soft-shadow samples with the frame index.
+            renderer.reset_rtx_temporal_history();
+            let path = out_dir.join(file);
+            renderer.render_production_rtx_frame(
+                &self.ctx, &camera, width, height, RayBudgetPreset::Performance1Spp,
+                false, false, Some(&path),
+            )?;
+            let rgba = image::open(&path)?.into_rgba8();
+            anyhow::ensure!(rgba.dimensions() == (width, height), "RTX fog capture extent changed: {}", path.display());
+            Ok((patch(&rgba, geometry_center), patch(&rgba, sky_center)))
+        };
+        // Keep density positive in the off control to exercise the opt-in separately.
+        let (geometry_off, sky_off) = capture(false, FOG_DENSITY, OFF)?;
+        let (geometry_zero, sky_zero) = capture(true, 0.0, ZERO)?;
+        let (geometry_on, sky_on) = capture(true, FOG_DENSITY, ON)?;
+        let off_rgb = mean_rgb_patch(&geometry_off, (2, 2));
+        let zero_rgb = mean_rgb_patch(&geometry_zero, (2, 2));
+        let on_rgb = mean_rgb_patch(&geometry_on, (2, 2));
+        let max_mean_rgb_delta = off_rgb.iter().zip(on_rgb)
+            .map(|(off, on)| (off - on).abs()).fold(0.0_f64, f64::max);
+        anyhow::ensure!(off_rgb[0] > off_rgb[2] + 8.0, "RTX fog probe missed the far red tower: {off_rgb:?}");
+        anyhow::ensure!(geometry_off == geometry_zero, "Zero-density RTX fog changed geometry pixels");
+        anyhow::ensure!(max_mean_rgb_delta >= 3.0, "Positive-density RTX fog did not visibly change geometry: off={off_rgb:?}, on={on_rgb:?}");
+        anyhow::ensure!(sky_off == sky_zero && sky_off == sky_on, "RTX fog changed sky pixels");
+
+        std::fs::write(report_path, serde_json::to_vec_pretty(&json!({
+            "gpu": renderer.gpu_name,
+            "render_mode": RtxProductionMode::HybridRtxRealtime,
+            "extent": [width, height],
+            "exposure": 1.0,
+            "temporal_enabled": false,
+            "gi_enabled": false,
+            "reflections_enabled": false,
+            "captures": {
+                "off": { "png": OFF, "rtx_height_fog_enabled": false, "fog_density": FOG_DENSITY, "geometry_rgb_mean": off_rgb },
+                "zero": { "png": ZERO, "rtx_height_fog_enabled": true, "fog_density": 0.0, "geometry_rgb_mean": zero_rgb },
+                "on": { "png": ON, "rtx_height_fog_enabled": true, "fog_density": FOG_DENSITY, "geometry_rgb_mean": on_rgb },
+            },
+            "probe_patch_size": [5, 5],
+            "geometry_probe_center": geometry_center,
+            "geometry_probe_distance_m": 53.0,
+            "geometry_off_vs_zero_pixel_identical": true,
+            "geometry_off_vs_on_max_mean_rgb_delta": max_mean_rgb_delta,
+            "sky_probe_center": sky_center,
+            "sky_rgb_mean": mean_rgb_patch(&sky_off, (2, 2)),
+            "sky_pixel_identical_across_captures": true,
+        }))?)?;
+        Ok(())
+    }
+
     fn apply_settings(&mut self) {
         if let Some(r) = self.renderer.as_mut() {
             let cfg = GraphicsProfileConfig::from_kind(self.profile_kind);
@@ -3118,7 +3228,11 @@ impl ApplicationHandler for ShowcaseApp {
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
-        if self.mandato22_03_fog_mode && !self.benchmark_gpu_done {
+        if self.mandato22_03_rtx_fog_mode && !self.benchmark_gpu_done {
+            self.benchmark_gpu_done = true;
+            self.mandato21_fixture_result = Some(self.run_mandato22_03_rtx_fog_fixture());
+            event_loop.exit();
+        } else if self.mandato22_03_fog_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
             self.mandato21_fixture_result = Some(self.run_mandato22_03_fog_fixture());
             event_loop.exit();
@@ -3293,11 +3407,12 @@ fn main() -> anyhow::Result<()> {
     let mandato22_01b = args.iter().any(|a| a == "--mandato22-01b");
     let mandato22_01_final = args.iter().any(|a| a == "--mandato22-01-final");
     let mandato22_03_fog = args.iter().any(|a| a == "--mandato22-03-fog");
+    let mandato22_03_rtx_fog = args.iter().any(|a| a == "--mandato22-03-rtx-fog");
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog);
+    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog, mandato22_03_rtx_fog);
     event_loop.run_app(&mut app)?;
-    if alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog {
+    if alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog {
         app.mandato21_fixture_result
             .ok_or_else(|| anyhow::anyhow!("Mandato fixture did not run"))??;
     }
