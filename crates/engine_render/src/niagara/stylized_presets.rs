@@ -468,13 +468,11 @@ mod tests {
         assert!(dark_aura.uses_vortex);
     }
 
-    /// 100,000-Particle Structure-of-Arrays (SoA) Stress Benchmark (§27, §33).
-    #[test]
-    fn test_benchmark_100000_soa_particles_forces_and_zero_nan() {
-        let mut buf = SoaParticleBuffer::with_capacity(100_000);
+    fn step_burst(count: usize) -> (SoaParticleBuffer, f64) {
+        let mut buf = SoaParticleBuffer::with_capacity(count);
         let mut rng = FastRng::new(0xCAFE_BABE);
         buf.spawn_burst(
-            100_000,
+            count,
             Vec3::Y,
             Vec3::splat(2.0),
             Vec3::new(0.0, 3.0, 0.0),
@@ -482,7 +480,7 @@ mod tests {
             0.15,
             &mut rng,
         );
-        assert_eq!(buf.len(), 100_000);
+        assert_eq!(buf.len(), count);
 
         let forces = vec![
             VfxForceField::Gravity(Vec3::new(0.0, -9.81, 0.0)),
@@ -493,8 +491,27 @@ mod tests {
         let t0 = Instant::now();
         buf.step(1.0 / 60.0, &forces);
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        (buf, elapsed_ms)
+    }
+
+    #[test]
+    fn particle_forces_preserve_finite_state_for_entire_burst() {
+        let (buf, _) = step_burst(100_000);
         assert_eq!(buf.len(), 100_000);
-        assert!(buf.pos_x.iter().take(1000).all(|x| x.is_finite()));
+        for component in [&buf.pos_x, &buf.pos_y, &buf.pos_z, &buf.vel_x, &buf.vel_y, &buf.vel_z] {
+            assert!(component.iter().all(|value| value.is_finite()));
+        }
+    }
+
+    #[test]
+    #[ignore = "Release timing benchmark; run separately with --ignored --test-threads=1 --nocapture"]
+    fn benchmark_particle_forces() {
+        for count in [1_000, 10_000] {
+            let (_, elapsed_ms) = step_burst(count);
+            println!("{count} particles: {elapsed_ms:.3} ms");
+        }
+        let (_, elapsed_ms) = step_burst(100_000);
+        println!("100000 particles: {elapsed_ms:.3} ms");
         assert!(
             elapsed_ms < 80.0,
             "100k SoA particle step with Vortex + Floor collision exceeded 80ms: {:.2}ms",
