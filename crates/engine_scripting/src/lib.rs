@@ -51,19 +51,64 @@ pub struct BlueprintLink {
     pub to_pin: String,
 }
 
+/// UE5 Variable Container Type (Single, Array, Set, Map).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum VariableContainer {
+    #[default]
+    Single,
+    Array,
+    Set,
+    Map,
+}
+
+impl VariableContainer {
+    pub const ALL: [VariableContainer; 4] = [
+        VariableContainer::Single,
+        VariableContainer::Array,
+        VariableContainer::Set,
+        VariableContainer::Map,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Single => "Single",
+            Self::Array => "Array",
+            Self::Set => "Set",
+            Self::Map => "Map",
+        }
+    }
+}
+
+fn default_map_value_type() -> PinType {
+    PinType::Float
+}
+
 /// UE5 Typed Variable Definition (shown in "My Blueprint -> Variables" & Structure Editor).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlueprintVariable {
     pub name: String,
     pub var_type: PinType,
+    /// UE5 Variable Container (`Single`, `Array`, `Set`, `Map`).
+    #[serde(default)]
+    pub container: VariableContainer,
     /// Concrete target type for References, Structs, Enums, and Interfaces (e.g. `"BP_ZombieEnemy"`, `"Actor"`, `"F_ItemData"`, `"E_NavigationArea"`, `"BPI_Interactable"`).
     #[serde(default)]
     pub subtype: String,
+    /// Value PinType when `container == VariableContainer::Map` (Key type is `var_type`).
+    #[serde(default = "default_map_value_type")]
+    pub map_value_type: PinType,
+    /// Value subtype when `container == VariableContainer::Map`.
+    #[serde(default)]
+    pub map_value_subtype: String,
     pub default_value: Value,
     pub category: String,
     /// UE5 "Eye" icon: exposes this variable in the Level Details panel per instance.
     pub instance_editable: bool,
     pub replicated: bool,
+    #[serde(default)]
+    pub expose_on_spawn: bool,
+    #[serde(default)]
+    pub is_private: bool,
     /// Marks this variable for per-instance persistent Save/Load snapshots (§58).
     #[serde(default)]
     pub save_game: bool,
@@ -105,6 +150,14 @@ impl BlueprintVariable {
         }
     }
 
+    pub fn default_value_for_container(var_type: PinType, container: VariableContainer) -> Value {
+        match container {
+            VariableContainer::Single => Self::default_value_for(var_type),
+            VariableContainer::Array | VariableContainer::Set => json!([]),
+            VariableContainer::Map => json!({}),
+        }
+    }
+
     pub fn new(name: impl Into<String>, var_type: PinType) -> Self {
         let subtype = match var_type {
             PinType::ObjectRef | PinType::ClassRef | PinType::SoftObjectRef | PinType::SoftClassRef => "Actor".into(),
@@ -117,11 +170,16 @@ impl BlueprintVariable {
         Self {
             name: name.into(),
             var_type,
+            container: VariableContainer::Single,
             subtype,
+            map_value_type: PinType::Float,
+            map_value_subtype: String::new(),
             default_value: Self::default_value_for(var_type),
             category: "Default".into(),
             instance_editable: true,
             replicated: false,
+            expose_on_spawn: false,
+            is_private: false,
             save_game: false,
             transient: false,
             read_only: false,
@@ -845,6 +903,21 @@ impl BlueprintGraph {
             },
         );
         id
+    }
+
+    /// Older Sequence nodes exposed Then 2 even when their stored count was two.
+    pub fn restore_legacy_sequence_pins(&mut self) {
+        for link in &self.links {
+            if link.from_pin == "then_2" {
+                if let Some(BlueprintNode {
+                    kind: BlueprintNodeKind::Sequence { count },
+                    ..
+                }) = self.nodes.get_mut(&link.from_node)
+                {
+                    *count = (*count).max(3);
+                }
+            }
+        }
     }
 
     pub fn connect(&mut self, from_node: NodeId, from_pin: &str, to_node: NodeId, to_pin: &str) {

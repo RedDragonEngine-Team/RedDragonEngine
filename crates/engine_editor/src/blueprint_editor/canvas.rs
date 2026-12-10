@@ -639,7 +639,7 @@ pub(super) fn draw_bp_canvas(
         for (i, p) in in_pins.iter().enumerate() {
             let ppos = Pos2::new(nrect.left() + 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + i as f32 * 22.0) * zoom);
             let prect = Rect::from_center_size(ppos, Vec2::splat(18.0 * zoom));
-            let resp = ui.interact(prect, ui.id().with(("bp_in", nid, p.name)), Sense::click_and_drag());
+            let resp = ui.interact(prect, ui.id().with(("bp_in", nid, p.name.as_ref())), Sense::click_and_drag());
             let hovered = resp.hovered();
             let is_conn = connected_in.contains(&(nid, p.name.to_string()));
             draw_ue5_pin(&painter, ppos, p.pin_type, is_conn, hovered, zoom);
@@ -647,7 +647,7 @@ pub(super) fn draw_bp_canvas(
                 painter.text(
                     ppos + Vec2::new(11.0 * zoom, 0.0),
                     egui::Align2::LEFT_CENTER,
-                    p.label,
+                    p.label.as_ref(),
                     egui::FontId::proportional((10.0 * zoom).clamp(8.0, 14.0)),
                     Color32::from_rgb(218, 222, 230),
                 );
@@ -680,7 +680,7 @@ pub(super) fn draw_bp_canvas(
                 pos_r
             };
             let prect = Rect::from_center_size(ppos, Vec2::splat(18.0 * zoom));
-            let resp = ui.interact(prect, ui.id().with(("bp_out", nid, p.name)), Sense::click_and_drag());
+            let resp = ui.interact(prect, ui.id().with(("bp_out", nid, p.name.as_ref())), Sense::click_and_drag());
             let hovered = resp.hovered();
             let is_conn = connected_out.contains(&(nid, p.name.to_string()));
             draw_ue5_pin(&painter, ppos, p.pin_type, is_conn, hovered, zoom);
@@ -688,7 +688,7 @@ pub(super) fn draw_bp_canvas(
                 painter.text(
                     ppos - Vec2::new(11.0 * zoom, 0.0),
                     egui::Align2::RIGHT_CENTER,
-                    p.label,
+                    p.label.as_ref(),
                     egui::FontId::proportional((10.0 * zoom).clamp(8.0, 14.0)),
                     Color32::from_rgb(218, 222, 230),
                 );
@@ -947,6 +947,142 @@ pub(super) fn draw_bp_canvas(
             to_graph(canvas_rect.min),
             to_graph(canvas_rect.max),
         );
+    }
+
+    // 5c. UE5 DRAG-AND-DROP VARIABLE FROM `My Blueprint -> Variables` ONTO GRAPH (Get / Set Popup!)
+    if let Some((vname, vtype, vcontainer, is_comp)) = state.dragging_variable.clone() {
+        if let Some(mpos) = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos())) {
+            let over_canvas = canvas_rect.contains(mpos);
+            egui::Area::new(egui::Id::new("ue5_bp_var_drag_ghost"))
+                .fixed_pos(mpos + Vec2::new(14.0, -10.0))
+                .order(egui::Order::Tooltip)
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::none()
+                        .fill(Color32::from_rgba_unmultiplied(22, 26, 34, 235))
+                        .stroke(Stroke::new(1.3_f32, if over_canvas { pin_color(vtype) } else { Color32::from_rgb(90, 96, 108) }))
+                        .rounding(Rounding::same(5.0))
+                        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                super::type_picker::paint_ue5_container_icon(ui, vcontainer, pin_color(vtype));
+                                ui.label(egui::RichText::new(&vname).strong().size(11.2).color(Color32::WHITE));
+                                if over_canvas {
+                                    ui.label(
+                                        egui::RichText::new(if is_comp { "→ Get" } else { "→ Get / Set" })
+                                            .size(10.0)
+                                            .color(Color32::from_rgb(138, 210, 255)),
+                                    );
+                                }
+                            });
+                        });
+                });
+
+            if ui.input(|i| i.pointer.primary_released() || !i.pointer.primary_down()) {
+                if over_canvas {
+                    let gpos = to_graph(mpos);
+                    let ctrl = ui.input(|i| i.modifiers.ctrl);
+                    let alt = ui.input(|i| i.modifiers.alt);
+                    if is_comp || ctrl {
+                        state.push_active_undo(graph);
+                        let kind = if is_comp {
+                            BlueprintNodeKind::GetComponentRef { component_name: vname.clone() }
+                        } else {
+                            BlueprintNodeKind::GetVariable { name: vname.clone() }
+                        };
+                        let nid = graph.add_node(format!("Get {}", vname), gpos, kind);
+                        state.selection = BpSelection::Node(nid);
+                    } else if alt {
+                        state.push_active_undo(graph);
+                        let nid = graph.add_node(
+                            format!("Set {}", vname),
+                            gpos,
+                            BlueprintNodeKind::SetVariable { name: vname.clone() },
+                        );
+                        state.selection = BpSelection::Node(nid);
+                    } else {
+                        state.var_drop_menu = Some((vname, mpos, gpos, is_comp));
+                        state.node_menu = None;
+                    }
+                }
+                state.dragging_variable = None;
+            }
+        } else if ui.input(|i| !i.pointer.primary_down()) {
+            state.dragging_variable = None;
+        }
+    }
+
+    if let Some((vname, screen_pos, gpos, is_comp)) = state.var_drop_menu.clone() {
+        let mut close_drop = false;
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            close_drop = true;
+        }
+        let area_resp = egui::Area::new(egui::Id::new("ue5_bp_var_drop_get_set_menu"))
+            .fixed_pos(screen_pos)
+            .order(egui::Order::Foreground)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::none()
+                    .fill(Color32::from_rgb(24, 27, 34))
+                    .stroke(Stroke::new(1.2_f32, theme::UE5_ACCENT))
+                    .rounding(Rounding::same(5.0))
+                    .inner_margin(egui::Margin::same(5.0))
+                    .show(ui, |ui| {
+                        ui.set_min_width(160.0);
+                        ui.label(
+                            egui::RichText::new(&vname)
+                                .size(10.0)
+                                .strong()
+                                .color(Color32::from_rgb(156, 174, 198)),
+                        );
+                        ui.separator();
+                        if ui
+                            .add_sized(
+                                [156.0, 22.0],
+                                egui::Button::new(egui::RichText::new(format!("Get {}", vname)).color(Color32::WHITE))
+                                    .fill(Color32::from_rgb(34, 42, 54)),
+                            )
+                            .clicked()
+                        {
+                            state.push_active_undo(graph);
+                            let kind = if is_comp {
+                                BlueprintNodeKind::GetComponentRef { component_name: vname.clone() }
+                            } else {
+                                BlueprintNodeKind::GetVariable { name: vname.clone() }
+                            };
+                            let nid = graph.add_node(format!("Get {}", vname), gpos, kind);
+                            state.selection = BpSelection::Node(nid);
+                            close_drop = true;
+                        }
+                        if !is_comp {
+                            ui.add_space(3.0);
+                            if ui
+                                .add_sized(
+                                    [156.0, 22.0],
+                                    egui::Button::new(egui::RichText::new(format!("Set {}", vname)).color(Color32::WHITE))
+                                        .fill(Color32::from_rgb(34, 42, 54)),
+                                )
+                                .clicked()
+                            {
+                                state.push_active_undo(graph);
+                                let nid = graph.add_node(
+                                    format!("Set {}", vname),
+                                    gpos,
+                                    BlueprintNodeKind::SetVariable { name: vname.clone() },
+                                );
+                                state.selection = BpSelection::Node(nid);
+                                close_drop = true;
+                            }
+                        }
+                    });
+            });
+        if ui.input(|i| i.pointer.any_pressed())
+            && !area_resp.response.rect.contains(ui.input(|i| i.pointer.interact_pos().unwrap_or(Pos2::ZERO)))
+        {
+            close_drop = true;
+        }
+        if close_drop {
+            state.var_drop_menu = None;
+        }
     }
 
     // 6. FLOATING UE5 NODE ACTION MENU (with smooth fade-in animation & auto-connect!)
@@ -1362,7 +1498,35 @@ pub(super) fn draw_bp_canvas(
                                                 push_prop_pair(&tgt, "RelativeRotation", "Relative Rotation", PinType::Rotator, &mut reflected_actions);
                                                 push_prop_pair(&tgt, "RelativeScale3D", "Relative Scale 3D", PinType::Vec3, &mut reflected_actions);
                                             } else if let Some(vd) = graph.var_defs.iter().find(|v| v.name == name) {
-                                                if vd.var_type.is_reference() || vd.var_type == PinType::Interface {
+                                                match vd.container {
+                                                    engine_scripting::VariableContainer::Array | engine_scripting::VariableContainer::Set => {
+                                                        reflected_header = Some(format!("{} ({})", vd.name, vd.container.label()));
+                                                        reflected_actions.push((format!("For Each Loop ({})", vd.name), BlueprintNodeKind::ForEachLoop { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Add / Push ({})", vd.name), BlueprintNodeKind::ArrayPush { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Add Unique ({})", vd.name), BlueprintNodeKind::ArrayAddUnique { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Get Index ({})", vd.name), BlueprintNodeKind::ArrayGet { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Set Array Elem ({})", vd.name), BlueprintNodeKind::ArraySetElem { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Length ({})", vd.name), BlueprintNodeKind::ArrayLength { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Last Index ({})", vd.name), BlueprintNodeKind::ArrayLastIndex { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Contains Item ({})", vd.name), BlueprintNodeKind::ArrayContains { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Find Item ({})", vd.name), BlueprintNodeKind::ArrayFind { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Remove Index ({})", vd.name), BlueprintNodeKind::ArrayRemoveIndex { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Clear ({})", vd.name), BlueprintNodeKind::ArrayClear { array_var: vd.name.clone() }));
+                                                    }
+                                                    engine_scripting::VariableContainer::Map => {
+                                                        reflected_header = Some(format!("{} (Map)", vd.name));
+                                                        reflected_actions.push((format!("Map Add / Insert ({})", vd.name), BlueprintNodeKind::RustMapInsert { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Find / Get ({})", vd.name), BlueprintNodeKind::RustMapGet { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Remove ({})", vd.name), BlueprintNodeKind::RustMapRemove { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Contains Key ({})", vd.name), BlueprintNodeKind::RustMapContainsKey { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Length ({})", vd.name), BlueprintNodeKind::RustMapLen { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Keys ({})", vd.name), BlueprintNodeKind::MapKeys { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Values ({})", vd.name), BlueprintNodeKind::MapValues { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Clear ({})", vd.name), BlueprintNodeKind::MapClear { map_var: vd.name.clone() }));
+                                                    }
+                                                    engine_scripting::VariableContainer::Single => {}
+                                                }
+                                                if vd.container == engine_scripting::VariableContainer::Single && (vd.var_type.is_reference() || vd.var_type == PinType::Interface) {
                                                     let sub = if vd.subtype.is_empty() { "Actor" } else { vd.subtype.as_str() };
                                                     let sub_l = sub.to_lowercase();
                                                     let def_target = vd.default_value.as_str().unwrap_or(&name).to_string();

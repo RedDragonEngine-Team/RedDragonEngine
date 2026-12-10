@@ -5,31 +5,61 @@
 //!    `FUNCTIONS` (with `Override v` menu), `INTERFACES`, `MACROS`, `VARIABLES` (with UE5 type pills
 //!    & Instance Editable eye toggle), and `EVENT DISPATCHERS`.
 
-use super::{ActiveGraphTab, BlueprintEditorState, BpSelection};
-use crate::blueprint_palette::{pin_color, pin_short_badge};
-use crate::theme;
+use super::{type_picker, ActiveGraphTab, BlueprintEditorState, BpSelection};
+use crate::blueprint_palette::pin_color;
+use crate::{theme, ue5_panels};
 use egui::{Color32, Rounding};
 use engine_core::EngineContext;
 use engine_scripting::{
     BlueprintComponentKind, BlueprintGraph, BlueprintNodeKind, BlueprintVariable, CompileStatus,
-    PinType,
+    PinType, VariableContainer,
 };
 
-fn draw_ue5_panel_header(ui: &mut egui::Ui, title: &str) {
-    egui::Frame::none()
-        .fill(Color32::from_rgb(32, 35, 42))
-        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-        .rounding(Rounding { nw: 4.0, ne: 4.0, sw: 0.0, se: 0.0 })
+fn draw_ue5_panel_header(ui: &mut egui::Ui, glyph: &str, title: &str, accent: Color32, count: Option<usize>) {
+    let resp = egui::Frame::none()
+        .fill(Color32::from_rgb(27, 30, 38))
+        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 47, 58)))
+        .inner_margin(egui::Margin::symmetric(8.0, 4.5))
+        .rounding(Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 })
         .show(ui, |ui| {
             ui.horizontal(|ui| {
+                ui.colored_label(accent, egui::RichText::new(glyph).size(11.5).strong());
                 ui.label(
                     egui::RichText::new(title)
-                        .small()
+                        .size(11.5)
                         .strong()
-                        .color(Color32::from_rgb(228, 232, 240)),
+                        .color(Color32::from_rgb(232, 236, 244)),
                 );
+                if let Some(n) = count {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        egui::Frame::none()
+                            .fill(accent.linear_multiply(0.24))
+                            .rounding(Rounding::same(8.0))
+                            .inner_margin(egui::Margin::symmetric(6.0, 0.5))
+                            .show(ui, |ui| {
+                                ui.label(egui::RichText::new(n.to_string()).size(9.5).strong().color(Color32::WHITE));
+                            });
+                    });
+                }
             });
         });
+    let r = resp.response.rect;
+    ui.painter().line_segment(
+        [egui::pos2(r.left() + 2.0, r.top() + 0.5), egui::pos2(r.right() - 2.0, r.top() + 0.5)],
+        egui::Stroke::new(1.5_f32, accent.linear_multiply(0.75)),
+    );
+}
+
+fn section_accent(title: &str) -> Color32 {
+    match title {
+        "GRAPHS" => Color32::from_rgb(64, 156, 248),
+        "FUNCTIONS" => Color32::from_rgb(76, 206, 134),
+        "INTERFACES" => Color32::from_rgb(174, 118, 248),
+        "MACROS" => Color32::from_rgb(92, 202, 236),
+        "VARIABLES" => Color32::from_rgb(242, 188, 68),
+        "EVENT DISPATCHERS" => Color32::from_rgb(222, 102, 188),
+        _ => theme::UE5_ACCENT,
+    }
 }
 
 fn draw_ue5_section_bar(
@@ -38,25 +68,43 @@ fn draw_ue5_section_bar(
     add_tooltip: &str,
     on_add: &mut bool,
 ) {
-    egui::Frame::none()
-        .fill(Color32::from_rgb(28, 31, 37))
-        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
-        .rounding(Rounding::same(2.0))
+    let accent = section_accent(title);
+    let resp = egui::Frame::none()
+        .fill(Color32::from_rgb(25, 28, 35))
+        .stroke(egui::Stroke::new(0.8_f32, Color32::from_rgb(38, 43, 54)))
+        .inner_margin(egui::Margin::symmetric(7.0, 2.5))
+        .rounding(Rounding::same(3.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
+                ui.add_space(2.0);
                 ui.label(
                     egui::RichText::new(title)
-                        .size(10.5)
+                        .size(9.8)
                         .strong()
-                        .color(Color32::from_rgb(172, 182, 198)),
+                        .color(Color32::from_rgb(186, 196, 212)),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("+").on_hover_text(add_tooltip).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("+").size(10.5).strong().color(accent))
+                                .fill(Color32::from_rgb(34, 38, 48))
+                                .rounding(Rounding::same(3.0))
+                                .min_size(egui::vec2(17.0, 15.0)),
+                        )
+                        .on_hover_text(add_tooltip)
+                        .clicked()
+                    {
                         *on_add = true;
                     }
                 });
             });
         });
+    let r = resp.response.rect;
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(r.min, egui::vec2(2.6, r.height())),
+        Rounding::same(1.5),
+        accent,
+    );
 }
 
 pub(super) fn draw_bp_left_sidebar(
@@ -69,11 +117,11 @@ pub(super) fn draw_bp_left_sidebar(
 ) {
     // 1. TOP PANEL: UE5 `Components`
     if state.allow_viewport {
-        draw_ue5_panel_header(ui, "Components");
+        draw_ue5_panel_header(ui, "◈", "Components", Color32::from_rgb(64, 168, 248), Some(graph.components.len()));
         let comp_h = (body_h * 0.34).clamp(115.0, 235.0);
         egui::Frame::none()
-            .fill(Color32::from_rgb(19, 21, 26))
-            .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 46, 56)))
+            .fill(Color32::from_rgb(17, 19, 25))
+            .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(38, 43, 54)))
             .inner_margin(egui::Margin::same(5.0))
             .show(ui, |ui| {
                 // `+ Add` + `Search` bar (matches Image 3!)
@@ -161,11 +209,11 @@ pub(super) fn draw_bp_left_sidebar(
                     });
                     ui.add(
                         egui::TextEdit::singleline(&mut state.comp_search)
-                            .hint_text("🔍 Search")
+                            .hint_text("Search components...")
                             .desired_width(ui.available_width()),
                     );
                 });
-                ui.add_space(3.0);
+                ui.add_space(4.0);
 
                 egui::ScrollArea::vertical()
                     .id_salt("ue5_bp_components_scroll")
@@ -173,18 +221,33 @@ pub(super) fn draw_bp_left_sidebar(
                     .show(ui, |ui| {
                         // Self root row (`BP_Name (Self)`)
                         let self_sel = state.selection == BpSelection::ClassDefaults;
-                        if ui
-                            .selectable_label(
-                                self_sel,
-                                egui::RichText::new(format!("🔷 {} (Self)", graph.name))
-                                    .small()
-                                    .strong()
-                                    .color(if self_sel { Color32::WHITE } else { Color32::from_rgb(218, 224, 236) }),
-                            )
-                            .clicked()
-                        {
-                            state.selection = BpSelection::ClassDefaults;
+                        let self_resp = egui::Frame::none()
+                            .fill(if self_sel { Color32::from_rgb(28, 66, 114) } else { Color32::from_rgb(23, 27, 35) })
+                            .rounding(Rounding::same(3.5))
+                            .inner_margin(egui::Margin::symmetric(6.0, 2.5))
+                            .show(ui, |ui| {
+                                ui.set_min_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    ui.colored_label(Color32::from_rgb(72, 178, 255), "◆");
+                                    if ui
+                                        .selectable_label(
+                                            false,
+                                            egui::RichText::new(format!("{} (Self)", graph.name))
+                                                .size(11.0)
+                                                .strong()
+                                                .color(if self_sel { Color32::WHITE } else { Color32::from_rgb(220, 226, 238) }),
+                                        )
+                                        .clicked()
+                                    {
+                                        state.selection = BpSelection::ClassDefaults;
+                                    }
+                                });
+                            });
+                        if self_sel {
+                            let r = self_resp.response.rect;
+                            ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(2.6, r.height())), Rounding::same(1.5), theme::UE5_ACCENT);
                         }
+                        ui.add_space(2.0);
 
                         let q = state.comp_search.trim().to_lowercase();
                         let mut del_comp: Option<u64> = None;
@@ -208,56 +271,62 @@ pub(super) fn draw_bp_left_sidebar(
                                 3
                             };
                             let is_sel = state.selection == BpSelection::Component(cid);
-                            ui.horizontal(|ui| {
-                                ui.add_space(depth as f32 * 8.0);
-                                let lbl = format!("{} {}", ckind.icon(), cname);
-                                if ui
-                                    .selectable_label(
-                                        is_sel,
-                                        egui::RichText::new(lbl).small().color(if is_sel {
-                                            Color32::WHITE
-                                        } else if is_vis {
-                                            Color32::from_rgb(202, 210, 222)
-                                        } else {
-                                            Color32::from_rgb(112, 118, 130)
-                                        }),
-                                    )
-                                    .clicked()
-                                {
-                                    state.selection = BpSelection::Component(cid);
-                                }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if !is_root
-                                        && ui
-                                            .small_button("✕")
-                                            .on_hover_text("Rimuovi componente (Del)")
+                            let row_resp = egui::Frame::none()
+                                .fill(if is_sel { Color32::from_rgb(28, 66, 114) } else { Color32::TRANSPARENT })
+                                .rounding(Rounding::same(3.0))
+                                .inner_margin(egui::Margin::symmetric(3.0, 1.5))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(depth as f32 * 8.0);
+                                        if ui
+                                            .selectable_label(
+                                                false,
+                                                egui::RichText::new(&cname).size(10.8).color(if is_sel {
+                                                    Color32::WHITE
+                                                } else if is_vis {
+                                                    Color32::from_rgb(206, 214, 226)
+                                                } else {
+                                                    Color32::from_rgb(112, 118, 130)
+                                                }),
+                                            )
                                             .clicked()
-                                    {
-                                        del_comp = Some(cid);
-                                    }
-                                    let eye = if is_vis { "👁" } else { "—" };
-                                    if ui
-                                        .small_button(eye)
-                                        .on_hover_text("Mostra/Nascondi nella Viewport")
-                                        .clicked()
-                                    {
-                                        if let Some(c) = graph.components.iter_mut().find(|c| c.id == cid) {
-                                            c.visible = !c.visible;
+                                        {
+                                            state.selection = BpSelection::Component(cid);
                                         }
-                                    }
-                                    if ui
-                                        .small_button("Get")
-                                        .on_hover_text("Crea nodo Get per questo Componente nell'EventGraph (trascina il pin per accedere a tutte le sue proprietà Details!)")
-                                        .clicked()
-                                    {
-                                        state.active_tab = ActiveGraphTab::EventGraph;
-                                        *spawn_node_req = Some((
-                                            format!("Get {}", cname),
-                                            BlueprintNodeKind::GetVariable { name: cname.clone() },
-                                        ));
-                                    }
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            ui.spacing_mut().item_spacing.x = 3.0;
+                                            if !is_root
+                                                && ui
+                                                    .small_button("✕")
+                                                    .on_hover_text("Rimuovi componente (Del)")
+                                                    .clicked()
+                                            {
+                                                del_comp = Some(cid);
+                                            }
+                                            if ue5_panels::draw_eye_toggle_button(ui, is_vis) {
+                                                if let Some(c) = graph.components.iter_mut().find(|c| c.id == cid) {
+                                                    c.visible = !c.visible;
+                                                }
+                                            }
+                                            if ui
+                                                .small_button("Get")
+                                                .on_hover_text("Crea nodo Get per questo Componente nell'EventGraph")
+                                                .clicked()
+                                            {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Get {}", cname),
+                                                    BlueprintNodeKind::GetVariable { name: cname.clone() },
+                                                ));
+                                            }
+                                        });
+                                    });
                                 });
-                            });
+                            if is_sel {
+                                let r = row_resp.response.rect;
+                                ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(2.5, r.height())), Rounding::same(1.5), theme::UE5_ACCENT);
+                            }
+                            let _ = ckind;
                         }
                         if let Some(cid) = del_comp {
                             state.push_root_undo(graph);
@@ -271,10 +340,11 @@ pub(super) fn draw_bp_left_sidebar(
     }
 
     // 2. BOTTOM PANEL: UE5 `My Blueprint`
-    draw_ue5_panel_header(ui, "My Blueprint");
+    let my_bp_total = graph.functions.len() + graph.macros.len() + graph.var_defs.len() + graph.dispatchers.len();
+    draw_ue5_panel_header(ui, "❖", "My Blueprint", Color32::from_rgb(168, 112, 246), Some(my_bp_total));
     egui::Frame::none()
-        .fill(Color32::from_rgb(19, 21, 26))
-        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 46, 56)))
+        .fill(Color32::from_rgb(17, 19, 25))
+        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(38, 43, 54)))
         .inner_margin(egui::Margin::same(5.0))
         .show(ui, |ui| {
             // `+ Add` + `Search` bar (matches Image 3!)
@@ -317,7 +387,7 @@ pub(super) fn draw_bp_left_sidebar(
                 );
                 ui.add(
                     egui::TextEdit::singleline(&mut state.my_bp_search)
-                        .hint_text("🔍 Search")
+                        .hint_text("Search My Blueprint...")
                         .desired_width(ui.available_width()),
                 );
             });
@@ -706,7 +776,7 @@ pub(super) fn draw_bp_left_sidebar(
                     }
                     ui.add_space(4.0);
 
-                    // 2e. VARIABLES (UE5 colored type pill + Eye toggle + Get/Set!)
+                    // 2e. VARIABLES (Authentic UE5 1.PNG style: Name | Container Pill + Type Name | Eye, Drag-to-Graph for Get/Set!)
                     let mut add_var = false;
                     draw_ue5_section_bar(ui, "VARIABLES", "Nuova Variabile", &mut add_var);
                     if add_var {
@@ -715,67 +785,100 @@ pub(super) fn draw_bp_left_sidebar(
                         state.selection = BpSelection::Variable(name);
                     }
                     let mut toggle_eye: Option<String> = None;
-                    let vars_snap: Vec<(String, PinType, String, bool)> = graph
+                    let vars_snap: Vec<(String, PinType, VariableContainer, String, bool)> = graph
                         .var_defs
                         .iter()
-                        .map(|v| (v.name.clone(), v.var_type, v.display_type_label(), v.instance_editable))
+                        .map(|v| (v.name.clone(), v.var_type, v.container, v.display_type_label(), v.instance_editable))
                         .collect();
-                    for (vname, vtype, vlabel, editable) in vars_snap {
+                    for (vname, vtype, vcontainer, vlabel, editable) in vars_snap {
                         if !q.is_empty() && !vname.to_lowercase().contains(&q) {
                             continue;
                         }
-                        ui.horizontal(|ui| {
-                            // UE5 colored type pill
-                            let pc = pin_color(vtype);
-                            ui.colored_label(pc, egui::RichText::new(format!("▬ {}", pin_short_badge(vtype))).small().strong())
-                                .on_hover_text(&vlabel);
-                            let sel = state.selection == BpSelection::Variable(vname.clone());
-                            if ui.selectable_label(sel, &vname).on_hover_text(&vlabel).clicked() {
-                                state.selection = BpSelection::Variable(vname.clone());
-                            }
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let eye_txt = if editable { "👁" } else { "·" };
-                                if ui
-                                    .small_button(eye_txt)
-                                    .on_hover_text("Instance Editable (esposta nei Details del livello)")
-                                    .clicked()
-                                {
-                                    toggle_eye = Some(vname.clone());
-                                }
-                                if ui.small_button("Set").on_hover_text("Drop SetVariable").clicked() {
-                                    *spawn_node_req = Some((
-                                        format!("Set {}", vname),
-                                        BlueprintNodeKind::SetVariable { name: vname.clone() },
-                                    ));
-                                }
-                                if ui.small_button("Get").on_hover_text("Drop GetVariable").clicked() {
-                                    *spawn_node_req = Some((
-                                        format!("Get {}", vname),
-                                        BlueprintNodeKind::GetVariable { name: vname.clone() },
-                                    ));
-                                }
-                            });
-                        });
+                        let sel = state.selection == BpSelection::Variable(vname.clone());
+                        let row_w = ui.available_width();
+                        let (row_rect, row_resp) = ui.allocate_exact_size(egui::vec2(row_w, 22.0), egui::Sense::click_and_drag());
+                        let hovered = row_resp.hovered();
+                        let bg = if sel {
+                            Color32::from_rgb(10, 114, 224) // Exact UE5 bright blue row highlight (1.PNG)
+                        } else if hovered {
+                            Color32::from_rgb(30, 34, 44)
+                        } else {
+                            Color32::TRANSPARENT
+                        };
+                        let p = ui.painter_at(row_rect);
+                        if bg != Color32::TRANSPARENT {
+                            p.rect_filled(row_rect, Rounding::same(2.0), bg);
+                        }
+
+                        // Far-right Eye toggle hit rect
+                        let eye_rect = egui::Rect::from_center_size(
+                            egui::pos2(row_rect.right() - 10.0, row_rect.center().y),
+                            egui::vec2(16.0, 16.0),
+                        );
+                        let eye_resp = ui.interact(eye_rect, ui.id().with(("bp_var_eye", &vname)), egui::Sense::click());
+                        let eye_col = if editable {
+                            if sel { Color32::WHITE } else { Color32::from_rgb(220, 226, 236) }
+                        } else {
+                            Color32::from_rgb(92, 98, 112)
+                        };
+                        ue5_panels::paint_ui_icon(
+                            &p,
+                            eye_rect.shrink(1.0),
+                            if editable { ue5_panels::UiIconKind::EyeOpen } else { ue5_panels::UiIconKind::EyeClosed },
+                            eye_col,
+                        );
+                        let eye_clicked = eye_resp.on_hover_text("Instance Editable (esposta nei Details del livello)").clicked();
+                        if eye_clicked {
+                            toggle_eye = Some(vname.clone());
+                        }
+
+                        // Right-middle: UE5 Container Icon + Type Name (exact 1.PNG!)
+                        let short_ty = if vlabel.len() > 11 { format!("{}…", &vlabel[..10]) } else { vlabel.clone() };
+                        let type_col_x = (row_rect.right() - 94.0).max(row_rect.left() + 76.0);
+                        let pill_rect = egui::Rect::from_center_size(
+                            egui::pos2(type_col_x + 7.0, row_rect.center().y),
+                            egui::vec2(14.0, 12.0),
+                        );
+                        type_picker::paint_ue5_container_icon_at(&p, pill_rect, vcontainer, pin_color(vtype));
+                        p.text(
+                            egui::pos2(type_col_x + 19.0, row_rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            &short_ty,
+                            egui::FontId::proportional(10.5),
+                            if sel { Color32::WHITE } else { Color32::from_rgb(168, 176, 190) },
+                        );
+
+                        // Left: Variable Name
+                        let max_name_chars = ((type_col_x - row_rect.left() - 12.0) / 6.2).max(4.0) as usize;
+                        let name_disp = if vname.chars().count() > max_name_chars {
+                            format!("{}…", vname.chars().take(max_name_chars - 1).collect::<String>())
+                        } else {
+                            vname.clone()
+                        };
+                        p.text(
+                            egui::pos2(row_rect.left() + 8.0, row_rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            name_disp,
+                            egui::FontId::proportional(11.0),
+                            if sel { Color32::WHITE } else { Color32::from_rgb(218, 224, 236) },
+                        );
+
+                        if row_resp.clicked() && !eye_clicked {
+                            state.selection = BpSelection::Variable(vname.clone());
+                        }
+                        if row_resp.drag_started() {
+                            state.selection = BpSelection::Variable(vname.clone());
+                            state.dragging_variable = Some((vname.clone(), vtype, vcontainer, false));
+                            state.var_drop_menu = None;
+                        }
+                        row_resp.on_hover_text(format!("{} ({} · {})\nTrascina nell'EventGraph per creare Get o Set", vname, vlabel, vcontainer.label()));
                     }
                     if let Some(vn) = toggle_eye {
                         if let Some(vd) = graph.var_defs.iter_mut().find(|v| v.name == vn) {
                             vd.instance_editable = !vd.instance_editable;
                         }
                     }
-                    // UE5 Built-in `Self` & Component Variables (auto-exposed from Components hierarchy!)
-                    if q.is_empty() || "self".contains(&q) {
-                        ui.horizontal(|ui| {
-                            ui.add_space(6.0);
-                            ui.colored_label(pin_color(PinType::ObjectRef), "[Obj]");
-                            ui.small(egui::RichText::new("Self").color(Color32::from_rgb(132, 206, 250)));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("Get").on_hover_text("Aggiungi nodo Self (riferimento a se stesso)").clicked() {
-                                    state.active_tab = ActiveGraphTab::EventGraph;
-                                    *spawn_node_req = Some(("Self".into(), BlueprintNodeKind::GetSelf));
-                                }
-                            });
-                        });
-                    }
+                    // UE5 Built-in `Self` & Component Variables (1.PNG style with blue capsule + drag-to-graph!)
                     if !graph.components.is_empty() {
                         let comp_vars: Vec<(u64, String)> = graph
                             .components
@@ -785,30 +888,51 @@ pub(super) fn draw_bp_left_sidebar(
                             .collect();
                         if !comp_vars.is_empty() {
                             egui::CollapsingHeader::new(
-                                egui::RichText::new(format!("Components ({})", comp_vars.len()))
-                                    .small()
-                                    .color(Color32::from_rgb(142, 198, 238)),
+                                egui::RichText::new("Components")
+                                    .size(11.0)
+                                    .strong()
+                                    .color(Color32::from_rgb(206, 212, 224)),
                             )
                             .id_salt("my_bp_component_vars")
                             .default_open(true)
                             .show(ui, |ui| {
                                 for (cid, cname) in comp_vars {
                                     let is_sel = state.selection == BpSelection::Component(cid);
-                                    ui.horizontal(|ui| {
-                                        ui.colored_label(pin_color(PinType::ObjectRef), "[Obj]");
-                                        if ui.selectable_label(is_sel, egui::RichText::new(&cname).small()).clicked() {
-                                            state.selection = BpSelection::Component(cid);
-                                        }
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            if ui.small_button("Get").on_hover_text(format!("Aggiungi riferimento componente '{}'", cname)).clicked() {
-                                                state.active_tab = ActiveGraphTab::EventGraph;
-                                                *spawn_node_req = Some((
-                                                    format!("Get {}", cname),
-                                                    BlueprintNodeKind::GetComponentRef { component_name: cname },
-                                                ));
-                                            }
-                                        });
-                                    });
+                                    let row_w = ui.available_width();
+                                    let (rr, rresp) = ui.allocate_exact_size(egui::vec2(row_w, 20.0), egui::Sense::click_and_drag());
+                                    let bg = if is_sel {
+                                        Color32::from_rgb(10, 114, 224)
+                                    } else if rresp.hovered() {
+                                        Color32::from_rgb(30, 34, 44)
+                                    } else {
+                                        Color32::TRANSPARENT
+                                    };
+                                    let p = ui.painter_at(rr);
+                                    if bg != Color32::TRANSPARENT {
+                                        p.rect_filled(rr, Rounding::same(2.0), bg);
+                                    }
+                                    let type_col_x = (rr.right() - 80.0).max(rr.left() + 72.0);
+                                    let pill_rect = egui::Rect::from_center_size(
+                                        egui::pos2(type_col_x + 7.0, rr.center().y),
+                                        egui::vec2(14.0, 12.0),
+                                    );
+                                    type_picker::paint_ue5_container_icon_at(&p, pill_rect, VariableContainer::Single, pin_color(PinType::ObjectRef));
+                                    p.text(
+                                        egui::pos2(rr.left() + 6.0, rr.center().y),
+                                        egui::Align2::LEFT_CENTER,
+                                        &cname,
+                                        egui::FontId::proportional(10.8),
+                                        if is_sel { Color32::WHITE } else { Color32::from_rgb(208, 216, 228) },
+                                    );
+                                    if rresp.clicked() {
+                                        state.selection = BpSelection::Component(cid);
+                                    }
+                                    if rresp.drag_started() {
+                                        state.selection = BpSelection::Component(cid);
+                                        state.dragging_variable = Some((cname.clone(), PinType::ObjectRef, VariableContainer::Single, true));
+                                        state.var_drop_menu = None;
+                                    }
+                                    rresp.on_hover_text(format!("Componente '{}' — Trascina nell'EventGraph per creare Get", cname));
                                 }
                             });
                         }

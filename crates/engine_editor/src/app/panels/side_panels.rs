@@ -556,28 +556,143 @@ impl EditorApp {
                         self.dock_layout.zone(DockPanelId::Outliner),
                     );
                     self.apply_dock_tab_action(DockPanelId::Outliner, act);
-                    ui.add_sized(
-                        [ui.available_width(), 22.0],
-                        egui::TextEdit::singleline(&mut self.outliner_search).hint_text("Search..."),
-                    );
+
+                    // Persistent Outliner UI state (filter category, sort mode, collapsed parent nodes)
+                    let filter_id = egui::Id::new("ue5_outliner_type_filter");
+                    let sort_id = egui::Id::new("ue5_outliner_sort_mode");
+                    let collapsed_id = egui::Id::new("ue5_outliner_collapsed_parents");
+                    let mut active_filter: u8 = ui.ctx().data(|d| d.get_temp::<u8>(filter_id).unwrap_or(0));
+                    let mut sort_mode: u8 = ui.ctx().data(|d| d.get_temp::<u8>(sort_id).unwrap_or(0));
+                    let mut collapsed_parents: std::collections::HashSet<EntityId> = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<std::collections::HashSet<EntityId>>(collapsed_id))
+                        .unwrap_or_default();
+
+                    let mut quick_spawn: Option<&'static str> = None;
+
+                    // ── 1. Search Bar + Quick Add + Sort Mode ─────────────────────────────
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 3.0;
+                        let clear_w = if self.outliner_search.is_empty() { 0.0 } else { 20.0 };
+                        let search_w = (ui.available_width() - 56.0 - clear_w).max(80.0);
+                        ui.add_sized(
+                            [search_w, 22.0],
+                            egui::TextEdit::singleline(&mut self.outliner_search).hint_text("Search actors..."),
+                        );
+                        if !self.outliner_search.is_empty()
+                            && ui.add_sized([18.0, 22.0], egui::Button::new("✕")).on_hover_text("Pulisci ricerca").clicked()
+                        {
+                            self.outliner_search.clear();
+                        }
+                        let sort_lbl = match sort_mode {
+                            1 => "Z–A",
+                            2 => "Typ",
+                            _ => "A–Z",
+                        };
+                        if ui
+                            .add_sized([28.0, 22.0], egui::Button::new(egui::RichText::new(sort_lbl).size(9.5)))
+                            .on_hover_text("Ordina: A–Z / Z–A / Tipo")
+                            .clicked()
+                        {
+                            sort_mode = (sort_mode + 1) % 3;
+                        }
+                        ui.menu_button(egui::RichText::new("+").strong().color(theme::UE5_PLAY_GREEN), |ui| {
+                            ui.set_min_width(150.0);
+                            ui.label(egui::RichText::new("QUICK ADD ACTOR").size(9.5).strong().color(theme::UE5_TEXT_MUTED));
+                            ui.separator();
+                            if ui.button("◈ Empty Actor").clicked() { quick_spawn = Some("empty"); ui.close_menu(); }
+                            if ui.button("▲ Static Mesh (Cube)").clicked() { quick_spawn = Some("cube"); ui.close_menu(); }
+                            if ui.button("✦ Point Light").clicked() { quick_spawn = Some("point_light"); ui.close_menu(); }
+                            if ui.button("◎ Camera Actor").clicked() { quick_spawn = Some("camera"); ui.close_menu(); }
+                            if ui.button("▣ Trigger Volume").clicked() { quick_spawn = Some("trigger"); ui.close_menu(); }
+                        });
+                    });
+
+                    ui.add_space(3.0);
+
+                    // ── 2. Sleek Category Filter Pills ────────────────────────────────────
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.5;
+                        let filters: [(u8, &str, Color32); 6] = [
+                            (0, "All", theme::UE5_ACCENT),
+                            (1, "Mesh", Color32::from_rgb(185, 194, 210)),
+                            (2, "Light", Color32::from_rgb(248, 198, 72)),
+                            (3, "Cam", Color32::from_rgb(76, 178, 248)),
+                            (4, "BP", Color32::from_rgb(72, 206, 134)),
+                            (5, "FX", Color32::from_rgb(238, 126, 56)),
+                        ];
+                        for (fid, lbl, accent) in filters {
+                            let is_sel = active_filter == fid;
+                            let fill = if is_sel {
+                                accent.linear_multiply(0.32)
+                            } else {
+                                Color32::from_rgb(24, 27, 34)
+                            };
+                            let stroke = if is_sel {
+                                egui::Stroke::new(1.0_f32, accent)
+                            } else {
+                                egui::Stroke::new(1.0_f32, Color32::from_rgb(44, 49, 60))
+                            };
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new(lbl)
+                                            .size(9.5)
+                                            .strong()
+                                            .color(if is_sel { Color32::WHITE } else { theme::UE5_TEXT_MUTED }),
+                                    )
+                                    .fill(fill)
+                                    .stroke(stroke)
+                                    .rounding(egui::Rounding::same(3.5))
+                                    .min_size(egui::vec2(28.0, 17.0)),
+                                )
+                                .clicked()
+                            {
+                                active_filter = fid;
+                            }
+                        }
+                    });
+
+                    ui.add_space(3.0);
+
+                    // ── 3. Column Header Strip ────────────────────────────────────────────
                     egui::Frame::none()
-                        .fill(theme::UE5_BG_DARK)
-                        .inner_margin(egui::Margin::symmetric(4.0, 2.0))
+                        .fill(Color32::from_rgb(17, 19, 25))
+                        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(38, 43, 54)))
+                        .rounding(egui::Rounding::same(3.0))
+                        .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 let (er, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
                                 ue5_panels::paint_ui_icon(ui.painter(), er, ue5_panels::UiIconKind::EyeOpen, theme::UE5_TEXT_MUTED);
-                                ui.label(egui::RichText::new("Item Label").size(10.5).color(theme::UE5_TEXT_MUTED));
+                                ui.label(egui::RichText::new("Item Label").size(10.0).strong().color(theme::UE5_TEXT_MUTED));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.label(egui::RichText::new("Type").size(10.5).color(theme::UE5_TEXT_MUTED));
+                                    ui.label(egui::RichText::new("Type").size(10.0).strong().color(theme::UE5_TEXT_MUTED));
                                 });
                             });
                         });
 
+                    #[derive(Clone)]
+                    struct OutlinerEntry {
+                        id: EntityId,
+                        parent: Option<EntityId>,
+                        name: String,
+                        active: bool,
+                        typ: String,
+                        icon: ue5_panels::ActorIconKind,
+                        col: Color32,
+                        cat_bucket: u8,
+                        pos: Vec3,
+                        has_physics: bool,
+                        has_bp: bool,
+                    }
+
                     let q = self.outliner_search.to_lowercase();
-                    let mut entities: Vec<(EntityId, String, bool, String, ue5_panels::ActorIconKind, Color32)> = {
+                    let (all_entries, hidden_total): (Vec<OutlinerEntry>, usize) = {
                         let w = self.ctx.world.read();
-                        w.entities
+                        let mut hidden = 0usize;
+                        let list: Vec<OutlinerEntry> = w
+                            .entities
                             .values()
                             .filter(|e| {
                                 !e.tags.contains("RemyPart")
@@ -587,10 +702,12 @@ impl EditorApp {
                                     && e.name != "Remy_Pistol"
                                     && e.name != "Remy_DefenseDagger"
                             })
-                            .filter(|e| q.is_empty() || e.name.to_lowercase().contains(&q) || e.class_name.to_lowercase().contains(&q))
                             .map(|e| {
-                                let (icon, col) = if let Some(ref lc) = e.light {
-                                    match lc.kind {
+                                if !e.active {
+                                    hidden += 1;
+                                }
+                                let (icon, col, bucket) = if let Some(ref lc) = e.light {
+                                    let (ic, cl) = match lc.kind {
                                         LightKind::Directional => (ue5_panels::ActorIconKind::DirectionalLight, Color32::from_rgb(245, 205, 72)),
                                         LightKind::Point => (ue5_panels::ActorIconKind::PointLight, Color32::from_rgb(248, 192, 68)),
                                         LightKind::Spot => (ue5_panels::ActorIconKind::SpotLight, Color32::from_rgb(245, 175, 80)),
@@ -598,43 +715,107 @@ impl EditorApp {
                                             (ue5_panels::ActorIconKind::RectLight, Color32::from_rgb(138, 198, 245))
                                         }
                                         LightKind::SkyLight => (ue5_panels::ActorIconKind::SkyLight, Color32::from_rgb(96, 178, 246)),
-                                    }
+                                    };
+                                    (ic, cl, 2u8)
                                 } else if e.class_name == "NiagaraActor" {
-                                    (ue5_panels::ActorIconKind::Niagara, theme::UE5_ASSET_VFX)
+                                    (ue5_panels::ActorIconKind::Niagara, theme::UE5_ASSET_VFX, 5u8)
                                 } else if e.class_name == "PlayerStart" {
-                                    (ue5_panels::ActorIconKind::PlayerStart, theme::UE5_PLAY_GREEN)
+                                    (ue5_panels::ActorIconKind::PlayerStart, theme::UE5_PLAY_GREEN, 4u8)
                                 } else if e.class_name == "BP_ZombieEnemy" {
-                                    (ue5_panels::ActorIconKind::Enemy, theme::UE5_BRAND_RED)
-                                } else if e.class_name.contains("Character") || e.class_name == "BP_HorrorSurvivor" {
-                                    (ue5_panels::ActorIconKind::Character, Color32::from_rgb(56, 168, 250))
-                                } else if e.class_name.contains("Camera") {
-                                    (ue5_panels::ActorIconKind::Camera, Color32::from_rgb(76, 174, 248))
-                                } else if e.class_name.contains("Volume") || e.class_name.contains("Trigger") {
-                                    (ue5_panels::ActorIconKind::Volume, Color32::from_rgb(168, 120, 246))
+                                    (ue5_panels::ActorIconKind::Enemy, theme::UE5_BRAND_RED, 4u8)
+                                } else if e.class_name.contains("Character") || e.class_name == "BP_HorrorSurvivor" || e.class_name.starts_with("BP_") {
+                                    (ue5_panels::ActorIconKind::Character, Color32::from_rgb(56, 178, 250), 4u8)
+                                } else if e.class_name.contains("Camera") || e.camera.is_some() {
+                                    (ue5_panels::ActorIconKind::Camera, Color32::from_rgb(76, 174, 248), 3u8)
+                                } else if e.class_name.contains("Volume") || e.class_name.contains("Trigger") || e.class_name.contains("Cutscene") {
+                                    (ue5_panels::ActorIconKind::Volume, Color32::from_rgb(168, 120, 246), 5u8)
                                 } else if e.class_name == "AmbientSound" || e.class_name == "AudioActor" {
-                                    (ue5_panels::ActorIconKind::Audio, Color32::from_rgb(176, 120, 245))
+                                    (ue5_panels::ActorIconKind::Audio, Color32::from_rgb(176, 120, 245), 5u8)
                                 } else if e.class_name == "Actor" && e.mesh.is_none() {
-                                    (ue5_panels::ActorIconKind::EmptyActor, Color32::from_rgb(118, 174, 232))
+                                    (ue5_panels::ActorIconKind::EmptyActor, Color32::from_rgb(118, 174, 232), 4u8)
                                 } else if e.class_name.contains("Foliage") || e.tags.contains("Foliage") {
-                                    (ue5_panels::ActorIconKind::Foliage, Color32::from_rgb(74, 188, 96))
+                                    (ue5_panels::ActorIconKind::Foliage, Color32::from_rgb(74, 188, 96), 1u8)
                                 } else if e.mesh.as_deref() == Some("sphere") {
-                                    (ue5_panels::ActorIconKind::Sphere, theme::UE5_ASSET_MESH)
+                                    (ue5_panels::ActorIconKind::Sphere, theme::UE5_ASSET_MESH, 1u8)
                                 } else if e.mesh.as_deref() == Some("stairs") {
-                                    (ue5_panels::ActorIconKind::Stairs, Color32::from_rgb(175, 182, 196))
+                                    (ue5_panels::ActorIconKind::Stairs, Color32::from_rgb(175, 182, 196), 1u8)
                                 } else {
-                                    (ue5_panels::ActorIconKind::Cube, Color32::from_rgb(185, 192, 206))
+                                    (ue5_panels::ActorIconKind::Cube, Color32::from_rgb(185, 192, 206), 1u8)
                                 };
-                                (e.id, e.name.clone(), e.active, e.class_name.clone(), icon, col)
+                                OutlinerEntry {
+                                    id: e.id,
+                                    parent: e.parent,
+                                    name: e.name.clone(),
+                                    active: e.active,
+                                    typ: e.class_name.clone(),
+                                    icon,
+                                    col,
+                                    cat_bucket: bucket,
+                                    pos: e.transform.position,
+                                    has_physics: e.tags.contains("Physics") || e.tags.contains("Collider") || e.mesh.is_some(),
+                                    has_bp: e.class_name.starts_with("BP_") || e.tags.iter().any(|t| t.starts_with("dragonvault:") || t.starts_with("blueprint:")),
+                                }
                             })
-                            .collect()
+                            .collect();
+                        (list, hidden)
                     };
-                    // Zero-allocation case-insensitive Outliner sort (Mandato 11 P12)
-                    entities.sort_by(|a, b| {
-                        a.1.bytes()
-                            .map(|c| c.to_ascii_lowercase())
-                            .cmp(b.1.bytes().map(|c| c.to_ascii_lowercase()))
+
+                    let total_world_actors = all_entries.len();
+
+                    // Filter entries by search query + category pill
+                    let mut filtered: Vec<OutlinerEntry> = all_entries
+                        .into_iter()
+                        .filter(|e| active_filter == 0 || e.cat_bucket == active_filter)
+                        .filter(|e| q.is_empty() || e.name.to_lowercase().contains(&q) || e.typ.to_lowercase().contains(&q))
+                        .collect();
+
+                    // Sort according to active mode
+                    filtered.sort_by(|a, b| match sort_mode {
+                        1 => b.name.bytes().map(|c| c.to_ascii_lowercase()).cmp(a.name.bytes().map(|c| c.to_ascii_lowercase())),
+                        2 => a.typ.cmp(&b.typ).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+                        _ => a.name.bytes().map(|c| c.to_ascii_lowercase()).cmp(b.name.bytes().map(|c| c.to_ascii_lowercase())),
                     });
-                    let total_count = entities.len();
+
+                    // Build true Parent -> Children hierarchical display list!
+                    let id_set: std::collections::HashSet<EntityId> = filtered.iter().map(|e| e.id).collect();
+                    let mut children_map: std::collections::HashMap<EntityId, Vec<usize>> = std::collections::HashMap::new();
+                    let mut roots: Vec<usize> = Vec::new();
+                    for (idx, e) in filtered.iter().enumerate() {
+                        if let Some(pid) = e.parent {
+                            if id_set.contains(&pid) && pid != e.id {
+                                children_map.entry(pid).or_default().push(idx);
+                                continue;
+                            }
+                        }
+                        roots.push(idx);
+                    }
+
+                    // Flatten visible tree rows: `(entry_idx, depth, child_count)`
+                    let mut display_rows: Vec<(usize, u8, usize)> = Vec::with_capacity(filtered.len());
+                    fn push_tree_rows(
+                        idx: usize,
+                        depth: u8,
+                        filtered: &[OutlinerEntry],
+                        children_map: &std::collections::HashMap<EntityId, Vec<usize>>,
+                        collapsed: &std::collections::HashSet<EntityId>,
+                        out: &mut Vec<(usize, u8, usize)>,
+                    ) {
+                        let id = filtered[idx].id;
+                        let kids = children_map.get(&id);
+                        let kid_count = kids.map(|v| v.len()).unwrap_or(0);
+                        out.push((idx, depth, kid_count));
+                        if kid_count > 0 && depth < 6 && !collapsed.contains(&id) {
+                            if let Some(list) = kids {
+                                for &c_idx in list {
+                                    push_tree_rows(c_idx, depth + 1, filtered, children_map, collapsed, out);
+                                }
+                            }
+                        }
+                    }
+                    for r_idx in roots {
+                        push_tree_rows(r_idx, 0, &filtered, &children_map, &collapsed_parents, &mut display_rows);
+                    }
+                    let shown_count = filtered.len();
 
                     let rename_id = egui::Id::new("outliner_renaming_actor");
                     let mut renaming: Option<(EntityId, String, bool)> = ui
@@ -642,7 +823,6 @@ impl EditorApp {
                         .data_mut(|d| d.get_temp::<Option<(EntityId, String, bool)>>(rename_id))
                         .flatten();
 
-                    // F2 shortcut: rename currently selected actor in the Outliner
                     if renaming.is_none()
                         && !ui.ctx().wants_keyboard_input()
                         && ui.input(|i| i.key_pressed(egui::Key::F2))
@@ -657,125 +837,358 @@ impl EditorApp {
                     let mut commit_rename: Option<(EntityId, String)> = None;
                     let mut duplicate_id: Option<EntityId> = None;
                     let mut delete_id: Option<EntityId> = None;
+                    let mut add_child_to: Option<EntityId> = None;
+                    let mut unparent_id: Option<EntityId> = None;
+                    let mut isolate_id: Option<EntityId> = None;
+                    let mut show_all_actors = false;
 
-                    let list_h = (ui.available_height() - 22.0).max(60.0);
+                    // ── 4. Hierarchical World Tree ────────────────────────────────────────
+                    let list_h = (ui.available_height() - 26.0).max(60.0);
                     egui::ScrollArea::vertical()
                         .id_salt("outliner_tree_scroll")
                         .max_height(list_h)
                         .show(ui, |ui| {
                             egui::CollapsingHeader::new(
-                                egui::RichText::new(level_name).strong().color(Color32::from_rgb(235, 210, 130)),
+                                egui::RichText::new(format!("◆ {}  ({})", level_name, shown_count))
+                                    .strong()
+                                    .size(11.5)
+                                    .color(Color32::from_rgb(235, 206, 126)),
                             )
                             .default_open(true)
                             .show(ui, |ui| {
                                 let ctrl_held = ui.input(|i| i.modifiers.ctrl);
-                                let total_rows = entities.len();
+                                let total_rows = display_rows.len();
                                 egui::ScrollArea::vertical()
                                     .id_salt("outliner_virt_rows")
                                     .max_height((list_h - 26.0).max(40.0))
-                                    .show_rows(ui, 20.0, total_rows, |ui, row_range| {
-                                        for row_idx in row_range {
-                                            let (id, ref name, active, ref typ, icon, col) = entities[row_idx];
-                                            ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 4.0;
-                                                if ue5_panels::draw_eye_toggle_button(ui, active) {
-                                                    let mut w = self.ctx.world.write();
-                                                    let new_active = !active;
-                                                    if let Some(e) = w.get_mut(id) {
-                                                        e.active = new_active;
-                                                    }
-                                                    for child in w.entities.values_mut() {
-                                                        if child.parent == Some(id) {
-                                                            child.active = new_active;
-                                                        }
-                                                    }
-                                                }
-                                                ue5_panels::draw_inline_actor_icon(ui, icon, col);
-                                                let sel = self.selected_entity == Some(id)
-                                                    || self.pro_editor.selected_entities.contains(&id);
-                                                let row_w = ui.available_width();
-                                                let name_w = (row_w - 78.0).max(64.0);
+                                    .show_rows(ui, 21.0, total_rows, |ui, row_range| {
+                                        for row_pos in row_range {
+                                            let (entry_idx, depth, kid_count) = display_rows[row_pos];
+                                            let ent = &filtered[entry_idx];
+                                            let id = ent.id;
+                                            let sel = self.selected_entity == Some(id)
+                                                || self.pro_editor.selected_entities.contains(&id);
 
-                                                let is_renaming_this = renaming.as_ref().map(|(rid, _, _)| *rid == id).unwrap_or(false);
-                                                if is_renaming_this {
-                                                    if let Some((_, ref mut draft, ref mut needs_focus)) = renaming {
-                                                        let ed = ui.add_sized(
-                                                            [name_w, 18.0],
-                                                            egui::TextEdit::singleline(draft),
-                                                        );
-                                                        if *needs_focus {
-                                                            ed.request_focus();
-                                                            *needs_focus = false;
+                                            // Alternating subtle zebra background + UE5 blue selection highlight
+                                            let row_bg = if sel {
+                                                Color32::from_rgb(30, 68, 118)
+                                            } else if row_pos % 2 == 1 {
+                                                Color32::from_rgba_unmultiplied(255, 255, 255, 6)
+                                            } else {
+                                                Color32::TRANSPARENT
+                                            };
+
+                                            let row_frame = egui::Frame::none()
+                                                .fill(row_bg)
+                                                .rounding(egui::Rounding::same(3.0))
+                                                .inner_margin(egui::Margin::symmetric(3.0, 1.0));
+                                            let inner_resp = row_frame.show(ui, |ui| {
+                                                ui.horizontal(|ui| {
+                                                    ui.spacing_mut().item_spacing.x = 4.0;
+
+                                                    // Eye Visibility Toggle
+                                                    if ue5_panels::draw_eye_toggle_button(ui, ent.active) {
+                                                        let mut w = self.ctx.world.write();
+                                                        let new_active = !ent.active;
+                                                        if let Some(e) = w.get_mut(id) {
+                                                            e.active = new_active;
                                                         }
-                                                        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                                        let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                                                        if esc {
-                                                            renaming = None;
-                                                        } else if enter || ed.lost_focus() {
-                                                            let new_n = draft.trim().to_string();
-                                                            if !new_n.is_empty() && new_n != *name {
-                                                                commit_rename = Some((id, new_n));
+                                                        for child in w.entities.values_mut() {
+                                                            if child.parent == Some(id) {
+                                                                child.active = new_active;
                                                             }
-                                                            renaming = None;
                                                         }
                                                     }
-                                                } else {
-                                                    let resp = ui.add_sized(
-                                                        [name_w, 18.0],
-                                                        egui::SelectableLabel::new(
-                                                            sel,
-                                                            egui::RichText::new(name).size(11.5),
-                                                        ),
-                                                    );
-                                                    if resp.clicked() {
-                                                        if ctrl_held {
-                                                            self.pro_editor.toggle_multi_selection(id, &mut self.selected_entity);
-                                                        } else {
-                                                            self.selected_entity = Some(id);
-                                                            self.pro_editor.sync_single_selection(Some(id));
-                                                        }
+
+                                                    // Hierarchy indentation + collapse chevron
+                                                    if depth > 0 {
+                                                        ui.add_space(depth as f32 * 12.0);
                                                     }
-                                                    if resp.double_clicked() {
-                                                        self.selected_entity = Some(id);
-                                                        self.pro_editor.sync_single_selection(Some(id));
-                                                        let w = self.ctx.world.read();
-                                                        let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
-                                                    }
-                                                    resp.context_menu(|ui| {
-                                                        self.selected_entity = Some(id);
-                                                        if ui.button("✏ Rename (F2)").clicked() {
-                                                            renaming = Some((id, name.clone(), true));
-                                                            ui.close_menu();
-                                                        }
-                                                        if ui.button("🎯 Focus Camera (F)").clicked() {
-                                                            let w = self.ctx.world.read();
-                                                            let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
-                                                            ui.close_menu();
-                                                        }
-                                                        if ui.button("📋 Duplicate").clicked() {
-                                                            duplicate_id = Some(id);
-                                                            ui.close_menu();
-                                                        }
-                                                        ui.separator();
+                                                    if kid_count > 0 {
+                                                        let is_col = collapsed_parents.contains(&id);
                                                         if ui
-                                                            .button(egui::RichText::new("🗑 Delete").color(Color32::from_rgb(235, 92, 92)))
+                                                            .add(
+                                                                egui::Button::new(
+                                                                    egui::RichText::new(if is_col { "▸" } else { "▾" })
+                                                                        .size(10.0)
+                                                                        .color(theme::UE5_TEXT_MUTED),
+                                                                )
+                                                                .frame(false)
+                                                                .min_size(egui::vec2(12.0, 16.0)),
+                                                            )
                                                             .clicked()
                                                         {
-                                                            delete_id = Some(id);
-                                                            ui.close_menu();
+                                                            if is_col {
+                                                                collapsed_parents.remove(&id);
+                                                            } else {
+                                                                collapsed_parents.insert(id);
+                                                            }
                                                         }
+                                                    }
+
+                                                    // Crisp Actor Icon
+                                                    let icon_col = if ent.active { ent.col } else { ent.col.linear_multiply(0.45) };
+                                                    ue5_panels::draw_inline_actor_icon(ui, ent.icon, icon_col);
+
+                                                    let row_w = ui.available_width();
+                                                    let badge_reserve = 72.0;
+                                                    let name_w = (row_w - badge_reserve).max(58.0);
+
+                                                    let is_renaming_this = renaming.as_ref().map(|(rid, _, _)| *rid == id).unwrap_or(false);
+                                                    if is_renaming_this {
+                                                        if let Some((_, ref mut draft, ref mut needs_focus)) = renaming {
+                                                            let ed = ui.add_sized(
+                                                                [name_w, 18.0],
+                                                                egui::TextEdit::singleline(draft),
+                                                            );
+                                                            if *needs_focus {
+                                                                ed.request_focus();
+                                                                *needs_focus = false;
+                                                            }
+                                                            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                                            let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                                                            if esc {
+                                                                renaming = None;
+                                                            } else if enter || ed.lost_focus() {
+                                                                let new_n = draft.trim().to_string();
+                                                                if !new_n.is_empty() && new_n != ent.name {
+                                                                    commit_rename = Some((id, new_n));
+                                                                }
+                                                                renaming = None;
+                                                            }
+                                                        }
+                                                    } else {
+                                                        let label_col = if !ent.active {
+                                                            Color32::from_rgb(112, 120, 134)
+                                                        } else if sel {
+                                                            Color32::WHITE
+                                                        } else {
+                                                            Color32::from_rgb(218, 224, 234)
+                                                        };
+                                                        let mut rt = egui::RichText::new(&ent.name).size(11.3).color(label_col);
+                                                        if !ent.active {
+                                                            rt = rt.italics();
+                                                        } else if sel {
+                                                            rt = rt.strong();
+                                                        }
+                                                        let resp = ui
+                                                            .add_sized([name_w, 18.0], egui::SelectableLabel::new(false, rt))
+                                                            .on_hover_ui(|ui| {
+                                                                ui.label(egui::RichText::new(&ent.name).strong().color(Color32::WHITE));
+                                                                ui.small(format!("Type: {}", ent.typ));
+                                                                ui.small(format!("Pos: ({:.1}, {:.1}, {:.1})", ent.pos.x, ent.pos.y, ent.pos.z));
+                                                                if ent.has_bp {
+                                                                    ui.colored_label(Color32::from_rgb(92, 186, 255), "❖ Blueprint attached");
+                                                                }
+                                                                if ent.has_physics {
+                                                                    ui.colored_label(Color32::from_rgb(104, 214, 146), "◉ Physics Collider");
+                                                                }
+                                                                if kid_count > 0 {
+                                                                    ui.small(format!("Children: {}", kid_count));
+                                                                }
+                                                            });
+
+                                                        if resp.clicked() {
+                                                            if ctrl_held {
+                                                                self.pro_editor.toggle_multi_selection(id, &mut self.selected_entity);
+                                                            } else {
+                                                                self.selected_entity = Some(id);
+                                                                self.pro_editor.sync_single_selection(Some(id));
+                                                            }
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            self.selected_entity = Some(id);
+                                                            self.pro_editor.sync_single_selection(Some(id));
+                                                            let w = self.ctx.world.read();
+                                                            let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
+                                                        }
+                                                        resp.context_menu(|ui| {
+                                                            self.selected_entity = Some(id);
+                                                            if ui.button("Rename (F2)").clicked() {
+                                                                renaming = Some((id, ent.name.clone(), true));
+                                                                ui.close_menu();
+                                                            }
+                                                            if ui.button("Focus Camera (F)").clicked() {
+                                                                let w = self.ctx.world.read();
+                                                                let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
+                                                                ui.close_menu();
+                                                            }
+                                                            if ui.button(if ent.active { "Hide Actor" } else { "Show Actor" }).clicked() {
+                                                                if let Some(e) = self.ctx.world.write().get_mut(id) {
+                                                                    e.active = !e.active;
+                                                                }
+                                                                ui.close_menu();
+                                                            }
+                                                            if ui.button("Isolate (Hide Others)").clicked() {
+                                                                isolate_id = Some(id);
+                                                                ui.close_menu();
+                                                            }
+                                                            if ui.button("Show All Actors").clicked() {
+                                                                show_all_actors = true;
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui.button("Duplicate").clicked() {
+                                                                duplicate_id = Some(id);
+                                                                ui.close_menu();
+                                                            }
+                                                            if ui.button("+ Add Child Empty Actor").clicked() {
+                                                                add_child_to = Some(id);
+                                                                ui.close_menu();
+                                                            }
+                                                            if ent.parent.is_some() && ui.button("Unparent").clicked() {
+                                                                unparent_id = Some(id);
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("Delete").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                delete_id = Some(id);
+                                                                ui.close_menu();
+                                                            }
+                                                        });
+                                                    }
+
+                                                    // Right-aligned High-Contrast Colored Type Pill Badge (crisp black text, clean non-truncated labels)
+                                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                        let clean_typ: String = match ent.typ.as_str() {
+                                                            "StaticMeshActor" => "StaticMesh".into(),
+                                                            "DirectionalLight" => "DirLight".into(),
+                                                            "CameraActor" => "Camera".into(),
+                                                            "TriggerVolume" => "Trigger".into(),
+                                                            "CutsceneActor" => "Cutscene".into(),
+                                                            "AmbientSound" | "AudioActor" => "Audio".into(),
+                                                            "NiagaraActor" => "Niagara".into(),
+                                                            "BP_HorrorSurvivor" => "Survivor".into(),
+                                                            "BP_ZombieEnemy" => "Enemy".into(),
+                                                            other => {
+                                                                let trimmed = other.strip_prefix("BP_").unwrap_or(other);
+                                                                if trimmed.len() > 11 {
+                                                                    format!("{}…", &trimmed[..10])
+                                                                } else {
+                                                                    trimmed.to_string()
+                                                                }
+                                                            }
+                                                        };
+                                                        let badge_fill = if ent.active {
+                                                            Color32::from_rgb(
+                                                                ((icon_col.r() as u16 * 3 + 235) / 4) as u8,
+                                                                ((icon_col.g() as u16 * 3 + 235) / 4) as u8,
+                                                                ((icon_col.b() as u16 * 3 + 235) / 4) as u8,
+                                                            )
+                                                        } else {
+                                                            Color32::from_rgb(132, 138, 148)
+                                                        };
+                                                        egui::Frame::none()
+                                                            .fill(badge_fill)
+                                                            .stroke(egui::Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(0, 0, 0, 90)))
+                                                            .rounding(egui::Rounding::same(3.5))
+                                                            .inner_margin(egui::Margin::symmetric(5.0, 1.0))
+                                                            .show(ui, |ui| {
+                                                                ui.label(
+                                                                    egui::RichText::new(clean_typ)
+                                                                        .size(9.2)
+                                                                        .strong()
+                                                                        .color(Color32::from_rgb(12, 14, 18)),
+                                                                );
+                                                            });
                                                     });
-                                                }
-                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                    let short_typ = if typ.len() > 12 { format!("{}…", &typ[..11]) } else { typ.clone() };
-                                                    ui.label(egui::RichText::new(short_typ).size(10.0).color(theme::UE5_TEXT_MUTED));
                                                 });
                                             });
+
+                                            // Left 3px UE5 accent bar on selected row
+                                            if sel {
+                                                let r = inner_resp.response.rect;
+                                                let bar = egui::Rect::from_min_size(r.min, egui::vec2(2.8, r.height()));
+                                                ui.painter().rect_filled(bar, egui::Rounding::same(1.5), theme::UE5_ACCENT);
+                                            }
                                         }
                                     });
                             });
                         });
 
+                    // ── 5. Deferred World Mutations (Undo-safe) ───────────────────────────
+                    if let Some(kind) = quick_spawn {
+                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                        let pos = self.camera.position + (self.camera.target - self.camera.position).normalize_or_zero() * 4.0;
+                        let n = self.ctx.world.read().entities.len() + 1;
+                        let new_id = match kind {
+                            "cube" => self.ctx.world.write().spawn(
+                                Entity::new(format!("StaticMesh_{n}"))
+                                    .with_mesh("cube", "default")
+                                    .with_transform(Transform::from_xyz(pos.x, pos.y.max(0.5), pos.z)),
+                            ),
+                            "point_light" => {
+                                let mut e = Entity::new(format!("PointLight_{n}"));
+                                e.class_name = "PointLight".into();
+                                e.light = Some(engine_core::world::LightComponent::point([1.0, 0.92, 0.78], 8.0, 14.0));
+                                e.transform.position = Vec3::new(pos.x, pos.y.max(2.0), pos.z);
+                                self.ctx.world.write().spawn(e)
+                            }
+                            "camera" => {
+                                let mut e = Entity::new(format!("CameraActor_{n}"));
+                                e.class_name = "CameraActor".into();
+                                e.transform.position = Vec3::new(pos.x, pos.y.max(1.6), pos.z);
+                                self.ctx.world.write().spawn(e)
+                            }
+                            "trigger" => {
+                                let mut e = Entity::new(format!("TriggerVolume_{n}"));
+                                e.class_name = "TriggerVolume".into();
+                                e.transform.position = Vec3::new(pos.x, pos.y.max(1.0), pos.z);
+                                self.ctx.world.write().spawn(e)
+                            }
+                            _ => {
+                                let mut e = Entity::new(format!("Actor_{n}"));
+                                e.class_name = "Actor".into();
+                                e.transform.position = Vec3::new(pos.x, pos.y.max(0.5), pos.z);
+                                self.ctx.world.write().spawn(e)
+                            }
+                        };
+                        self.selected_entity = Some(new_id);
+                        self.pro_editor.sync_single_selection(Some(new_id));
+                        self.project_dirty = true;
+                        self.show_toast("Nuovo Actor aggiunto dall'Outliner");
+                    }
+                    if let Some(pid) = add_child_to {
+                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                        let n = self.ctx.world.read().entities.len() + 1;
+                        let mut child = Entity::new(format!("ChildActor_{n}"));
+                        child.class_name = "Actor".into();
+                        child.parent = Some(pid);
+                        let cid = self.ctx.world.write().spawn(child);
+                        collapsed_parents.remove(&pid);
+                        self.selected_entity = Some(cid);
+                        self.project_dirty = true;
+                        self.show_toast("Creato Child Actor");
+                    }
+                    if let Some(uid) = unparent_id {
+                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                        if let Some(e) = self.ctx.world.write().get_mut(uid) {
+                            e.parent = None;
+                        }
+                        self.project_dirty = true;
+                        self.show_toast("Actor scollegato dal parent");
+                    }
+                    if let Some(iso_id) = isolate_id {
+                        {
+                            let mut w = self.ctx.world.write();
+                            for e in w.entities.values_mut() {
+                                e.active = e.id == iso_id || e.parent == Some(iso_id);
+                            }
+                        }
+                        self.show_toast("Actor isolato nella scena");
+                    }
+                    if show_all_actors {
+                        {
+                            let mut w = self.ctx.world.write();
+                            for e in w.entities.values_mut() {
+                                e.active = true;
+                            }
+                        }
+                        self.show_toast("Tutti gli Actor visibili");
+                    }
                     if let Some((rid, new_name)) = commit_rename {
                         self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                         let old_opt = {
@@ -787,7 +1200,7 @@ impl EditorApp {
                             })
                         };
                         if let Some(old) = old_opt {
-                            self.show_toast(format!("✏ Rinominato '{}' -> '{}'", old, new_name));
+                            self.show_toast(format!("Rinominato '{}' -> '{}'", old, new_name));
                         }
                     }
                     if let Some(did) = duplicate_id {
@@ -799,7 +1212,7 @@ impl EditorApp {
                             cloned.transform.position.x += 1.0;
                             let new_id = self.ctx.world.write().spawn(cloned);
                             self.selected_entity = Some(new_id);
-                            self.show_toast("📋 Actor duplicato");
+                            self.show_toast("Actor duplicato");
                         }
                     }
                     if let Some(del_id) = delete_id {
@@ -808,20 +1221,43 @@ impl EditorApp {
                         if self.selected_entity == Some(del_id) {
                             self.selected_entity = None;
                         }
-                        self.show_toast("🗑 Actor eliminato");
+                        self.show_toast("Actor eliminato");
                     }
-                    ui.ctx().data_mut(|d| d.insert_temp(rename_id, renaming));
 
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(rename_id, renaming);
+                        d.insert_temp(filter_id, active_filter);
+                        d.insert_temp(sort_id, sort_mode);
+                        d.insert_temp(collapsed_id, collapsed_parents);
+                    });
+
+                    // ── 6. Polished Status Footer ─────────────────────────────────────────
                     ui.separator();
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{} actors ({} selected)",
-                            total_count,
-                            if self.selected_entity.is_some() { 1 } else { 0 }
-                        ))
-                        .size(10.5)
-                        .color(theme::UE5_TEXT_MUTED),
-                    );
+                    ui.horizontal(|ui| {
+                        let sel_cnt = self.pro_editor.selected_entities.len().max(usize::from(self.selected_entity.is_some()));
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{}/{} actors · {} sel",
+                                shown_count, total_world_actors, sel_cnt
+                            ))
+                            .size(10.0)
+                            .color(theme::UE5_TEXT_MUTED),
+                        );
+                        if hidden_total > 0 {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui
+                                    .small_button(format!("Show All ({})", hidden_total))
+                                    .on_hover_text("Rendi di nuovo visibili tutti gli actor nascosti")
+                                    .clicked()
+                                {
+                                    let mut w = self.ctx.world.write();
+                                    for e in w.entities.values_mut() {
+                                        e.active = true;
+                                    }
+                                }
+                            });
+                        }
+                    });
     }
 
     fn draw_details_contents(&mut self, ui: &mut egui::Ui) {

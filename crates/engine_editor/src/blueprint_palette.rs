@@ -127,6 +127,8 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::ConstString(_)
         | BlueprintNodeKind::ConstVec3(_)
         | BlueprintNodeKind::ArrayPush { .. }
+        | BlueprintNodeKind::ArrayAddUnique { .. }
+        | BlueprintNodeKind::ArraySetElem { .. }
         | BlueprintNodeKind::ArrayGet { .. }
         | BlueprintNodeKind::ArrayLength { .. }
         | BlueprintNodeKind::ArrayClear { .. }
@@ -204,12 +206,17 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         BlueprintNodeKind::Branch
         | BlueprintNodeKind::Sequence { .. }
         | BlueprintNodeKind::ForLoop { .. }
+        | BlueprintNodeKind::ForLoopWithBreak { .. }
         | BlueprintNodeKind::WhileLoop { .. }
         | BlueprintNodeKind::FlipFlop
         | BlueprintNodeKind::DoOnce
         | BlueprintNodeKind::Gate { .. }
         | BlueprintNodeKind::SwitchOnInt
+        | BlueprintNodeKind::SwitchOnIntCases { .. }
         | BlueprintNodeKind::SwitchOnString { .. }
+        | BlueprintNodeKind::SwitchOnStringList { .. }
+        | BlueprintNodeKind::SwitchOnName { .. }
+        | BlueprintNodeKind::SwitchOnEnum { .. }
         | BlueprintNodeKind::Delay { .. } => Color32::from_rgb(82, 86, 98),
         BlueprintNodeKind::LineTraceByChannel { .. }
         | BlueprintNodeKind::MultiLineTraceByChannel { .. }
@@ -258,7 +265,10 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::RustMapGet { .. }
         | BlueprintNodeKind::RustMapRemove { .. }
         | BlueprintNodeKind::RustMapContainsKey { .. }
-        | BlueprintNodeKind::RustMapLen { .. } => Color32::from_rgb(112, 68, 186),
+        | BlueprintNodeKind::RustMapLen { .. }
+        | BlueprintNodeKind::MapClear { .. }
+        | BlueprintNodeKind::MapKeys { .. }
+        | BlueprintNodeKind::MapValues { .. } => Color32::from_rgb(112, 68, 186),
         BlueprintNodeKind::BitAnd
         | BlueprintNodeKind::BitOr
         | BlueprintNodeKind::BitXor
@@ -335,14 +345,19 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Events", "Add Custom Event", BlueprintNodeKind::EventCustom { event_name: "MyCustomEvent".into() }),
         ("Events", "Call Custom Event", BlueprintNodeKind::CallCustomEvent { event_name: "MyCustomEvent".into() }),
         ("Flow Control", "Branch (If / Else)", BlueprintNodeKind::Branch),
-        ("Flow Control", "Sequence (Then 0/1/2)", BlueprintNodeKind::Sequence { count: 3 }),
+        ("Flow Control", "Sequence (Dynamic Then Pins)", BlueprintNodeKind::Sequence { count: 2 }),
         ("Flow Control", "For Loop", BlueprintNodeKind::ForLoop { start: 0, end: 5 }),
+        ("Flow Control", "For Loop with Break", BlueprintNodeKind::ForLoopWithBreak { start: 0, end: 5 }),
         ("Flow Control", "While Loop", BlueprintNodeKind::WhileLoop { max_iterations: 32 }),
-        ("Flow Control", "FlipFlop (A / B)", BlueprintNodeKind::FlipFlop),
+        ("Flow Control", "FlipFlop (A / B + Is A)", BlueprintNodeKind::FlipFlop),
         ("Flow Control", "Do Once", BlueprintNodeKind::DoOnce),
         ("Flow Control", "Gate (Open / Close / Toggle)", BlueprintNodeKind::Gate { start_open: true }),
-        ("Flow Control", "Switch on Int", BlueprintNodeKind::SwitchOnInt),
-        ("Flow Control", "Switch on String", BlueprintNodeKind::SwitchOnString { case_a: "Idle".into(), case_b: "Attack".into() }),
+        ("Flow Control | Switch", "Switch on Int", BlueprintNodeKind::SwitchOnIntCases { start_index: 0, case_count: 4, has_default: true }),
+        ("Flow Control | Switch", "Switch on String", BlueprintNodeKind::SwitchOnStringList { cases: vec!["Idle".into(), "Walk".into(), "Attack".into()], case_sensitive: false, has_default: true }),
+        ("Flow Control | Switch", "Switch on Name", BlueprintNodeKind::SwitchOnName { cases: vec!["Default".into(), "Interact".into(), "Alert".into()], has_default: true }),
+        ("Flow Control | Switch", "Switch on Enum (AI State)", BlueprintNodeKind::SwitchOnEnum { enum_name: "EAIState".into(), cases: vec!["Idle".into(), "Patrol".into(), "Chase".into(), "Attack".into()], has_default: true }),
+        ("Flow Control | Switch", "Switch on Enum (Weapon Type)", BlueprintNodeKind::SwitchOnEnum { enum_name: "EWeaponType".into(), cases: vec!["Unarmed".into(), "Pistol".into(), "Shotgun".into(), "Knife".into()], has_default: true }),
+        ("Flow Control | Switch", "Switch on Enum (Custom)", BlueprintNodeKind::SwitchOnEnum { enum_name: "ECustomEnum".into(), cases: vec!["StateA".into(), "StateB".into(), "StateC".into()], has_default: true }),
         ("Flow Control", "Select (Ternary A / B)", BlueprintNodeKind::Select),
         ("Flow Control", "Delay (Seconds)", BlueprintNodeKind::Delay { seconds: 1.0 }),
         ("Flow Control", "Retriggerable Delay", BlueprintNodeKind::RetriggerableDelay { seconds: 1.0 }),
@@ -396,6 +411,8 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Variables & Data", "Const Vector3", BlueprintNodeKind::ConstVec3([0.0, 1.0, 0.0])),
         ("Variables & Data", "Increment Variable (+=)", BlueprintNodeKind::IncrementVar { name: "Score".into(), delta: 1.0 }),
         ("Arrays", "Array Add / Push", BlueprintNodeKind::ArrayPush { array_var: "Inventory".into() }),
+        ("Arrays", "Array Add Unique", BlueprintNodeKind::ArrayAddUnique { array_var: "Inventory".into() }),
+        ("Arrays", "Array Set Elem", BlueprintNodeKind::ArraySetElem { array_var: "Inventory".into() }),
         ("Arrays", "Array Get (Index)", BlueprintNodeKind::ArrayGet { array_var: "Inventory".into() }),
         ("Arrays", "Array Length", BlueprintNodeKind::ArrayLength { array_var: "Inventory".into() }),
         ("Arrays", "Array Clear", BlueprintNodeKind::ArrayClear { array_var: "Inventory".into() }),
@@ -403,6 +420,14 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Arrays", "Array Find (Index)", BlueprintNodeKind::ArrayFind { array_var: "Inventory".into() }),
         ("Arrays", "Array Remove Index", BlueprintNodeKind::ArrayRemoveIndex { array_var: "Inventory".into() }),
         ("Arrays", "Array Last Index", BlueprintNodeKind::ArrayLastIndex { array_var: "Inventory".into() }),
+        ("Maps", "Map Add / Insert", BlueprintNodeKind::RustMapInsert { map_var: "StatsMap".into() }),
+        ("Maps", "Map Find / Get", BlueprintNodeKind::RustMapGet { map_var: "StatsMap".into() }),
+        ("Maps", "Map Remove", BlueprintNodeKind::RustMapRemove { map_var: "StatsMap".into() }),
+        ("Maps", "Map Contains Key", BlueprintNodeKind::RustMapContainsKey { map_var: "StatsMap".into() }),
+        ("Maps", "Map Length", BlueprintNodeKind::RustMapLen { map_var: "StatsMap".into() }),
+        ("Maps", "Map Keys", BlueprintNodeKind::MapKeys { map_var: "StatsMap".into() }),
+        ("Maps", "Map Values", BlueprintNodeKind::MapValues { map_var: "StatsMap".into() }),
+        ("Maps", "Map Clear", BlueprintNodeKind::MapClear { map_var: "StatsMap".into() }),
         ("Math", "Add (A + B)", BlueprintNodeKind::MathAdd),
         ("Math", "Subtract (A - B)", BlueprintNodeKind::MathSub),
         ("Math", "Multiply (A * B)", BlueprintNodeKind::MathMul),
@@ -787,14 +812,17 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
 
         // Flow Control
         Branch => "Controllo condizionale (if / else): esegue True o False in base al pin Condition.",
-        Sequence { .. } => "Esegue in ordine sequenziale i rami Then 0, Then 1, Then 2...",
-        ForLoop { .. } => "Ripete Loop Body per ogni indice intero da Start a End, poi esegue Completed.",
+        Sequence { .. } => "Esegue in ordine sequenziale tutti i pin Then 0..N (configurabili nei Details con + Add Pin).",
+        ForLoop { .. } => "Ripete Loop Body da First Index a Last Index (esponendo Index), poi esegue Completed.",
+        ForLoopWithBreak { .. } => "Come For Loop ma con pin exec Break per interrompere il ciclo in anticipo.",
         WhileLoop { .. } => "Continua a eseguire Loop Body finché Condition resta True (con limite anti-freeze).",
-        FlipFlop => "Alterna automaticamente tra uscita A e uscita B a ogni attivazione.",
+        FlipFlop => "Alterna automaticamente tra uscita A e uscita B ad ogni attivazione, esponendo il booleano Is A.",
         DoOnce => "Esegue il ramo di uscita una sola volta finché non viene resettato.",
         Gate { .. } => "Cancello di flusso: lascia passare l'esecuzione solo quando è aperto (Open/Close/Toggle).",
-        SwitchOnInt => "Dirama l'esecuzione su Case 0, Case 1, Case 2 o Default in base a un intero.",
-        SwitchOnString { .. } => "Dirama l'esecuzione confrontando una stringa con i casi configurati.",
+        SwitchOnInt | SwitchOnIntCases { .. } => "Switch on Int stile UE5: dirama su N casi numerici dinamici (+ Add Pin nei Details) + Default.",
+        SwitchOnString { .. } | SwitchOnStringList { .. } => "Switch on String stile UE5: confronta una stringa con N casi dinamici (+ Add Pin, Case Sensitive) + Default.",
+        SwitchOnName { .. } => "Switch on Name stile UE5: confronto case-insensitive su N nomi dinamici (+ Add Pin) + Default.",
+        SwitchOnEnum { .. } => "Switch on Enum stile UE5: dirama su tutti gli stati di un Enum (per indice o nome) + Default.",
         Select => "Operatore ternario: restituisce A se Condition è True, altrimenti B.",
         Delay { .. } => "Attende il numero di secondi indicato prima di proseguire sul ramo di uscita.",
 
@@ -808,9 +836,14 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         SetVariable { .. } => "Assegna un nuovo valore alla variabile selezionata.",
         IncrementVar { .. } => "Incrementa una variabile numerica del delta indicato (+=).",
         ArrayPush { .. } => "Aggiunge un elemento in coda a un Vec / Array.",
+        ArrayAddUnique { .. } => "Aggiunge un elemento all'Array/Set solo se non è già presente, restituendo l'indice.",
+        ArraySetElem { .. } => "Sovrascrive l'elemento all'indice specificato nell'Array (ridimensiona se necessario).",
         ArrayGet { .. } => "Legge l'elemento di un Vec / Array all'indice specificato.",
         ArrayLength { .. } => "Restituisce il numero totale di elementi presenti nell'Array.",
         ArrayClear { .. } => "Svuota completamente tutti gli elementi dell'Array.",
+        MapClear { .. } => "Svuota completamente tutte le coppie chiave-valore della Map.",
+        MapKeys { .. } => "Restituisce un Array contenente tutte le chiavi della Map.",
+        MapValues { .. } => "Restituisce un Array contenente tutti i valori della Map.",
 
         // Math, Logic, Vec3, String
         MathAdd => "Somma due numeri (A + B).",
