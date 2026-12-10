@@ -478,6 +478,38 @@ impl AsyncUploadScheduler {
         self.stats.in_flight_count = self.in_flight.len();
         completed_now
     }
+
+    /// Cancels all queued requests whose priority is below `min_priority` (obsolete distant tiles, Mandato 26 §6).
+    pub fn cancel_below_priority(&mut self, min_priority: u8) -> usize {
+        let mut cancelled = 0usize;
+        for item in &self.queue {
+            if item.priority < min_priority {
+                self.statuses.insert(item.ticket, UploadStatus::Cancelled);
+                cancelled += 1;
+            }
+        }
+        self.queue.retain(|item| item.priority >= min_priority);
+        self.stats.queued_count = self.queue.len();
+        cancelled
+    }
+
+    /// Sorts pending queued uploads highest-priority first so near-camera meshes/colliders install first.
+    pub fn sort_by_priority(&mut self) {
+        let mut items: Vec<_> = self.queue.drain(..).collect();
+        items.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.ticket.0.cmp(&b.ticket.0)));
+        self.queue = items.into();
+    }
+}
+
+/// Per-stage streaming latency breakdown (Mandato 26 §6).
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+pub struct StreamingStageTimings {
+    pub prepare_us: u64,
+    pub parse_us: u64,
+    pub install_us: u64,
+    pub upload_us: u64,
+    pub ready_total_us: u64,
+    pub main_thread_budget_us: u64,
 }
 
 #[cfg(test)]
@@ -506,5 +538,24 @@ mod tests {
         assert_eq!(sched.status(t1), Some(UploadStatus::Ready));
         assert_eq!(sched.status(t3), Some(UploadStatus::Ready));
         assert_eq!(sched.stats.bytes_uploaded_total, 1000);
+    }
+
+    #[test]
+    fn streaming_scheduler_prioritizes_near_assets_and_cancels_obsolete() {
+        let mut sched = AsyncUploadScheduler::new(UploadBudget {
+            max_bytes_per_frame: 512,
+            max_uploads_per_frame: 2,
+        });
+        let far = sched.enqueue("tile_far", 256, 1);
+        let near = sched.enqueue("tile_near", 256, 10);
+        let mid = sched.enqueue("tile_mid", 256, 5);
+        sched.sort_by_priority();
+        assert_eq!(sched.cancel_below_priority(3), 1);
+        assert_eq!(sched.status(far), Some(UploadStatus::Cancelled));
+
+        let batch = sched.pop_frame_batch(10, 1);
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch[0].ticket, near);
+        assert_eq!(batch[1].ticket, mid);
     }
 }
