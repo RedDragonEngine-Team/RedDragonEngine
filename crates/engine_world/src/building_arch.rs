@@ -36,6 +36,8 @@ pub enum ArchComponentKind {
     RoofCornice,
     GroundDoorway,
     ShopSignboard,
+    /// Mandato 26-B §16: Physically recessed 3D window with sill, frame, glazing, and optional shutters.
+    RecessedWindow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -506,17 +508,43 @@ pub fn generate_building_components(building: &mut ArchBuilding, profile: &Archi
             }
             for bay in 0..bays {
                 if aligned && (floor_y < f.bay_occlusion[bay] + 0.2 || floor_y + 2.28 >= f.height_m) { continue; }
-                if aligned {
+                let margin = if aligned { 0.6 } else { profile.balcony_corner_margin_m };
+                let u_center = margin + (bay as f32 + 0.5) * bay_stride;
+                let place_balcony = if aligned {
                     // Align the stack vertically; other bays keep their sill-height windows.
                     let period = if profile.balcony_kind == BalconyKind::Continuous { 2 } else { 3 };
                     let phase = (building.seed ^ f.facade_index as u64) as usize % period.min(bays);
-                    if bay % period != phase { continue; }
+                    bay % period == phase
                 } else {
                     let salt = (f.facade_index as u64) * 997 + (fl as u64) * 31 + (bay as u64) * 7;
-                    if seed_f32(building.seed, salt) > profile.balcony_frequency { continue; }
+                    seed_f32(building.seed, salt) <= profile.balcony_frequency
+                };
+                if !place_balcony {
+                    // Mandato 26-B §16: Emit a real 3D recessed window opening on non-balcony upper bays.
+                    if !aligned && floor_y + 2.25 < f.height_m {
+                        let win_v = floor_y + 1.35;
+                        let win_pos = f.local_to_world(u_center, win_v, 0.04);
+                        building.components.push(PlacedArchComponent {
+                            component_id: format!("{}:f{}:fl{}:b{}:win3d", building.building_id, f.facade_index, fl, bay),
+                            kind: ArchComponentKind::RecessedWindow,
+                            anchor: ArchitecturalAnchor {
+                                anchor_id: format!("{}:f{}:fl{}:b{}:win_anc", building.building_id, f.facade_index, fl, bay),
+                                building_id: building.building_id.clone(),
+                                facade_index: f.facade_index,
+                                floor_index: fl,
+                                local_u: u_center,
+                                local_v: win_v,
+                                local_n_offset: 0.04,
+                                world_pos: win_pos.to_array(),
+                                outward_normal: f.outward_normal,
+                                support_width_m: 1.25,
+                            },
+                            half_extents: [0.62, 0.85, 0.14],
+                            rule_name: "rule.recessed_window_3d".into(),
+                        });
+                    }
+                    continue;
                 }
-                let margin = if aligned { 0.6 } else { profile.balcony_corner_margin_m };
-                let u_center = margin + (bay as f32 + 0.5) * bay_stride;
                 let bw = profile.balcony_width_m.min(bay_stride - 0.5).max(1.4);
                 if aligned && (u_center - bw * 0.5 < profile.balcony_corner_margin_m || f.width_m - u_center - bw * 0.5 < profile.balcony_corner_margin_m) { continue; }
                 let depth = profile.balcony_depth_m;
@@ -858,6 +886,30 @@ pub(crate) fn build_arch_mesh_with_railings(
                 }
                 ArchComponentKind::RoofCornice => {
                     push_arch_box(&mut v, &mut idx, pos, he, rot, profile.cornice_color);
+                }
+                ArchComponentKind::RecessedWindow => {
+                    let mut spec = crate::visual_fidelity_presets::FacadeOpeningSpec::default();
+                    spec.width_m = (he.x * 2.0).max(0.8);
+                    spec.height_m = (he.y * 2.0).max(1.1);
+                    spec.has_shutters = !lod_far;
+                    spec.frame_color = profile.cornice_color;
+                    spec.shutter_color = if b.seed % 2 == 0 {
+                        [0.14, 0.28, 0.19, 1.0]
+                    } else {
+                        [0.30, 0.20, 0.14, 1.0]
+                    };
+                    let win = crate::visual_fidelity_presets::generate_recessed_window_mesh(&spec);
+                    let base_v = v.len() as u32;
+                    for mut wv in win.vertices {
+                        let wp = pos + rot * Vec3::from_array(wv.position);
+                        let wn = (rot * Vec3::from_array(wv.normal)).normalize_or_zero();
+                        wv.position = wp.to_array();
+                        wv.normal = wn.to_array();
+                        v.push(wv);
+                    }
+                    for wi in win.indices {
+                        idx.push(base_v + wi);
+                    }
                 }
                 _ => {
                     push_arch_box(&mut v, &mut idx, pos, he, rot, [0.24, 0.22, 0.28, 1.0]);
