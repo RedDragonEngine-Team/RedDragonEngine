@@ -18,6 +18,7 @@ pub mod interchange;
 pub mod mesh_opt;
 pub mod opt_analyzer;
 pub mod procedural_textures;
+pub mod semantic_classifier;
 pub mod texture_bcn;
 pub mod texture_path;
 
@@ -108,11 +109,36 @@ pub fn apply_import_options(bundle: &mut ImportedAssetBundle, opts: &ImportOptio
                 v.position = p.to_array();
                 v.normal = if n.length_squared() > 0.001 { n.to_array() } else { [0.0, 1.0, 0.0] };
             }
+            for t in &mut mesh.tangents {
+                let tv = (rot * Vec3::new(t[0], t[1], t[2])).normalize_or_zero();
+                if tv.length_squared() > 1e-6 {
+                    t[0] = tv.x;
+                    t[1] = tv.y;
+                    t[2] = tv.z;
+                }
+            }
         }
         if opts.recalculate_normals {
             mesh.recalculate_normals();
         }
         mesh.recalculate_bounds();
+    }
+    if has_xform {
+        let xf = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, Vec3::ZERO);
+        for inst in &mut bundle.node_instances {
+            inst.world_matrix = (xf * Mat4::from_cols_array_2d(&inst.world_matrix)).to_cols_array_2d();
+        }
+        for l in &mut bundle.punctual_lights {
+            let p = rot * (Vec3::from_array(l.world_position) * scale);
+            let d = (rot * Vec3::from_array(l.world_direction)).normalize_or_zero();
+            let q = (rot * Quat::from_array(l.world_rotation)).normalize();
+            l.world_position = p.to_array();
+            if d.length_squared() > 1e-6 {
+                l.world_direction = d.to_array();
+            }
+            l.world_rotation = q.to_array();
+            l.component.radius = (l.component.radius * scale).clamp(0.25, 10_000.0);
+        }
     }
 }
 
@@ -233,10 +259,31 @@ pub struct GltfImportDiagnostics {
     pub unique_triangles: usize,
     #[serde(default)]
     pub instanced_triangles: usize,
+    /// Mandato 35 WS13: count of `KHR_lights_punctual` node lights imported into [`ImportedAssetBundle::punctual_lights`].
+    #[serde(default)]
+    pub punctual_lights_imported: usize,
 }
 
-/// Mandato 34 WS22: glTF import options.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+/// Mandato 35 WS13: Explicit policy for `KHR_lights_punctual` glTF light import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GltfLightImportMode {
+    /// Import all punctual lights using glTF physical photometric units (`Candela` for point/spot, `Lux` for directional).
+    #[default]
+    ImportAllPhysical,
+    /// Import all punctual lights into the scene/bundle in disabled state (`enabled = false`, `Entity.active = false`).
+    ImportDisabled,
+    /// Ignore source punctual lights completely.
+    IgnoreSourceLights,
+    /// Convert/normalize extreme authoring intensities into balanced scene units (`[0.25 .. 12.0]`) while preserving ratios.
+    ConvertNormalizedScene,
+}
+
+fn default_one_light_scale() -> f32 {
+    1.0
+}
+
+/// Mandato 34 WS22 & Mandato 35 WS13: glTF import options.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct GltfImportOptions {
     /// Evaluate skinned meshes in their rest pose (`v' = Σ w·(JointWorld·InverseBind)·v`) into static
     /// vertices and drop the skin weights. Correct for any armature orientation/scale (unlike applying a
@@ -246,6 +293,75 @@ pub struct GltfImportOptions {
     /// [`GltfNodeInstance`] instead of baking a duplicated vertex copy per node. Instances with a
     /// mirrored or sheared transform are still baked (the TRS entity transform cannot express them).
     pub preserve_instancing: bool,
+    /// Mandato 35 WS13: How to handle `KHR_lights_punctual` lights in the glTF document.
+    #[serde(default)]
+    pub light_import_mode: GltfLightImportMode,
+    /// Optional multiplier applied to imported light intensities (default `1.0`).
+    #[serde(default = "default_one_light_scale")]
+    pub light_intensity_scale: f32,
+}
+
+impl Default for GltfImportOptions {
+    fn default() -> Self {
+        Self {
+            bake_skinned_rest_pose: false,
+            preserve_instancing: false,
+            light_import_mode: GltfLightImportMode::ImportAllPhysical,
+            light_intensity_scale: 1.0,
+        }
+    }
+}
+
+/// Mandato 35 WS13: One `KHR_lights_punctual` light instance resolved in glTF world space.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportedGltfLight {
+    pub name: String,
+    pub node_index: usize,
+    pub light_index: usize,
+    pub enabled: bool,
+    pub world_position: [f32; 3],
+    /// XYZW quaternion such that `rot * -Vec3::Z == world_direction` (matches Raster & RTX `Transform::forward()`).
+    pub world_rotation: [f32; 4],
+    pub world_direction: [f32; 3],
+    pub component: engine_core::world::LightComponent,
+}
+
+/// Spawns imported `KHR_lights_punctual` lights into `world`, applying an optional root transform `root_xform`
+/// (`Mat4::IDENTITY` when spawning in raw glTF coordinates). Returns the number of spawned light entities.
+pub fn spawn_imported_gltf_lights(
+    world: &mut engine_core::world::World,
+    lights: &[ImportedGltfLight],
+    name_prefix: &str,
+    root_xform: Mat4,
+) -> usize {
+    let (_sc, rot, _tr) = root_xform.to_scale_rotation_translation();
+    let max_scale = root_xform
+        .x_axis
+        .truncate()
+        .length()
+        .max(root_xform.y_axis.truncate().length())
+        .max(root_xform.z_axis.truncate().length())
+        .max(1e-4);
+    let mut count = 0usize;
+    for (idx, l) in lights.iter().enumerate() {
+        let mut ent = engine_core::world::Entity::new(format!("{name_prefix}__light_{idx}_{}", l.name));
+        ent.active = l.enabled;
+        ent.transform.position = root_xform.transform_point3(Vec3::from_array(l.world_position));
+        let emit_dir = root_xform
+            .transform_vector3(Vec3::from_array(l.world_direction))
+            .normalize_or_zero();
+        ent.transform.rotation = if emit_dir.length_squared() > 1e-6 {
+            Quat::from_rotation_arc(-Vec3::Z, emit_dir)
+        } else {
+            (rot * Quat::from_array(l.world_rotation)).normalize()
+        };
+        let mut comp = l.component.clone();
+        comp.radius = (comp.radius * max_scale).clamp(0.5, 10_000.0);
+        ent.light = Some(comp);
+        world.spawn(ent);
+        count += 1;
+    }
+    count
 }
 
 /// One glTF node referencing a mesh (all of its primitives), with its world matrix.
@@ -270,6 +386,9 @@ pub struct ImportedAssetBundle {
     /// stored in mesh space and must be placed by these transforms (other meshes are pre-baked).
     #[serde(default)]
     pub node_instances: Vec<GltfNodeInstance>,
+    /// Mandato 35 WS13: Punctual lights parsed from `KHR_lights_punctual`.
+    #[serde(default)]
+    pub punctual_lights: Vec<ImportedGltfLight>,
 }
 
 #[derive(Debug, Clone)]
@@ -369,6 +488,8 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
         "KHR_materials_sheen",
         "KHR_materials_iridescence",
         "KHR_materials_anisotropy",
+        "KHR_materials_specular",
+        "KHR_lights_punctual",
         "KHR_texture_transform",
         "KHR_materials_unlit",
     ];
@@ -508,6 +629,18 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 if let Some(an) = exts.get("KHR_materials_anisotropy") {
                     m.pbr_ext.anisotropy = an.get("anisotropyStrength").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                     m.pbr_ext.anisotropy_rotation = an.get("anisotropyRotation").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                }
+                if let Some(sp) = exts.get("KHR_materials_specular") {
+                    m.pbr_ext.specular_factor = (sp.get("specularFactor").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32).clamp(0.0, 1.0);
+                    if let Some(sc) = sp.get("specularColorFactor").and_then(|v| v.as_array()) {
+                        if sc.len() >= 3 {
+                            m.pbr_ext.specular_color = [
+                                (sc[0].as_f64().unwrap_or(1.0) as f32).clamp(0.0, 2.0),
+                                (sc[1].as_f64().unwrap_or(1.0) as f32).clamp(0.0, 2.0),
+                                (sc[2].as_f64().unwrap_or(1.0) as f32).clamp(0.0, 2.0),
+                            ];
+                        }
+                    }
                 }
             }
             // KHR_texture_transform on baseColorTexture
@@ -1068,6 +1201,176 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
         }
     }
 
+    // Mandato 35 WS13: Parse `KHR_lights_punctual` definitions & node attachments with explicit units & color-space conversion.
+    let mut punctual_lights = Vec::new();
+    if opts.light_import_mode != GltfLightImportMode::IgnoreSourceLights {
+        if let Some(rj) = raw_json.as_ref() {
+            let defs = rj
+                .get("extensions")
+                .and_then(|e| e.get("KHR_lights_punctual"))
+                .and_then(|lp| lp.get("lights"))
+                .and_then(|v| v.as_array());
+            let raw_nodes = rj.get("nodes").and_then(|v| v.as_array());
+            if let (Some(defs), Some(rnodes)) = (defs, raw_nodes) {
+                let lin_to_srgb = |x: f32| -> f32 {
+                    let c = x.clamp(0.0, 1.0);
+                    if c <= 0.0031308 {
+                        c * 12.92
+                    } else {
+                        1.055 * c.powf(1.0 / 2.4) - 0.055
+                    }
+                };
+                let scale_mult = opts.light_intensity_scale.max(0.0);
+                for (ni, rn) in rnodes.iter().enumerate() {
+                    let Some(li_u64) = rn
+                        .get("extensions")
+                        .and_then(|e| e.get("KHR_lights_punctual"))
+                        .and_then(|lp| lp.get("light"))
+                        .and_then(|v| v.as_u64())
+                    else {
+                        continue;
+                    };
+                    let li = li_u64 as usize;
+                    let Some(ldef) = defs.get(li) else {
+                        warnings.push(format!("Node {ni} references out-of-bounds KHR_lights_punctual index {li}"));
+                        continue;
+                    };
+                    let ltype = ldef.get("type").and_then(|v| v.as_str()).unwrap_or("point");
+                    let kind = match ltype {
+                        "directional" => engine_core::world::LightKind::Directional,
+                        "point" => engine_core::world::LightKind::Point,
+                        "spot" => engine_core::world::LightKind::Spot,
+                        other => {
+                            warnings.push(format!("Unsupported KHR_lights_punctual type '{other}' on light {li}"));
+                            continue;
+                        }
+                    };
+                    let mut lin_col = [1.0f32, 1.0, 1.0];
+                    if let Some(ca) = ldef.get("color").and_then(|v| v.as_array()) {
+                        if ca.len() >= 3 {
+                            lin_col = [
+                                (ca[0].as_f64().unwrap_or(1.0) as f32).max(0.0),
+                                (ca[1].as_f64().unwrap_or(1.0) as f32).max(0.0),
+                                (ca[2].as_f64().unwrap_or(1.0) as f32).max(0.0),
+                            ];
+                        }
+                    }
+                    let peak = lin_col[0].max(lin_col[1]).max(lin_col[2]).max(1.0);
+                    let srgb_col = [
+                        lin_to_srgb(lin_col[0] / peak),
+                        lin_to_srgb(lin_col[1] / peak),
+                        lin_to_srgb(lin_col[2] / peak),
+                    ];
+                    let raw_intensity = (ldef.get("intensity").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32).max(0.0)
+                        * peak
+                        * scale_mult;
+                    let authored_range = ldef
+                        .get("range")
+                        .and_then(|v| v.as_f64())
+                        .map(|r| r as f32)
+                        .filter(|&r| r > 0.0 && r.is_finite());
+
+                    let wm = world_mat_of(ni);
+                    let world_pos = wm.w_axis.truncate();
+                    let mut emit_dir = wm.transform_vector3(-Vec3::Z).normalize_or_zero();
+                    if emit_dir.length_squared() < 1e-6 {
+                        emit_dir = -Vec3::Y;
+                    }
+                    let world_rot = Quat::from_rotation_arc(-Vec3::Z, emit_dir);
+                    let axis_scale = wm
+                        .x_axis
+                        .truncate()
+                        .length()
+                        .max(wm.y_axis.truncate().length())
+                        .max(wm.z_axis.truncate().length())
+                        .max(1e-4);
+
+                    let mut inner_deg = 0.0f32;
+                    let mut outer_deg = 45.0f32;
+                    if kind == engine_core::world::LightKind::Spot {
+                        if let Some(sp) = ldef.get("spot") {
+                            let inner_rad = sp.get("innerConeAngle").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                            let outer_rad = sp
+                                .get("outerConeAngle")
+                                .and_then(|v| v.as_f64())
+                                .unwrap_or(std::f64::consts::FRAC_PI_4) as f32;
+                            outer_deg = outer_rad.to_degrees().clamp(1.0, 89.5);
+                            inner_deg = inner_rad.to_degrees().clamp(0.0, (outer_deg - 0.5).max(0.0));
+                        }
+                    }
+
+                    let mut comp = match kind {
+                        engine_core::world::LightKind::Directional => engine_core::world::LightComponent::directional(),
+                        engine_core::world::LightKind::Point | engine_core::world::LightKind::Spot => {
+                            let mut c = engine_core::world::LightComponent::point(srgb_col, 1.0, 12.0);
+                            c.kind = kind;
+                            c
+                        }
+                        _ => engine_core::world::LightComponent::default(),
+                    };
+                    comp.color = srgb_col;
+                    comp.inner_cone_deg = inner_deg;
+                    comp.outer_cone_deg = outer_deg;
+                    comp.cast_shadows = kind == engine_core::world::LightKind::Directional;
+
+                    match opts.light_import_mode {
+                        GltfLightImportMode::ImportAllPhysical | GltfLightImportMode::ImportDisabled => {
+                            comp.physical_mode = true;
+                            match kind {
+                                engine_core::world::LightKind::Directional => {
+                                    comp.photometric_unit = engine_core::world::LightPhotometricUnit::Lux;
+                                    // If authored intensity is tiny Blender/glTF scene units (< 50), preserve sensible Lux floor;
+                                    // per glTF 2.0 spec, directional `intensity` is in lux (lm/m^2).
+                                    comp.intensity = raw_intensity;
+                                    comp.radius = 500.0;
+                                }
+                                _ => {
+                                    comp.photometric_unit = engine_core::world::LightPhotometricUnit::Candela;
+                                    // Per glTF 2.0 spec, point/spot `intensity` is luminous intensity in candela (lm/sr).
+                                    comp.intensity = raw_intensity;
+                                    comp.radius = match authored_range {
+                                        Some(r) => (r * axis_scale).clamp(0.5, 500.0),
+                                        None => ((raw_intensity * 0.01 / 0.005).sqrt()).clamp(4.0, 150.0),
+                                    };
+                                }
+                            }
+                        }
+                        GltfLightImportMode::ConvertNormalizedScene => {
+                            comp.physical_mode = false;
+                            comp.photometric_unit = engine_core::world::LightPhotometricUnit::Unitless;
+                            comp.intensity = match kind {
+                                engine_core::world::LightKind::Directional => (raw_intensity / 25_000.0).clamp(0.5, 6.0),
+                                _ => (raw_intensity / 100.0).clamp(0.35, 12.0),
+                            };
+                            comp.radius = authored_range
+                                .map(|r| (r * axis_scale).clamp(1.0, 120.0))
+                                .unwrap_or_else(|| (comp.intensity * 3.5).clamp(4.0, 40.0));
+                        }
+                        GltfLightImportMode::IgnoreSourceLights => unreachable!(),
+                    }
+
+                    let lname = ldef
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .or_else(|| rn.get("name").and_then(|v| v.as_str()))
+                        .map(String::from)
+                        .unwrap_or_else(|| format!("gltf_light_{li}_n{ni}"));
+                    punctual_lights.push(ImportedGltfLight {
+                        name: lname,
+                        node_index: ni,
+                        light_index: li,
+                        enabled: opts.light_import_mode != GltfLightImportMode::ImportDisabled,
+                        world_position: world_pos.to_array(),
+                        world_rotation: world_rot.to_array(),
+                        world_direction: emit_dir.to_array(),
+                        component: comp,
+                    });
+                }
+            }
+        }
+    }
+    diag.punctual_lights_imported = punctual_lights.len();
+
     Ok(ImportedAssetBundle {
         source_path: path.display().to_string(),
         meshes,
@@ -1077,6 +1380,7 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
         warnings,
         gltf_diagnostics: Some(diag),
         node_instances,
+        punctual_lights,
     })
 }
 
@@ -1314,6 +1618,7 @@ mod tests {
             warnings: vec![],
             gltf_diagnostics: None,
             node_instances: Vec::new(),
+            punctual_lights: Vec::new(),
         };
         let opts = ImportOptions {
             uniform_scale: 2.0,

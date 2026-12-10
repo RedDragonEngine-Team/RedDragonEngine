@@ -127,13 +127,13 @@ pub fn classify_gltf_extension(ext: &str, required: bool) -> GltfExtensionSuppor
         | "KHR_materials_ior"
         | "KHR_materials_emissive_strength"
         | "KHR_texture_transform"
-        | "KHR_materials_unlit" => GltfExtensionSupportLevel::RuntimeRendered,
-        "KHR_materials_volume"
+        | "KHR_materials_unlit"
+        | "KHR_materials_volume"
         | "KHR_materials_sheen"
         | "KHR_materials_iridescence"
         | "KHR_materials_anisotropy"
         | "KHR_materials_specular"
-        | "KHR_lights_punctual" => GltfExtensionSupportLevel::DeserializedOnly,
+        | "KHR_lights_punctual" => GltfExtensionSupportLevel::RuntimeRendered,
         // Compression / instancing extensions not yet natively decoded in `gltf` 1.4 without external codec
         _ => {
             if required {

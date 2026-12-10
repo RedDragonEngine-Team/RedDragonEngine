@@ -963,6 +963,15 @@ pub struct PbrMaterialExtensions {
     pub iridescence: f32,
     pub iridescence_ior: f32,
     pub iridescence_thickness_nm: f32,
+    /// Mandato 35 WS07/WS12: glTF `KHR_materials_specular` dielectric F0 multiplier & tint.
+    pub specular_factor: f32,
+    pub specular_color: [f32; 3],
+    /// Mandato 35 WS18: Optional secondary high-frequency detail normal map & strength.
+    pub detail_normal_texture: Option<String>,
+    pub detail_normal_scale: f32,
+    /// Mandato 35 WS18: Marks materials referencing user-local textures (`USER_LOCAL / LICENSE_UNKNOWN`),
+    /// keeping them strictly distinct from distributable engine presets.
+    pub is_user_local_asset: bool,
     pub uv_offset: [f32; 2],
     pub uv_scale: [f32; 2],
     pub uv_rotation: f32,
@@ -988,6 +997,11 @@ impl Default for PbrMaterialExtensions {
             iridescence: 0.0,
             iridescence_ior: 1.3,
             iridescence_thickness_nm: 400.0,
+            specular_factor: 1.0,
+            specular_color: [1.0, 1.0, 1.0],
+            detail_normal_texture: None,
+            detail_normal_scale: 1.0,
+            is_user_local_asset: false,
             uv_offset: [0.0, 0.0],
             uv_scale: [1.0, 1.0],
             uv_rotation: 0.0,
@@ -1541,5 +1555,167 @@ mod tests {
         let inst = mat.create_instance("MI_HeroArmor_Gold");
         assert_eq!(inst.parent_material.as_deref(), Some("M_HeroArmor"));
         assert!(!inst.graph.nodes.is_empty());
+    }
+}
+
+/// Mandato 35 WS18: 27 physically calibrated, distributable engine presets (linear working space).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProfessionalMaterialPreset {
+    NaturalWood,
+    Parquet,
+    Marble,
+    Granite,
+    Concrete,
+    Bricks,
+    Stone,
+    Plaster,
+    Ceramic,
+    Fabric,
+    Velvet,
+    Leather,
+    Rubber,
+    Plastic,
+    Aluminum,
+    Steel,
+    Chrome,
+    Copper,
+    Gold,
+    BrushedMetal,
+    CarPaint,
+    ClearGlass,
+    ColoredGlass,
+    Water,
+    Foliage,
+    EmissivePanel,
+    AnimeStylized,
+}
+
+impl ProfessionalMaterialPreset {
+    pub const ALL: [Self; 27] = [
+        Self::NaturalWood, Self::Parquet, Self::Marble, Self::Granite, Self::Concrete,
+        Self::Bricks, Self::Stone, Self::Plaster, Self::Ceramic, Self::Fabric,
+        Self::Velvet, Self::Leather, Self::Rubber, Self::Plastic, Self::Aluminum,
+        Self::Steel, Self::Chrome, Self::Copper, Self::Gold, Self::BrushedMetal,
+        Self::CarPaint, Self::ClearGlass, Self::ColoredGlass, Self::Water, Self::Foliage,
+        Self::EmissivePanel, Self::AnimeStylized,
+    ];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::NaturalWood => "pro_natural_wood",
+            Self::Parquet => "pro_parquet",
+            Self::Marble => "pro_marble",
+            Self::Granite => "pro_granite",
+            Self::Concrete => "pro_concrete",
+            Self::Bricks => "pro_bricks",
+            Self::Stone => "pro_stone",
+            Self::Plaster => "pro_plaster",
+            Self::Ceramic => "pro_ceramic",
+            Self::Fabric => "pro_fabric",
+            Self::Velvet => "pro_velvet",
+            Self::Leather => "pro_leather",
+            Self::Rubber => "pro_rubber",
+            Self::Plastic => "pro_plastic",
+            Self::Aluminum => "pro_aluminum",
+            Self::Steel => "pro_steel",
+            Self::Chrome => "pro_chrome",
+            Self::Copper => "pro_copper",
+            Self::Gold => "pro_gold",
+            Self::BrushedMetal => "pro_brushed_metal",
+            Self::CarPaint => "pro_car_paint",
+            Self::ClearGlass => "pro_clear_glass",
+            Self::ColoredGlass => "pro_colored_glass",
+            Self::Water => "pro_water",
+            Self::Foliage => "pro_foliage",
+            Self::EmissivePanel => "pro_emissive_panel",
+            Self::AnimeStylized => "pro_anime_stylized",
+        }
+    }
+
+    pub fn build(self) -> Material {
+        let mut m = Material::preset(self.slug(), PhysicalSurfaceType::Custom);
+        m.linear_color_factors = true;
+        m.pbr_ext.is_user_local_asset = false;
+        match self {
+            Self::NaturalWood => { m.base_color = [0.34, 0.20, 0.10, 1.0]; m.roughness = 0.62; m.pbr_ext.ior = 1.53; }
+            Self::Parquet => { m.base_color = [0.42, 0.25, 0.12, 1.0]; m.roughness = 0.34; m.pbr_ext.clearcoat = 0.45; m.pbr_ext.clearcoat_roughness = 0.14; m.shading_model = MaterialShadingModel::ClearCoat; }
+            Self::Marble => { m.base_color = [0.76, 0.75, 0.72, 1.0]; m.roughness = 0.18; m.pbr_ext.ior = 1.49; }
+            Self::Granite => { m.base_color = [0.28, 0.28, 0.30, 1.0]; m.roughness = 0.42; m.pbr_ext.ior = 1.54; }
+            Self::Concrete => { m.base_color = [0.38, 0.39, 0.40, 1.0]; m.roughness = 0.84; m.pbr_ext.ior = 1.52; }
+            Self::Bricks => { m.base_color = [0.36, 0.12, 0.08, 1.0]; m.roughness = 0.82; }
+            Self::Stone => { m.base_color = [0.32, 0.31, 0.29, 1.0]; m.roughness = 0.78; }
+            Self::Plaster => { m.base_color = [0.78, 0.77, 0.74, 1.0]; m.roughness = 0.88; }
+            Self::Ceramic => { m.base_color = [0.84, 0.82, 0.78, 1.0]; m.roughness = 0.14; m.pbr_ext.ior = 1.54; }
+            Self::Fabric => { m.base_color = [0.24, 0.28, 0.36, 1.0]; m.roughness = 0.86; m.pbr_ext.sheen_color = [0.35, 0.38, 0.44]; m.pbr_ext.sheen_roughness = 0.60; }
+            Self::Velvet => { m.base_color = [0.28, 0.05, 0.14, 1.0]; m.roughness = 0.78; m.pbr_ext.sheen_color = [0.75, 0.28, 0.45]; m.pbr_ext.sheen_roughness = 0.35; }
+            Self::Leather => { m.base_color = [0.18, 0.09, 0.05, 1.0]; m.roughness = 0.48; m.pbr_ext.ior = 1.46; }
+            Self::Rubber => { m.base_color = [0.04, 0.04, 0.045, 1.0]; m.roughness = 0.72; m.pbr_ext.ior = 1.52; }
+            Self::Plastic => { m.base_color = [0.72, 0.12, 0.10, 1.0]; m.roughness = 0.26; m.pbr_ext.ior = 1.46; }
+            Self::Aluminum => { m.base_color = [0.91, 0.92, 0.92, 1.0]; m.metallic = 1.0; m.roughness = 0.24; }
+            Self::Steel => { m.base_color = [0.56, 0.57, 0.58, 1.0]; m.metallic = 1.0; m.roughness = 0.28; }
+            Self::Chrome => { m.base_color = [0.95, 0.95, 0.96, 1.0]; m.metallic = 1.0; m.roughness = 0.045; }
+            Self::Copper => { m.base_color = [0.955, 0.638, 0.538, 1.0]; m.metallic = 1.0; m.roughness = 0.18; }
+            Self::Gold => { m.base_color = [1.000, 0.766, 0.336, 1.0]; m.metallic = 1.0; m.roughness = 0.14; }
+            Self::BrushedMetal => { m.base_color = [0.76, 0.77, 0.79, 1.0]; m.metallic = 1.0; m.roughness = 0.30; m.pbr_ext.anisotropy = 0.78; }
+            Self::CarPaint => {
+                m.base_color = [0.48, 0.03, 0.05, 1.0];
+                m.metallic = 0.65;
+                m.roughness = 0.26;
+                m.pbr_ext.clearcoat = 1.0;
+                m.pbr_ext.clearcoat_roughness = 0.05;
+                m.shading_model = MaterialShadingModel::ClearCoat;
+            }
+            Self::ClearGlass => {
+                m.base_color = [0.96, 0.98, 0.99, 0.25];
+                m.opacity = 0.25;
+                m.roughness = 0.045;
+                m.blend_mode = MaterialBlendMode::Translucent;
+                m.pbr_ext.transmission = 0.94;
+                m.pbr_ext.ior = 1.52;
+                m.pbr_ext.thickness = 0.02;
+                m.pbr_ext.attenuation_color = [0.94, 0.98, 0.96];
+                m.pbr_ext.attenuation_distance = 0.8;
+            }
+            Self::ColoredGlass => {
+                m.base_color = [0.16, 0.68, 0.52, 0.35];
+                m.opacity = 0.35;
+                m.roughness = 0.06;
+                m.blend_mode = MaterialBlendMode::Translucent;
+                m.pbr_ext.transmission = 0.90;
+                m.pbr_ext.ior = 1.53;
+                m.pbr_ext.thickness = 0.06;
+                m.pbr_ext.attenuation_color = [0.12, 0.72, 0.50];
+                m.pbr_ext.attenuation_distance = 0.18;
+            }
+            Self::Water => {
+                m.base_color = [0.08, 0.32, 0.44, 0.45];
+                m.opacity = 0.45;
+                m.roughness = 0.045;
+                m.blend_mode = MaterialBlendMode::Translucent;
+                m.pbr_ext.transmission = 0.92;
+                m.pbr_ext.ior = 1.333;
+                m.pbr_ext.thickness = 1.2;
+                m.pbr_ext.attenuation_color = [0.18, 0.62, 0.76];
+                m.pbr_ext.attenuation_distance = 2.5;
+            }
+            Self::Foliage => {
+                m.base_color = [0.16, 0.34, 0.10, 1.0];
+                m.roughness = 0.64;
+                m.double_sided = true;
+                m.shading_model = MaterialShadingModel::TwoSidedFoliage;
+            }
+            Self::EmissivePanel => {
+                m.base_color = [0.95, 0.92, 0.85, 1.0];
+                m.emissive = [1.0, 0.94, 0.84];
+                m.emissive_strength = 6.0;
+                m.shading_model = MaterialShadingModel::Unlit;
+            }
+            Self::AnimeStylized => {
+                m.base_color = [0.88, 0.42, 0.48, 1.0];
+                m.roughness = 0.75;
+                m.shading_model = MaterialShadingModel::StylizedAnime;
+            }
+        }
+        m
     }
 }

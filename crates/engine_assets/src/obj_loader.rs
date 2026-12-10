@@ -108,6 +108,7 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
         warnings,
         gltf_diagnostics: None,
         node_instances: Vec::new(),
+        punctual_lights: Vec::new(),
     })
 }
 

@@ -1,6 +1,9 @@
 //! Mandato 34 WS22: glTF import option tests on a synthetic, self-contained glTF (data-URI buffer).
 
-use engine_assets::{import_gltf_with_options, import_gltf_with_texture_dir, GltfImportOptions};
+use engine_assets::{
+    import_gltf_with_options, import_gltf_with_texture_dir, spawn_imported_gltf_lights,
+    GltfImportOptions, GltfLightImportMode,
+};
 use glam::{Mat4, Vec3};
 
 fn b64(data: &[u8]) -> String {
@@ -99,7 +102,7 @@ fn preserve_instancing_shares_rigid_nodes_and_bakes_mirrored_ones() {
     assert_eq!(legacy.meshes.len(), 4);
     assert!(legacy.node_instances.is_empty());
 
-    let opts = GltfImportOptions { bake_skinned_rest_pose: true, preserve_instancing: true };
+    let opts = GltfImportOptions { bake_skinned_rest_pose: true, preserve_instancing: true, ..Default::default() };
     let b = import_gltf_with_options(&path, &dir, opts).unwrap();
     let diag = b.gltf_diagnostics.clone().unwrap();
     // Shared mesh-space copy + baked mirrored copy + skinned mesh.
@@ -128,7 +131,7 @@ fn skinned_rest_pose_applies_bind_consistent_armature_transform() {
     let dir = std::env::temp_dir().join("rde_m34_gltf_opts_skin");
     std::fs::create_dir_all(&dir).unwrap();
     let path = write_test_gltf(&dir);
-    let opts = GltfImportOptions { bake_skinned_rest_pose: true, preserve_instancing: false };
+    let opts = GltfImportOptions { bake_skinned_rest_pose: true, preserve_instancing: false, ..Default::default() };
     let b = import_gltf_with_options(&path, &dir, opts).unwrap();
     let skinned = b.meshes.iter().find(|m| m.name.starts_with("gltf_mesh_1")).expect("skinned mesh");
     // JointWorld(Rx180) * IBM(Rx180^-1) = identity -> bind-space vertices are already world-space.
@@ -220,7 +223,7 @@ fn khr_materials_unlit_and_non_identity_skin_tangent_transform() {
     );
     let path = dir.join("m34_unlit_skin.gltf");
     std::fs::write(&path, json).unwrap();
-    let opts = GltfImportOptions { bake_skinned_rest_pose: true, preserve_instancing: false };
+    let opts = GltfImportOptions { bake_skinned_rest_pose: true, preserve_instancing: false, ..Default::default() };
     let b = import_gltf_with_options(&path, &dir, opts).unwrap();
     assert_eq!(b.materials[0].shading_model, engine_core::material::MaterialShadingModel::Unlit);
     let m = &b.meshes[0];
@@ -230,4 +233,92 @@ fn khr_materials_unlit_and_non_identity_skin_tangent_transform() {
     // Explicit tangent (1,0,0,1) must also be rotated +90 deg around Z -> (0,1,0,1)
     let t1 = Vec3::new(m.tangents[1][0], m.tangents[1][1], m.tangents[1][2]);
     assert!((t1 - Vec3::Y).length() < 1e-4, "t1={t1:?}");
+}
+
+#[test]
+fn khr_lights_punctual_and_specular_extension_modes() {
+    let dir = std::env::temp_dir().join("rde_m35_gltf_lights");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut bin = Vec::new();
+    for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
+        for c in p {
+            bin.extend_from_slice(&c.to_le_bytes());
+        }
+    }
+    let json = format!(
+        r#"{{
+  "asset": {{"version": "2.0"}},
+  "extensionsUsed": ["KHR_lights_punctual", "KHR_materials_specular"],
+  "extensions": {{
+    "KHR_lights_punctual": {{
+      "lights": [
+        {{"name": "KeySun", "type": "directional", "color": [1.0, 0.9, 0.8], "intensity": 80000.0}},
+        {{"name": "WarmLamp", "type": "point", "color": [1.0, 0.5, 0.25], "intensity": 450.0, "range": 12.0}},
+        {{"name": "CeilingSpot", "type": "spot", "color": [0.8, 0.9, 1.0], "intensity": 900.0, "spot": {{"innerConeAngle": 0.2, "outerConeAngle": 0.6}}}}
+      ]
+    }}
+  }},
+  "materials": [{{
+    "name": "GlossyDielectric",
+    "pbrMetallicRoughness": {{"baseColorFactor": [0.8, 0.2, 0.2, 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.2}},
+    "extensions": {{"KHR_materials_specular": {{"specularFactor": 0.5, "specularColorFactor": [0.9, 0.95, 1.0]}}}}
+  }}],
+  "scene": 0,
+  "scenes": [{{"nodes": [0, 1, 2, 3]}}],
+  "nodes": [
+    {{"mesh": 0}},
+    {{"name": "SunNode", "extensions": {{"KHR_lights_punctual": {{"light": 0}}}}}},
+    {{"name": "LampNode", "translation": [2.0, 3.0, -1.0], "extensions": {{"KHR_lights_punctual": {{"light": 1}}}}}},
+    {{"name": "SpotNode", "translation": [0.0, 4.0, 0.0], "extensions": {{"KHR_lights_punctual": {{"light": 2}}}}}}
+  ],
+  "meshes": [{{"primitives": [{{"attributes": {{"POSITION": 0}}, "material": 0}}]}}],
+  "buffers": [{{"byteLength": {len}, "uri": "data:application/octet-stream;base64,{data}"}}],
+  "bufferViews": [{{"buffer": 0, "byteOffset": 0, "byteLength": 36}}],
+  "accessors": [{{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0,0,0], "max": [1,1,0]}}]
+}}"#,
+        len = bin.len(),
+        data = b64(&bin)
+    );
+    let path = dir.join("m35_lights.gltf");
+    std::fs::write(&path, json).unwrap();
+
+    // 1. Physical photometric mode
+    let b = import_gltf_with_options(
+        &path,
+        &dir,
+        GltfImportOptions { light_import_mode: GltfLightImportMode::ImportAllPhysical, ..Default::default() },
+    )
+    .unwrap();
+    assert!(b.warnings.is_empty(), "warnings: {:?}", b.warnings);
+    assert_eq!(b.punctual_lights.len(), 3);
+    assert_eq!(b.gltf_diagnostics.as_ref().unwrap().punctual_lights_imported, 3);
+    assert!((b.materials[0].pbr_ext.specular_factor - 0.5).abs() < 1e-5);
+    assert!((b.materials[0].pbr_ext.specular_color[1] - 0.95).abs() < 1e-5);
+    assert!(b.punctual_lights[0].component.physical_mode);
+    assert_eq!(b.punctual_lights[0].component.photometric_unit, engine_core::world::LightPhotometricUnit::Lux);
+    assert_eq!(b.punctual_lights[1].component.photometric_unit, engine_core::world::LightPhotometricUnit::Candela);
+    assert!((b.punctual_lights[1].component.radius - 12.0).abs() < 1e-4);
+
+    let mut w = engine_core::world::World::new("test");
+    let spawned = spawn_imported_gltf_lights(&mut w, &b.punctual_lights, "room", Mat4::IDENTITY);
+    assert_eq!(spawned, 3);
+
+    // 2. Disabled mode imports lights with `enabled = false`
+    let b_dis = import_gltf_with_options(
+        &path,
+        &dir,
+        GltfImportOptions { light_import_mode: GltfLightImportMode::ImportDisabled, ..Default::default() },
+    )
+    .unwrap();
+    assert_eq!(b_dis.punctual_lights.len(), 3);
+    assert!(b_dis.punctual_lights.iter().all(|l| !l.enabled));
+
+    // 3. Ignore mode skips all lights
+    let b_ign = import_gltf_with_options(
+        &path,
+        &dir,
+        GltfImportOptions { light_import_mode: GltfLightImportMode::IgnoreSourceLights, ..Default::default() },
+    )
+    .unwrap();
+    assert!(b_ign.punctual_lights.is_empty());
 }

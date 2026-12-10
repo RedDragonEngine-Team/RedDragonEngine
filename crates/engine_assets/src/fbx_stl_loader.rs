@@ -30,6 +30,7 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
             ],
             gltf_diagnostics: None,
             node_instances: Vec::new(),
+            punctual_lights: Vec::new(),
         });
     }
 
@@ -102,6 +103,7 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
         warnings: Vec::new(),
         gltf_diagnostics: None,
         node_instances: Vec::new(),
+        punctual_lights: Vec::new(),
     })
 }
 
@@ -149,6 +151,7 @@ pub fn import_stl(path: &Path) -> Result<ImportedAssetBundle> {
         warnings: Vec::new(),
         gltf_diagnostics: None,
         node_instances: Vec::new(),
+        punctual_lights: Vec::new(),
     })
 }
 
