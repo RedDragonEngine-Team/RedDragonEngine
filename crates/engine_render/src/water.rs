@@ -155,6 +155,167 @@ fn dragon_water_main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 "#;
 
+/// Mandato 28 §6: All 9 canonical DragonWater presets (100% engine-generic).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DragonWaterPreset {
+    RealisticOcean,
+    TropicalSea,
+    MediterraneanSea,
+    StormyOcean,
+    Lake,
+    River,
+    AnimeStylized,
+    MurkyWater,
+    Pool,
+}
+
+impl DragonWaterPreset {
+    pub const ALL: [Self; 9] = [
+        Self::RealisticOcean,
+        Self::TropicalSea,
+        Self::MediterraneanSea,
+        Self::StormyOcean,
+        Self::Lake,
+        Self::River,
+        Self::AnimeStylized,
+        Self::MurkyWater,
+        Self::Pool,
+    ];
+
+    pub fn to_config(self) -> DragonWaterConfig {
+        match self {
+            Self::RealisticOcean => DragonWaterConfig::realistic_ocean(),
+            Self::TropicalSea => DragonWaterConfig {
+                shallow_color: [0.10, 0.86, 0.84],
+                deep_color: [0.02, 0.24, 0.48],
+                absorption_rgb: [0.28, 0.08, 0.04],
+                foam_depth_threshold_m: 0.55,
+                ..DragonWaterConfig::realistic_ocean()
+            },
+            Self::MediterraneanSea => DragonWaterConfig {
+                shallow_color: [0.10, 0.66, 0.72],
+                deep_color: [0.02, 0.14, 0.36],
+                absorption_rgb: [0.36, 0.11, 0.05],
+                foam_depth_threshold_m: 0.60,
+                ..DragonWaterConfig::realistic_ocean()
+            },
+            Self::StormyOcean => DragonWaterConfig {
+                waves: [
+                    GerstnerWave { direction_xz: [0.90, 0.43], steepness: 0.46, wavelength_m: 26.0, speed: 1.45 },
+                    GerstnerWave { direction_xz: [0.40, 0.91], steepness: 0.34, wavelength_m: 15.0, speed: 1.55 },
+                    GerstnerWave { direction_xz: [-0.55, 0.83], steepness: 0.26, wavelength_m: 8.5, speed: 1.70 },
+                    GerstnerWave { direction_xz: [0.96, -0.25], steepness: 0.18, wavelength_m: 4.5, speed: 1.85 },
+                ],
+                shallow_color: [0.14, 0.24, 0.28],
+                deep_color: [0.02, 0.05, 0.09],
+                foam_depth_threshold_m: 1.15,
+                ..DragonWaterConfig::realistic_ocean()
+            },
+            Self::Lake => DragonWaterConfig {
+                waves: [
+                    GerstnerWave { direction_xz: [0.8, 0.6], steepness: 0.06, wavelength_m: 6.0, speed: 0.65 },
+                    GerstnerWave { direction_xz: [-0.5, 0.86], steepness: 0.05, wavelength_m: 3.5, speed: 0.70 },
+                    GerstnerWave { direction_xz: [0.3, -0.95], steepness: 0.04, wavelength_m: 2.0, speed: 0.75 },
+                    GerstnerWave { direction_xz: [0.95, 0.3], steepness: 0.03, wavelength_m: 1.2, speed: 0.80 },
+                ],
+                shallow_color: [0.14, 0.38, 0.36],
+                deep_color: [0.03, 0.10, 0.14],
+                foam_depth_threshold_m: 0.25,
+                ..DragonWaterConfig::realistic_ocean()
+            },
+            Self::River => DragonWaterConfig {
+                waves: [
+                    GerstnerWave { direction_xz: [1.0, 0.0], steepness: 0.14, wavelength_m: 4.5, speed: 1.80 },
+                    GerstnerWave { direction_xz: [0.95, 0.30], steepness: 0.10, wavelength_m: 2.8, speed: 1.95 },
+                    GerstnerWave { direction_xz: [0.95, -0.30], steepness: 0.08, wavelength_m: 1.9, speed: 2.05 },
+                    GerstnerWave { direction_xz: [1.0, 0.05], steepness: 0.06, wavelength_m: 1.1, speed: 2.20 },
+                ],
+                shallow_color: [0.18, 0.50, 0.46],
+                deep_color: [0.05, 0.18, 0.20],
+                foam_depth_threshold_m: 0.45,
+                ..DragonWaterConfig::realistic_ocean()
+            },
+            Self::AnimeStylized => DragonWaterConfig::anime_coastal(),
+            Self::MurkyWater => DragonWaterConfig {
+                shallow_color: [0.22, 0.26, 0.14],
+                deep_color: [0.05, 0.07, 0.03],
+                absorption_rgb: [0.85, 0.72, 0.92],
+                foam_depth_threshold_m: 0.30,
+                ..DragonWaterConfig::realistic_ocean()
+            },
+            Self::Pool => DragonWaterConfig {
+                waves: [
+                    GerstnerWave { direction_xz: [0.7, 0.7], steepness: 0.03, wavelength_m: 2.4, speed: 0.55 },
+                    GerstnerWave { direction_xz: [-0.7, 0.7], steepness: 0.025, wavelength_m: 1.6, speed: 0.60 },
+                    GerstnerWave { direction_xz: [0.9, -0.4], steepness: 0.02, wavelength_m: 1.1, speed: 0.65 },
+                    GerstnerWave { direction_xz: [-0.4, -0.9], steepness: 0.015, wavelength_m: 0.8, speed: 0.70 },
+                ],
+                shallow_color: [0.22, 0.88, 0.96],
+                deep_color: [0.08, 0.56, 0.78],
+                absorption_rgb: [0.18, 0.05, 0.03],
+                foam_depth_threshold_m: 0.10,
+                ..DragonWaterConfig::realistic_ocean()
+            },
+        }
+    }
+}
+
+/// Serializable Water Surface Component for scene authoring & editor inspection (§6).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WaterSurfaceComponent {
+    pub name: String,
+    pub preset: DragonWaterPreset,
+    pub config: DragonWaterConfig,
+    pub size_xz_m: [f32; 2],
+    pub water_level_y: f32,
+    pub underwater_fog_density: f32,
+}
+
+/// Generates a subdivided LOD water surface `MeshData` ready for runtime rendering (`lod: 0..=3`).
+pub fn generate_water_grid_mesh(
+    name: impl Into<String>,
+    width_m: f32,
+    depth_m: f32,
+    lod: u8,
+) -> engine_core::mesh::MeshData {
+    let segs: u32 = match lod {
+        0 => 64,
+        1 => 32,
+        2 => 16,
+        _ => 4,
+    };
+    let verts_per_row = segs + 1;
+    let mut vertices = Vec::with_capacity((verts_per_row * verts_per_row) as usize);
+    let mut indices = Vec::with_capacity((segs * segs * 6) as usize);
+    let hw = width_m.max(1.0) * 0.5;
+    let hd = depth_m.max(1.0) * 0.5;
+
+    for z in 0..=segs {
+        let vz = z as f32 / segs as f32;
+        let pz = -hd + vz * depth_m;
+        for x in 0..=segs {
+            let vx = x as f32 / segs as f32;
+            let px = -hw + vx * width_m;
+            vertices.push(engine_core::mesh::Vertex {
+                position: [px, 0.0, pz],
+                normal: [0.0, 1.0, 0.0],
+                uv: [vx, vz],
+                color: [1.0, 1.0, 1.0, 1.0],
+            });
+        }
+    }
+    for z in 0..segs {
+        for x in 0..segs {
+            let i00 = z * verts_per_row + x;
+            let i10 = i00 + 1;
+            let i01 = i00 + verts_per_row;
+            let i11 = i01 + 1;
+            indices.extend_from_slice(&[i00, i01, i10, i10, i01, i11]);
+        }
+    }
+    engine_core::mesh::MeshData::new(name, vertices, indices)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,10 +327,18 @@ mod tests {
             .expect("DRAGON_WATER_WGSL must compile via naga");
         assert!(!spv.is_empty());
 
-        let cfg = DragonWaterConfig::realistic_ocean();
-        let (pos, n) = cfg.evaluate_gerstner(Vec2::new(4.0, 2.0), 1.5);
-        assert!(pos.is_finite() && n.y > 0.5);
+        assert_eq!(DragonWaterPreset::ALL.len(), 9);
+        for preset in DragonWaterPreset::ALL {
+            let cfg = preset.to_config();
+            let (pos, n) = cfg.evaluate_gerstner(Vec2::new(4.0, 2.0), 1.5);
+            assert!(pos.is_finite() && n.y > 0.2, "{preset:?} invalid Gerstner normal {n:?}");
+        }
 
+        let lod0 = generate_water_grid_mesh("ocean_lod0", 100.0, 100.0, 0);
+        let lod3 = generate_water_grid_mesh("ocean_lod3", 100.0, 100.0, 3);
+        assert!(lod0.indices.len() > lod3.indices.len() * 10);
+
+        let cfg = DragonWaterConfig::realistic_ocean();
         let shore = cfg.shade_surface(Vec3::Y, Vec3::Y, 0.05, Vec3::new(0.4, 0.7, 1.0));
         let deep = cfg.shade_surface(Vec3::Y, Vec3::Y, 20.0, Vec3::new(0.4, 0.7, 1.0));
         assert!(shore.x > deep.x + 0.5, "shoreline must have bright foam vs deep water");

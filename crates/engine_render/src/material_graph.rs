@@ -22,6 +22,12 @@ pub enum MaterialNodeKind {
     Lerp { a: NodeId, b: NodeId, alpha: NodeId },
     Clamp { value: NodeId, min: f32, max: f32 },
     Power { base: NodeId, exp: NodeId },
+    /// Mandato 28 §7 Material Graph 2.0 nodes
+    Saturate { value: NodeId },
+    Smoothstep { edge0: f32, edge1: f32, x: NodeId },
+    Step { edge: f32, x: NodeId },
+    Remap { value: NodeId, in_min: f32, in_max: f32, out_min: f32, out_max: f32 },
+    StaticSwitch { condition: bool, on_true: NodeId, on_false: NodeId },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,7 +81,14 @@ impl MaterialGraph {
         match *kind {
             MaterialNodeKind::Add { a, b } | MaterialNodeKind::Multiply { a, b } => vec![a, b],
             MaterialNodeKind::Lerp { a, b, alpha } => vec![a, b, alpha],
-            MaterialNodeKind::Clamp { value, .. } => vec![value],
+            MaterialNodeKind::Clamp { value, .. }
+            | MaterialNodeKind::Saturate { value }
+            | MaterialNodeKind::Remap { value, .. } => vec![value],
+            MaterialNodeKind::Smoothstep { x, .. } | MaterialNodeKind::Step { x, .. } => vec![x],
+            MaterialNodeKind::StaticSwitch { condition, on_true, on_false } => {
+                // Dead branch elimination at graph level!
+                vec![if condition { on_true } else { on_false }]
+            }
             MaterialNodeKind::Power { base, exp } => vec![base, exp],
             _ => Vec::new(),
         }
@@ -187,6 +200,36 @@ impl MaterialGraph {
                         vb[2].max(0.0).powf(ve[2]),
                     ]
                 }
+                MaterialNodeKind::Saturate { value } => {
+                    let v = eval(*value, map, time_s, so, co, cache);
+                    [v[0].clamp(0.0, 1.0), v[1].clamp(0.0, 1.0), v[2].clamp(0.0, 1.0)]
+                }
+                MaterialNodeKind::Smoothstep { edge0, edge1, x } => {
+                    let vx = eval(*x, map, time_s, so, co, cache);
+                    let span = (edge1 - edge0).max(1e-5);
+                    let ss = |v: f32| {
+                        let t = ((v - edge0) / span).clamp(0.0, 1.0);
+                        t * t * (3.0 - 2.0 * t)
+                    };
+                    [ss(vx[0]), ss(vx[1]), ss(vx[2])]
+                }
+                MaterialNodeKind::Step { edge, x } => {
+                    let vx = eval(*x, map, time_s, so, co, cache);
+                    [
+                        if vx[0] >= *edge { 1.0 } else { 0.0 },
+                        if vx[1] >= *edge { 1.0 } else { 0.0 },
+                        if vx[2] >= *edge { 1.0 } else { 0.0 },
+                    ]
+                }
+                MaterialNodeKind::Remap { value, in_min, in_max, out_min, out_max } => {
+                    let vx = eval(*value, map, time_s, so, co, cache);
+                    let span = (in_max - in_min).max(1e-5);
+                    let rm = |v: f32| out_min + ((v - in_min) / span) * (out_max - out_min);
+                    [rm(vx[0]), rm(vx[1]), rm(vx[2])]
+                }
+                MaterialNodeKind::StaticSwitch { condition, on_true, on_false } => {
+                    eval(if *condition { *on_true } else { *on_false }, map, time_s, so, co, cache)
+                }
             };
             cache.insert(id, val);
             val
@@ -243,6 +286,16 @@ impl MaterialGraph {
                 MaterialNodeKind::Lerp { a, b, alpha } => format!("mix(n{a}, n{b}, clamp(n{alpha}.x, 0.0, 1.0))"),
                 MaterialNodeKind::Clamp { value, min, max } => format!("clamp(n{value}, vec3<f32>({min:.6}), vec3<f32>({max:.6}))"),
                 MaterialNodeKind::Power { base, exp } => format!("pow(max(n{base}, vec3<f32>(0.0)), n{exp})"),
+                MaterialNodeKind::Saturate { value } => format!("clamp(n{value}, vec3<f32>(0.0), vec3<f32>(1.0))"),
+                MaterialNodeKind::Smoothstep { edge0, edge1, x } => format!("smoothstep(vec3<f32>({edge0:.6}), vec3<f32>({edge1:.6}), n{x})"),
+                MaterialNodeKind::Step { edge, x } => format!("step(vec3<f32>({edge:.6}), n{x})"),
+                MaterialNodeKind::Remap { value, in_min, in_max, out_min, out_max } => {
+                    let span = (in_max - in_min).max(1e-5);
+                    format!("(vec3<f32>({out_min:.6}) + ((n{value} - vec3<f32>({in_min:.6})) / {span:.6}) * vec3<f32>({:.6}))", out_max - out_min)
+                }
+                MaterialNodeKind::StaticSwitch { condition, on_true, on_false } => {
+                    if *condition { format!("n{on_true}") } else { format!("n{on_false}") }
+                }
             };
             body.push_str(&format!("    let n{id} = {expr};\n"));
         }
