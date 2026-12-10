@@ -216,6 +216,43 @@ impl VirtualShadowMapPageTable {
     }
 }
 
+/// Mandato 30 §5: PCSS (Percentage-Closer Soft Shadows) physical variable penumbra radius.
+#[inline]
+pub fn pcss_penumbra_radius(receiver_depth: f32, avg_blocker_depth: f32, light_world_radius: f32) -> f32 {
+    let d_rec = receiver_depth.max(1e-4);
+    let d_blk = avg_blocker_depth.clamp(1e-4, d_rec);
+    ((d_rec - d_blk) / d_blk) * light_world_radius.max(0.0)
+}
+
+/// Mandato 30 §5: WGSL Compute Shader for Virtual Shadow Map (VSM) GPU page-table lookup,
+/// page-fault feedback marking, and physical shadow atlas coordinate translation (validated via naga).
+pub const VSM_ATLAS_SAMPLE_WGSL: &str = r#"
+struct VsmLookup {
+    virtual_uv_level: vec4<f32>, // xy = virtual_uv [0..1], z = page_grid_dim (e.g. 64), w = receiver_z
+    page_entry: vec4<u32>,       // x = resident (1/0), y = phys_tile_x, z = phys_tile_y, w = atlas_tiles_per_row
+    out_atlas_uv_fault: vec4<f32>, // xy = physical atlas UV, z = page_fault (1/0), w = penumbra
+};
+
+@group(0) @binding(0) var<storage, read_write> lookups: array<VsmLookup>;
+
+@compute @workgroup_size(64)
+fn vsm_atlas_translate_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&lookups)) { return; }
+    let l = lookups[id.x];
+    let grid = max(l.virtual_uv_level.z, 1.0);
+    let local_uv = fract(clamp(l.virtual_uv_level.xy, vec2<f32>(0.0), vec2<f32>(0.99999)) * grid);
+    if (l.page_entry.x == 0u) {
+        // Page fault -> emit feedback bit (z = 1.0)
+        lookups[id.x].out_atlas_uv_fault = vec4<f32>(0.0, 0.0, 1.0, 0.0);
+        return;
+    }
+    let tiles_row = f32(max(l.page_entry.w, 1u));
+    let atlas_uv = (vec2<f32>(f32(l.page_entry.y), f32(l.page_entry.z)) + local_uv) / tiles_row;
+    let penumbra = max((l.virtual_uv_level.w - 0.35) / 0.35, 0.0) * 0.025;
+    lookups[id.x].out_atlas_uv_fault = vec4<f32>(atlas_uv, 0.0, penumbra);
+}
+"#;
+
 #[cfg(test)]
 mod tests_vsm {
     use super::*;

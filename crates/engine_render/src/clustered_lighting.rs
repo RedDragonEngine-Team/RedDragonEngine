@@ -109,6 +109,27 @@ impl LightReservoir {
             self.weight_sum / (self.m_samples as f32 * self.target_pdf)
         }
     }
+
+    /// Mandato 30 §4: Clamps temporal history confidence `M <= max_m` (typically `20`) so
+    /// moving/toggled lights react immediately without multi-second temporal lag!
+    pub fn clamp_history_m(&mut self, max_m: u32) {
+        if self.m_samples > max_m && max_m > 0 {
+            let scale = max_m as f32 / self.m_samples as f32;
+            self.weight_sum *= scale;
+            self.m_samples = max_m;
+        }
+    }
+}
+
+/// Evaluates bent-normal directional ambient occlusion specular/diffuse gating (§4).
+pub fn evaluate_bent_normal_ao(shading_normal: Vec3, bent_normal: Vec3, ao: f32) -> (f32, f32) {
+    let n = shading_normal.normalize_or_zero();
+    let bn = bent_normal.normalize_or_zero();
+    let alignment = n.dot(bn).clamp(0.0, 1.0);
+    let diffuse_ao = ao.clamp(0.0, 1.0);
+    // Specular occlusion (Lagarde / Jiménez) tightens when bent normal diverges from shading normal
+    let spec_ao = (diffuse_ao.powf(1.5 - 0.5 * alignment) * (0.5 + 0.5 * alignment)).clamp(0.0, 1.0);
+    (diffuse_ao, spec_ao)
 }
 
 /// Evaluates target PDF (unshadowed luminance contribution) of a point light at `world_pos`.

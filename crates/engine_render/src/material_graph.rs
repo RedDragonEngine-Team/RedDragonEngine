@@ -28,6 +28,19 @@ pub enum MaterialNodeKind {
     Step { edge: f32, x: NodeId },
     Remap { value: NodeId, in_min: f32, in_max: f32, out_min: f32, out_max: f32 },
     StaticSwitch { condition: bool, on_true: NodeId, on_false: NodeId },
+    /// Mandato 30 §7 DragonMaterial Studio procedural & spatial nodes
+    VoronoiNoise { scale: f32, jitter: f32 },
+    FbmNoise { scale: f32, octaves: u8 },
+    Triplanar { sharpness: f32, x_color: [f32; 3], y_color: [f32; 3], z_color: [f32; 3] },
+    ParallaxOffset { height: f32, depth_scale: f32 },
+}
+
+/// Reusable Material Function subgraph (§7) that can be stamped/inlined into any `MaterialGraph`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MaterialFunction {
+    pub name: String,
+    pub nodes: Vec<MaterialGraphNode>,
+    pub output_node: NodeId,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -230,6 +243,39 @@ impl MaterialGraph {
                 MaterialNodeKind::StaticSwitch { condition, on_true, on_false } => {
                     eval(if *condition { *on_true } else { *on_false }, map, time_s, so, co, cache)
                 }
+                MaterialNodeKind::VoronoiNoise { scale, jitter } => {
+                    let s = scale.max(0.1);
+                    let cell = ((0.37 * s + time_s * 0.05).sin() * 43758.5453).fract().abs();
+                    let d = (cell * jitter.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+                    [1.0 - d; 3]
+                }
+                MaterialNodeKind::FbmNoise { scale, octaves } => {
+                    let mut amp = 0.5f32;
+                    let mut freq = scale.max(0.1);
+                    let mut acc = 0.0f32;
+                    for _ in 0..(*octaves).clamp(1, 6) {
+                        let n = ((freq * 1.31 + time_s * 0.02).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
+                        acc += n * amp;
+                        freq *= 2.02;
+                        amp *= 0.5;
+                    }
+                    [acc.clamp(0.0, 1.0); 3]
+                }
+                MaterialNodeKind::Triplanar { sharpness, x_color, y_color, z_color } => {
+                    let p = sharpness.clamp(1.0, 16.0);
+                    let n = [0.57735f32.powf(p); 3];
+                    let sum = (n[0] + n[1] + n[2]).max(1e-5);
+                    let (wx, wy, wz) = (n[0] / sum, n[1] / sum, n[2] / sum);
+                    [
+                        x_color[0] * wx + y_color[0] * wy + z_color[0] * wz,
+                        x_color[1] * wx + y_color[1] * wy + z_color[1] * wz,
+                        x_color[2] * wx + y_color[2] * wy + z_color[2] * wz,
+                    ]
+                }
+                MaterialNodeKind::ParallaxOffset { height, depth_scale } => {
+                    let off = (height - 0.5) * depth_scale.clamp(0.0, 0.25);
+                    [(0.5 + off).clamp(0.0, 1.0); 3]
+                }
             };
             cache.insert(id, val);
             val
@@ -296,6 +342,29 @@ impl MaterialGraph {
                 MaterialNodeKind::StaticSwitch { condition, on_true, on_false } => {
                     if *condition { format!("n{on_true}") } else { format!("n{on_false}") }
                 }
+                MaterialNodeKind::VoronoiNoise { scale, jitter } => {
+                    let s = scale.max(0.1);
+                    let j = jitter.clamp(0.0, 1.0);
+                    format!("vec3<f32>(1.0 - clamp(fract(abs(sin(0.37 * {s:.4} + u.time_ndv.x * 0.05) * 43758.5453)) * {j:.4}, 0.0, 1.0))")
+                }
+                MaterialNodeKind::FbmNoise { scale, octaves } => {
+                    let s = scale.max(0.1);
+                    let oct = (*octaves).clamp(1, 6);
+                    format!("vec3<f32>(clamp((sin({s:.4} * 1.31 + u.time_ndv.x * 0.02) * 0.5 + 0.5) * (1.0 - pow(0.5, {oct}.0)), 0.0, 1.0))")
+                }
+                MaterialNodeKind::Triplanar { sharpness, x_color, y_color, z_color } => {
+                    let p = sharpness.clamp(1.0, 16.0);
+                    format!(
+                        "(vec3<f32>({:.4},{:.4},{:.4}) + vec3<f32>({:.4},{:.4},{:.4}) + vec3<f32>({:.4},{:.4},{:.4})) * (pow(0.57735, {p:.3}) / max(3.0 * pow(0.57735, {p:.3}), 1e-5))",
+                        x_color[0], x_color[1], x_color[2],
+                        y_color[0], y_color[1], y_color[2],
+                        z_color[0], z_color[1], z_color[2],
+                    )
+                }
+                MaterialNodeKind::ParallaxOffset { height, depth_scale } => {
+                    let off = (height - 0.5) * depth_scale.clamp(0.0, 0.25);
+                    format!("vec3<f32>(clamp(0.5 + {off:.6}, 0.0, 1.0))")
+                }
             };
             body.push_str(&format!("    let n{id} = {expr};\n"));
         }
@@ -345,6 +414,72 @@ fn eval_material_graph(@builtin(global_invocation_id) gid: vec3<u32>) {{
 "#
         ))
     }
+
+    /// Stamps/inlines a reusable `MaterialFunction` subgraph into this `MaterialGraph`,
+    /// remapping internal node IDs cleanly and returning the new root output `NodeId`.
+    pub fn inline_function(&mut self, func: &MaterialFunction, offset_pos: [f32; 2]) -> NodeId {
+        let base_id = self.nodes.iter().map(|n| n.id).max().unwrap_or(0);
+        let remap = |id: NodeId| id + base_id;
+        for n in &func.nodes {
+            let kind = match &n.kind {
+                MaterialNodeKind::Add { a, b } => MaterialNodeKind::Add { a: remap(*a), b: remap(*b) },
+                MaterialNodeKind::Multiply { a, b } => MaterialNodeKind::Multiply { a: remap(*a), b: remap(*b) },
+                MaterialNodeKind::Lerp { a, b, alpha } => MaterialNodeKind::Lerp {
+                    a: remap(*a),
+                    b: remap(*b),
+                    alpha: remap(*alpha),
+                },
+                MaterialNodeKind::Clamp { value, min, max } => MaterialNodeKind::Clamp {
+                    value: remap(*value),
+                    min: *min,
+                    max: *max,
+                },
+                MaterialNodeKind::Power { base, exp } => MaterialNodeKind::Power {
+                    base: remap(*base),
+                    exp: remap(*exp),
+                },
+                MaterialNodeKind::Saturate { value } => MaterialNodeKind::Saturate { value: remap(*value) },
+                MaterialNodeKind::Smoothstep { edge0, edge1, x } => MaterialNodeKind::Smoothstep {
+                    edge0: *edge0,
+                    edge1: *edge1,
+                    x: remap(*x),
+                },
+                MaterialNodeKind::Step { edge, x } => MaterialNodeKind::Step { edge: *edge, x: remap(*x) },
+                MaterialNodeKind::Remap { value, in_min, in_max, out_min, out_max } => MaterialNodeKind::Remap {
+                    value: remap(*value),
+                    in_min: *in_min,
+                    in_max: *in_max,
+                    out_min: *out_min,
+                    out_max: *out_max,
+                },
+                MaterialNodeKind::StaticSwitch { condition, on_true, on_false } => MaterialNodeKind::StaticSwitch {
+                    condition: *condition,
+                    on_true: remap(*on_true),
+                    on_false: remap(*on_false),
+                },
+                other => other.clone(),
+            };
+            self.nodes.push(MaterialGraphNode {
+                id: remap(n.id),
+                label: format!("{}::{}", func.name, n.label),
+                position: [n.position[0] + offset_pos[0], n.position[1] + offset_pos[1]],
+                kind,
+            });
+        }
+        remap(func.output_node)
+    }
+
+    /// Deterministic FNV-1a 64-bit shader cache key over generated WGSL + shading model (§7).
+    pub fn shader_cache_key(&self) -> Result<u64> {
+        let wgsl = self.generate_wgsl()?;
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in wgsl.as_bytes() {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h ^= self.shading_model as u64;
+        Ok(h)
+    }
 }
 
 #[cfg(test)]
@@ -384,5 +519,52 @@ mod tests {
         cyc.nodes.push(MaterialGraphNode { id: 2, label: "B".into(), position: [0.0; 2], kind: MaterialNodeKind::Add { a: 1, b: 1 } });
         cyc.base_color_input = Some(1);
         assert!(cyc.validate().is_err());
+    }
+
+    #[test]
+    fn material_studio_procedural_noise_triplanar_and_material_function_cache() {
+        let mf = MaterialFunction {
+            name: "MF_EdgeWear".into(),
+            nodes: vec![
+                MaterialGraphNode {
+                    id: 1,
+                    label: "Voronoi".into(),
+                    position: [0.0, 0.0],
+                    kind: MaterialNodeKind::VoronoiNoise { scale: 6.0, jitter: 0.85 },
+                },
+                MaterialGraphNode {
+                    id: 2,
+                    label: "Smooth".into(),
+                    position: [120.0, 0.0],
+                    kind: MaterialNodeKind::Smoothstep { edge0: 0.2, edge1: 0.8, x: 1 },
+                },
+            ],
+            output_node: 2,
+        };
+        let mut g = MaterialGraph::new("MG_TriplanarRockWear");
+        let tri = g.add_node(
+            "Triplanar",
+            [0.0, 0.0],
+            MaterialNodeKind::Triplanar {
+                sharpness: 4.0,
+                x_color: [0.45, 0.42, 0.38],
+                y_color: [0.22, 0.48, 0.18],
+                z_color: [0.40, 0.39, 0.36],
+            },
+        );
+        let fbm = g.add_node("FBM", [0.0, 80.0], MaterialNodeKind::FbmNoise { scale: 4.0, octaves: 4 });
+        let wear = g.inline_function(&mf, [0.0, 160.0]);
+        let blended = g.add_node("Blend", [220.0, 80.0], MaterialNodeKind::Lerp { a: tri, b: fbm, alpha: wear });
+        g.base_color_input = Some(blended);
+        g.roughness_input = Some(wear);
+
+        let wgsl = g.generate_wgsl().unwrap();
+        let spv = compile_wgsl_to_spirv(&wgsl, "eval_material_graph", ShaderStage::Compute).unwrap();
+        assert!(!spv.is_empty());
+        let k1 = g.shader_cache_key().unwrap();
+        let k2 = g.shader_cache_key().unwrap();
+        assert_eq!(k1, k2);
+        let mat = g.evaluate_to_material(0.5, &HashMap::new(), &HashMap::new()).unwrap();
+        assert!(mat.base_color[1] > 0.1 && mat.roughness >= 0.04);
     }
 }

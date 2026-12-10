@@ -818,3 +818,179 @@ fn mandato29_wboit_order_independent_on_vulkan() -> Result<()> {
     println!("Mandato 29 WBOIT GPU readback PASS: AB={:?} == BA={:?}", &cases[0].out_rgb[..3], &cases[1].out_rgb[..3]);
     Ok(())
 }
+
+/// Mandato 30 §3 (WS02): Real Vulkan GPU compute readback verification of Hierarchical Cluster DAG
+/// screen-space error cut + Hi-Z occlusion + normal-cone backface culling.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato30_meshlet_cluster_cull_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct ClusterCase {
+        bound_sphere: [f32; 4],
+        cone_axis_cutoff: [f32; 4],
+        lod_occ_params: [f32; 4],
+        cam_pos_tris: [f32; 4],
+        out_selected_tris: [u32; 4],
+    }
+
+    let mut cases = [
+        // 0: Valid DAG cut (self=0.8 <= 1.5, parent=3.2 > 1.5), visible, front-facing -> SELECTED (128 tris)
+        ClusterCase {
+            bound_sphere: [0.0, 0.0, 0.0, 1.0],
+            cone_axis_cutoff: [0.0, 0.0, 1.0, 0.35],
+            lod_occ_params: [0.8, 3.2, 1.5, -0.05],
+            cam_pos_tris: [0.0, 0.0, 10.0, 128.0],
+            out_selected_tris: [99; 4],
+        },
+        // 1: Rejected by DAG cut (parent error 1.1 <= 1.5 -> coarser parent selected instead)
+        ClusterCase {
+            bound_sphere: [0.0, 0.0, 0.0, 1.0],
+            cone_axis_cutoff: [0.0, 0.0, 1.0, 0.35],
+            lod_occ_params: [0.4, 1.1, 1.5, -0.05],
+            cam_pos_tris: [0.0, 0.0, 10.0, 128.0],
+            out_selected_tris: [99; 4],
+        },
+        // 2: Occluded by Hi-Z pyramid (obj_min_z - hiz_max_z = +0.12 > 0.002)
+        ClusterCase {
+            bound_sphere: [0.0, 0.0, 0.0, 1.0],
+            cone_axis_cutoff: [0.0, 0.0, 1.0, 0.35],
+            lod_occ_params: [0.8, 3.2, 1.5, 0.12],
+            cam_pos_tris: [0.0, 0.0, 10.0, 128.0],
+            out_selected_tris: [99; 4],
+        },
+        // 3: Backface normal cone culled (cone points -Z away from camera at +Z)
+        ClusterCase {
+            bound_sphere: [0.0, 0.0, 0.0, 0.5],
+            cone_axis_cutoff: [0.0, 0.0, -1.0, 0.25],
+            lod_occ_params: [0.8, 3.2, 1.5, -0.05],
+            cam_pos_tris: [0.0, 0.0, 10.0, 128.0],
+            out_selected_tris: [99; 4],
+        },
+    ];
+    let wgsl = crate::meshlets::MESHLET_CLUSTER_CULL_WGSL.replace("fn meshlet_cluster_cull_main", "fn main");
+    run_storage_compute(&wgsl, &mut cases)?;
+    assert_eq!(cases[0].out_selected_tris[0], 1);
+    assert_eq!(cases[0].out_selected_tris[1], 128);
+    assert_eq!(cases[1].out_selected_tris[0], 0);
+    assert_eq!(cases[2].out_selected_tris, [0, 0, 1, 0]);
+    assert_eq!(cases[3].out_selected_tris, [0, 0, 0, 1]);
+    println!("Mandato 30 Meshlet Cluster DAG + Hi-Z + Cone Cull GPU readback PASS");
+    Ok(())
+}
+
+/// Mandato 30 §5 (WS03): Real Vulkan GPU compute readback verification of Virtual Shadow Map (VSM)
+/// page-table translation and page-fault feedback generation.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato30_vsm_atlas_translate_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct VsmLookup {
+        virtual_uv_level: [f32; 4],
+        page_entry: [u32; 4],
+        out_atlas_uv_fault: [f32; 4],
+    }
+
+    let mut lookups = [
+        // Resident physical tile (2, 3) in an 8x8 physical atlas
+        VsmLookup {
+            virtual_uv_level: [0.5, 0.5, 4.0, 0.70],
+            page_entry: [1, 2, 3, 8],
+            out_atlas_uv_fault: [f32::NAN; 4],
+        },
+        // Unmapped virtual page -> triggers GPU feedback page fault
+        VsmLookup {
+            virtual_uv_level: [0.25, 0.75, 4.0, 0.70],
+            page_entry: [0, 0, 0, 8],
+            out_atlas_uv_fault: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::shadow_cache::VSM_ATLAS_SAMPLE_WGSL.replace("fn vsm_atlas_translate_main", "fn main");
+    run_storage_compute(&wgsl, &mut lookups)?;
+    assert_eq!(lookups[0].out_atlas_uv_fault[2], 0.0); // no fault
+    assert!(lookups[0].out_atlas_uv_fault[0] >= 0.25 && lookups[0].out_atlas_uv_fault[0] <= 0.375);
+    assert!(lookups[0].out_atlas_uv_fault[3] > 0.01); // positive PCSS penumbra
+    assert_eq!(lookups[1].out_atlas_uv_fault[2], 1.0); // fault flagged!
+    println!("Mandato 30 VSM Atlas Translate & Feedback GPU readback PASS: {:?}", lookups[0].out_atlas_uv_fault);
+    Ok(())
+}
+
+/// Mandato 30 §9 (WS06): Real Vulkan GPU compute readback verification of 3D Volumetric Cloud
+/// raymarching with Beer-Powder multiple scattering and silver-lining phase.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato30_volumetric_clouds_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct CloudRaySample {
+        ray_dir_time: [f32; 4],
+        sun_dir_cov: [f32; 4],
+        sun_col_ext: [f32; 4],
+        out_rgb_trans: [f32; 4],
+    }
+
+    let mut rays = [
+        // Upward ray looking toward sun through dense cloud deck -> strong silver-lining scatter, reduced transmittance
+        CloudRaySample {
+            ray_dir_time: [0.0, 0.65, 0.76, 1.0],
+            sun_dir_cov: [0.0, 0.65, 0.76, 0.85],
+            sun_col_ext: [6.0, 5.6, 5.0, 0.04],
+            out_rgb_trans: [f32::NAN; 4],
+        },
+        // Clear sky (coverage = 0.0) -> transmittance = 1.0, zero cloud scatter
+        CloudRaySample {
+            ray_dir_time: [0.0, 0.8, 0.6, 1.0],
+            sun_dir_cov: [0.0, 0.8, 0.6, 0.0],
+            sun_col_ext: [6.0, 5.6, 5.0, 0.04],
+            out_rgb_trans: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::volumetric::VOLUMETRIC_CLOUDS_WGSL.replace("fn volumetric_clouds_main", "fn main");
+    run_storage_compute(&wgsl, &mut rays)?;
+    assert!(rays[0].out_rgb_trans[0] > 0.05 && rays[0].out_rgb_trans[3] < 0.95, "cloud scatter missing: {:?}", rays[0].out_rgb_trans);
+    assert!((rays[1].out_rgb_trans[3] - 1.0).abs() < 1e-5 && rays[1].out_rgb_trans[0] < 1e-5);
+    println!("Mandato 30 Volumetric Clouds GPU readback PASS: cloudy={:?}", rays[0].out_rgb_trans);
+    Ok(())
+}
+
+/// Mandato 30 §11 (WS07): Real Vulkan GPU compute readback verification of Depth+Normal Screen-Space
+/// Anime Ink Outline, SDF Face Shadow, and Manga Halftone shading.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato30_anime_outline_sdf_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct AnimePixelCase {
+        depth_norm_ht: [f32; 4],
+        sdf_params: [f32; 4],
+        lit_rgb_outline_w: [f32; 4],
+        outline_rgb_pad: [f32; 4],
+        out_rgba: [f32; 4],
+    }
+
+    let mut pixels = [
+        // Strong depth silhouette discontinuity -> ink outline color takes over
+        AnimePixelCase {
+            depth_norm_ht: [2.0, 0.8, 0.95, 0.0],
+            sdf_params: [0.8, 0.8, 0.05, 0.0],
+            lit_rgb_outline_w: [0.95, 0.82, 0.78, 1.0],
+            outline_rgb_pad: [0.08, 0.04, 0.06, 0.0],
+            out_rgba: [f32::NAN; 4],
+        },
+        // Smooth interior lit face pixel -> bright lit skin color preserved
+        AnimePixelCase {
+            depth_norm_ht: [2.0, 0.005, 0.99, 0.0],
+            sdf_params: [0.85, 0.8, 0.05, 0.0],
+            lit_rgb_outline_w: [0.95, 0.82, 0.78, 1.0],
+            outline_rgb_pad: [0.08, 0.04, 0.06, 0.0],
+            out_rgba: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::stylized_anime::ANIME_OUTLINE_HALFTONE_WGSL.replace("fn anime_outline_sdf_main", "fn main");
+    run_storage_compute(&wgsl, &mut pixels)?;
+    assert!(pixels[0].out_rgba[3] > 0.95 && pixels[0].out_rgba[0] < 0.12);
+    assert!(pixels[1].out_rgba[3] < 0.01 && pixels[1].out_rgba[0] > 0.90);
+    println!("Mandato 30 Anime Outline + SDF Face Shadow GPU readback PASS: edge={:?}, lit={:?}", pixels[0].out_rgba, pixels[1].out_rgba);
+    Ok(())
+}
