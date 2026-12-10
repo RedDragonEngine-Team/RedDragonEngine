@@ -1088,8 +1088,24 @@ impl ApplicationHandler for EditorApp {
                         } else {
                             let hit_gizmo = if self.show_gizmo {
                                 self.selected_entity
-                                    .and_then(|id| self.ctx.world.read().get(id).map(|e| e.transform.position))
-                                    .and_then(|pos| gizmo::hit_test_gizmo(&self.camera, pos, self.viewport_rect_logical, self.mouse_pos))
+                                    .and_then(|id| {
+                                        self.ctx
+                                            .world
+                                            .read()
+                                            .get(id)
+                                            .map(|e| (e.transform.position, e.transform.rotation))
+                                    })
+                                    .and_then(|(pos, rot)| {
+                                        gizmo::hit_test_gizmo_ex(
+                                            &self.camera,
+                                            pos,
+                                            rot,
+                                            self.viewport_rect_logical,
+                                            self.mouse_pos,
+                                            self.gizmo_tool,
+                                            self.gizmo_space,
+                                        )
+                                    })
                             } else {
                                 None
                             };

@@ -201,16 +201,6 @@ pub(super) fn draw_bp_toolbar(
                         format!("⚠ {} Sandbox", graph.profiler.violations.len()),
                     );
                 }
-                if ui
-                    .selectable_label(state.show_dragonscript_drawer, "📜 DragonScript")
-                    .on_hover_text("Apri/Chiudi editor testuale DragonScript con interop bidirezionale")
-                    .clicked()
-                {
-                    state.show_dragonscript_drawer = !state.show_dragonscript_drawer;
-                    if state.show_dragonscript_drawer && state.dragonscript_code.trim().is_empty() {
-                        state.dragonscript_code = graph.export_to_dragonscript();
-                    }
-                }
                 ui.menu_button("📦 100-BP Pack", |ui| {
                     ui.set_min_width(240.0);
                     ui.add(egui::TextEdit::singleline(&mut state.pack_search).hint_text("Cerca nei 100 Blueprint..."));
@@ -334,7 +324,9 @@ pub(super) fn draw_bp_toolbar(
                 }
 
                 // Graph quick tools (only when on a Graph tab)
-                if state.active_tab != super::ActiveGraphTab::Viewport {
+                if state.active_tab != super::ActiveGraphTab::Viewport
+                    && state.active_tab != super::ActiveGraphTab::DragonScript
+                {
                     if ui
                         .small_button("+ Comment")
                         .on_hover_text("Aggiungi Comment Box (Tasto: C)")

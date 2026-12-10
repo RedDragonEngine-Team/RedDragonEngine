@@ -102,14 +102,26 @@ impl PinType {
 
 #[derive(Debug, Clone)]
 pub struct PinDef {
-    pub name: &'static str,
-    pub label: &'static str,
+    pub name: std::borrow::Cow<'static, str>,
+    pub label: std::borrow::Cow<'static, str>,
     pub pin_type: PinType,
 }
 
 impl PinDef {
     pub const fn new(name: &'static str, label: &'static str, pin_type: PinType) -> Self {
-        Self { name, label, pin_type }
+        Self {
+            name: std::borrow::Cow::Borrowed(name),
+            label: std::borrow::Cow::Borrowed(label),
+            pin_type,
+        }
+    }
+
+    pub fn dynamic(name: impl Into<String>, label: impl Into<String>, pin_type: PinType) -> Self {
+        Self {
+            name: std::borrow::Cow::Owned(name.into()),
+            label: std::borrow::Cow::Owned(label.into()),
+            pin_type,
+        }
     }
 }
 
@@ -141,12 +153,32 @@ pub enum BlueprintNodeKind {
     Branch,
     Sequence { count: usize },
     ForLoop { start: i64, end: i64 },
+    ForLoopWithBreak { start: i64, end: i64 },
     WhileLoop { max_iterations: usize },
     FlipFlop,
     DoOnce,
     Gate { start_open: bool },
     SwitchOnInt,
+    SwitchOnIntCases {
+        start_index: i64,
+        case_count: usize,
+        has_default: bool,
+    },
     SwitchOnString { case_a: String, case_b: String },
+    SwitchOnStringList {
+        cases: Vec<String>,
+        case_sensitive: bool,
+        has_default: bool,
+    },
+    SwitchOnName {
+        cases: Vec<String>,
+        has_default: bool,
+    },
+    SwitchOnEnum {
+        enum_name: String,
+        cases: Vec<String>,
+        has_default: bool,
+    },
     Select,
     Delay { seconds: f32 },
     CallCustomEvent { event_name: String },
@@ -165,9 +197,14 @@ pub enum BlueprintNodeKind {
     GetComponentRef { component_name: String },
     IncrementVar { name: String, delta: f64 },
     ArrayPush { array_var: String },
+    ArrayAddUnique { array_var: String },
+    ArraySetElem { array_var: String },
     ArrayGet { array_var: String },
     ArrayLength { array_var: String },
     ArrayClear { array_var: String },
+    MapClear { map_var: String },
+    MapKeys { map_var: String },
+    MapValues { map_var: String },
 
     // Math, Logic, Vector3 & String
     MathAdd,
@@ -907,19 +944,36 @@ impl BlueprintNodeKind {
                     PinDef::new("end", "End", Vec3),
                 ],
             ),
-            Self::Sequence { .. } => (
-                vec![PinDef::new("exec_in", "In", Exec)],
+            Self::Sequence { count } => {
+                let n = (*count).clamp(2, 12);
+                let outs = (0..n)
+                    .map(|i| PinDef::dynamic(format!("then_{i}"), format!("Then {i}"), Exec))
+                    .collect();
+                (vec![PinDef::new("exec_in", "In", Exec)], outs)
+            }
+            Self::ForLoop { .. } => (
                 vec![
-                    PinDef::new("then_0", "Then 0", Exec),
-                    PinDef::new("then_1", "Then 1", Exec),
-                    PinDef::new("then_2", "Then 2", Exec),
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("first_index", "First Index", Int),
+                    PinDef::new("last_index", "Last Index", Int),
+                ],
+                vec![
+                    PinDef::new("loop_body", "Loop Body", Exec),
+                    PinDef::new("index", "Index", Int),
+                    PinDef::new("completed", "Completed", Exec),
                 ],
             ),
-            Self::ForLoop { .. } => (
-                vec![PinDef::new("exec_in", "In", Exec)],
+            Self::ForLoopWithBreak { .. } => (
                 vec![
-                    PinDef::new("loop_body", "Loop", Exec),
-                    PinDef::new("completed", "Done", Exec),
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("first_index", "First Index", Int),
+                    PinDef::new("last_index", "Last Index", Int),
+                    PinDef::new("break_in", "Break", Exec),
+                ],
+                vec![
+                    PinDef::new("loop_body", "Loop Body", Exec),
+                    PinDef::new("index", "Index", Int),
+                    PinDef::new("completed", "Completed", Exec),
                 ],
             ),
             Self::WhileLoop { .. } => (
@@ -928,8 +982,8 @@ impl BlueprintNodeKind {
                     PinDef::new("condition", "Cond", Bool),
                 ],
                 vec![
-                    PinDef::new("loop_body", "Loop", Exec),
-                    PinDef::new("completed", "Done", Exec),
+                    PinDef::new("loop_body", "Loop Body", Exec),
+                    PinDef::new("completed", "Completed", Exec),
                 ],
             ),
             Self::FlipFlop => (
@@ -937,6 +991,7 @@ impl BlueprintNodeKind {
                 vec![
                     PinDef::new("a", "A", Exec),
                     PinDef::new("b", "B", Exec),
+                    PinDef::new("is_a", "Is A", Bool),
                 ],
             ),
             Self::DoOnce => (
@@ -944,7 +999,7 @@ impl BlueprintNodeKind {
                     PinDef::new("exec_in", "In", Exec),
                     PinDef::new("reset", "Reset", Exec),
                 ],
-                vec![PinDef::new("exec_out", "Out", Exec)],
+                vec![PinDef::new("exec_out", "Completed", Exec)],
             ),
             Self::Gate { .. } => (
                 vec![
@@ -958,7 +1013,7 @@ impl BlueprintNodeKind {
             Self::SwitchOnInt => (
                 vec![
                     PinDef::new("exec_in", "In", Exec),
-                    PinDef::new("selection", "Index", Int),
+                    PinDef::new("selection", "Selection", Int),
                 ],
                 vec![
                     PinDef::new("case_0", "0", Exec),
@@ -967,17 +1022,86 @@ impl BlueprintNodeKind {
                     PinDef::new("default", "Default", Exec),
                 ],
             ),
-            Self::SwitchOnString { .. } => (
+            Self::SwitchOnIntCases { start_index, case_count, has_default } => {
+                let n = (*case_count).clamp(1, 16);
+                let mut outs = Vec::with_capacity(n + 1);
+                if *has_default {
+                    outs.push(PinDef::new("default", "Default", Exec));
+                }
+                for i in 0..n {
+                    let val = *start_index + i as i64;
+                    outs.push(PinDef::dynamic(format!("case_{i}"), val.to_string(), Exec));
+                }
+                (
+                    vec![
+                        PinDef::new("exec_in", "In", Exec),
+                        PinDef::new("selection", "Selection", Int),
+                    ],
+                    outs,
+                )
+            }
+            Self::SwitchOnString { case_a, case_b } => (
                 vec![
                     PinDef::new("exec_in", "In", Exec),
-                    PinDef::new("selection", "Str", String),
+                    PinDef::new("selection", "Selection", String),
                 ],
                 vec![
-                    PinDef::new("case_a", "Case A", Exec),
-                    PinDef::new("case_b", "Case B", Exec),
                     PinDef::new("default", "Default", Exec),
+                    PinDef::dynamic("case_a", if case_a.is_empty() { "Case A".to_string() } else { case_a.clone() }, Exec),
+                    PinDef::dynamic("case_b", if case_b.is_empty() { "Case B".to_string() } else { case_b.clone() }, Exec),
                 ],
             ),
+            Self::SwitchOnStringList { cases, has_default, .. } => {
+                let mut outs = Vec::with_capacity(cases.len() + 1);
+                if *has_default {
+                    outs.push(PinDef::new("default", "Default", Exec));
+                }
+                for (i, c) in cases.iter().enumerate() {
+                    let lbl = if c.is_empty() { format!("Case {i}") } else { c.clone() };
+                    outs.push(PinDef::dynamic(format!("case_{i}"), lbl, Exec));
+                }
+                (
+                    vec![
+                        PinDef::new("exec_in", "In", Exec),
+                        PinDef::new("selection", "Selection", String),
+                    ],
+                    outs,
+                )
+            }
+            Self::SwitchOnName { cases, has_default } => {
+                let mut outs = Vec::with_capacity(cases.len() + 1);
+                if *has_default {
+                    outs.push(PinDef::new("default", "Default", Exec));
+                }
+                for (i, c) in cases.iter().enumerate() {
+                    let lbl = if c.is_empty() { format!("Name_{i}") } else { c.clone() };
+                    outs.push(PinDef::dynamic(format!("case_{i}"), lbl, Exec));
+                }
+                (
+                    vec![
+                        PinDef::new("exec_in", "In", Exec),
+                        PinDef::new("selection", "Selection", Name),
+                    ],
+                    outs,
+                )
+            }
+            Self::SwitchOnEnum { cases, has_default, .. } => {
+                let mut outs = Vec::with_capacity(cases.len() + 1);
+                if *has_default {
+                    outs.push(PinDef::new("default", "Default", Exec));
+                }
+                for (i, c) in cases.iter().enumerate() {
+                    let lbl = if c.is_empty() { format!("Enum_{i}") } else { c.clone() };
+                    outs.push(PinDef::dynamic(format!("case_{i}"), lbl, Exec));
+                }
+                (
+                    vec![
+                        PinDef::new("exec_in", "In", Exec),
+                        PinDef::new("selection", "Selection", Enum),
+                    ],
+                    outs,
+                )
+            }
             Self::Select => (
                 vec![
                     PinDef::new("condition", "Pick A", Bool),
@@ -986,9 +1110,12 @@ impl BlueprintNodeKind {
                 ],
                 vec![PinDef::new("out", "Result", Any)],
             ),
-            Self::Delay { .. } => (
-                vec![PinDef::new("exec_in", "In", Exec)],
-                vec![PinDef::new("completed", "Done", Exec)],
+            Self::Delay { .. } | Self::RetriggerableDelay { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("duration", "Duration", Float),
+                ],
+                vec![PinDef::new("completed", "Completed", Exec)],
             ),
             Self::ConstFloat(_) => (vec![], vec![PinDef::new("out", "Float", Float)]),
             Self::ConstInt(_) => (vec![], vec![PinDef::new("out", "Int", Int)]),
@@ -1017,6 +1144,24 @@ impl BlueprintNodeKind {
                 ],
                 vec![PinDef::new("exec_out", "Out", Exec)],
             ),
+            Self::ArrayAddUnique { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("item", "Item", Any),
+                ],
+                vec![
+                    PinDef::new("exec_out", "Out", Exec),
+                    PinDef::new("index", "Index", Int),
+                ],
+            ),
+            Self::ArraySetElem { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("index", "Index", Int),
+                    PinDef::new("item", "Item", Any),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
             Self::ArrayGet { .. } => (
                 vec![PinDef::new("index", "Index", Int)],
                 vec![PinDef::new("out", "Item", Any)],
@@ -1025,9 +1170,17 @@ impl BlueprintNodeKind {
                 vec![],
                 vec![PinDef::new("out", "Length", Int)],
             ),
-            Self::ArrayClear { .. } => (
+            Self::ArrayClear { .. } | Self::MapClear { .. } => (
                 vec![PinDef::new("exec_in", "In", Exec)],
                 vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::MapKeys { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Keys", Any)],
+            ),
+            Self::MapValues { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Values", Any)],
             ),
             Self::MathAdd
             | Self::MathSub
