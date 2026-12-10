@@ -396,7 +396,7 @@ impl DragonGraphicsStudioState {
     pub fn sync_to_render_settings(&self, settings: &mut RenderSettings) {
         settings.view_mode = self.debug_view.to_viewport_mode();
         settings.ab_comparison.enabled = self.ab_compare_enabled;
-        settings.ab_comparison.split_ratio = self.ab_split_x.clamp(0.05, 0.95);
+        settings.ab_comparison.divider_01 = self.ab_split_x.clamp(0.05, 0.95);
         settings.hdri_rotation_deg = self.hdri_rotation_deg;
         settings.hdri_intensity = self.hdri_intensity.clamp(0.05, 4.0);
         settings.rtx_half_res_gi = self.rtx_half_res_gi;
