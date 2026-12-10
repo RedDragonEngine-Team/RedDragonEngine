@@ -23,6 +23,23 @@ struct Resolved {
     @location(1) next_history: vec4<f32>,
 }
 fn luma(rgb: vec3<f32>) -> f32 { return dot(rgb, vec3<f32>(0.299, 0.587, 0.114)); }
+
+fn rgb_to_ycocg(c: vec3<f32>) -> vec3<f32> {
+    let y  = 0.25 * c.r + 0.5 * c.g + 0.25 * c.b;
+    let co = 0.5  * c.r - 0.5 * c.b;
+    let cg = -0.25 * c.r + 0.5 * c.g - 0.25 * c.b;
+    return vec3<f32>(y, co, cg);
+}
+
+fn ycocg_to_rgb(ycc: vec3<f32>) -> vec3<f32> {
+    let tmp = ycc.x - ycc.z;
+    return max(vec3<f32>(tmp + ycc.y, ycc.x + ycc.z, tmp - ycc.y), vec3<f32>(0.0));
+}
+
+fn karis_weight(c: vec3<f32>) -> f32 {
+    return 1.0 / (1.0 + luma(c));
+}
+
 fn fxaa_sample(pixel: vec2<f32>, lo: vec2<i32>, hi: vec2<i32>) -> vec3<f32> {
     let base = vec2<i32>(floor(pixel));
     let f = fract(pixel);
@@ -31,16 +48,17 @@ fn fxaa_sample(pixel: vec2<f32>, lo: vec2<i32>, hi: vec2<i32>) -> vec3<f32> {
                mix(textureLoad(scene, clamp(base + vec2<i32>(0,1), lo, hi), 0).rgb,
                    textureLoad(scene, clamp(base + vec2<i32>(1,1), lo, hi), 0).rgb, f.x), f.y);
 }
+
 @fragment
 fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     let output_dimensions = vec2<i32>(textureDimensions(history));
     let dimensions = vec2<i32>(params.internal.xy);
     let sample_pos = frag.xy * params.internal.xy / vec2<f32>(output_dimensions);
-    let pixel = clamp(vec2<i32>(sample_pos), vec2<i32>(0), dimensions-1);
+    let pixel = clamp(vec2<i32>(sample_pos), vec2<i32>(0), dimensions - 1);
     let lo = clamp(vec2<i32>(ceil(params.viewport.xy - 0.5)), vec2<i32>(0), dimensions - 1);
     let hi = clamp(vec2<i32>(ceil(params.viewport.xy + params.viewport.zw - 0.5)) - 1, lo, dimensions - 1);
-    let output_lo = clamp(vec2<i32>(ceil(params.output_viewport.xy-0.5)), vec2<i32>(0), output_dimensions-1);
-    let output_hi = clamp(vec2<i32>(ceil(params.output_viewport.xy+params.output_viewport.zw-0.5))-1, output_lo, output_dimensions-1);
+    let output_lo = clamp(vec2<i32>(ceil(params.output_viewport.xy - 0.5)), vec2<i32>(0), output_dimensions - 1);
+    let output_hi = clamp(vec2<i32>(ceil(params.output_viewport.xy + params.output_viewport.zw - 0.5)) - 1, output_lo, output_dimensions - 1);
     var now = textureLoad(scene, pixel, 0);
     let z = textureLoad(depth, pixel, 0);
     var out: Resolved;
@@ -48,79 +66,113 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     out.display = now;
     if any(vec2<i32>(frag.xy) < output_lo) || any(vec2<i32>(frag.xy) > output_hi) { return out; }
     if any(dimensions != output_dimensions) {
-        now = vec4<f32>(fxaa_sample(sample_pos-0.5, lo, hi),now.a);
+        now = vec4<f32>(fxaa_sample(sample_pos - 0.5, lo, hi), now.a);
         out.display = now;
-        out.next_history = vec4<f32>(now.rgb,1.0-z);
+        out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     }
     if params.options.z == 0.0 { return out; }
+
+    // 3x3 neighborhood stats in both RGB (for final clamp) and YCoCg (for DragonTemporal 2.0 variance clipping)
+    // + closest-depth dilation for clean silhouette velocity reprojection!
     var lower = now.rgb;
     var upper = now.rgb;
-    var mean = vec3<f32>(0);
-    var squares = vec3<f32>(0);
+    var mean = vec3<f32>(0.0);
+    var ycc_min = rgb_to_ycocg(now.rgb);
+    var ycc_max = ycc_min;
+    var ycc_m1 = vec3<f32>(0.0);
+    var ycc_m2 = vec3<f32>(0.0);
+    var closest_z = z;
+    var closest_px = pixel;
+
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
-            let c = textureLoad(scene, clamp(pixel + vec2<i32>(x,y), lo, hi), 0).rgb;
+            let sp = clamp(pixel + vec2<i32>(x, y), lo, hi);
+            let c = textureLoad(scene, sp, 0).rgb;
+            let sz = textureLoad(depth, sp, 0);
+            if sz < closest_z {
+                closest_z = sz;
+                closest_px = sp;
+            }
             lower = min(lower, c);
             upper = max(upper, c);
             mean += c;
-            squares += c*c;
+            let ycc = rgb_to_ycocg(c);
+            ycc_min = min(ycc_min, ycc);
+            ycc_max = max(ycc_max, ycc);
+            ycc_m1 += ycc;
+            ycc_m2 += ycc * ycc;
         }
     }
     mean /= 9.0;
+    ycc_m1 /= 9.0;
+    let ycc_sigma = sqrt(max(ycc_m2 / 9.0 - ycc_m1 * ycc_m1, vec3<f32>(0.0)));
+
     var resolved = now.rgb;
     if params.options.z == 1.0 {
-        let q = sample_pos-0.5;
-        let nw = luma(fxaa_sample(q + vec2<f32>(-1,-1), lo, hi));
-        let ne = luma(fxaa_sample(q + vec2<f32>(1,-1), lo, hi));
-        let sw = luma(fxaa_sample(q + vec2<f32>(-1,1), lo, hi));
-        let se = luma(fxaa_sample(q + vec2<f32>(1,1), lo, hi));
-        let low = min(luma(now.rgb), min(min(nw,ne),min(sw,se)));
-        let high = max(luma(now.rgb), max(max(nw,ne),max(sw,se)));
-        if high-low > max(0.0312, high * 0.125) {
+        let q = sample_pos - 0.5;
+        let nw = luma(fxaa_sample(q + vec2<f32>(-1.0, -1.0), lo, hi));
+        let ne = luma(fxaa_sample(q + vec2<f32>(1.0, -1.0), lo, hi));
+        let sw = luma(fxaa_sample(q + vec2<f32>(-1.0, 1.0), lo, hi));
+        let se = luma(fxaa_sample(q + vec2<f32>(1.0, 1.0), lo, hi));
+        let low = min(luma(now.rgb), min(min(nw, ne), min(sw, se)));
+        let high = max(luma(now.rgb), max(max(nw, ne), max(sw, se)));
+        if high - low > max(0.0312, high * 0.125) {
             var dir = vec2<f32>(-(nw + ne - sw - se), nw + sw - ne - se);
-            let reduce = max((nw+ne+sw+se)*0.03125, 0.0078125);
-            dir = clamp(dir/(min(abs(dir.x),abs(dir.y))+reduce), vec2<f32>(-8), vec2<f32>(8));
-            let a = 0.5*(fxaa_sample(q-dir/6.0,lo,hi) + fxaa_sample(q+dir/6.0,lo,hi));
-            let b = a*0.5 + 0.25*(fxaa_sample(q-dir*0.5,lo,hi) + fxaa_sample(q+dir*0.5,lo,hi));
-            resolved = select(b, a, luma(b)<low || luma(b)>high);
+            let reduce = max((nw + ne + sw + se) * 0.03125, 0.0078125);
+            dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), vec2<f32>(-8.0), vec2<f32>(8.0));
+            let a = 0.5 * (fxaa_sample(q - dir / 6.0, lo, hi) + fxaa_sample(q + dir / 6.0, lo, hi));
+            let b = a * 0.5 + 0.25 * (fxaa_sample(q - dir * 0.5, lo, hi) + fxaa_sample(q + dir * 0.5, lo, hi));
+            resolved = select(b, a, luma(b) < low || luma(b) > high);
         }
     } else if params.options.x > 0.5 {
         let ndc = 2.0 * (sample_pos - params.viewport.xy) / params.viewport.zw - 1.0;
-        var prev = params.clip_to_previous * vec4<f32>(ndc, z, 1);
-        let motion = textureLoad(object_motion,pixel,0);
-        if motion.a > 0.5 { prev = vec4<f32>(ndc+motion.xy,1.0-motion.z,1.0); }
+        var prev = params.clip_to_previous * vec4<f32>(ndc, closest_z, 1.0);
+        let motion = textureLoad(object_motion, closest_px, 0);
+        if motion.a > 0.5 {
+            prev = vec4<f32>(ndc + motion.xy, 1.0 - motion.z, 1.0);
+        }
         if prev.w > 0.00001 {
-            let pos = params.output_viewport.xy + (prev.xy/prev.w * 0.5 + 0.5) * params.output_viewport.zw - 0.5;
-            let prev_z = prev.z/prev.w;
+            let prev_ndc = prev.xy / prev.w;
+            let vel_px = length((prev_ndc - ndc) * 0.5 * params.output_viewport.zw);
+            let pos = params.output_viewport.xy + (prev_ndc * 0.5 + 0.5) * params.output_viewport.zw - 0.5;
+            let prev_z = prev.z / prev.w;
             let base = vec2<i32>(floor(pos));
             let frac = fract(pos);
-            let tolerance = max(0.000015, abs(1.0 - prev_z) * 0.025);
+            let tolerance = max(0.00002, abs(1.0 - prev_z) * 0.03);
             var weight = 0.0;
-            var sum = vec3<f32>(0);
-            for (var y=0;y<2;y++) {
-                for (var x=0;x<2;x++) {
-                    let p = base+vec2<i32>(x,y);
-                    if all(p>=output_lo) && all(p<=output_hi) {
-                        let h = textureLoad(history,p,0);
-                        if abs(h.a-(1.0-prev_z)) <= tolerance {
-                            let w = select(1.0-frac.x,frac.x,x==1)*select(1.0-frac.y,frac.y,y==1);
-                            sum += w*h.rgb;
+            var sum = vec3<f32>(0.0);
+            for (var y = 0; y < 2; y++) {
+                for (var x = 0; x < 2; x++) {
+                    let p = base + vec2<i32>(x, y);
+                    if all(p >= output_lo) && all(p <= output_hi) {
+                        let h = textureLoad(history, p, 0);
+                        if abs(h.a - (1.0 - prev_z)) <= tolerance {
+                            let w = select(1.0 - frac.x, frac.x, x == 1) * select(1.0 - frac.y, frac.y, y == 1);
+                            sum += w * h.rgb;
                             weight += w;
                         }
                     }
                 }
             }
             if weight > 0.001 {
-                let h = sum/weight;
-                let sigma = sqrt(max(squares/9.0-mean*mean,vec3<f32>(0)));
-                let clipped = clamp(h, max(lower,mean-1.5*sigma), min(upper,mean+1.5*sigma));
-                let change = abs(luma(h)-luma(now.rgb)) / max(0.08,luma(upper));
-                let reactive = smoothstep(0.15,0.65,change);
-                resolved = mix(now.rgb,clipped,0.9*weight*(1.0-reactive));
+                let h_rgb = sum / weight;
+                // DragonTemporal 2.0: YCoCg variance clipping (gamma = 1.25) eliminates RGB color-bleed halos!
+                let h_ycc = rgb_to_ycocg(h_rgb);
+                let clip_lo = max(ycc_min, ycc_m1 - 1.25 * ycc_sigma);
+                let clip_hi = min(ycc_max, ycc_m1 + 1.25 * ycc_sigma);
+                let clipped = ycocg_to_rgb(clamp(h_ycc, clip_lo, clip_hi));
+
+                // Motion-adaptive feedback + Karis luma weighting (stops sub-pixel edge shimmering & ghosting!)
+                let motion_damp = clamp(vel_px * 0.04, 0.0, 0.25);
+                let base_alpha = (0.86 - motion_damp) * weight;
+                let w_cur = (1.0 - base_alpha) * karis_weight(now.rgb);
+                let w_his = base_alpha * karis_weight(clipped);
+                resolved = (now.rgb * w_cur + clipped * w_his) / max(w_cur + w_his, 0.0001);
             }
         }
     }
-    out.next_history = vec4<f32>(resolved,1.0-z);
-    out.display = vec4<f32>(clamp(resolved + params.options.y*(now.rgb-mean),lower,upper),now.a);
+    out.next_history = vec4<f32>(resolved, 1.0 - z);
+    // Sharpen the temporally resolved signal (not raw jittered `now.rgb`) to avoid re-injecting aliasing!
+    out.display = vec4<f32>(clamp(resolved + params.options.y * (resolved - mean), lower, upper), now.a);
     return out;
 }
