@@ -363,6 +363,79 @@ impl CinematicMoodPreset {
     }
 }
 
+/// Mandato 29 §7: Continuous Day/Night Cycle & Dynamic Weather Controller
+/// (Clear, Cloudy, Rain, Storm, Fog, Snow) driving sun elevation, fog density, global wetness, and lightning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum WeatherState {
+    #[default]
+    Clear,
+    Cloudy,
+    Rain,
+    Storm,
+    Fog,
+    Snow,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DynamicWeatherController {
+    /// Time of day in hours `[0.0..24.0)` (6.0 = dawn, 12.0 = noon, 18.5 = sunset, 0.0 = midnight).
+    pub time_of_day_hours: f32,
+    pub time_scale_hours_per_sec: f32,
+    pub weather: WeatherState,
+    pub global_wetness: f32,
+    pub rain_intensity: f32,
+    pub snow_intensity: f32,
+    pub wind_strength: f32,
+    pub lightning_flash: f32,
+}
+
+impl Default for DynamicWeatherController {
+    fn default() -> Self {
+        Self {
+            time_of_day_hours: 14.5,
+            time_scale_hours_per_sec: 0.0,
+            weather: WeatherState::Clear,
+            global_wetness: 0.0,
+            rain_intensity: 0.0,
+            snow_intensity: 0.0,
+            wind_strength: 0.25,
+            lightning_flash: 0.0,
+        }
+    }
+}
+
+impl DynamicWeatherController {
+    pub fn tick(&mut self, dt_s: f32, settings: &mut RenderSettings) {
+        let dt = dt_s.max(0.0);
+        self.time_of_day_hours = (self.time_of_day_hours + self.time_scale_hours_per_sec * dt).rem_euclid(24.0);
+
+        // Smooth physical sun arc from time_of_day_hours
+        let angle = ((self.time_of_day_hours - 6.0) / 12.0) * std::f32::consts::PI;
+        let sun_y = angle.sin();
+        let sun_x = angle.cos();
+        let day_factor = sun_y.clamp(0.0, 1.0);
+        let dir = Vec3::new(sun_x * 0.85, sun_y.max(0.08), 0.42).normalize();
+        settings.sun_direction = dir;
+
+        let (target_wet, target_rain, target_snow, fog_mult, sun_mult) = match self.weather {
+            WeatherState::Clear => (0.0, 0.0, 0.0, 1.0, 1.0),
+            WeatherState::Cloudy => (0.1, 0.0, 0.0, 1.6, 0.65),
+            WeatherState::Rain => (0.85, 0.75, 0.0, 2.4, 0.42),
+            WeatherState::Storm => (1.0, 1.0, 0.0, 3.2, 0.28),
+            WeatherState::Fog => (0.35, 0.0, 0.0, 5.5, 0.50),
+            WeatherState::Snow => (0.25, 0.0, 0.85, 2.8, 0.58),
+        };
+        let blend = (dt * 0.8).clamp(0.0, 1.0);
+        self.global_wetness += (target_wet - self.global_wetness) * blend;
+        self.rain_intensity += (target_rain - self.rain_intensity) * blend;
+        self.snow_intensity += (target_snow - self.snow_intensity) * blend;
+        self.lightning_flash = (self.lightning_flash - dt * 5.0).max(0.0);
+
+        settings.sun_intensity = (0.18 + 2.4 * day_factor) * sun_mult + self.lightning_flash * 4.0;
+        settings.fog_density = 0.0014 * fog_mult;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
