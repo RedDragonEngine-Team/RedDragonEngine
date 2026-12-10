@@ -1,0 +1,2345 @@
+{
+  "budget_mib": 11495.49609375,
+  "rows": [
+    {
+      "manifest": {
+        "build_ms": 12033.7629,
+        "entities": 492,
+        "hdri": null,
+        "instanced_triangles": 14298464,
+        "lights": 1,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 1,
+            "asset_id": "m34_mass_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_base",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_room",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "massive_100000",
+        "notes": [
+          "1 instances of 5 unique assets on a 2x2 grid, cell 3201.7 m"
+        ],
+        "unique_source_triangles": 16934752
+      },
+      "offscreen_1080p": {
+        "cpu_record_avg_ms": 0.018439999999999998,
+        "device_local_usage_mib": 1080.36328125,
+        "draw_calls": 2,
+        "engine_counter_vram_mb": 281.7509002685547,
+        "gpu": {
+          "avg_fps": 5253.3957950419135,
+          "avg_ms": 0.1903530666666667,
+          "frames": 30,
+          "low_01pct_fps": 2502.602706815088,
+          "low_1pct_fps": 2502.602706815088,
+          "max_ms": 0.399584,
+          "median_ms": 0.160896,
+          "min_ms": 0.159936,
+          "p95_ms": 0.395456,
+          "p999_ms": 0.399584,
+          "p99_ms": 0.399584,
+          "stutter_frames": 4
+        },
+        "png": null,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 13
+      },
+      "rtx_1080p": {
+        "blas_tlas_vram_mib": 862.2928466796875,
+        "budget": "Performance1Spp",
+        "device_local_usage_mib": 7509.67578125,
+        "gpu": {
+          "avg_fps": 1133.4434738138289,
+          "avg_ms": 0.8822671999999999,
+          "frames": 20,
+          "low_01pct_fps": 1110.7951516013225,
+          "low_1pct_fps": 1110.7951516013225,
+          "max_ms": 0.900256,
+          "median_ms": 0.889376,
+          "min_ms": 0.857632,
+          "p95_ms": 0.899904,
+          "p999_ms": 0.900256,
+          "p99_ms": 0.900256,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000064,
+        "gpu_denoise_ms": 0.242688,
+        "gpu_rayquery_ms": 0.416224,
+        "gpu_resolve_ms": 0.198656,
+        "png": null,
+        "rays": 2073600,
+        "rays_per_pixel": 1.0,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 14298476,
+        "wall_incl_sync": {
+          "avg_fps": 904.3471969758629,
+          "avg_ms": 1.1057700000000001,
+          "frames": 20,
+          "low_01pct_fps": 817.594636579184,
+          "low_1pct_fps": 817.594636579184,
+          "max_ms": 1.2231,
+          "median_ms": 1.1099,
+          "min_ms": 1.0382,
+          "p95_ms": 1.1657,
+          "p999_ms": 1.2231,
+          "p99_ms": 1.2231,
+          "stutter_frames": 0
+        }
+      },
+      "runtime_720p": {
+        "cpu_work_frame": {
+          "avg_fps": 6444.717748215617,
+          "avg_ms": 0.1551658333333334,
+          "frames": 120,
+          "low_01pct_fps": 4025.764895330111,
+          "low_1pct_fps": 4124.561765312434,
+          "max_ms": 0.24840000000000012,
+          "median_ms": 0.1459000000000001,
+          "min_ms": 0.10750000000000008,
+          "p95_ms": 0.2119000000000001,
+          "p999_ms": 0.24840000000000012,
+          "p99_ms": 0.23650000000000013,
+          "stutter_frames": 0
+        },
+        "device_local_usage_mib": 1080.36328125,
+        "draw_calls": 59,
+        "extent": [
+          1280,
+          720
+        ],
+        "first_frame_ms_incl_uploads": 1076.621,
+        "gpu_frame": {
+          "avg_fps": 1791.6651736123558,
+          "avg_ms": 0.5581399999999999,
+          "frames": 120,
+          "low_01pct_fps": 280.92160264650624,
+          "low_1pct_fps": 300.51544408970267,
+          "max_ms": 3.559712,
+          "median_ms": 0.48304,
+          "min_ms": 0.465056,
+          "p95_ms": 0.641056,
+          "p999_ms": 3.559712,
+          "p99_ms": 3.09552,
+          "stutter_frames": 3
+        },
+        "internal_extent": [
+          1280,
+          720
+        ],
+        "present_mode": "IMMEDIATE",
+        "triangles_rendered": 12,
+        "wall_frame": {
+          "avg_fps": 974.6675774393693,
+          "avg_ms": 1.0259908333333336,
+          "frames": 120,
+          "low_01pct_fps": 222.49911000356,
+          "low_1pct_fps": 234.77760691185279,
+          "max_ms": 4.4944,
+          "median_ms": 0.8382,
+          "min_ms": 0.5134,
+          "p95_ms": 3.1115,
+          "p999_ms": 4.4944,
+          "p99_ms": 4.024299999999999,
+          "stutter_frames": 10
+        }
+      },
+      "target": 100000
+    },
+    {
+      "manifest": {
+        "build_ms": 12555.0998,
+        "entities": 492,
+        "hdri": null,
+        "instanced_triangles": 14298464,
+        "lights": 1,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 1,
+            "asset_id": "m34_mass_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_base",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_room",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "massive_500000",
+        "notes": [
+          "1 instances of 5 unique assets on a 2x2 grid, cell 3201.7 m"
+        ],
+        "unique_source_triangles": 16934752
+      },
+      "offscreen_1080p": {
+        "cpu_record_avg_ms": 0.022256666666666668,
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 2,
+        "engine_counter_vram_mb": 463.68507385253906,
+        "gpu": {
+          "avg_fps": 1268.3625067984226,
+          "avg_ms": 0.7884181333333335,
+          "frames": 30,
+          "low_01pct_fps": 945.5084566276362,
+          "low_1pct_fps": 945.5084566276362,
+          "max_ms": 1.057632,
+          "median_ms": 0.754016,
+          "min_ms": 0.745632,
+          "p95_ms": 1.052192,
+          "p999_ms": 1.057632,
+          "p99_ms": 1.057632,
+          "stutter_frames": 0
+        },
+        "png": null,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 13
+      },
+      "rtx_1080p": {
+        "blas_tlas_vram_mib": 862.2928466796875,
+        "budget": "Performance1Spp",
+        "device_local_usage_mib": 7460.98828125,
+        "gpu": {
+          "avg_fps": 1162.7582486070155,
+          "avg_ms": 0.8600240000000001,
+          "frames": 20,
+          "low_01pct_fps": 1133.7662808837936,
+          "low_1pct_fps": 1133.7662808837936,
+          "max_ms": 0.882016,
+          "median_ms": 0.86112,
+          "min_ms": 0.85088,
+          "p95_ms": 0.865088,
+          "p999_ms": 0.882016,
+          "p99_ms": 0.882016,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000096,
+        "gpu_denoise_ms": 0.242112,
+        "gpu_rayquery_ms": 0.411168,
+        "gpu_resolve_ms": 0.198656,
+        "png": null,
+        "rays": 2073600,
+        "rays_per_pixel": 1.0,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 14298476,
+        "wall_incl_sync": {
+          "avg_fps": 894.1464701332727,
+          "avg_ms": 1.1183849999999997,
+          "frames": 20,
+          "low_01pct_fps": 838.3635144198525,
+          "low_1pct_fps": 838.3635144198525,
+          "max_ms": 1.1927999999999999,
+          "median_ms": 1.1213,
+          "min_ms": 1.0646,
+          "p95_ms": 1.159,
+          "p999_ms": 1.1927999999999999,
+          "p99_ms": 1.1927999999999999,
+          "stutter_frames": 0
+        }
+      },
+      "runtime_720p": {
+        "cpu_work_frame": {
+          "avg_fps": 8281.687807975264,
+          "avg_ms": 0.12074833333333336,
+          "frames": 120,
+          "low_01pct_fps": 3355.7046979865786,
+          "low_1pct_fps": 4037.9567938623063,
+          "max_ms": 0.2979999999999999,
+          "median_ms": 0.1143,
+          "min_ms": 0.11069999999999997,
+          "p95_ms": 0.1535000000000001,
+          "p999_ms": 0.2979999999999999,
+          "p99_ms": 0.19730000000000003,
+          "stutter_frames": 1
+        },
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 59,
+        "extent": [
+          1280,
+          720
+        ],
+        "first_frame_ms_incl_uploads": 1072.6138,
+        "gpu_frame": {
+          "avg_fps": 2374.5388645525036,
+          "avg_ms": 0.4211344000000001,
+          "frames": 120,
+          "low_01pct_fps": 539.9288157849269,
+          "low_1pct_fps": 819.7796432318993,
+          "max_ms": 1.852096,
+          "median_ms": 0.38112,
+          "min_ms": 0.361248,
+          "p95_ms": 0.489152,
+          "p999_ms": 1.852096,
+          "p99_ms": 0.587584,
+          "stutter_frames": 1
+        },
+        "internal_extent": [
+          1280,
+          720
+        ],
+        "present_mode": "IMMEDIATE",
+        "triangles_rendered": 12,
+        "wall_frame": {
+          "avg_fps": 1572.6567414552314,
+          "avg_ms": 0.6358666666666668,
+          "frames": 120,
+          "low_01pct_fps": 475.7373929590865,
+          "low_1pct_fps": 689.7740989825832,
+          "max_ms": 2.1020000000000003,
+          "median_ms": 0.5998,
+          "min_ms": 0.5233,
+          "p95_ms": 0.7208,
+          "p999_ms": 2.1020000000000003,
+          "p99_ms": 0.7975,
+          "stutter_frames": 1
+        }
+      },
+      "target": 500000
+    },
+    {
+      "manifest": {
+        "build_ms": 12399.2731,
+        "entities": 492,
+        "hdri": null,
+        "instanced_triangles": 14298464,
+        "lights": 1,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 1,
+            "asset_id": "m34_mass_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_base",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_room",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "massive_1000000",
+        "notes": [
+          "1 instances of 5 unique assets on a 3x3 grid, cell 3201.7 m"
+        ],
+        "unique_source_triangles": 16934752
+      },
+      "offscreen_1080p": {
+        "cpu_record_avg_ms": 0.023696666666666664,
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 1,
+        "engine_counter_vram_mb": 463.68507385253906,
+        "gpu": {
+          "avg_fps": 1202.7572970483375,
+          "avg_ms": 0.8314229333333333,
+          "frames": 30,
+          "low_01pct_fps": 443.6714701497835,
+          "low_1pct_fps": 443.6714701497835,
+          "max_ms": 2.25392,
+          "median_ms": 0.76448,
+          "min_ms": 0.761344,
+          "p95_ms": 0.872032,
+          "p999_ms": 2.25392,
+          "p99_ms": 2.25392,
+          "stutter_frames": 1
+        },
+        "png": null,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 1
+      },
+      "rtx_1080p": {
+        "blas_tlas_vram_mib": 862.2928466796875,
+        "budget": "Performance1Spp",
+        "device_local_usage_mib": 7396.98828125,
+        "gpu": {
+          "avg_fps": 1140.8544543521314,
+          "avg_ms": 0.8765360000000001,
+          "frames": 20,
+          "low_01pct_fps": 1137.2734551277385,
+          "low_1pct_fps": 1137.2734551277385,
+          "max_ms": 0.879296,
+          "median_ms": 0.875584,
+          "min_ms": 0.87424,
+          "p95_ms": 0.879264,
+          "p999_ms": 0.879296,
+          "p99_ms": 0.879296,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000096,
+        "gpu_denoise_ms": 0.243712,
+        "gpu_rayquery_ms": 0.42672,
+        "gpu_resolve_ms": 0.2048,
+        "png": null,
+        "rays": 2073600,
+        "rays_per_pixel": 1.0,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 14298476,
+        "wall_incl_sync": {
+          "avg_fps": 892.5901627638161,
+          "avg_ms": 1.120335,
+          "frames": 20,
+          "low_01pct_fps": 739.1529307413704,
+          "low_1pct_fps": 739.1529307413704,
+          "max_ms": 1.3529,
+          "median_ms": 1.0966,
+          "min_ms": 1.0511,
+          "p95_ms": 1.1782,
+          "p999_ms": 1.3529,
+          "p99_ms": 1.3529,
+          "stutter_frames": 0
+        }
+      },
+      "runtime_720p": {
+        "cpu_work_frame": {
+          "avg_fps": 8624.03518606356,
+          "avg_ms": 0.11595499999999999,
+          "frames": 120,
+          "low_01pct_fps": 3642.9872495446257,
+          "low_1pct_fps": 4377.325454147515,
+          "max_ms": 0.2745000000000001,
+          "median_ms": 0.11099999999999983,
+          "min_ms": 0.09410000000000002,
+          "p95_ms": 0.1564999999999999,
+          "p999_ms": 0.2745000000000001,
+          "p99_ms": 0.18239999999999998,
+          "stutter_frames": 1
+        },
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 59,
+        "extent": [
+          1280,
+          720
+        ],
+        "first_frame_ms_incl_uploads": 1142.128,
+        "gpu_frame": {
+          "avg_fps": 2575.1957148743313,
+          "avg_ms": 0.3883199999999999,
+          "frames": 120,
+          "low_01pct_fps": 2260.0708758226656,
+          "low_1pct_fps": 2297.540712421424,
+          "max_ms": 0.442464,
+          "median_ms": 0.383936,
+          "min_ms": 0.375616,
+          "p95_ms": 0.414144,
+          "p999_ms": 0.442464,
+          "p99_ms": 0.428032,
+          "stutter_frames": 0
+        },
+        "internal_extent": [
+          1280,
+          720
+        ],
+        "present_mode": "IMMEDIATE",
+        "triangles_rendered": 0,
+        "wall_frame": {
+          "avg_fps": 1244.9915029329925,
+          "avg_ms": 0.8032183333333333,
+          "frames": 120,
+          "low_01pct_fps": 357.84576847378776,
+          "low_1pct_fps": 382.8410635324745,
+          "max_ms": 2.7945,
+          "median_ms": 0.5815,
+          "min_ms": 0.49910000000000004,
+          "p95_ms": 1.2627000000000002,
+          "p999_ms": 2.7945,
+          "p99_ms": 2.4296,
+          "stutter_frames": 28
+        }
+      },
+      "target": 1000000
+    },
+    {
+      "manifest": {
+        "build_ms": 12356.220000000001,
+        "entities": 492,
+        "hdri": null,
+        "instanced_triangles": 14298464,
+        "lights": 1,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 1,
+            "asset_id": "m34_mass_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_base",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_room",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "massive_2000000",
+        "notes": [
+          "1 instances of 5 unique assets on a 3x3 grid, cell 3201.7 m"
+        ],
+        "unique_source_triangles": 16934752
+      },
+      "offscreen_1080p": {
+        "cpu_record_avg_ms": 0.022760000000000002,
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 1,
+        "engine_counter_vram_mb": 463.68507385253906,
+        "gpu": {
+          "avg_fps": 1503.5339060928807,
+          "avg_ms": 0.6650997333333334,
+          "frames": 30,
+          "low_01pct_fps": 500.745108721778,
+          "low_1pct_fps": 500.745108721778,
+          "max_ms": 1.997024,
+          "median_ms": 0.550752,
+          "min_ms": 0.53792,
+          "p95_ms": 0.804768,
+          "p999_ms": 1.997024,
+          "p99_ms": 1.997024,
+          "stutter_frames": 1
+        },
+        "png": null,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 1
+      },
+      "rtx_1080p": {
+        "blas_tlas_vram_mib": 862.2928466796875,
+        "budget": "Performance1Spp",
+        "device_local_usage_mib": 7316.98828125,
+        "gpu": {
+          "avg_fps": 1124.5861522959551,
+          "avg_ms": 0.8892159999999999,
+          "frames": 20,
+          "low_01pct_fps": 913.6625442212672,
+          "low_1pct_fps": 913.6625442212672,
+          "max_ms": 1.094496,
+          "median_ms": 0.878528,
+          "min_ms": 0.874464,
+          "p95_ms": 0.884704,
+          "p999_ms": 1.094496,
+          "p99_ms": 1.094496,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000064,
+        "gpu_denoise_ms": 0.246784,
+        "gpu_rayquery_ms": 0.428416,
+        "gpu_resolve_ms": 0.2048,
+        "png": null,
+        "rays": 2073600,
+        "rays_per_pixel": 1.0,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 14298476,
+        "wall_incl_sync": {
+          "avg_fps": 866.6600222731627,
+          "avg_ms": 1.1538549999999999,
+          "frames": 20,
+          "low_01pct_fps": 731.528895391368,
+          "low_1pct_fps": 731.528895391368,
+          "max_ms": 1.367,
+          "median_ms": 1.1360000000000001,
+          "min_ms": 1.1155,
+          "p95_ms": 1.2011999999999998,
+          "p999_ms": 1.367,
+          "p99_ms": 1.367,
+          "stutter_frames": 0
+        }
+      },
+      "runtime_720p": {
+        "cpu_work_frame": {
+          "avg_fps": 8831.71173292904,
+          "avg_ms": 0.1132283333333333,
+          "frames": 120,
+          "low_01pct_fps": 4791.566842357448,
+          "low_1pct_fps": 4917.629702483401,
+          "max_ms": 0.2087000000000001,
+          "median_ms": 0.10180000000000006,
+          "min_ms": 0.09380000000000001,
+          "p95_ms": 0.17379999999999995,
+          "p999_ms": 0.2087000000000001,
+          "p99_ms": 0.19800000000000006,
+          "stutter_frames": 1
+        },
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 59,
+        "extent": [
+          1280,
+          720
+        ],
+        "first_frame_ms_incl_uploads": 1047.9719,
+        "gpu_frame": {
+          "avg_fps": 2669.2082274250843,
+          "avg_ms": 0.3746429333333331,
+          "frames": 120,
+          "low_01pct_fps": 2189.295222082107,
+          "low_1pct_fps": 2194.599529477861,
+          "max_ms": 0.456768,
+          "median_ms": 0.3672,
+          "min_ms": 0.359136,
+          "p95_ms": 0.427072,
+          "p999_ms": 0.456768,
+          "p99_ms": 0.45456,
+          "stutter_frames": 0
+        },
+        "internal_extent": [
+          1280,
+          720
+        ],
+        "present_mode": "IMMEDIATE",
+        "triangles_rendered": 0,
+        "wall_frame": {
+          "avg_fps": 1801.9154361085825,
+          "avg_ms": 0.5549650000000003,
+          "frames": 120,
+          "low_01pct_fps": 644.6206407529169,
+          "low_1pct_fps": 845.2013692262182,
+          "max_ms": 1.5513000000000001,
+          "median_ms": 0.5299,
+          "min_ms": 0.4706,
+          "p95_ms": 0.6725,
+          "p999_ms": 1.5513000000000001,
+          "p99_ms": 0.815,
+          "stutter_frames": 1
+        }
+      },
+      "target": 2000000
+    },
+    {
+      "manifest": {
+        "build_ms": 12111.3163,
+        "entities": 492,
+        "hdri": null,
+        "instanced_triangles": 14298464,
+        "lights": 1,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 1,
+            "asset_id": "m34_mass_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_base",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_room",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "massive_5000000",
+        "notes": [
+          "1 instances of 5 unique assets on a 4x4 grid, cell 3201.7 m"
+        ],
+        "unique_source_triangles": 16934752
+      },
+      "offscreen_1080p": {
+        "cpu_record_avg_ms": 0.01762333333333333,
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 1,
+        "engine_counter_vram_mb": 463.68507385253906,
+        "gpu": {
+          "avg_fps": 1430.552948770182,
+          "avg_ms": 0.6990304000000002,
+          "frames": 30,
+          "low_01pct_fps": 1143.3066256905572,
+          "low_1pct_fps": 1143.3066256905572,
+          "max_ms": 0.874656,
+          "median_ms": 0.673984,
+          "min_ms": 0.668096,
+          "p95_ms": 0.861824,
+          "p999_ms": 0.874656,
+          "p99_ms": 0.874656,
+          "stutter_frames": 0
+        },
+        "png": null,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 1
+      },
+      "rtx_1080p": {
+        "blas_tlas_vram_mib": 862.2928466796875,
+        "budget": "Performance1Spp",
+        "device_local_usage_mib": 7284.98828125,
+        "gpu": {
+          "avg_fps": 1122.971688536166,
+          "avg_ms": 0.8904943999999999,
+          "frames": 20,
+          "low_01pct_fps": 910.4151493080844,
+          "low_1pct_fps": 910.4151493080844,
+          "max_ms": 1.0984,
+          "median_ms": 0.878496,
+          "min_ms": 0.876288,
+          "p95_ms": 0.887776,
+          "p999_ms": 1.0984,
+          "p99_ms": 1.0984,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000096,
+        "gpu_denoise_ms": 0.25024,
+        "gpu_rayquery_ms": 0.430592,
+        "gpu_resolve_ms": 0.206848,
+        "png": null,
+        "rays": 2073600,
+        "rays_per_pixel": 1.0,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 14298476,
+        "wall_incl_sync": {
+          "avg_fps": 844.2273842036612,
+          "avg_ms": 1.1845150000000002,
+          "frames": 20,
+          "low_01pct_fps": 702.345835089198,
+          "low_1pct_fps": 702.345835089198,
+          "max_ms": 1.4238,
+          "median_ms": 1.1497,
+          "min_ms": 1.1287,
+          "p95_ms": 1.3628,
+          "p999_ms": 1.4238,
+          "p99_ms": 1.4238,
+          "stutter_frames": 0
+        }
+      },
+      "runtime_720p": {
+        "cpu_work_frame": {
+          "avg_fps": 8671.334735199118,
+          "avg_ms": 0.11532249999999998,
+          "frames": 120,
+          "low_01pct_fps": 5524.861878453038,
+          "low_1pct_fps": 5849.663644340451,
+          "max_ms": 0.18100000000000002,
+          "median_ms": 0.11269999999999991,
+          "min_ms": 0.11090000000000001,
+          "p95_ms": 0.13109999999999994,
+          "p999_ms": 0.18100000000000002,
+          "p99_ms": 0.1608999999999999,
+          "stutter_frames": 0
+        },
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 59,
+        "extent": [
+          1280,
+          720
+        ],
+        "first_frame_ms_incl_uploads": 1038.904,
+        "gpu_frame": {
+          "avg_fps": 2886.867140985353,
+          "avg_ms": 0.3463962666666667,
+          "frames": 120,
+          "low_01pct_fps": 2292.736610418195,
+          "low_1pct_fps": 2308.4025854108954,
+          "max_ms": 0.43616,
+          "median_ms": 0.339488,
+          "min_ms": 0.329856,
+          "p95_ms": 0.376032,
+          "p999_ms": 0.43616,
+          "p99_ms": 0.43024,
+          "stutter_frames": 0
+        },
+        "internal_extent": [
+          1280,
+          720
+        ],
+        "present_mode": "IMMEDIATE",
+        "triangles_rendered": 0,
+        "wall_frame": {
+          "avg_fps": 1459.7083989188427,
+          "avg_ms": 0.6850683333333333,
+          "frames": 120,
+          "low_01pct_fps": 598.4798611526722,
+          "low_1pct_fps": 643.9772032070065,
+          "max_ms": 1.6708999999999998,
+          "median_ms": 0.5406,
+          "min_ms": 0.4939,
+          "p95_ms": 1.1499,
+          "p999_ms": 1.6708999999999998,
+          "p99_ms": 1.4348,
+          "stutter_frames": 19
+        }
+      },
+      "target": 5000000
+    },
+    {
+      "manifest": {
+        "build_ms": 12109.542899999999,
+        "entities": 492,
+        "hdri": null,
+        "instanced_triangles": 14298464,
+        "lights": 1,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 1,
+            "asset_id": "m34_mass_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_base",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_room",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "massive_10000000",
+        "notes": [
+          "1 instances of 5 unique assets on a 6x6 grid, cell 3201.7 m"
+        ],
+        "unique_source_triangles": 16934752
+      },
+      "offscreen_1080p": {
+        "cpu_record_avg_ms": 0.022,
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 1,
+        "engine_counter_vram_mb": 463.68507385253906,
+        "gpu": {
+          "avg_fps": 2198.8976193268436,
+          "avg_ms": 0.4547733333333334,
+          "frames": 30,
+          "low_01pct_fps": 798.477144390219,
+          "low_1pct_fps": 798.477144390219,
+          "max_ms": 1.252384,
+          "median_ms": 0.466336,
+          "min_ms": 0.373088,
+          "p95_ms": 0.483808,
+          "p999_ms": 1.252384,
+          "p99_ms": 1.252384,
+          "stutter_frames": 1
+        },
+        "png": null,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 1
+      },
+      "rtx_1080p": {
+        "blas_tlas_vram_mib": 862.2928466796875,
+        "budget": "Performance1Spp",
+        "device_local_usage_mib": 7476.98828125,
+        "gpu": {
+          "avg_fps": 1137.8718337578352,
+          "avg_ms": 0.8788336000000001,
+          "frames": 20,
+          "low_01pct_fps": 1118.5882521387407,
+          "low_1pct_fps": 1118.5882521387407,
+          "max_ms": 0.893984,
+          "median_ms": 0.88224,
+          "min_ms": 0.86544,
+          "p95_ms": 0.886816,
+          "p999_ms": 0.893984,
+          "p99_ms": 0.893984,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000064,
+        "gpu_denoise_ms": 0.242688,
+        "gpu_rayquery_ms": 0.421088,
+        "gpu_resolve_ms": 0.201728,
+        "png": null,
+        "rays": 2073600,
+        "rays_per_pixel": 1.0,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 14298476,
+        "wall_incl_sync": {
+          "avg_fps": 898.2143498724535,
+          "avg_ms": 1.11332,
+          "frames": 20,
+          "low_01pct_fps": 850.7742045261188,
+          "low_1pct_fps": 850.7742045261188,
+          "max_ms": 1.1754,
+          "median_ms": 1.1135,
+          "min_ms": 1.0805,
+          "p95_ms": 1.1464999999999999,
+          "p999_ms": 1.1754,
+          "p99_ms": 1.1754,
+          "stutter_frames": 0
+        }
+      },
+      "runtime_720p": {
+        "cpu_work_frame": {
+          "avg_fps": 8422.352924662051,
+          "avg_ms": 0.1187316666666667,
+          "frames": 120,
+          "low_01pct_fps": 3897.116134060793,
+          "low_1pct_fps": 4862.630683199609,
+          "max_ms": 0.25660000000000016,
+          "median_ms": 0.11630000000000001,
+          "min_ms": 0.10749999999999996,
+          "p95_ms": 0.1266000000000001,
+          "p999_ms": 0.25660000000000016,
+          "p99_ms": 0.1547,
+          "stutter_frames": 1
+        },
+        "device_local_usage_mib": 1373.80078125,
+        "draw_calls": 59,
+        "extent": [
+          1280,
+          720
+        ],
+        "first_frame_ms_incl_uploads": 1073.7073,
+        "gpu_frame": {
+          "avg_fps": 4242.825382278567,
+          "avg_ms": 0.23569199999999998,
+          "frames": 120,
+          "low_01pct_fps": 4056.3343717549324,
+          "low_1pct_fps": 4066.0984971699954,
+          "max_ms": 0.246528,
+          "median_ms": 0.235584,
+          "min_ms": 0.229632,
+          "p95_ms": 0.241408,
+          "p999_ms": 0.246528,
+          "p99_ms": 0.245344,
+          "stutter_frames": 0
+        },
+        "internal_extent": [
+          1280,
+          720
+        ],
+        "present_mode": "IMMEDIATE",
+        "triangles_rendered": 0,
+        "wall_frame": {
+          "avg_fps": 1553.219111325685,
+          "avg_ms": 0.6438241666666669,
+          "frames": 120,
+          "low_01pct_fps": 973.23600973236,
+          "low_1pct_fps": 1010.3051121438674,
+          "max_ms": 1.0275,
+          "median_ms": 0.4756,
+          "min_ms": 0.3437,
+          "p95_ms": 0.9112,
+          "p999_ms": 1.0275,
+          "p99_ms": 0.9521,
+          "stutter_frames": 3
+        }
+      },
+      "target": 10000000
+    },
+    {
+      "manifest": {
+        "build_ms": 12049.9272,
+        "entities": 2688,
+        "hdri": null,
+        "instanced_triangles": 31233216,
+        "lights": 1,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 1,
+            "asset_id": "m34_mass_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_base",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_room",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "massive_25000000",
+        "notes": [
+          "6 instances of 5 unique assets on a 8x8 grid, cell 3201.7 m"
+        ],
+        "unique_source_triangles": 16934752
+      },
+      "offscreen_1080p": {
+        "cpu_record_avg_ms": 0.058706666666666664,
+        "device_local_usage_mib": 2740.80078125,
+        "draw_calls": 1,
+        "engine_counter_vram_mb": 936.3781890869141,
+        "gpu": {
+          "avg_fps": 3093.6918385934346,
+          "avg_ms": 0.3232384,
+          "frames": 30,
+          "low_01pct_fps": 2874.885004599816,
+          "low_1pct_fps": 2874.885004599816,
+          "max_ms": 0.34784,
+          "median_ms": 0.320288,
+          "min_ms": 0.316448,
+          "p95_ms": 0.339264,
+          "p999_ms": 0.34784,
+          "p99_ms": 0.34784,
+          "stutter_frames": 0
+        },
+        "png": null,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 1
+      },
+      "rtx_1080p": {
+        "skipped": "VRAM guard: 2741 MiB used of 11495 MiB budget"
+      },
+      "runtime_720p": {
+        "cpu_work_frame": {
+          "avg_fps": 1106.6088525019504,
+          "avg_ms": 0.9036616666666667,
+          "frames": 120,
+          "low_01pct_fps": 234.63162834350067,
+          "low_1pct_fps": 324.03356987783934,
+          "max_ms": 4.2620000000000005,
+          "median_ms": 0.7631,
+          "min_ms": 0.7202000000000001,
+          "p95_ms": 1.4725000000000001,
+          "p999_ms": 4.2620000000000005,
+          "p99_ms": 1.9102000000000001,
+          "stutter_frames": 5
+        },
+        "device_local_usage_mib": 2740.80078125,
+        "draw_calls": 1704,
+        "extent": [
+          1280,
+          720
+        ],
+        "first_frame_ms_incl_uploads": 2895.0662,
+        "gpu_frame": {
+          "avg_fps": 4034.3272839940482,
+          "avg_ms": 0.24787280000000003,
+          "frames": 120,
+          "low_01pct_fps": 3802.1657135904607,
+          "low_1pct_fps": 3821.9286980982083,
+          "max_ms": 0.263008,
+          "median_ms": 0.247616,
+          "min_ms": 0.238304,
+          "p95_ms": 0.258144,
+          "p999_ms": 0.263008,
+          "p99_ms": 0.260288,
+          "stutter_frames": 0
+        },
+        "internal_extent": [
+          1280,
+          720
+        ],
+        "present_mode": "IMMEDIATE",
+        "triangles_rendered": 0,
+        "wall_frame": {
+          "avg_fps": 754.3526145861622,
+          "avg_ms": 1.32564,
+          "frames": 120,
+          "low_01pct_fps": 224.40644495309905,
+          "low_1pct_fps": 305.30156161748766,
+          "max_ms": 4.4562,
+          "median_ms": 1.2821,
+          "min_ms": 0.8817999999999999,
+          "p95_ms": 1.8198,
+          "p999_ms": 4.4562,
+          "p99_ms": 2.0947,
+          "stutter_frames": 1
+        }
+      },
+      "target": 25000000
+    },
+    {
+      "manifest": {
+        "build_ms": 12051.4877,
+        "entities": 6590,
+        "hdri": null,
+        "instanced_triangles": 50804256,
+        "lights": 1,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 1,
+            "asset_id": "m34_mass_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_base",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_mass_room",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "massive_50000000",
+        "notes": [
+          "15 instances of 5 unique assets on a 11x11 grid, cell 3201.7 m"
+        ],
+        "unique_source_triangles": 16934752
+      },
+      "offscreen_1080p": {
+        "cpu_record_avg_ms": 0.08848333333333332,
+        "device_local_usage_mib": 3252.80078125,
+        "draw_calls": 1,
+        "engine_counter_vram_mb": 936.3781890869141,
+        "gpu": {
+          "avg_fps": 2701.1297204942994,
+          "avg_ms": 0.37021546666666666,
+          "frames": 30,
+          "low_01pct_fps": 2573.075339645945,
+          "low_1pct_fps": 2573.075339645945,
+          "max_ms": 0.38864,
+          "median_ms": 0.367616,
+          "min_ms": 0.364992,
+          "p95_ms": 0.38464,
+          "p999_ms": 0.38864,
+          "p99_ms": 0.38864,
+          "stutter_frames": 0
+        },
+        "png": null,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 1
+      },
+      "rtx_1080p": {
+        "skipped": "VRAM guard: 3253 MiB used of 11495 MiB budget"
+      },
+      "runtime_720p": {
+        "cpu_work_frame": {
+          "avg_fps": 559.6310166163777,
+          "avg_ms": 1.7868916666666665,
+          "frames": 120,
+          "low_01pct_fps": 291.5876949992711,
+          "low_1pct_fps": 306.4946210194011,
+          "max_ms": 3.4294999999999995,
+          "median_ms": 1.6615000000000002,
+          "min_ms": 1.0786,
+          "p95_ms": 2.7807,
+          "p999_ms": 3.4294999999999995,
+          "p99_ms": 3.0959,
+          "stutter_frames": 1
+        },
+        "device_local_usage_mib": 3252.80078125,
+        "draw_calls": 1704,
+        "extent": [
+          1280,
+          720
+        ],
+        "first_frame_ms_incl_uploads": 3438.8542,
+        "gpu_frame": {
+          "avg_fps": 3327.099088995907,
+          "avg_ms": 0.3005621333333334,
+          "frames": 120,
+          "low_01pct_fps": 3105.4357547451054,
+          "low_1pct_fps": 3110.6908222177985,
+          "max_ms": 0.322016,
+          "median_ms": 0.298848,
+          "min_ms": 0.292384,
+          "p95_ms": 0.313728,
+          "p999_ms": 0.322016,
+          "p99_ms": 0.320928,
+          "stutter_frames": 0
+        },
+        "internal_extent": [
+          1280,
+          720
+        ],
+        "present_mode": "IMMEDIATE",
+        "triangles_rendered": 0,
+        "wall_frame": {
+          "avg_fps": 485.6785536492676,
+          "avg_ms": 2.0589749999999984,
+          "frames": 120,
+          "low_01pct_fps": 217.3298850324908,
+          "low_1pct_fps": 239.4148700575793,
+          "max_ms": 4.6013,
+          "median_ms": 1.8466,
+          "min_ms": 1.1670999999999998,
+          "p95_ms": 3.2233,
+          "p999_ms": 4.6013,
+          "p99_ms": 3.7523999999999997,
+          "stutter_frames": 2
+        }
+      },
+      "target": 50000000
+    }
+  ]
+}

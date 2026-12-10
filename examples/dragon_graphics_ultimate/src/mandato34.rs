@@ -480,37 +480,46 @@ pub fn build_massive(ctx: &EngineContext, user: &Path, cam: &mut Camera, target_
     let mut man = SceneManifest { name: format!("massive_{target_tris}"), ..Default::default() };
     let mut w = World::new("M34_Massive");
     boxe(&mut w, "Ground", "cube", "m34_grass_ground", Vec3::new(0.0, -0.1, 0.0), Vec3::new(2000.0, 0.2, 2000.0));
-    // Unique source set (imported once each).
+    // Unique source set ordered smallest-to-largest so scale rungs 100K..50M hit their real budgets.
     let sources = [
-        ("m34_mass_house", "Cozy Stone Village House.glb", 0.0f32),
-        ("m34_mass_operator", "fsb_operator.glb", 1.8),
+        ("m34_mass_sword", "sword_08.glb", 1.0f32),
         ("m34_mass_base", "base_mesh.glb", 1.8),
-        ("m34_mass_sword", "sword_08.glb", 1.0),
+        ("m34_mass_operator", "fsb_operator.glb", 1.8),
         ("m34_mass_room", "modernlivingroom.glb", 0.0),
+        ("m34_mass_house", "Cozy Stone Village House.glb", 0.0),
     ];
     let mut src_w = World::new("tmp");
     let mut unique_sets: Vec<(Vec<Entity>, usize, f32)> = Vec::new();
     for (id, file, h) in sources {
-        let before = src_w.entities.len();
         let mut m2 = SceneManifest::default();
         spawn(ctx, &mut src_w, &mut m2, id, find_user_file(user, file), Vec3::ZERO, 0.0, h);
+        if id == "m34_mass_room" {
+            let _ = prune_outliers_and_ground(ctx, &mut src_w, id, 40.0);
+        }
         let tris = m2.unique_source_triangles;
         man.unique_source_triangles += tris;
         man.models.extend(m2.models);
         man.notes.extend(m2.notes);
         let ents: Vec<Entity> = src_w.entities.values().filter(|e| e.name.starts_with(id)).cloned().collect();
-        let _ = before;
         let span = entities_aabb(ctx, &src_w, id).map(|(a, b)| (b.x - a.x).max(b.z - a.z)).unwrap_or(4.0);
-        if tris > 0 {
-            unique_sets.push((ents, tris, span.max(1.0)));
+        if tris > 0 && !ents.is_empty() {
+            unique_sets.push((ents, tris, span.clamp(1.0, 28.0)));
         }
     }
+    let eligible: Vec<&(Vec<Entity>, usize, f32)> = {
+        let mut v: Vec<_> = unique_sets.iter().filter(|s| s.1 <= target_tris.saturating_mul(2)).collect();
+        if v.is_empty() {
+            v = unique_sets.iter().take(1).collect();
+        }
+        v
+    };
     let mut placed = 0usize;
     let mut k = 0usize;
-    let cell = unique_sets.iter().map(|s| s.2).fold(4.0f32, f32::max) * 1.15;
-    let side = ((target_tris as f64 / 600_000.0).sqrt().ceil() as usize).max(1) + 1;
-    while placed < target_tris && !unique_sets.is_empty() {
-        let (ents, tris, _) = &unique_sets[k % unique_sets.len()];
+    let cell = eligible.iter().map(|s| s.2).fold(4.0f32, f32::max) * 1.15;
+    let est_items = (target_tris / eligible.iter().map(|s| s.1).min().unwrap_or(100_000).max(1)).clamp(1, 64);
+    let side = ((est_items as f64).sqrt().ceil() as usize).max(2);
+    while placed < target_tris && !eligible.is_empty() {
+        let (ents, tris, _) = eligible[k % eligible.len()];
         let gx = (k % side) as f32 - side as f32 * 0.5;
         let gz = (k / side) as f32 - side as f32 * 0.5;
         let off = Vec3::new(gx * cell, 0.0, gz * cell);
@@ -1007,6 +1016,10 @@ impl ShowcaseApp {
             "validation_counts_err_warn_perf": counts,
             "steps": steps,
         }))?)?;
+        anyhow::ensure!(
+            counts.map(|c| c.0 == 0).unwrap_or(true),
+            "Vulkan validation reported errors: {counts:?}"
+        );
         Ok(())
     }
 

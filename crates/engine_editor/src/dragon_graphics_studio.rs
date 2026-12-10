@@ -445,8 +445,36 @@ impl DragonGraphicsStudioState {
         settings.tone_mapper = self.live_tone_mapper;
     }
 
-    /// Mandato 34 WS21/WS27/WS30: Full bidirectional sync with the live `VulkanRenderer` (settings,
-    /// live `.exr`/`.hdr` loading, and `VK_EXT_memory_budget` VRAM telemetry).
+    /// Mandato 34 WS21/WS27/WS30: Pull live `VulkanRenderer` settings & `VK_EXT_memory_budget`
+    /// telemetry BEFORE drawing the Studio UI so frame-1 telemetry is valid and external changes
+    /// (Engine Settings, AI Console, viewport toolbar) are never clobbered.
+    pub fn pull_from_renderer(&mut self, renderer: &engine_render::vulkan_renderer::VulkanRenderer) {
+        let s = &renderer.settings;
+        self.live_viewport_mode = s.view_mode;
+        self.ab_compare_enabled = s.ab_comparison.enabled;
+        self.ab_split_x = s.ab_comparison.divider_01;
+        self.hdri_rotation_deg = s.hdri_rotation_deg;
+        self.hdri_intensity = s.hdri_intensity;
+        self.raster_hdri_enabled = s.raster_hdri_enabled;
+        self.hdri_background_intensity = s.hdri_background_intensity;
+        self.hdri_specular_intensity = s.hdri_specular_intensity;
+        self.hdri_diffuse_intensity = s.hdri_diffuse_intensity;
+        self.rtx_half_res_gi = s.rtx_half_res_gi;
+        self.adaptive_target_fps = s.raster_target_fps;
+        self.live_exposure = s.exposure;
+        self.live_tone_mapper = s.tone_mapper;
+
+        self.live_vram_usage_mib = renderer.device_local_usage_mib();
+        let prof = renderer.vram_budget_profile();
+        self.live_vram_ceiling_mib = prof.engine_ceiling_mib;
+        self.live_vram_tier = format!("{:?}", prof.tier);
+        self.live_gpu_name = renderer.gpu_name.clone();
+        self.live_rt_hw_enabled = renderer.rt_hw_enabled;
+        self.live_hdri_source = renderer.raster_hdri_source().map(str::to_string);
+    }
+
+    /// Mandato 34 WS21/WS27/WS30: Push any UI-edited settings & pending HDRI commands back into
+    /// the live `VulkanRenderer` AFTER `draw_window`.
     pub fn sync_with_renderer(&mut self, renderer: &mut engine_render::vulkan_renderer::VulkanRenderer) {
         self.sync_to_render_settings(&mut renderer.settings);
         if self.pending_hdri_clear {
@@ -472,11 +500,6 @@ impl DragonGraphicsStudioState {
             }
         }
         self.live_vram_usage_mib = renderer.device_local_usage_mib();
-        let prof = renderer.vram_budget_profile();
-        self.live_vram_ceiling_mib = prof.engine_ceiling_mib;
-        self.live_vram_tier = format!("{:?}", prof.tier);
-        self.live_gpu_name = renderer.gpu_name.clone();
-        self.live_rt_hw_enabled = renderer.rt_hw_enabled;
         self.live_hdri_source = renderer.raster_hdri_source().map(str::to_string);
     }
 
@@ -564,7 +587,16 @@ impl DragonGraphicsStudioState {
                     ui.add(egui::Slider::new(&mut self.hdri_rotation_deg, 0.0..=360.0).text("Rot°"));
                     ui.add(egui::Slider::new(&mut self.hdri_intensity, 0.05..=4.0).text("Light"));
                     ui.add(egui::Slider::new(&mut self.hdri_background_intensity, 0.0..=4.0).text("BG"));
+                    ui.add(egui::Slider::new(&mut self.hdri_specular_intensity, 0.0..=4.0).text("Spec"));
+                    ui.add(egui::Slider::new(&mut self.hdri_diffuse_intensity, 0.0..=4.0).text("Diff"));
                     ui.add(egui::Slider::new(&mut self.live_exposure, 0.1..=4.0).text("EV"));
+                    egui::ComboBox::from_id_salt("studio_live_tonemapper_combo")
+                        .selected_text(self.live_tone_mapper.label())
+                        .show_ui(ui, |ui| {
+                            for tm in ToneMapperKind::ALL {
+                                ui.selectable_value(&mut self.live_tone_mapper, tm, tm.label());
+                            }
+                        });
                     ui.checkbox(&mut self.rtx_half_res_gi, "RTX Half-Res GI");
                     ui.add(egui::TextEdit::singleline(&mut self.hdri_path_input).hint_text("Path .exr / .hdr").desired_width(170.0));
                     if ui.button("Load HDRI").clicked() && !self.hdri_path_input.trim().is_empty() {
@@ -1355,12 +1387,26 @@ impl DragonGraphicsStudioState {
         ));
 
         ui.separator();
-        ui.label(RichText::new("Unified VRAM & RAM Budget Controller (RTX 5060 Ti 16 GB)").strong());
-        ui.add(egui::Slider::new(&mut self.mem_budget.vram_used_mb, 256.0..=15_800.0).text("VRAM Usata (MiB)"));
-        ui.add(egui::Slider::new(&mut self.mem_budget.vram_budget_mb, 2048.0..=15_360.0).text("Budget VRAM (MiB)"));
+        let gpu_label = if self.live_gpu_name.is_empty() {
+            "Active Vulkan GPU".to_string()
+        } else {
+            format!("{} ({})", self.live_gpu_name, self.live_vram_tier)
+        };
+        ui.label(RichText::new(format!("Unified VRAM & RAM Budget Controller — {gpu_label}")).strong());
+        if let (Some(used), true) = (self.live_vram_usage_mib, self.live_vram_ceiling_mib > 0) {
+            let live_ratio = (used / self.live_vram_ceiling_mib as f64) as f32;
+            ui.add(egui::ProgressBar::new(live_ratio.clamp(0.0, 1.0)).text(format!(
+                "LIVE VK_EXT_memory_budget: {:.0} / {} MiB ({:.1}%)",
+                used,
+                self.live_vram_ceiling_mib,
+                live_ratio * 100.0
+            )));
+        }
+        ui.add(egui::Slider::new(&mut self.mem_budget.vram_used_mb, 256.0..=15_800.0).text("Sim VRAM Usata (MiB)"));
+        ui.add(egui::Slider::new(&mut self.mem_budget.vram_budget_mb, 2048.0..=15_360.0).text("Sim Budget VRAM (MiB)"));
         let pressure = self.mem_budget.vram_pressure_ratio();
         ui.add(egui::ProgressBar::new(pressure.min(1.0)).text(format!(
-            "VRAM {:.0} / {:.0} MiB ({:.1}%) · Frag {:.1}%",
+            "Sim VRAM {:.0} / {:.0} MiB ({:.1}%) · Frag {:.1}%",
             self.mem_budget.vram_used_mb,
             self.mem_budget.vram_budget_mb,
             pressure * 100.0,

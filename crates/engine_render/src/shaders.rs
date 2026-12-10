@@ -790,7 +790,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     let l = normalize(scene.sun_dir_int.xyz);
     let v = normalize(scene.cam_pos_exp.xyz - in.world_pos);
-    let h = normalize(l + v);
+    // WS42 fix: guard half-vector normalization when l == -v (backlit grazing) to prevent NaN.
+    let hv_sun = l + v;
+    let h = select(n, normalize(hv_sun), dot(hv_sun, hv_sun) > 1e-8);
 
     let ndl = max(dot(n, l), 0.0);
     let ndh = max(dot(n, h), 0.0);
@@ -828,13 +830,20 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let ms_comp = turquin_multiscatter_comp(ndv, eff_roughness, f0);
     var spec_sun = ((d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001)) * ms_comp;
     // Mandato 34 WS07: Estevez & Kulla Charlie sheen lobe live in Raster for velvet/cloth (shading_model 8).
+    var sheen_atten = 1.0;
     if (is_sheen) {
         let sheen_d = d_charlie_sheen(ndh, clamp(eff_roughness * 0.75, 0.15, 0.85));
         let sheen_vis = 1.0 / max(4.0 * (ndl + ndv - ndl * ndv), 0.05);
-        spec_sun = spec_sun + mix(base_albedo, vec3<f32>(1.0), 0.45) * (sheen_d * sheen_vis * 0.35);
+        let sheen_tint = mix(base_albedo, vec3<f32>(1.0), 0.45);
+        spec_sun = spec_sun * 0.85 + sheen_tint * (sheen_d * sheen_vis * 0.35);
+        sheen_atten = 0.82;
     }
     let kd_sun = (vec3<f32>(1.0) - f_sun) * (1.0 - metallic);
-    var diff_sun = kd_sun * base_albedo * (1.0 / PI) * ndl;
+    var diff_sun = kd_sun * base_albedo * (1.0 / PI) * ndl * sheen_atten;
+    // WS42 energy conservation: transmissive glass attenuates Lambertian diffuse (transmission ~0.85).
+    if (is_transmissive) {
+        diff_sun = diff_sun * 0.15;
+    }
 
     // Subsurface Scattering dermis wrap & warm blood-scatter terminator (shading_model == 3)
     if (is_skin) {
@@ -849,9 +858,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (is_foliage) {
         let raw_ndl = dot(n, l);
         let wrap_leaf = max((raw_ndl + 0.35) / 1.35, 0.0);
-        let trans_lobe = pow(max(dot(v, -l), 0.0), 4.0) * 0.65 + max(-raw_ndl, 0.0) * 0.28;
-        let leaf_tint = base_albedo * vec3<f32>(1.15, 1.35, 0.72);
-        diff_sun = kd_sun * (base_albedo * wrap_leaf + leaf_tint * trans_lobe) * (1.0 / PI);
+        let trans_lobe = pow(max(dot(v, -l), 0.0), 4.0) * 0.55 + max(-raw_ndl, 0.0) * 0.25;
+        let leaf_tint = min(base_albedo * vec3<f32>(0.92, 1.0, 0.68), vec3<f32>(1.0));
+        diff_sun = kd_sun * (base_albedo * wrap_leaf * 0.75 + leaf_tint * trans_lobe * 0.55) * (1.0 / PI);
     }
 
     let tm_id = u32(floor(max(scene.sun_color_sh.w, 0.0) / 10.0));
@@ -864,10 +873,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let sun_radiance = sun_col * scene.sun_dir_int.w * PI * 1.15 * horizon_fade;
     var direct = (diff_sun + spec_sun * ndl) * sun_radiance * shadow_vis;
 
-    // ClearCoat secondary dielectric GGX lobe (shading_model == 2 or 12)
+    // ClearCoat secondary dielectric GGX lobe (shading_model == 2 or 12) with base-layer Fresnel attenuation.
     if (shading_model == 2u || shading_model == 12u) {
         let coat = clear_coat_specular(ndh, hdv, ndv, max(ndl, 0.001));
-        direct = direct + coat * ndl * sun_radiance * shadow_vis;
+        let f_coat = 0.04 + 0.96 * pow(1.0 - hdv, 5.0);
+        direct = direct * (1.0 - f_coat) + coat * ndl * sun_radiance * shadow_vis;
     }
 
     // Generic Stylized Anime / Cel-Shading (shading_model == 4) — Matte Skin/Cloth + Anisotropic Hair + Crisp Ink Edge
@@ -1046,7 +1056,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
                 let p_ndl = max(dot(n, ldir), 0.0);
                 let ldir_spec = select(ldir, normalize(spec_pos - in.world_pos), ltype >= 2u);
-                let p_h = normalize(ldir_spec + v);
+                let p_hv = ldir_spec + v;
+                let p_h = select(n, normalize(p_hv), dot(p_hv, p_hv) > 1e-8);
                 let p_ndh = max(dot(n, p_h), 0.0);
                 let p_hdv = max(dot(p_h, v), 0.0);
                 let p_f = f_schlick(p_hdv, f0);
@@ -1113,7 +1124,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         env_sh_irradiance(n) * (1.0 / PI) * scene.env_params.y * scene.env_params2.z,
         env_on,
     );
-    let ambient_gi = select(vec3<f32>(0.0), kd_ibl * base_albedo * gi_irrad * colored_ao, enable_gi_bounce && !is_ab_legacy_left);
+    let trans_diff_scale = select(1.0, 0.15, is_transmissive);
+    let ambient_gi = select(vec3<f32>(0.0), kd_ibl * base_albedo * gi_irrad * colored_ao * trans_diff_scale, enable_gi_bounce && !is_ab_legacy_left);
 
     let refl = reflect(-v, n);
     let hdr_env_analytic = evaluate_hdr_ibl_env(

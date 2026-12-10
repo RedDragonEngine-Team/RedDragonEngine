@@ -345,6 +345,7 @@ impl CommandProcessor {
                     let ent = w.entities.get_mut(&entity_id).ok_or_else(|| format!("Entity {} not found", entity_id))?;
                     let old = ent.transform;
                     ent.transform = transform;
+                    w.invalidate_caches();
                     old
                 };
                 ctx.changes.write().mark(entity_id, DirtyFlags::TRANSFORM_ALL);
@@ -364,6 +365,7 @@ impl CommandProcessor {
                     let ent = w.entities.get_mut(&entity_id).ok_or_else(|| format!("Entity {} not found", entity_id))?;
                     let old = ent.mesh.clone();
                     ent.mesh = Some(mesh_name.clone());
+                    w.invalidate_caches();
                     old
                 };
                 ctx.changes.write().mark(entity_id, DirtyFlags::GEOMETRY_ALL);
@@ -383,6 +385,7 @@ impl CommandProcessor {
                     let ent = w.entities.get_mut(&entity_id).ok_or_else(|| format!("Entity {} not found", entity_id))?;
                     let old = ent.material.clone();
                     ent.material = Some(material_name.clone());
+                    w.invalidate_caches();
                     old
                 };
                 ctx.changes.write().mark(entity_id, DirtyFlags::MATERIAL_ONLY);
@@ -450,23 +453,32 @@ impl CommandProcessor {
                 UndoDelta::Despawn(id)
             }
             UndoDelta::RestoreTransform { entity_id, previous, next } => {
-                if let Some(ent) = ctx.world.write().entities.get_mut(&entity_id) {
+                let mut w = ctx.world.write();
+                if let Some(ent) = w.entities.get_mut(&entity_id) {
                     ent.transform = previous;
+                    w.invalidate_caches();
                 }
+                drop(w);
                 ctx.changes.write().mark(entity_id, DirtyFlags::TRANSFORM_ALL);
                 UndoDelta::RestoreTransform { entity_id, previous: next, next: previous }
             }
             UndoDelta::RestoreMesh { entity_id, previous, next } => {
-                if let Some(ent) = ctx.world.write().entities.get_mut(&entity_id) {
+                let mut w = ctx.world.write();
+                if let Some(ent) = w.entities.get_mut(&entity_id) {
                     ent.mesh = previous.clone();
+                    w.invalidate_caches();
                 }
+                drop(w);
                 ctx.changes.write().mark(entity_id, DirtyFlags::GEOMETRY_ALL);
                 UndoDelta::RestoreMesh { entity_id, previous: next, next: previous }
             }
             UndoDelta::RestoreMaterial { entity_id, previous, next } => {
-                if let Some(ent) = ctx.world.write().entities.get_mut(&entity_id) {
+                let mut w = ctx.world.write();
+                if let Some(ent) = w.entities.get_mut(&entity_id) {
                     ent.material = previous.clone();
+                    w.invalidate_caches();
                 }
+                drop(w);
                 ctx.changes.write().mark(entity_id, DirtyFlags::MATERIAL_ONLY);
                 UndoDelta::RestoreMaterial { entity_id, previous: next, next: previous }
             }

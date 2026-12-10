@@ -13,6 +13,11 @@ impl EditorApp {
     pub(crate) fn draw_floating_tool_windows(&mut self, ui_ctx: &egui::Context) {
             self.urban_world_editor.draw_window(ui_ctx);
             self.vehicle_editor.draw_window(ui_ctx);
+            if self.dragon_graphics_studio.open {
+                if let Some(ref renderer) = self.renderer {
+                    self.dragon_graphics_studio.pull_from_renderer(renderer);
+                }
+            }
             self.dragon_graphics_studio.draw_window(
                 ui_ctx,
                 &self.ctx,
