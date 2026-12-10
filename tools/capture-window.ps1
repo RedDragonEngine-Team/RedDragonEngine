@@ -12,21 +12,26 @@ public static class CaptureWindowPlacement {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
     public static IntPtr FindEditor(string workspace) {
         IntPtr found=IntPtr.Zero;
+        IntPtr onlyCodeWindow=IntPtr.Zero;
+        int codeWindows=0;
         EnumWindows(delegate(IntPtr h,IntPtr data) {
             if (!IsWindowVisible(h)) return true;
             var title=new System.Text.StringBuilder(1024);
             GetWindowText(h,title,title.Capacity);
             string value=title.ToString();
-            if (value.IndexOf(workspace,StringComparison.OrdinalIgnoreCase)<0 ||
-                value.IndexOf("Visual Studio Code",StringComparison.OrdinalIgnoreCase)<0) return true;
+            if (value.IndexOf("Visual Studio Code",StringComparison.OrdinalIgnoreCase)<0) return true;
             uint pid; GetWindowThreadProcessId(h,out pid);
             try {
                 using(var p=System.Diagnostics.Process.GetProcessById((int)pid)) {
                     if (!p.ProcessName.StartsWith("Code",StringComparison.OrdinalIgnoreCase)) return true;
                 }
             } catch(ArgumentException) { return true; }
+            onlyCodeWindow=h;
+            codeWindows++;
+            if (value.IndexOf(workspace,StringComparison.OrdinalIgnoreCase)<0) return true;
             found=h; return false;
         },IntPtr.Zero);
+        if (found==IntPtr.Zero && codeWindows==1) return onlyCodeWindow;
         return found;
     }
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
@@ -36,14 +41,7 @@ public static class CaptureWindowPlacement {
 }
 '@
 }
-function Set-CaptureWindowPlacement($Process,[switch]$Minimize) {
-    $workspace=Split-Path (Split-Path $PSScriptRoot -Parent) -Leaf
-    $editor=[CaptureWindowPlacement]::FindEditor($workspace)
-    if ($editor -ne [IntPtr]::Zero) {
-        $screen=[Windows.Forms.Screen]::FromHandle($editor)
-    } else {
-        $screen=[Windows.Forms.Screen]::PrimaryScreen
-    }
+function Set-CaptureWindowPlacement($Process,[switch]$Minimize,[switch]$PassThru) {
     $deadline=[DateTime]::UtcNow.AddSeconds(15)
     do {
         $Process.Refresh()
@@ -52,8 +50,22 @@ function Set-CaptureWindowPlacement($Process,[switch]$Minimize) {
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($handle -eq [IntPtr]::Zero) { return }
+    $workspace=Split-Path (Split-Path $PSScriptRoot -Parent) -Leaf
+    $editor=[CaptureWindowPlacement]::FindEditor($workspace)
+    if ($editor -ne [IntPtr]::Zero) {
+        $screen=[Windows.Forms.Screen]::FromHandle($editor)
+    } else {
+        $screen=[Windows.Forms.Screen]::PrimaryScreen
+    }
     # HWND_BOTTOM, NOSIZE, NOACTIVATE. Preserve viewport size and user focus.
     $ok=[CaptureWindowPlacement]::SetWindowPos($handle,[IntPtr]1,$screen.WorkingArea.Left,$screen.WorkingArea.Top,0,0,0x11)
     if (-not $ok) { throw 'Could not position the capture window.' }
     if ($Minimize) { $null=[CaptureWindowPlacement]::ShowWindowAsync($handle,7) }
+    if ($PassThru) {
+        [pscustomobject]@{
+            requested=$screen.DeviceName
+            actual=[Windows.Forms.Screen]::FromHandle($handle).DeviceName
+            vscode_found=$editor -ne [IntPtr]::Zero
+        }
+    }
 }
