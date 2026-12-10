@@ -1,0 +1,26 @@
+[
+  {
+    "name": "noce-attraversamento",
+    "position": [-5.0, 1.88, 28.0],
+    "target": [-5.0, 2.45, -5.0],
+    "fov": 59
+  },
+  {
+    "name": "noce-colonna",
+    "position": [-3.6, 1.885, 7.3],
+    "target": [4.3, 2.8, -3.4],
+    "fov": 47
+  },
+  {
+    "name": "noce-fronte-nord",
+    "position": [8.8, 1.885, 7.8],
+    "target": [6.8, 10.1, -30.0],
+    "fov": 55
+  },
+  {
+    "name": "noce-contesto",
+    "position": [22.0, 25.0, 27.0],
+    "target": [0.0, 2.8, -7.0],
+    "fov": 64
+  }
+]
