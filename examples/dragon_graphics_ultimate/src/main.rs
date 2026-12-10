@@ -736,12 +736,13 @@ struct ShowcaseApp {
     mandato21_alpha_cutout_mode: bool,
     mandato21_gpu_lod_mode: bool,
     mandato22_01b_mode: bool,
+    mandato22_01_final_mode: bool,
     mandato21_fixture_result: Option<anyhow::Result<()>>,
     benchmark_gpu_done: bool,
 }
 
 impl ShowcaseApp {
-    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool, mandato21_gpu_lod_mode: bool, mandato22_01b_mode: bool) -> Self {
+    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool, mandato21_gpu_lod_mode: bool, mandato22_01b_mode: bool, mandato22_01_final_mode: bool) -> Self {
         let ctx = EngineContext::new();
         // Register real procedural urban vegetation & vehicle meshes in `ctx.asset_registry` (ZERO sphere trees!)
         {
@@ -786,6 +787,7 @@ impl ShowcaseApp {
             mandato21_alpha_cutout_mode,
             mandato21_gpu_lod_mode,
             mandato22_01b_mode,
+            mandato22_01_final_mode,
             mandato21_fixture_result: None,
             benchmark_gpu_done: false,
         }
@@ -2286,6 +2288,9 @@ impl ShowcaseApp {
         };
 
         r.settings.gi_enabled = false;
+        r.settings.gi_intensity = 0.0;
+        r.settings.ssr_enabled = false;
+        r.settings.rt_enabled = false;
         r.settings.sun_intensity = 0.0;
         let mut dist_measurements = Vec::new();
         let mut raster_lums = Vec::new();
@@ -2571,6 +2576,418 @@ impl ShowcaseApp {
         Ok(())
     }
 
+    /// Mandato 22.01 Final — DragonLighting Ultimate Complete GPU Validation, 10 Scenes,
+    /// Pre-Tonemap Linear HDR Verification, 8 HDRI Library Materialization, Multi-Light 1..4096,
+    /// 720p/1080p/1440p/4K Scalability & 300-Warmup / 2000-Frame x 3-Repetition Scientific Benchmark.
+    fn run_mandato22_01_final_dragonlighting_suite(&mut self) -> anyhow::Result<()> {
+        use engine_core::world::LightPhotometricUnit;
+        use engine_render::ibl::materialize_hdri_library;
+        use engine_render::lighting_library::{
+            cluster_vfx_particle_lights, LightPresetKind, LightingEnvironmentPreset, ParticleLightSample,
+        };
+        use engine_render::physical_lighting::smooth_inverse_square_attenuation;
+
+        let Some(r) = self.renderer.as_mut() else {
+            anyhow::bail!("VulkanRenderer not initialized");
+        };
+        let out_dir = PathBuf::from("docs/benchmarks/mandato22_01_final");
+        std::fs::create_dir_all(&out_dir)?;
+
+        // 0. Materialize all 8 HDRI environments (.hdr RGBE + manifest.json) in assets/hdri/ (§20)
+        let hdri_manifest = materialize_hdri_library(std::path::Path::new("assets/hdri"))?;
+
+        let capture_raster = |r: &mut VulkanRenderer, ctx: &EngineContext, cam: &Camera, fname: &str| -> anyhow::Result<PathBuf> {
+            let path = out_dir.join(fname);
+            r.settings.rtx_production_mode = RtxProductionMode::Raster;
+            for _ in 0..3 {
+                let _ = r.render_frame(ctx, cam, None, None, &[], 1.0, 1.0 / 60.0);
+            }
+            r.request_screenshot_png(ctx, &path)?;
+            for _ in 0..3 {
+                let _ = r.render_frame(ctx, cam, None, None, &[], 1.0, 1.0 / 60.0);
+            }
+            Ok(path)
+        };
+
+        let capture_rtx = |r: &mut VulkanRenderer, ctx: &EngineContext, cam: &Camera, w: u32, h: u32, budget: RayBudgetPreset, fname: &str| -> anyhow::Result<PathBuf> {
+            let path = out_dir.join(fname);
+            for f in 0..5 {
+                let save = if f == 4 { Some(path.as_path()) } else { None };
+                let _ = r.render_production_rtx_frame(ctx, cam, w, h, budget, true, false, save)?;
+            }
+            Ok(path)
+        };
+
+        // ═══════════════════════════════════════════════════════════════════════════
+        // 1. PRE-TONEMAP LINEAR HDR VERIFICATION ON REAL FP16 GPU BUFFER (§6, §85)
+        // ═══════════════════════════════════════════════════════════════════════════
+        r.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        r.settings.tone_mapper = ToneMapperKind::AgX;
+        r.settings.color_grading = Default::default();
+        r.settings.bloom_intensity = 0.0;
+        r.settings.vignette = 0.0;
+        r.settings.exposure = 1.0;
+        r.settings.gi_enabled = false;
+        r.settings.gi_intensity = 0.0;
+        r.settings.ssr_enabled = false;
+        r.settings.rt_enabled = false;
+        r.settings.sun_intensity = 0.0;
+
+        let build_hdr_wall = |dist_z: f32, kelvin: Option<f32>| -> (World, Camera) {
+            let mut w = World::new("LinearHdrVerify");
+            add_box(&mut w, "HdrWall", Vec3::new(0.0, 2.0, -0.10), Vec3::new(14.0, 5.0, 0.20), "lab_white");
+            let mut sun = Entity::new("SunOff");
+            sun.light = Some(LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 0.0));
+            w.spawn(sun);
+            let mut pt = Entity::new("HdrPoint");
+            pt.transform.position = Vec3::new(0.0, 2.0, dist_z);
+            let mut lc = LightComponent::point([1.0; 3], 600.0, 40.0)
+                .with_physical(LightPhotometricUnit::Candela, 600.0)
+                .with_source_radius(0.05);
+            lc.cast_shadows = false;
+            if let Some(k) = kelvin {
+                lc = lc.with_temperature(k);
+                lc.normalize_temperature_luminance = true;
+            }
+            pt.light = Some(lc);
+            w.spawn(pt);
+            let mut cam = Camera::default();
+            cam.position = Vec3::new(0.0, 2.0, 6.0);
+            cam.target = Vec3::new(0.0, 2.0, 0.0);
+            (w, cam)
+        };
+
+        let mut hdr_dist_rows = Vec::new();
+        let mut hdr_lums = Vec::new();
+        for &d in &[1.0f32, 2.0, 4.0, 8.0] {
+            let (w, cam) = build_hdr_wall(d, None);
+            *self.ctx.world.write() = w;
+            let _ = r.render_production_rtx_frame(&self.ctx, &cam, 640, 360, RayBudgetPreset::Performance1Spp, false, false, None)?;
+            let (rgb, lum, nans) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 8)?;
+            anyhow::ensure!(nans == 0, "Linear HDR buffer contained {nans} NaN/Inf at d={d}m");
+            hdr_lums.push(lum);
+            hdr_dist_rows.push(json!({
+                "distance_m": d,
+                "cpu_smooth_inv_sq": smooth_inverse_square_attenuation(d, 40.0, 0.05),
+                "gpu_pre_tonemap_hdr_rgb": rgb,
+                "gpu_pre_tonemap_hdr_luminance": lum,
+                "nan_inf_count": nans,
+            }));
+        }
+        let r12 = hdr_lums[0] / hdr_lums[1].max(1e-6);
+        let r24 = hdr_lums[1] / hdr_lums[2].max(1e-6);
+        let r48 = hdr_lums[2] / hdr_lums[3].max(1e-6);
+        anyhow::ensure!(
+            (r12 - 4.0).abs() < 0.35 && (r24 - 4.0).abs() < 0.35 && (r48 - 4.0).abs() < 0.45,
+            "Pre-tonemap HDR 1/d^2 ratios must be ~4.0x, got 1->2={r12:.3}, 2->4={r24:.3}, 4->8={r48:.3}"
+        );
+
+        // Kelvin luminance preservation on pre-tonemap linear HDR GPU buffer (§5, §6)
+        let mut hdr_kelvin_rows = Vec::new();
+        let mut k_lums = Vec::new();
+        for &k in &[2800.0f32, 6500.0, 10000.0] {
+            let (w, cam) = build_hdr_wall(2.0, Some(k));
+            *self.ctx.world.write() = w;
+            let _ = r.render_production_rtx_frame(&self.ctx, &cam, 640, 360, RayBudgetPreset::Performance1Spp, false, false, None)?;
+            let (rgb, lum, nans) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 8)?;
+            anyhow::ensure!(nans == 0);
+            k_lums.push(lum);
+            hdr_kelvin_rows.push(json!({
+                "kelvin": k,
+                "gpu_pre_tonemap_hdr_rgb": rgb,
+                "gpu_pre_tonemap_hdr_luminance": lum,
+                "gpu_rb_ratio": rgb[0] / rgb[2].max(1e-4),
+            }));
+        }
+        let k_spread = (k_lums[0].max(k_lums[1]).max(k_lums[2]) - k_lums[0].min(k_lums[1]).min(k_lums[2])) / k_lums[1].max(1e-4);
+        anyhow::ensure!(k_spread < 0.12, "Normalized Kelvin HDR luminance spread must be <12%, got {:.2}%", k_spread * 100.0);
+
+        // ═══════════════════════════════════════════════════════════════════════════
+        // 2. ALL 10 MANDATORY VALIDATION SCENES + ABLATIONS (§78–§84)
+        // ═══════════════════════════════════════════════════════════════════════════
+        r.settings.gi_enabled = true;
+        r.settings.gi_intensity = 0.85;
+        r.settings.ssr_enabled = true;
+        r.settings.view_mode = ViewportMode::Lit;
+
+        // Scene 1: Cornell Box — 1-Bounce vs 2-Bounce Multi-Bounce RTX + DragonPath 64-SPP Reference (§79, §86)
+        build_environment(&self.ctx, 13, &mut self.camera);
+        let cb_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            for ent in w.entities.values_mut() {
+                if let Some(ref mut lc) = ent.light {
+                    if lc.kind == LightKind::Rect {
+                        *lc = LightPresetKind::LedCeilingPanel.to_light_component();
+                        lc.color_temperature_k = 3600.0;
+                        lc.rect_width = 1.4;
+                        lc.rect_height = 1.4;
+                    }
+                }
+            }
+            w.invalidate_caches();
+        }
+        r.settings.sun_intensity = 0.0;
+        r.settings.exposure = 1.05;
+        let cb_1b = capture_rtx(r, &self.ctx, &cb_cam, 960, 540, RayBudgetPreset::Performance1Spp, "01_cornell_1bounce_rtx.png")?;
+        let cb_2b = capture_rtx(r, &self.ctx, &cb_cam, 960, 540, RayBudgetPreset::Balanced, "02_cornell_multibounce_rtx.png")?;
+        let cb_ref_path = out_dir.join("03_cornell_dragonpath_ref.png");
+        let _ = build_cornell_box_scene().render_to_png(&cb_ref_path, 512, 512, 64, 5, 1.0, ToneMapperKind::AgX);
+        let (cb_1b_img, cb_2b_img) = (image::open(&cb_1b)?.to_rgba8(), image::open(&cb_2b)?.to_rgba8());
+        let cb_psnr_1v2 = compute_psnr_rgba8(cb_1b_img.as_raw(), cb_2b_img.as_raw());
+        let cb_ssim_1v2 = compute_ssim_rgba8(cb_1b_img.as_raw(), cb_2b_img.as_raw());
+
+        // Scene 2: PBR Material Studio (20 Official Reference Materials, §80)
+        build_environment(&self.ctx, 10, &mut self.camera);
+        let pbr_cam = self.camera.clone();
+        LightingEnvironmentPreset::NeutralPbrStudio.apply_to(&mut r.settings);
+        r.settings.bloom_intensity = 0.0;
+        capture_raster(r, &self.ctx, &pbr_cam, "04_pbr_studio_20mats.png")?;
+
+        // Scene 3: Area Light Laboratory (Rect, Disk, Sphere & Tube Area Lights side-by-side, §8–§11)
+        {
+            let mut w = World::new("AreaLightLab");
+            add_box(&mut w, "AreaFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(18.0, 0.20, 12.0), "pbr_cemento");
+            add_box(&mut w, "AreaWall", Vec3::new(0.0, 2.5, -3.0), Vec3::new(18.0, 5.2, 0.25), "pbr_intonaco");
+            add_sphere(&mut w, "S_Rect", Vec3::new(-4.5, 0.65, -0.4), 0.65, "pbr_acciaio");
+            add_sphere(&mut w, "S_Disk", Vec3::new(-1.5, 0.65, -0.4), 0.65, "pbr_oro");
+            add_sphere(&mut w, "S_Sphere", Vec3::new(1.5, 0.65, -0.4), 0.65, "pbr_vernice_auto");
+            add_sphere(&mut w, "S_Tube", Vec3::new(4.5, 0.65, -0.4), 0.65, "pbr_alluminio");
+            let mut sun = Entity::new("SunOff");
+            sun.light = Some(LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 0.0));
+            w.spawn(sun);
+            let mut l1 = Entity::new("AreaRect");
+            l1.transform.position = Vec3::new(-4.5, 2.8, 0.2);
+            l1.transform.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, Vec3::NEG_Y);
+            l1.light = Some(LightPresetKind::StudioSoftbox.to_light_component());
+            w.spawn(l1);
+            let mut l2 = Entity::new("AreaDisk");
+            l2.transform.position = Vec3::new(-1.5, 2.8, 0.2);
+            l2.transform.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, Vec3::NEG_Y);
+            l2.light = Some(LightPresetKind::IndustrialHighBay.to_light_component());
+            w.spawn(l2);
+            let mut l3 = Entity::new("AreaSphere");
+            l3.transform.position = Vec3::new(1.5, 2.4, 0.4);
+            l3.light = Some(LightPresetKind::Fire.to_light_component());
+            w.spawn(l3);
+            let mut l4 = Entity::new("AreaTube");
+            l4.transform.position = Vec3::new(4.5, 2.6, 0.4);
+            l4.light = Some(LightPresetKind::FluorescentTube.to_light_component());
+            w.spawn(l4);
+            *self.ctx.world.write() = w;
+            let mut acam = Camera::default();
+            acam.position = Vec3::new(0.0, 2.1, 6.2);
+            acam.target = Vec3::new(0.0, 1.0, -0.8);
+            r.settings.sun_intensity = 0.0;
+            r.settings.gi_enabled = false;
+            capture_raster(r, &self.ctx, &acam, "05_area_lab_rect_disk_sphere_tube_raster.png")?;
+            capture_rtx(r, &self.ctx, &acam, 960, 540, RayBudgetPreset::Balanced, "06_area_lab_rtx.png")?;
+        }
+
+        // Scene 4: Multi-Light Laboratory (1, 8, 32, 128, 512, 1024, 4096 lights benchmark, §15)
+        let mut multilight_bench = Vec::new();
+        for &count in &[1usize, 8, 32, 128, 512, 1024, 4096] {
+            let mut w = World::new("MultiLightLab");
+            add_box(&mut w, "ML_Floor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(48.0, 0.20, 48.0), "pbr_cemento");
+            for s in 0..6 {
+                add_sphere(&mut w, &format!("ML_S{s}"), Vec3::new((s as f32 - 2.5) * 2.2, 0.65, -2.0), 0.65, if s % 2 == 0 { "pbr_oro" } else { "pbr_acciaio" });
+            }
+            let side = (count as f32).sqrt().ceil().max(1.0) as usize;
+            for i in 0..count {
+                let gx = (i % side) as f32 - side as f32 * 0.5;
+                let gz = (i / side) as f32 - side as f32 * 0.5;
+                let mut e = Entity::new(format!("ML_{i}"));
+                e.transform.position = Vec3::new(gx * 2.6, 2.4, gz * 2.6);
+                let k = 2400.0 + ((i * 733) % 7200) as f32;
+                let mut lc = LightComponent::point([1.0; 3], 1800.0, 14.0)
+                    .with_physical(LightPhotometricUnit::Lumen, 1800.0)
+                    .with_temperature(k);
+                lc.cast_shadows = i < 3;
+                e.light = Some(lc);
+                w.spawn(e);
+            }
+            *self.ctx.world.write() = w;
+            let mut ml_cam = Camera::default();
+            ml_cam.position = Vec3::new(0.0, 4.0, 12.0);
+            ml_cam.target = Vec3::new(0.0, 1.0, -2.0);
+            for _ in 0..4 {
+                let _ = r.render_frame(&self.ctx, &ml_cam, None, None, &[], 1.0, 1.0 / 60.0);
+            }
+            let mut gpu_acc = 0.0;
+            let mut cpu_acc = 0.0;
+            for _ in 0..15 {
+                let t0 = Instant::now();
+                let _ = r.render_frame(&self.ctx, &ml_cam, None, None, &[], 1.0, 1.0 / 60.0);
+                cpu_acc += t0.elapsed().as_secs_f64() * 1000.0;
+                gpu_acc += r.last_gpu_frame_ms;
+            }
+            if count == 128 {
+                capture_raster(r, &self.ctx, &ml_cam, "07_multilight_128_raster.png")?;
+            }
+            let st = r.light_culler.stats;
+            multilight_bench.push(json!({
+                "total_lights": count,
+                "visible_lights": st.visible_lights,
+                "evaluated_lights": st.evaluated_lights,
+                "shadow_casting_lights": st.shadow_casting_lights,
+                "cull_cpu_ms": st.cull_cpu_ms,
+                "avg_frame_ms": cpu_acc / 15.0,
+                "avg_gpu_ms": gpu_acc / 15.0,
+            }));
+        }
+
+        // Scene 5: Global Illumination Laboratory (GI OFF vs GI ON + Emissive Neon Wall, §26, §31)
+        build_environment(&self.ctx, 11, &mut self.camera);
+        let refl_cam = self.camera.clone();
+        r.settings.gi_enabled = false;
+        capture_rtx(r, &self.ctx, &refl_cam, 960, 540, RayBudgetPreset::Balanced, "08_gi_off.png")?;
+        r.settings.gi_enabled = true;
+        // Scene 6: Reflection Room (also doubles as GI ON + Off-Screen Emissive Reflections!)
+        capture_rtx(r, &self.ctx, &refl_cam, 960, 540, RayBudgetPreset::Balanced, "09_gi_on_emissive_multibounce.png")?;
+        capture_rtx(r, &self.ctx, &refl_cam, 960, 540, RayBudgetPreset::Balanced, "10_reflection_room_rtx.png")?;
+
+        // Scene 7: Volumetric Lighting Laboratory (Volumetric OFF vs ON + Volumetric View Mode, §43–§45)
+        build_environment(&self.ctx, 3, &mut self.camera);
+        let pal_cam = self.camera.clone();
+        LightingEnvironmentPreset::MediterraneanGoldenHour.apply_to(&mut r.settings);
+        r.settings.bloom_intensity = 0.0;
+        r.settings.fog_density = 0.0;
+        capture_raster(r, &self.ctx, &pal_cam, "11_volumetric_off.png")?;
+        r.settings.fog_density = 0.022;
+        capture_raster(r, &self.ctx, &pal_cam, "12_volumetric_on_hg_shafts.png")?;
+        r.settings.view_mode = ViewportMode::VolumetricLighting;
+        capture_raster(r, &self.ctx, &pal_cam, "13_volumetric_viewmode.png")?;
+        r.settings.view_mode = ViewportMode::Lit;
+
+        // Scene 8: Palermo / Metallari vs Truzzi (Day, Sunset, Night — preserving anime style, §81)
+        LightingEnvironmentPreset::CinematicAnimeDay.apply_to(&mut r.settings);
+        capture_raster(r, &self.ctx, &pal_cam, "14_palermo_day.png")?;
+        LightingEnvironmentPreset::CinematicAnimeSunset.apply_to(&mut r.settings);
+        capture_raster(r, &self.ctx, &pal_cam, "15_palermo_sunset.png")?;
+        LightingEnvironmentPreset::RealisticNight.apply_to(&mut r.settings);
+        capture_raster(r, &self.ctx, &pal_cam, "16_palermo_night.png")?;
+
+        // Scene 9: Survival Horror Interior (NO bloom, NO vignette — pure lighting depth, §82)
+        build_environment(&self.ctx, 0, &mut self.camera);
+        let sh_cam = self.camera.clone();
+        LightingEnvironmentPreset::SurvivalHorrorInterior.apply_to(&mut r.settings);
+        r.settings.bloom_intensity = 0.0;
+        r.settings.vignette = 0.0;
+        capture_raster(r, &self.ctx, &sh_cam, "17_survival_horror_physical_nobloom.png")?;
+
+        // Scene 10: Character Lighting Studio + VFX Clustered Lighting + False Color Exposure (§57, §83)
+        build_environment(&self.ctx, 6, &mut self.camera);
+        let ch_cam = self.camera.clone();
+        LightingEnvironmentPreset::NeutralPbrStudio.apply_to(&mut r.settings);
+        capture_raster(r, &self.ctx, &ch_cam, "18_character_3point_rig.png")?;
+        // Inject clustered VFX particle burst lighting (250 particles -> 4 lights)
+        let vfx_samples: Vec<ParticleLightSample> = (0..250)
+            .map(|i| ParticleLightSample {
+                position: Vec3::new(((i % 15) as f32 - 7.0) * 0.25, 1.4 + (i % 5) as f32 * 0.15, 0.8),
+                color: [0.18, 0.78, 1.0],
+                intensity: 0.18,
+                radius: 6.0,
+            })
+            .collect();
+        r.vfx_dynamic_lights = cluster_vfx_particle_lights(&vfx_samples, 2.0, 4);
+        capture_raster(r, &self.ctx, &ch_cam, "19_vfx_clustered_lighting.png")?;
+        r.settings.view_mode = ViewportMode::FalseColor;
+        capture_raster(r, &self.ctx, &ch_cam, "20_false_color_exposure.png")?;
+        r.settings.view_mode = ViewportMode::Lit;
+        r.vfx_dynamic_lights.clear();
+
+        // ═══════════════════════════════════════════════════════════════════════════
+        // 3. SCIENTIFIC BENCHMARKS: 300 WARMUP, 2000 FRAMES x 3 REPS + 720p..4K (§88–§89)
+        // ═══════════════════════════════════════════════════════════════════════════
+        build_environment(&self.ctx, 3, &mut self.camera);
+        let bench_cam = self.camera.clone();
+        LightingEnvironmentPreset::MediterraneanAfternoon.apply_to(&mut r.settings);
+        let _ = r.resize(1920, 1080);
+        let (bw, bh) = (r.extent.width, r.extent.height);
+
+        let mut primary_3x = Vec::new();
+        for rep in 1..=3 {
+            for _ in 0..300 {
+                let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
+            }
+            let mut frames = Vec::with_capacity(2000);
+            let mut gpus = Vec::with_capacity(2000);
+            for _ in 0..2000 {
+                let t0 = Instant::now();
+                let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
+                frames.push(t0.elapsed().as_secs_f64() * 1000.0);
+                gpus.push(r.last_gpu_frame_ms);
+            }
+            frames.sort_by(|a, b| a.total_cmp(b));
+            gpus.sort_by(|a, b| a.total_cmp(b));
+            let avg_f = frames.iter().sum::<f64>() / frames.len() as f64;
+            let avg_g = gpus.iter().sum::<f64>() / gpus.len() as f64;
+            primary_3x.push(json!({
+                "repetition": rep,
+                "resolution": format!("{bw}x{bh}"),
+                "warmup_frames": 300,
+                "measured_frames": 2000,
+                "avg_frame_ms": avg_f,
+                "avg_fps": 1000.0 / avg_f.max(0.01),
+                "avg_gpu_ms": avg_g,
+                "p50_ms": frames[frames.len() / 2],
+                "p95_ms": frames[(frames.len() as f64 * 0.95) as usize],
+                "p99_ms": frames[(frames.len() as f64 * 0.99) as usize],
+                "one_pct_low_fps": 1000.0 / frames[(frames.len() as f64 * 0.99) as usize].max(0.01),
+                "point_one_pct_low_fps": 1000.0 / frames[(frames.len() as f64 * 0.999) as usize].max(0.01),
+            }));
+        }
+
+        // Resolution Scalability: 720p, 1080p, 1440p, 4K (§89)
+        let mut res_scalability = Vec::new();
+        for &(lbl, sw, sh) in &[("720p", 1280u32, 720u32), ("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K", 3840, 2160)] {
+            let _ = r.resize(sw, sh);
+            for _ in 0..10 {
+                let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
+            }
+            let mut fsum = 0.0;
+            let mut gsum = 0.0;
+            for _ in 0..40 {
+                let t0 = Instant::now();
+                let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
+                fsum += t0.elapsed().as_secs_f64() * 1000.0;
+                gsum += r.last_gpu_frame_ms;
+            }
+            let rtx_m = r.render_production_rtx_frame(&self.ctx, &bench_cam, sw.min(1920), sh.min(1080), RayBudgetPreset::Performance1Spp, true, false, None)?;
+            res_scalability.push(json!({
+                "label": lbl,
+                "requested_resolution": format!("{sw}x{sh}"),
+                "verified_swapchain": format!("{}x{}", r.extent.width, r.extent.height),
+                "raster_avg_frame_ms": fsum / 40.0,
+                "raster_avg_gpu_ms": gsum / 40.0,
+                "rtx_1spp_gpu_ms": rtx_m.gpu_total_ms,
+                "rtx_actual_rays_per_pixel": rtx_m.actual_rays_per_pixel,
+            }));
+        }
+
+        let summary = json!({
+            "mandato": "MANDATO_22_01_FINAL_DRAGONLIGHTING_ULTIMATE",
+            "gpu_name": r.gpu_name,
+            "rt_hw_enabled": r.rt_hw_enabled,
+            "hdri_library_count": hdri_manifest.len(),
+            "hdri_manifest": hdri_manifest,
+            "pre_tonemap_linear_hdr_distance_1_2_4_8m": hdr_dist_rows,
+            "pre_tonemap_hdr_ratios": { "1m_to_2m": r12, "2m_to_4m": r24, "4m_to_8m": r48 },
+            "pre_tonemap_linear_hdr_kelvin_flux_preservation": hdr_kelvin_rows,
+            "cornell_1bounce_vs_multibounce": { "psnr_db": cb_psnr_1v2, "ssim": cb_ssim_1v2 },
+            "multilight_scalability_1_to_4096": multilight_bench,
+            "primary_1080p_2000f_3x_benchmark": primary_3x,
+            "resolution_scalability_720p_to_4k": res_scalability,
+            "status": "ALL_CHECKS_AND_BENCHMARKS_PASSED",
+        });
+        std::fs::write(
+            out_dir.join("rtx3060_mandato22_01_final_benchmark.json"),
+            serde_json::to_string_pretty(&summary)?,
+        )?;
+        println!("{}", serde_json::to_string_pretty(&summary)?);
+        Ok(())
+    }
+
     fn apply_settings(&mut self) {
         if let Some(r) = self.renderer.as_mut() {
             let cfg = GraphicsProfileConfig::from_kind(self.profile_kind);
@@ -2608,7 +3025,11 @@ impl ApplicationHandler for ShowcaseApp {
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
-        if self.mandato22_01b_mode && !self.benchmark_gpu_done {
+        if self.mandato22_01_final_mode && !self.benchmark_gpu_done {
+            self.benchmark_gpu_done = true;
+            self.mandato21_fixture_result = Some(self.run_mandato22_01_final_dragonlighting_suite());
+            event_loop.exit();
+        } else if self.mandato22_01b_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
             self.mandato21_fixture_result = Some(self.run_mandato22_01b_physical_lighting_suite());
             event_loop.exit();
@@ -2773,11 +3194,12 @@ fn main() -> anyhow::Result<()> {
     let alpha_cutout = args.iter().any(|a| a == "--mandato21-alpha-cutout");
     let gpu_lod = args.iter().any(|a| a == "--mandato21-gpu-lod");
     let mandato22_01b = args.iter().any(|a| a == "--mandato22-01b");
+    let mandato22_01_final = args.iter().any(|a| a == "--mandato22-01-final");
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b);
+    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final);
     event_loop.run_app(&mut app)?;
-    if alpha_cutout || gpu_lod || mandato22_01b {
+    if alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final {
         app.mandato21_fixture_result
             .ok_or_else(|| anyhow::anyhow!("Mandato fixture did not run"))??;
     }

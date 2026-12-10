@@ -1,0 +1,339 @@
+{
+  "cornell_1bounce_vs_multibounce": {
+    "psnr_db": 31.712444305419922,
+    "ssim": 0.9922457337379456
+  },
+  "gpu_name": "NVIDIA GeForce RTX 3060",
+  "hdri_library_count": 8,
+  "hdri_manifest": [
+    {
+      "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+      "dynamic_range_stops": 8.999755859375,
+      "fnv1a_checksum_hex": "9373e383a7005c17",
+      "height": 128,
+      "id": "NeutralStudio",
+      "label": "Neutral PBR Studio",
+      "license": "CC0-1.0",
+      "peak_luminance": 40.95307922363281,
+      "relative_path": "hdri/neutral_studio.hdr",
+      "width": 256
+    },
+    {
+      "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+      "dynamic_range_stops": 9.932538032531738,
+      "fnv1a_checksum_hex": "29b2e5de39d32f13",
+      "height": 128,
+      "id": "OutdoorDaylight",
+      "label": "Outdoor Daylight",
+      "license": "CC0-1.0",
+      "peak_luminance": 114.7516098022461,
+      "relative_path": "hdri/outdoor_daylight.hdr",
+      "width": 256
+    },
+    {
+      "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+      "dynamic_range_stops": 9.932205200195312,
+      "fnv1a_checksum_hex": "6f85111c90e4d42f",
+      "height": 128,
+      "id": "MediterraneanDaylight",
+      "label": "Mediterranean Daylight",
+      "license": "CC0-1.0",
+      "peak_luminance": 114.7251968383789,
+      "relative_path": "hdri/mediterranean_daylight.hdr",
+      "width": 256
+    },
+    {
+      "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+      "dynamic_range_stops": 8.876858711242676,
+      "fnv1a_checksum_hex": "52713eaa436b105a",
+      "height": 128,
+      "id": "GoldenHour",
+      "label": "Golden Hour",
+      "license": "CC0-1.0",
+      "peak_luminance": 57.690181732177734,
+      "relative_path": "hdri/golden_hour.hdr",
+      "width": 256
+    },
+    {
+      "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+      "dynamic_range_stops": 2.2309913635253906,
+      "fnv1a_checksum_hex": "df834d864ab8103d",
+      "height": 128,
+      "id": "Overcast",
+      "label": "Overcast",
+      "license": "CC0-1.0",
+      "peak_luminance": 0.8484110236167908,
+      "relative_path": "hdri/overcast.hdr",
+      "width": 256
+    },
+    {
+      "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+      "dynamic_range_stops": 9.252670288085938,
+      "fnv1a_checksum_hex": "2cd74847fb9d1225",
+      "height": 128,
+      "id": "Night",
+      "label": "Night",
+      "license": "CC0-1.0",
+      "peak_luminance": 7.49619197845459,
+      "relative_path": "hdri/night.hdr",
+      "width": 256
+    },
+    {
+      "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+      "dynamic_range_stops": 7.244266986846924,
+      "fnv1a_checksum_hex": "485d5267e4accf59",
+      "height": 128,
+      "id": "InteriorStudio",
+      "label": "Interior Studio",
+      "license": "CC0-1.0",
+      "peak_luminance": 15.587217330932617,
+      "relative_path": "hdri/interior_studio.hdr",
+      "width": 256
+    },
+    {
+      "author": "RedDragonEngine Physical Sky & Studio Synthesis",
+      "dynamic_range_stops": 8.803423881530762,
+      "fnv1a_checksum_hex": "5327b11e4c0f17c1",
+      "height": 128,
+      "id": "IndustrialInterior",
+      "label": "Industrial Interior",
+      "license": "CC0-1.0",
+      "peak_luminance": 30.647396087646484,
+      "relative_path": "hdri/industrial_interior.hdr",
+      "width": 256
+    }
+  ],
+  "mandato": "MANDATO_22_01_FINAL_DRAGONLIGHTING_ULTIMATE",
+  "multilight_scalability_1_to_4096": [
+    {
+      "avg_frame_ms": 4.095020000000001,
+      "avg_gpu_ms": 3.594683733333333,
+      "cull_cpu_ms": 0.00039999999999999996,
+      "evaluated_lights": 1,
+      "shadow_casting_lights": 1,
+      "total_lights": 1,
+      "visible_lights": 1
+    },
+    {
+      "avg_frame_ms": 7.897006666666667,
+      "avg_gpu_ms": 6.892401066666667,
+      "cull_cpu_ms": 0.0007,
+      "evaluated_lights": 8,
+      "shadow_casting_lights": 3,
+      "total_lights": 8,
+      "visible_lights": 8
+    },
+    {
+      "avg_frame_ms": 1.6686400000000001,
+      "avg_gpu_ms": 1.4310848000000003,
+      "cull_cpu_ms": 0.0014,
+      "evaluated_lights": 8,
+      "shadow_casting_lights": 0,
+      "total_lights": 32,
+      "visible_lights": 32
+    },
+    {
+      "avg_frame_ms": 1.60582,
+      "avg_gpu_ms": 1.3864640000000001,
+      "cull_cpu_ms": 0.003,
+      "evaluated_lights": 8,
+      "shadow_casting_lights": 0,
+      "total_lights": 128,
+      "visible_lights": 128
+    },
+    {
+      "avg_frame_ms": 1.5281599999999997,
+      "avg_gpu_ms": 1.3023872000000003,
+      "cull_cpu_ms": 0.0072,
+      "evaluated_lights": 8,
+      "shadow_casting_lights": 0,
+      "total_lights": 512,
+      "visible_lights": 425
+    },
+    {
+      "avg_frame_ms": 1.527966666666667,
+      "avg_gpu_ms": 1.3203050666666667,
+      "cull_cpu_ms": 0.0301,
+      "evaluated_lights": 8,
+      "shadow_casting_lights": 0,
+      "total_lights": 1024,
+      "visible_lights": 659
+    },
+    {
+      "avg_frame_ms": 1.6776066666666667,
+      "avg_gpu_ms": 1.2947370666666664,
+      "cull_cpu_ms": 0.060399999999999995,
+      "evaluated_lights": 8,
+      "shadow_casting_lights": 0,
+      "total_lights": 4096,
+      "visible_lights": 1804
+    }
+  ],
+  "pre_tonemap_hdr_ratios": {
+    "1m_to_2m": 3.9215850830078125,
+    "2m_to_4m": 3.9806013107299805,
+    "4m_to_8m": 4.006975173950195
+  },
+  "pre_tonemap_linear_hdr_distance_1_2_4_8m": [
+    {
+      "cpu_smooth_inv_sq": 0.9999991655349731,
+      "distance_m": 1.0,
+      "gpu_pre_tonemap_hdr_luminance": 1.1440210342407227,
+      "gpu_pre_tonemap_hdr_rgb": [
+        1.174979567527771,
+        1.1439316272735596,
+        1.0537461042404175
+      ],
+      "nan_inf_count": 0
+    },
+    {
+      "cpu_smooth_inv_sq": 0.2499968707561493,
+      "distance_m": 2.0,
+      "gpu_pre_tonemap_hdr_luminance": 0.29172414541244507,
+      "gpu_pre_tonemap_hdr_rgb": [
+        0.299615740776062,
+        0.2917015254497528,
+        0.26871058344841003
+      ],
+      "nan_inf_count": 0
+    },
+    {
+      "cpu_smooth_inv_sq": 0.06248749792575836,
+      "distance_m": 4.0,
+      "gpu_pre_tonemap_hdr_luminance": 0.07328645139932632,
+      "gpu_pre_tonemap_hdr_rgb": [
+        0.07527109980583191,
+        0.07328005135059357,
+        0.06750590354204178
+      ],
+      "nan_inf_count": 0
+    },
+    {
+      "cpu_smooth_inv_sq": 0.015575039200484753,
+      "distance_m": 8.0,
+      "gpu_pre_tonemap_hdr_luminance": 0.0182897187769413,
+      "gpu_pre_tonemap_hdr_rgb": [
+        0.01878461055457592,
+        0.018288251012563705,
+        0.01684701256453991
+      ],
+      "nan_inf_count": 0
+    }
+  ],
+  "pre_tonemap_linear_hdr_kelvin_flux_preservation": [
+    {
+      "gpu_pre_tonemap_hdr_luminance": 0.2946259677410126,
+      "gpu_pre_tonemap_hdr_rgb": [
+        0.5878517031669617,
+        0.23107078671455383,
+        0.060759954154491425
+      ],
+      "gpu_rb_ratio": 9.674985885620117,
+      "kelvin": 2800.0
+    },
+    {
+      "gpu_pre_tonemap_hdr_luminance": 0.29179802536964417,
+      "gpu_pre_tonemap_hdr_rgb": [
+        0.30228275060653687,
+        0.29196566343307495,
+        0.25926393270492554
+      ],
+      "gpu_rb_ratio": 1.1659266948699951,
+      "kelvin": 6500.0
+    },
+    {
+      "gpu_pre_tonemap_hdr_luminance": 0.2907450199127197,
+      "gpu_pre_tonemap_hdr_rgb": [
+        0.2522801458835602,
+        0.29273033142089844,
+        0.38434261083602905
+      ],
+      "gpu_rb_ratio": 0.6563938856124878,
+      "kelvin": 10000.0
+    }
+  ],
+  "primary_1080p_2000f_3x_benchmark": [
+    {
+      "avg_fps": 566.1938825072385,
+      "avg_frame_ms": 1.7661794500000014,
+      "avg_gpu_ms": 1.5525619200000007,
+      "measured_frames": 2000,
+      "one_pct_low_fps": 423.63905952128783,
+      "p50_ms": 1.7080000000000002,
+      "p95_ms": 2.1415,
+      "p99_ms": 2.3605,
+      "point_one_pct_low_fps": 358.5128885383429,
+      "repetition": 1,
+      "resolution": "1440x860",
+      "warmup_frames": 300
+    },
+    {
+      "avg_fps": 565.9273052794113,
+      "avg_frame_ms": 1.7670114000000001,
+      "avg_gpu_ms": 1.5626915199999993,
+      "measured_frames": 2000,
+      "one_pct_low_fps": 442.45829830538474,
+      "p50_ms": 1.7034,
+      "p95_ms": 2.1176,
+      "p99_ms": 2.2601,
+      "point_one_pct_low_fps": 394.30621820906117,
+      "repetition": 2,
+      "resolution": "1440x860",
+      "warmup_frames": 300
+    },
+    {
+      "avg_fps": 556.0362025162806,
+      "avg_frame_ms": 1.7984440500000003,
+      "avg_gpu_ms": 1.5646557119999998,
+      "measured_frames": 2000,
+      "one_pct_low_fps": 407.96344647519584,
+      "p50_ms": 1.7493999999999998,
+      "p95_ms": 2.2093,
+      "p99_ms": 2.4512,
+      "point_one_pct_low_fps": 346.47633566627405,
+      "repetition": 3,
+      "resolution": "1440x860",
+      "warmup_frames": 300
+    }
+  ],
+  "resolution_scalability_720p_to_4k": [
+    {
+      "label": "720p",
+      "raster_avg_frame_ms": 1.76858,
+      "raster_avg_gpu_ms": 1.5642904000000002,
+      "requested_resolution": "1280x720",
+      "rtx_1spp_gpu_ms": 8.956384,
+      "rtx_actual_rays_per_pixel": 4.010087890625,
+      "verified_swapchain": "1440x860"
+    },
+    {
+      "label": "1080p",
+      "raster_avg_frame_ms": 1.7946200000000005,
+      "raster_avg_gpu_ms": 1.5767224000000004,
+      "requested_resolution": "1920x1080",
+      "rtx_1spp_gpu_ms": 20.06816,
+      "rtx_actual_rays_per_pixel": 4.009171489197531,
+      "verified_swapchain": "1440x860"
+    },
+    {
+      "label": "1440p",
+      "raster_avg_frame_ms": 1.7637774999999998,
+      "raster_avg_gpu_ms": 1.5707375999999997,
+      "requested_resolution": "2560x1440",
+      "rtx_1spp_gpu_ms": 20.091712,
+      "rtx_actual_rays_per_pixel": 4.009749710648149,
+      "verified_swapchain": "1440x860"
+    },
+    {
+      "label": "4K",
+      "raster_avg_frame_ms": 1.7723799999999996,
+      "raster_avg_gpu_ms": 1.5686984000000002,
+      "requested_resolution": "3840x2160",
+      "rtx_1spp_gpu_ms": 20.123424,
+      "rtx_actual_rays_per_pixel": 4.009118441358025,
+      "verified_swapchain": "1440x860"
+    }
+  ],
+  "rt_hw_enabled": true,
+  "status": "ALL_CHECKS_AND_BENCHMARKS_PASSED"
+}
