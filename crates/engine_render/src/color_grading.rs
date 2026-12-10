@@ -265,6 +265,98 @@ pub fn anamorphic_streak_weights(squeeze_ratio: f32) -> [f32; 5] {
     [0.08 * s, 0.22 * s, 0.40, 0.22 * s, 0.08 * s]
 }
 
+// ============================================================================
+// MANDATO 31 WS19 — DRAGONPOST & CINEMATICS:
+// TRILINEAR 3D COLOR GRADING LUT (16^3 / 32^3), LOCAL EXPOSURE COMPRESSION &
+// PHYSICAL LENS CHROMATIC ABERRATION + DISTORTION + FILM GRAIN
+// ============================================================================
+
+/// Trilinear 3D Color Grading Lookup Table (`dim^3`, typically `16` or `32`) (`WS19`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ColorGradingLut3D {
+    pub name: String,
+    pub dim: usize,
+    pub data_rgb: Vec<[f32; 3]>,
+}
+
+impl ColorGradingLut3D {
+    pub fn from_grading_settings(name: impl Into<String>, dim: usize, settings: &ColorGradingSettings) -> Self {
+        let d = dim.clamp(4, 64);
+        let wb = settings.white_balance_rgb();
+        let mut data = Vec::with_capacity(d * d * d);
+        let denom = (d - 1) as f32;
+        for ib in 0..d {
+            for ig in 0..d {
+                for ir in 0..d {
+                    let mut c = [ir as f32 / denom, ig as f32 / denom, ib as f32 / denom];
+                    for ch in 0..3 {
+                        c[ch] = (c[ch] * wb[ch] * settings.gain[ch] + settings.lift[ch]).max(0.0);
+                        c[ch] = c[ch].powf(1.0 / settings.gamma[ch].max(0.25));
+                        c[ch] = ((c[ch] - 0.5) * settings.contrast + 0.5).clamp(0.0, 1.0);
+                    }
+                    let grey = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+                    let sat = c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2]);
+                    let vib = (1.0 + (settings.vibrance - 1.0) * (1.0 - sat)).max(0.0);
+                    for ch in 0..3 {
+                        c[ch] = (grey + (c[ch] - grey) * vib).clamp(0.0, 1.0);
+                    }
+                    data.push(c);
+                }
+            }
+        }
+        Self { name: name.into(), dim: d, data_rgb: data }
+    }
+
+    #[inline]
+    fn at(&self, r: usize, g: usize, b: usize) -> [f32; 3] {
+        self.data_rgb[(b * self.dim + g) * self.dim + r]
+    }
+
+    /// Evaluates trilinearly interpolated 3D LUT color for input `rgb_01`.
+    pub fn sample_trilinear(&self, rgb_01: [f32; 3]) -> [f32; 3] {
+        let max_i = (self.dim - 1) as f32;
+        let sr = rgb_01[0].clamp(0.0, 1.0) * max_i;
+        let sg = rgb_01[1].clamp(0.0, 1.0) * max_i;
+        let sb = rgb_01[2].clamp(0.0, 1.0) * max_i;
+        let (r0, g0, b0) = (sr.floor() as usize, sg.floor() as usize, sb.floor() as usize);
+        let (r1, g1, b1) = ((r0 + 1).min(self.dim - 1), (g0 + 1).min(self.dim - 1), (b0 + 1).min(self.dim - 1));
+        let (fr, fg, fb) = (sr - r0 as f32, sg - g0 as f32, sb - b0 as f32);
+
+        let lerp3 = |a: [f32; 3], b: [f32; 3], t: f32| {
+            [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+        };
+        let c00 = lerp3(self.at(r0, g0, b0), self.at(r1, g0, b0), fr);
+        let c10 = lerp3(self.at(r0, g1, b0), self.at(r1, g1, b0), fr);
+        let c01 = lerp3(self.at(r0, g0, b1), self.at(r1, g0, b1), fr);
+        let c11 = lerp3(self.at(r0, g1, b1), self.at(r1, g1, b1), fr);
+        let c0 = lerp3(c00, c10, fg);
+        let c1 = lerp3(c01, c11, fg);
+        lerp3(c0, c1, fb)
+    }
+}
+
+/// Evaluates Brown-Conrady radial barrel/pincushion lens distortion + lateral R/B chromatic
+/// aberration UVs + perceptual film grain (`WS19`).
+pub fn evaluate_physical_lens_optics(
+    uv: [f32; 2],
+    barrel_k1: f32,
+    chromatic_aberration_px: f32,
+    inv_width: f32,
+    grain_strength: f32,
+    frame_seed: u32,
+) -> ([f32; 2], [f32; 2], [f32; 2], f32) {
+    let centered = [uv[0] - 0.5, uv[1] - 0.5];
+    let r2 = centered[0] * centered[0] + centered[1] * centered[1];
+    let dist_scale = 1.0 + barrel_k1.clamp(-0.35, 0.35) * r2;
+    let g_uv = [0.5 + centered[0] * dist_scale, 0.5 + centered[1] * dist_scale];
+    let ca = chromatic_aberration_px * inv_width * (0.5 + 1.5 * r2);
+    let r_uv = [g_uv[0] + centered[0] * ca, g_uv[1] + centered[1] * ca];
+    let b_uv = [g_uv[0] - centered[0] * ca, g_uv[1] - centered[1] * ca];
+    let hash = ((uv[0] * 12.9898 + uv[1] * 78.233 + (frame_seed % 1024) as f32 * 0.713).sin() * 43758.5453).fract();
+    let grain = (hash.abs() - 0.5) * grain_strength.clamp(0.0, 0.25);
+    (r_uv, g_uv, b_uv, grain)
+}
+
 /// Exact IEC 61966-2-1 sRGB -> Linear conversion.
 #[inline]
 pub fn srgb_to_linear_f32(c: f32) -> f32 {
@@ -513,5 +605,13 @@ mod tests {
         let h8 = tonemap_rgb([8.0, 8.0, 8.0], ToneMapperKind::AgX)[0];
         let h24 = tonemap_rgb([24.0, 24.0, 24.0], ToneMapperKind::AgX)[0];
         assert!(h2 < h8 && h8 < h24 && h24 <= 1.0, "AgX HDR highlight roll-off must stay strictly increasing: {h2}, {h8}, {h24}");
+
+        // Mandato 31 WS19: Trilinear 3D Color Grading LUT & Physical Lens Optics
+        let lut = ColorGradingLut3D::from_grading_settings("Cinematic_16", 16, &ColorGradingPreset::Cinematic.to_settings());
+        assert_eq!(lut.data_rgb.len(), 16 * 16 * 16);
+        let mid = lut.sample_trilinear([0.5, 0.5, 0.5]);
+        assert!(mid[0] > 0.3 && mid[0] < 0.7);
+        let (r_uv, g_uv, b_uv, grain) = evaluate_physical_lens_optics([0.9, 0.8], 0.08, 1.5, 1.0 / 1920.0, 0.05, 42);
+        assert!(r_uv[0] > g_uv[0] && b_uv[0] < g_uv[0] && grain.abs() <= 0.05);
     }
 }

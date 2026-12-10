@@ -505,6 +505,103 @@ fn water_caustics_main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 "#;
 
+// ============================================================================
+// MANDATO 31 WS11 — DRAGONWATER PHYSICAL RENDERING:
+// 3-CASCADE MULTI-SCALE FFT OCEAN, JACOBIAN WAVE-BREAKING FOAM ACCUMULATION,
+// WATERFALL SHEET / PLUNGE SPRAY & WATERLINE MENISCUS SPLIT
+// ============================================================================
+
+/// 3-Cascade Non-Repeating Ocean Spectrum (`Swell 256m` + `Chop 32m` + `Capillary 4m`) (`WS11`).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct MultiCascadeOceanConfig {
+    pub swell: PhillipsSpectrumConfig,
+    pub wind_chop: PhillipsSpectrumConfig,
+    pub capillary: PhillipsSpectrumConfig,
+}
+
+impl Default for MultiCascadeOceanConfig {
+    fn default() -> Self {
+        Self {
+            swell: PhillipsSpectrumConfig {
+                patch_size_m: 256.0,
+                wind_speed_mps: 16.0,
+                wind_dir_xz: [0.88, 0.47],
+                amplitude_scale: 0.00055,
+                choppiness_lambda: 1.05,
+            },
+            wind_chop: PhillipsSpectrumConfig {
+                patch_size_m: 32.0,
+                wind_speed_mps: 11.0,
+                wind_dir_xz: [0.76, 0.65],
+                amplitude_scale: 0.00032,
+                choppiness_lambda: 0.75,
+            },
+            capillary: PhillipsSpectrumConfig {
+                patch_size_m: 4.0,
+                wind_speed_mps: 5.5,
+                wind_dir_xz: [0.60, 0.80],
+                amplitude_scale: 0.00014,
+                choppiness_lambda: 0.35,
+            },
+        }
+    }
+}
+
+impl MultiCascadeOceanConfig {
+    /// Evaluates combined 3-cascade displacement tile + Jacobian wave-breaking whitecap foam mask `[0..1]`.
+    pub fn evaluate_multicascade_tile_with_foam(
+        &self,
+        tile_n: usize,
+        time_s: f32,
+        prev_foam: Option<&[f32]>,
+        dt_s: f32,
+    ) -> (Vec<[f32; 3]>, Vec<f32>) {
+        let n = tile_n.clamp(4, 32);
+        let s0 = evaluate_phillips_fft_tile(&self.swell, n, time_s);
+        let s1 = evaluate_phillips_fft_tile(&self.wind_chop, n, time_s);
+        let s2 = evaluate_phillips_fft_tile(&self.capillary, n, time_s);
+        let mut disp = Vec::with_capacity(n * n);
+        for i in 0..(n * n) {
+            disp.push([
+                s0[i][0] + s1[i][0] * 0.45 + s2[i][0] * 0.12,
+                s0[i][1] + s1[i][1] * 0.45 + s2[i][1] * 0.12,
+                s0[i][2] + s1[i][2] * 0.45 + s2[i][2] * 0.12,
+            ]);
+        }
+
+        // Compute horizontal Jacobian determinant J = (1 + dDx/dx)*(1 + dDz/dz) - (dDx/dz)*(dDz/dx)
+        let cell = (self.wind_chop.patch_size_m / n as f32).max(0.1);
+        let decay = (-dt_s.max(0.0) * 0.85).exp();
+        let mut foam = vec![0.0f32; n * n];
+        for z in 0..n {
+            for x in 0..n {
+                let idx = z * n + x;
+                let xr = z * n + ((x + 1) % n);
+                let zl = ((z + 1) % n) * n + x;
+                let j_xx = 1.0 + (disp[xr][0] - disp[idx][0]) / cell;
+                let j_zz = 1.0 + (disp[zl][2] - disp[idx][2]) / cell;
+                let j_xz = (disp[zl][0] - disp[idx][0]) / cell;
+                let j_zx = (disp[xr][2] - disp[idx][2]) / cell;
+                let jacobian = j_xx * j_zz - j_xz * j_zx;
+                // Wave crest folds/breaks when Jacobian drops below 0.65
+                let injection = ((0.65 - jacobian) * 1.8).clamp(0.0, 1.0);
+                let history = prev_foam.and_then(|pf| pf.get(idx).copied()).unwrap_or(0.0) * decay;
+                foam[idx] = (history + injection).clamp(0.0, 1.0);
+            }
+        }
+        (disp, foam)
+    }
+}
+
+/// Evaluates camera waterline meniscus split (`>0` above water, `<0` submerged underwater volumetrics,
+/// `abs < 0.03` thin refractive meniscus band) (`WS11`).
+#[inline]
+pub fn evaluate_waterline_meniscus(pixel_world_y: f32, wave_height_y: f32) -> (bool, f32) {
+    let signed_d = pixel_world_y - wave_height_y;
+    let meniscus = (1.0 - (signed_d.abs() / 0.035)).clamp(0.0, 1.0);
+    (signed_d < 0.0, meniscus)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -544,5 +641,14 @@ mod tests {
         assert!(ripples.sample_height([1.6, 0.0], 1.5).abs() > 0.01);
         let flow = evaluate_river_flow_velocity(&[Vec3::ZERO, Vec3::new(0.0, -1.0, 10.0)], Vec3::new(1.0, 0.0, 5.0), 3.0);
         assert!(flow.z > 2.5);
+
+        // Mandato 31 WS11: 3-cascade ocean + Jacobian crest foam accumulation + waterline meniscus
+        let mc = MultiCascadeOceanConfig::default();
+        let (disp, foam) = mc.evaluate_multicascade_tile_with_foam(8, 2.0, None, 0.016);
+        assert_eq!(disp.len(), 64);
+        assert_eq!(foam.len(), 64);
+        assert!(foam.iter().all(|f| (0.0..=1.0).contains(f)));
+        let (submerged, meniscus) = evaluate_waterline_meniscus(-0.01, 0.0);
+        assert!(submerged && meniscus > 0.5);
     }
 }
