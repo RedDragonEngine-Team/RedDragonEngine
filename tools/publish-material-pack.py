@@ -45,11 +45,16 @@ def publish(folder):
         deps = []
         for suffix, (role, encoding) in MAP_ROLES.items():
             tex_id = f"rde.official.texture.{name}_{suffix}"
+            if suffix == "basecolor" and spec.get("blend_mode") == "Masked":
+                encoding += f"; alpha coverage cutoff {spec.get('alpha_cutoff', 0.5)}"
+            elif suffix == "basecolor" and spec.get("blend_mode") == "Translucent":
+                encoding += "; alpha stores opacity"
             entries.append(entry(tex_id, "texture", f"{title} / {role}", encoding,
                                  folder / f"{stem}_{suffix}.png", [stem, suffix, "pbr"]))
             deps.append({"asset_id": tex_id, "min_version": None, "optional": False})
         entries.append(entry(f"rde.official.material.{name}", "material", title,
-                             f"{spec['surface']} PBR material with base color, normal and metallic/roughness maps",
+                             f"{spec['surface']} PBR material ({spec.get('shading_model', 'DefaultLit')}, "
+                             f"{spec.get('blend_mode', 'Opaque')}) with base color, normal and metallic/roughness maps",
                              source, [stem, spec["surface"].lower(), "pbr"], deps))
 
     output = {"schema_version": 1, "provider_name": folder.name, "entries": entries}

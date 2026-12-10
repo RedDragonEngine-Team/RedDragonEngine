@@ -1,6 +1,6 @@
 //! Discover engine-supplied PBR materials and bind their authored texture maps.
 
-use crate::material::{Material, MaterialLibrary, PhysicalSurfaceType};
+use crate::material::{Material, MaterialBlendMode, MaterialLibrary, MaterialShadingModel, PhysicalSurfaceType};
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,13 @@ struct Pack {
 struct PackMaterial {
     id: String,
     surface: PhysicalSurfaceType,
+    #[serde(default)]
+    shading_model: MaterialShadingModel,
+    #[serde(default)]
+    blend_mode: MaterialBlendMode,
+    alpha_cutoff: Option<f32>,
+    #[serde(default)]
+    double_sided: bool,
 }
 
 pub fn engine_pack_dir() -> Option<PathBuf> {
@@ -56,7 +63,13 @@ pub fn load_pack(dir: &Path) -> Result<Vec<Material>> {
         let mut material = Material::preset(format!("{}_{}", pack.namespace, spec.id), spec.surface);
         material.base_color = [1.0; 4];
         material.opacity = 1.0;
-        material.blend_mode = crate::material::MaterialBlendMode::Opaque;
+        material.shading_model = spec.shading_model;
+        material.blend_mode = spec.blend_mode;
+        material.double_sided = spec.double_sided;
+        if let Some(cutoff) = spec.alpha_cutoff {
+            ensure!((0.0..=1.0).contains(&cutoff), "invalid alpha cutoff for {}", spec.id);
+            material.alpha_cutoff = cutoff;
+        }
         material.linear_color_factors = true;
         material.metallic = 1.0;
         material.roughness = 1.0;

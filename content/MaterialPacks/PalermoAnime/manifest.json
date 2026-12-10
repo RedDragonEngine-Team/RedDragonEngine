@@ -99,7 +99,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Asphalt",
-      "short_description": "Asphalt PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Asphalt PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -112,8 +112,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -231,7 +231,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Paving",
-      "short_description": "Stone PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Stone PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -244,8 +244,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -363,7 +363,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Plaster",
-      "short_description": "Concrete PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Concrete PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -376,8 +376,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -495,7 +495,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Limestone",
-      "short_description": "Stone PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Stone PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -508,8 +508,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -627,7 +627,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Window",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -640,8 +640,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -759,7 +759,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Balcony",
-      "short_description": "Iron PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Iron PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -772,8 +772,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -891,7 +891,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Shop Sign",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -904,8 +904,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -1023,7 +1023,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Bench Wood",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -1036,8 +1036,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -1155,7 +1155,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Ceramic Maiolica",
-      "short_description": "Ceramic PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Ceramic PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -1168,8 +1168,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -1287,7 +1287,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Clay Coppi",
-      "short_description": "Brick PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Brick PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -1300,8 +1300,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -1419,7 +1419,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Door Apartment",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -1432,8 +1432,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -1551,7 +1551,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Door Glass",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -1564,8 +1564,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -1683,7 +1683,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Door Green",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -1696,8 +1696,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -1815,7 +1815,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Door Walnut",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -1828,8 +1828,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -1947,7 +1947,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Entrance Atlas",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -1960,8 +1960,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -2079,7 +2079,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Facade Brick",
-      "short_description": "Brick PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Brick PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -2092,8 +2092,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -2211,7 +2211,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Facade Concrete",
-      "short_description": "Concrete PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Concrete PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -2224,8 +2224,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -2343,7 +2343,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Facade Cream",
-      "short_description": "Concrete PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Concrete PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -2356,8 +2356,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -2475,7 +2475,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Facade Limestone",
-      "short_description": "Stone PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Stone PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -2488,8 +2488,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -2607,7 +2607,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Facade Ochre",
-      "short_description": "Concrete PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Concrete PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -2620,8 +2620,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -2739,7 +2739,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Facade Rose",
-      "short_description": "Concrete PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Concrete PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -2752,8 +2752,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -2871,7 +2871,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Facade Sage",
-      "short_description": "Concrete PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Concrete PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -2884,8 +2884,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -3003,7 +3003,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Facade Travertine",
-      "short_description": "Stone PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Stone PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -3016,8 +3016,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -3135,7 +3135,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Gate Garage",
-      "short_description": "Iron PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Iron PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -3148,8 +3148,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -3267,7 +3267,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Gate Iron",
-      "short_description": "Iron PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Iron PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -3280,8 +3280,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -3399,7 +3399,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Metal Iron",
-      "short_description": "Iron PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Iron PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -3412,8 +3412,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -3531,7 +3531,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Metal Zinc",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -3544,8 +3544,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -3663,7 +3663,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Portal Carriage",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -3676,8 +3676,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -3795,7 +3795,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Portal Palazzo",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -3808,8 +3808,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -3927,7 +3927,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Road Basalt",
-      "short_description": "Stone PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Stone PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -3940,8 +3940,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -4059,7 +4059,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Road Crossing",
-      "short_description": "Asphalt PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Asphalt PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -4072,8 +4072,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -4191,7 +4191,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Road Lane",
-      "short_description": "Asphalt PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Asphalt PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -4204,8 +4204,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -4323,7 +4323,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Road Patched",
-      "short_description": "Asphalt PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Asphalt PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -4336,8 +4336,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -4455,7 +4455,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Shutter Atlas",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -4468,8 +4468,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -4587,7 +4587,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Shutter Graffiti",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -4600,8 +4600,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -4719,7 +4719,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Shutter Ochre",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -4732,8 +4732,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -4851,7 +4851,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Shutter Sage",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -4864,8 +4864,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -4983,7 +4983,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Shutter Steel",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -4996,8 +4996,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -5115,7 +5115,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sidewalk Concrete",
-      "short_description": "Concrete PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Concrete PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -5128,8 +5128,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -5247,7 +5247,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sidewalk Curb",
-      "short_description": "Stone PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Stone PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -5260,8 +5260,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -5379,7 +5379,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sidewalk Drain",
-      "short_description": "Iron PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Iron PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -5392,8 +5392,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -5511,7 +5511,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sidewalk Tactile",
-      "short_description": "Concrete PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Concrete PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -5524,8 +5524,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -5643,7 +5643,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Abbigliamento",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -5656,8 +5656,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -5775,7 +5775,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Atlas",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -5788,8 +5788,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -5907,7 +5907,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Autofficina",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -5920,8 +5920,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -6039,7 +6039,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Banca",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -6052,8 +6052,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -6171,7 +6171,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Bar",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -6184,8 +6184,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -6303,7 +6303,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Caf",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -6316,8 +6316,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -6435,7 +6435,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Farmacia",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -6448,8 +6448,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -6567,7 +6567,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Ferramenta",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -6580,8 +6580,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -6699,7 +6699,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Libreria",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -6712,8 +6712,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -6831,7 +6831,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Musica",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -6844,8 +6844,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -6963,7 +6963,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Ortofrutta",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -6976,8 +6976,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -7095,7 +7095,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Palestra",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -7108,8 +7108,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -7227,7 +7227,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Panificio",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -7240,8 +7240,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -7359,7 +7359,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Parrucchiere",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -7372,8 +7372,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -7491,7 +7491,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Posta",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -7504,8 +7504,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -7623,7 +7623,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Ristorante",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -7636,8 +7636,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -7755,7 +7755,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Servizi",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -7768,8 +7768,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -7887,7 +7887,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Supermercato",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -7900,8 +7900,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -8019,7 +8019,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Tabaccheria",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -8032,8 +8032,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -8151,7 +8151,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Sign Uffici",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -8164,8 +8164,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -8283,7 +8283,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Stone Billiemi",
-      "short_description": "Marble PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Marble PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -8296,8 +8296,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -8415,7 +8415,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Stone Graniglia",
-      "short_description": "Stone PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Stone PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -8428,8 +8428,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -8547,7 +8547,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Storefront Atlas",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -8560,8 +8560,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -8679,7 +8679,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Storefront Fashion",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -8692,8 +8692,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -8811,7 +8811,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Storefront Food",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -8824,8 +8824,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -8943,7 +8943,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Storefront Retail",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -8956,8 +8956,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -9075,7 +9075,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Storefront Workshop",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -9088,8 +9088,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -9207,7 +9207,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Timber Persiana",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -9220,8 +9220,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -9339,7 +9339,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Timber Walnut",
-      "short_description": "Wood PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Wood PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -9352,8 +9352,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -9471,7 +9471,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Window Aluminium",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -9484,8 +9484,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -9603,7 +9603,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Window Blue",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -9616,8 +9616,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -9735,7 +9735,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Window Sage",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -9748,8 +9748,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -9867,7 +9867,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Window Walnut",
-      "short_description": "Glass PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Glass PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -9880,8 +9880,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -9999,7 +9999,7 @@
         "patch": 0
       },
       "title": "PalermoAnime / Traffic Signs",
-      "short_description": "Metal PBR material with base color, normal and metallic/roughness maps",
+      "short_description": "Metal PBR material (DefaultLit, Opaque) with base color, normal and metallic/roughness maps",
       "category": "Materials",
       "subcategory": "PalermoAnime",
       "tags": [
@@ -10012,8 +10012,8 @@
       "author": "RedDragonEngine",
       "license": "NOASSERTION",
       "provenance": "content/MaterialPacks/PalermoAnime",
-      "size_bytes": 5142,
-      "content_hash": "d18d1ca50830c1b6ab6f636d970bf44ebf1487a2cdbf6b23eedfd8cc86652791",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
       "payload_path": "materials.json",
       "dependencies": [
         {
@@ -10033,6 +10033,930 @@
         }
       ],
       "thumbnail": "traffic_signs_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_pelle_basecolor",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Pelle / Base Color",
+      "short_description": "sRGB color",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_pelle",
+        "basecolor",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 5034940,
+      "content_hash": "d617d5c932fc192b11dcc22cc4534028688f8844da96a9ad5c2526cb83f7707b",
+      "payload_path": "eroe_pelle_basecolor.png",
+      "dependencies": [],
+      "thumbnail": "eroe_pelle_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_pelle_normal",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Pelle / Normal",
+      "short_description": "Linear tangent-space XYZ normal",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_pelle",
+        "normal",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 2302462,
+      "content_hash": "3de1c65cf8ad34f05668af200e6bd25ddf7763f004d8d581e3d361100ed592bd",
+      "payload_path": "eroe_pelle_normal.png",
+      "dependencies": [],
+      "thumbnail": "eroe_pelle_normal.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_pelle_mr",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Pelle / Metallic Roughness",
+      "short_description": "Linear packed map: G roughness, B metallic",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_pelle",
+        "mr",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 706090,
+      "content_hash": "188a04481c626e34b8c1a21a1fa511cce6adb6b9e615b61814320a4078f773a6",
+      "payload_path": "eroe_pelle_mr.png",
+      "dependencies": [],
+      "thumbnail": "eroe_pelle_mr.png"
+    },
+    {
+      "id": "rde.official.material.palermo_anime_eroe_pelle",
+      "content_type": "material",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Pelle",
+      "short_description": "Flesh PBR material (StylizedAnime, Opaque) with base color, normal and metallic/roughness maps",
+      "category": "Materials",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_pelle",
+        "flesh",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
+      "payload_path": "materials.json",
+      "dependencies": [
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_pelle_basecolor",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_pelle_normal",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_pelle_mr",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "thumbnail": "eroe_pelle_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_iridi_basecolor",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Iridi / Base Color",
+      "short_description": "sRGB color",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_iridi",
+        "basecolor",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 1427576,
+      "content_hash": "266f604da3f05bebc82308c1ec89d6d186a307456c3008301bdbe5cc3af6edc7",
+      "payload_path": "eroe_iridi_basecolor.png",
+      "dependencies": [],
+      "thumbnail": "eroe_iridi_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_iridi_normal",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Iridi / Normal",
+      "short_description": "Linear tangent-space XYZ normal",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_iridi",
+        "normal",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 389567,
+      "content_hash": "dfedbbef3dcf0a524d3874f3b403b421eba81ca99fce316fad5b7ff0313a748d",
+      "payload_path": "eroe_iridi_normal.png",
+      "dependencies": [],
+      "thumbnail": "eroe_iridi_normal.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_iridi_mr",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Iridi / Metallic Roughness",
+      "short_description": "Linear packed map: G roughness, B metallic",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_iridi",
+        "mr",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 126362,
+      "content_hash": "b470de40b258787fb75223b28ec509f5effac65b1387094e69cf3256eaacbcb2",
+      "payload_path": "eroe_iridi_mr.png",
+      "dependencies": [],
+      "thumbnail": "eroe_iridi_mr.png"
+    },
+    {
+      "id": "rde.official.material.palermo_anime_eroe_iridi",
+      "content_type": "material",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Iridi",
+      "short_description": "Glass PBR material (StylizedAnime, Opaque) with base color, normal and metallic/roughness maps",
+      "category": "Materials",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_iridi",
+        "glass",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
+      "payload_path": "materials.json",
+      "dependencies": [
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_iridi_basecolor",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_iridi_normal",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_iridi_mr",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "thumbnail": "eroe_iridi_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_ciglia_basecolor",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Ciglia / Base Color",
+      "short_description": "sRGB color; alpha coverage cutoff 0.28",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_ciglia",
+        "basecolor",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 17185,
+      "content_hash": "844c0751b888e817b9c6d170512f2159585155804beaa8e4a974b17c171dcb86",
+      "payload_path": "eroe_ciglia_basecolor.png",
+      "dependencies": [],
+      "thumbnail": "eroe_ciglia_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_ciglia_normal",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Ciglia / Normal",
+      "short_description": "Linear tangent-space XYZ normal",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_ciglia",
+        "normal",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 265152,
+      "content_hash": "291b6e77f451140472b68786ce296e67052ed02aa74d977ef8c4cc1a6f54900e",
+      "payload_path": "eroe_ciglia_normal.png",
+      "dependencies": [],
+      "thumbnail": "eroe_ciglia_normal.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_ciglia_mr",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Ciglia / Metallic Roughness",
+      "short_description": "Linear packed map: G roughness, B metallic",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_ciglia",
+        "mr",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 162214,
+      "content_hash": "876205531a8d4880166322443e1c3acf579c140cdc73fe6cdaca9095329edaa0",
+      "payload_path": "eroe_ciglia_mr.png",
+      "dependencies": [],
+      "thumbnail": "eroe_ciglia_mr.png"
+    },
+    {
+      "id": "rde.official.material.palermo_anime_eroe_ciglia",
+      "content_type": "material",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Ciglia",
+      "short_description": "Fabric PBR material (StylizedAnime, Masked) with base color, normal and metallic/roughness maps",
+      "category": "Materials",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_ciglia",
+        "fabric",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
+      "payload_path": "materials.json",
+      "dependencies": [
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_ciglia_basecolor",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_ciglia_normal",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_ciglia_mr",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "thumbnail": "eroe_ciglia_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_capelli_basecolor",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Capelli / Base Color",
+      "short_description": "sRGB color; alpha coverage cutoff 0.36",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_capelli",
+        "basecolor",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 1442512,
+      "content_hash": "ef839eaa61e2e613c05cced082f451020167ae9000d2a5e00c1386d413110f6d",
+      "payload_path": "eroe_capelli_basecolor.png",
+      "dependencies": [],
+      "thumbnail": "eroe_capelli_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_capelli_normal",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Capelli / Normal",
+      "short_description": "Linear tangent-space XYZ normal",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_capelli",
+        "normal",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 564845,
+      "content_hash": "7f664a47ff1484bd68f39a0b9324e1632f49e49bb9d0084f0da3a296094ccfe3",
+      "payload_path": "eroe_capelli_normal.png",
+      "dependencies": [],
+      "thumbnail": "eroe_capelli_normal.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_capelli_mr",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Capelli / Metallic Roughness",
+      "short_description": "Linear packed map: G roughness, B metallic",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_capelli",
+        "mr",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 313790,
+      "content_hash": "8c189d5febfe01da1406d97af756c5959f263ed15938a4eb6e63fa870547e089",
+      "payload_path": "eroe_capelli_mr.png",
+      "dependencies": [],
+      "thumbnail": "eroe_capelli_mr.png"
+    },
+    {
+      "id": "rde.official.material.palermo_anime_eroe_capelli",
+      "content_type": "material",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Capelli",
+      "short_description": "Fabric PBR material (StylizedAnime, Masked) with base color, normal and metallic/roughness maps",
+      "category": "Materials",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_capelli",
+        "fabric",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
+      "payload_path": "materials.json",
+      "dependencies": [
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_capelli_basecolor",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_capelli_normal",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_capelli_mr",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "thumbnail": "eroe_capelli_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_maglia_basecolor",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Maglia / Base Color",
+      "short_description": "sRGB color",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_maglia",
+        "basecolor",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 635124,
+      "content_hash": "f860cba0f422c7aa40ce42be6a0c622bd3c0d581ea160d43be0791a1aa1d838a",
+      "payload_path": "eroe_maglia_basecolor.png",
+      "dependencies": [],
+      "thumbnail": "eroe_maglia_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_maglia_normal",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Maglia / Normal",
+      "short_description": "Linear tangent-space XYZ normal",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_maglia",
+        "normal",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 1080891,
+      "content_hash": "cbf8e10812475ff5612dfd066efbcf91b1d9bf7af336a4c88a0674ae66fa412d",
+      "payload_path": "eroe_maglia_normal.png",
+      "dependencies": [],
+      "thumbnail": "eroe_maglia_normal.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_maglia_mr",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Maglia / Metallic Roughness",
+      "short_description": "Linear packed map: G roughness, B metallic",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_maglia",
+        "mr",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 169137,
+      "content_hash": "4a2131da9ea922400f8ea984d9e750cab285c36c5388aaf21af36d40b68e618e",
+      "payload_path": "eroe_maglia_mr.png",
+      "dependencies": [],
+      "thumbnail": "eroe_maglia_mr.png"
+    },
+    {
+      "id": "rde.official.material.palermo_anime_eroe_maglia",
+      "content_type": "material",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Maglia",
+      "short_description": "Fabric PBR material (StylizedAnime, Opaque) with base color, normal and metallic/roughness maps",
+      "category": "Materials",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_maglia",
+        "fabric",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
+      "payload_path": "materials.json",
+      "dependencies": [
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_maglia_basecolor",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_maglia_normal",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_maglia_mr",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "thumbnail": "eroe_maglia_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_pantaloni_basecolor",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Pantaloni / Base Color",
+      "short_description": "sRGB color",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_pantaloni",
+        "basecolor",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 574760,
+      "content_hash": "dc48069153733e6bee00cdd8e93467293c56d117c94311361898237295c2ea8f",
+      "payload_path": "eroe_pantaloni_basecolor.png",
+      "dependencies": [],
+      "thumbnail": "eroe_pantaloni_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_pantaloni_normal",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Pantaloni / Normal",
+      "short_description": "Linear tangent-space XYZ normal",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_pantaloni",
+        "normal",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 1772133,
+      "content_hash": "e860b6ad126953408d612429c6f42b45f51b18df54a0bd6fef610530674a1fee",
+      "payload_path": "eroe_pantaloni_normal.png",
+      "dependencies": [],
+      "thumbnail": "eroe_pantaloni_normal.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_pantaloni_mr",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Pantaloni / Metallic Roughness",
+      "short_description": "Linear packed map: G roughness, B metallic",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_pantaloni",
+        "mr",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 256798,
+      "content_hash": "3699bde4c304a6c7325d677ccbb3b3d735f3492f89a60625424025696e3995dc",
+      "payload_path": "eroe_pantaloni_mr.png",
+      "dependencies": [],
+      "thumbnail": "eroe_pantaloni_mr.png"
+    },
+    {
+      "id": "rde.official.material.palermo_anime_eroe_pantaloni",
+      "content_type": "material",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Pantaloni",
+      "short_description": "Fabric PBR material (StylizedAnime, Opaque) with base color, normal and metallic/roughness maps",
+      "category": "Materials",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_pantaloni",
+        "fabric",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
+      "payload_path": "materials.json",
+      "dependencies": [
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_pantaloni_basecolor",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_pantaloni_normal",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_pantaloni_mr",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "thumbnail": "eroe_pantaloni_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_scarpe_basecolor",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Scarpe / Base Color",
+      "short_description": "sRGB color",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_scarpe",
+        "basecolor",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 599998,
+      "content_hash": "3c1163e374247b5c17b802d172c4da8b0c1211357d29aa7020277f8dae4134d9",
+      "payload_path": "eroe_scarpe_basecolor.png",
+      "dependencies": [],
+      "thumbnail": "eroe_scarpe_basecolor.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_scarpe_normal",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Scarpe / Normal",
+      "short_description": "Linear tangent-space XYZ normal",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_scarpe",
+        "normal",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 2113682,
+      "content_hash": "61ffe611d14a0add144d183eb9be1e3743f7f4dee87499ba3944ef4685299399",
+      "payload_path": "eroe_scarpe_normal.png",
+      "dependencies": [],
+      "thumbnail": "eroe_scarpe_normal.png"
+    },
+    {
+      "id": "rde.official.texture.palermo_anime_eroe_scarpe_mr",
+      "content_type": "texture",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Scarpe / Metallic Roughness",
+      "short_description": "Linear packed map: G roughness, B metallic",
+      "category": "Textures",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_scarpe",
+        "mr",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 245291,
+      "content_hash": "7dff0e89c74146688afbd63e526ff164a522fe9d38c41474ee192148555d4eee",
+      "payload_path": "eroe_scarpe_mr.png",
+      "dependencies": [],
+      "thumbnail": "eroe_scarpe_mr.png"
+    },
+    {
+      "id": "rde.official.material.palermo_anime_eroe_scarpe",
+      "content_type": "material",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "title": "PalermoAnime / Eroe Scarpe",
+      "short_description": "Leather PBR material (StylizedAnime, Opaque) with base color, normal and metallic/roughness maps",
+      "category": "Materials",
+      "subcategory": "PalermoAnime",
+      "tags": [
+        "pbr_material_pack",
+        "palermo_anime",
+        "eroe_scarpe",
+        "leather",
+        "pbr"
+      ],
+      "author": "RedDragonEngine",
+      "license": "NOASSERTION",
+      "provenance": "content/MaterialPacks/PalermoAnime",
+      "size_bytes": 6207,
+      "content_hash": "288a1ae7b2c4fbf305a0416f977a89c8882430833a284e65a02a62eae4ab5b15",
+      "payload_path": "materials.json",
+      "dependencies": [
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_scarpe_basecolor",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_scarpe_normal",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.texture.palermo_anime_eroe_scarpe_mr",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "thumbnail": "eroe_scarpe_basecolor.png"
     }
   ]
 }
