@@ -24,6 +24,7 @@ pub struct ImportedUrbanDistrict {
     pub props_mesh: MeshData,
     pub fences_mesh: MeshData,
     pub arch_components_mesh: MeshData, // Single-source-of-truth validated 3D balconies, railings & cornices!
+    pub surface_meshes: Vec<MeshData>,
     pub arch_audit: crate::building_arch::BuildingAuditReport,
     pub road_segments_2d: Vec<([f32; 2], [f32; 2])>,
     pub building_footprints_2d: Vec<Vec<[f32; 2]>>,
@@ -94,7 +95,7 @@ pub fn import_urban_lidar_tiles_at(
             parsed_tiles.push(Arc::new(v));
         }
     }
-    build_urban_district(&parsed_tiles, center_xz, viewer_local_xz, radius_m, max_buildings, &|| false)
+    build_urban_district(&parsed_tiles, center_xz, viewer_local_xz, radius_m, max_buildings, None, &|| false)
 }
 
 fn build_urban_district(
@@ -103,6 +104,7 @@ fn build_urban_district(
     viewer_local_xz: [f32; 2],
     radius_m: f32,
     max_buildings: usize,
+    surface_materials: Option<&crate::urban_surfaces::UrbanSurfaceMaterials>,
     cancelled: &impl Fn() -> bool,
 ) -> Result<ImportedUrbanDistrict> {
     anyhow::ensure!(!parsed_tiles.is_empty(), "No valid urban LiDAR tile JSONs provided");
@@ -176,6 +178,13 @@ fn build_urban_district(
     let arch_profile = crate::building_arch::ArchitecturalStyleProfile::default();
     let mut grammar_detail_v: Vec<Vertex> = Vec::new();
     let mut grammar_detail_i: Vec<u32> = Vec::new();
+    let mesh_group = |materials: &[String], name: &str| materials.iter().enumerate()
+        .map(|(i, material)| crate::urban_surfaces::material_mesh(&format!("{name}_{i}"), material)).collect::<Vec<_>>();
+    let mut windows = surface_materials.map(|m| mesh_group(&m.windows, "urban_window_panes"));
+    let mut facades = surface_materials.map(|m| mesh_group(&m.facades, "urban_facade"));
+
+    let mut railing_mesh = MeshData::new("urban_balcony_railings", Vec::new(), Vec::new());
+    let mut commercial = surface_materials.map(crate::urban_surfaces::CommercialSurfaces::new);
     let mut variety_report = crate::building_grammar::VarietyReport::default();
     let mut prev_archetype: Option<crate::building_grammar::BuildingArchetype> = None;
     let mut invalid_fp_repaired = 0usize;
@@ -246,8 +255,13 @@ fn build_urban_district(
                 .or_insert(0) += 1;
 
             let bucket = (bi + building_count) % 3;
-            let vbuf = &mut b_verts[bucket];
-            let ibuf = &mut b_idx[bucket];
+            let stable_seed = ((cx.to_bits() as u64) << 32) | cz.to_bits() as u64;
+            let (vbuf, ibuf) = if let Some(meshes) = &mut facades {
+                let mesh = &mut meshes[crate::urban_surfaces::facade_variant(stable_seed, h, footprint_area)];
+                (&mut mesh.vertices, &mut mesh.indices)
+            } else {
+                (&mut b_verts[bucket], &mut b_idx[bucket])
+            };
 
             crate::building_grammar::emit_grammar_facade_walls(&poly, y0, y1, &spec, vbuf, ibuf);
 
@@ -267,7 +281,7 @@ fn build_urban_district(
                 &mut variety_report,
             );
             if is_lod0 {
-                crate::building_grammar::emit_grammar_facade_details(
+                crate::building_grammar::emit_facade_details_with_panes(
                     &poly,
                     y0,
                     y1,
@@ -276,6 +290,8 @@ fn build_urban_district(
                     &mut grammar_detail_v,
                     &mut grammar_detail_i,
                     &mut variety_report,
+                    windows.as_mut().map(|meshes| &mut meshes[(crate::building_grammar::hash_u64(stable_seed) >> 31) as usize % 4]),
+                    commercial.as_mut(),
                 );
             }
             building_footprints_2d.push(poly.clone());
@@ -588,7 +604,7 @@ fn build_urban_district(
         arch_audit.invalid_footprints_repaired = invalid_fp_repaired;
     }
     let mut arch_components_mesh =
-        crate::building_arch::build_batched_arch_components_mesh(&arch_buildings, &arch_profile, viewer_local_xz, 360.0);
+        crate::building_arch::build_arch_mesh_with_railings(&arch_buildings, &arch_profile, viewer_local_xz, 360.0, surface_materials.map(|_| &mut railing_mesh));
     // Merge 3D grammar details (recessed windows, shutters, sills, marcapiano, pilasters, shopfronts, parapets & penthouses)
     // into the single batched architectural mesh (zero extra draw calls!)
     if !grammar_detail_v.is_empty() {
@@ -598,6 +614,28 @@ fn build_urban_district(
         arch_components_mesh.recalculate_normals();
     }
 
+    let surface_meshes = match surface_materials {
+        Some(materials) => {
+            railing_mesh.material_name.clone_from(&materials.railings);
+            railing_mesh.recalculate_bounds();
+            let mut sidewalk = crate::urban_surfaces::material_mesh("urban_raised_sidewalks", &materials.sidewalk);
+            let mut curbs = crate::urban_surfaces::material_mesh("urban_surveyed_curbs", &materials.curb);
+            for tile in parsed_tiles {
+                anyhow::ensure!(!cancelled(), "District refresh superseded");
+                crate::urban_surfaces::add_sidewalks(&tile["streets"], center_xz, &terrain_mesh, &mut sidewalk, &mut curbs);
+            }
+            sidewalk.recalculate_bounds();
+            curbs.recalculate_bounds();
+            let mut surfaces = vec![railing_mesh, sidewalk, curbs];
+            for mut mesh in facades.into_iter().flatten().chain(windows.into_iter().flatten()) {
+                mesh.recalculate_bounds();
+                surfaces.push(mesh);
+            }
+            if let Some(commercial) = commercial { surfaces.extend(commercial.into_meshes()); }
+            surfaces
+        }
+        None => Vec::new(),
+    };
     Ok(ImportedUrbanDistrict {
         terrain_mesh,
         buildings_by_mat,
@@ -606,6 +644,7 @@ fn build_urban_district(
         props_mesh,
         fences_mesh,
         arch_components_mesh,
+        surface_meshes,
         arch_audit,
         road_segments_2d,
         building_footprints_2d,
@@ -848,6 +887,20 @@ fn emit_city_prop(kind: &str, ground: Vec3, source: &Value, verts: &mut Vec<Vert
     } else {
         push_colored_box(verts, indices, ground + Vec3::Y * (0.35 * size), Vec3::new(0.28 * size, 0.35 * size, 0.28 * size), id, [0.48, 0.42, 0.32, 1.0]);
     }
+}
+
+/// Adds an oriented box with distinct face normals and the full UV rectangle on each face.
+pub(crate) fn append_surface_box(mesh: &mut MeshData, center: Vec3, half: Vec3, rot: glam::Quat, color: [f32; 4]) {
+    static CUBE: std::sync::OnceLock<MeshData> = std::sync::OnceLock::new();
+    let cube = CUBE.get_or_init(|| MeshData::cube(2.0));
+    let offset = mesh.vertices.len() as u32;
+    mesh.vertices.extend(cube.vertices.iter().map(|vertex| Vertex {
+        position: (center + rot * (Vec3::from_array(vertex.position) * half)).to_array(),
+        normal: (rot * Vec3::from_array(vertex.normal)).to_array(),
+        uv: vertex.uv,
+        color,
+    }));
+    mesh.indices.extend(cube.indices.iter().map(|index| offset + index));
 }
 
 fn push_colored_box(v: &mut Vec<Vertex>, idx: &mut Vec<u32>, center: Vec3, half: Vec3, rot: glam::Quat, col: [f32; 4]) {
@@ -1148,16 +1201,14 @@ pub fn build_palm_tree_mesh() -> MeshData {
 
 /// Sculpted 3D Palermo Piazza Bench (`mesh_urban_bench`).
 pub fn build_urban_bench_mesh() -> MeshData {
-    let mut v = Vec::new();
-    let mut idx = Vec::new();
+    let mut m = MeshData::new("mesh_urban_bench", Vec::new(), Vec::new());
     let id = glam::Quat::IDENTITY;
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.48, 0.0), Vec3::new(0.95, 0.06, 0.26), id, [0.56, 0.42, 0.26, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.80, -0.22), Vec3::new(0.95, 0.22, 0.05), glam::Quat::from_rotation_x(-0.18), [0.56, 0.42, 0.26, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(-0.78, 0.26, 0.0), Vec3::new(0.08, 0.26, 0.24), id, [0.14, 0.14, 0.18, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.78, 0.26, 0.0), Vec3::new(0.08, 0.26, 0.24), id, [0.14, 0.14, 0.18, 1.0]);
-    let mut m = MeshData::new("mesh_urban_bench", v, idx);
+    append_surface_box(&mut m, Vec3::new(0.0, 0.48, 0.0), Vec3::new(0.95, 0.06, 0.26), id, [0.56, 0.42, 0.26, 1.0]);
+    append_surface_box(&mut m, Vec3::new(0.0, 0.80, -0.22), Vec3::new(0.95, 0.22, 0.05), glam::Quat::from_rotation_x(-0.18), [0.56, 0.42, 0.26, 1.0]);
+    append_surface_box(&mut m, Vec3::new(-0.78, 0.26, 0.0), Vec3::new(0.08, 0.26, 0.24), id, [0.14, 0.14, 0.18, 1.0]);
+    append_surface_box(&mut m, Vec3::new(0.78, 0.26, 0.0), Vec3::new(0.08, 0.26, 0.24), id, [0.14, 0.14, 0.18, 1.0]);
+    m.recalculate_bounds();
     m.material_name = "mat_iron_dark".into();
-    m.recalculate_normals();
     m
 }
 
@@ -1295,6 +1346,7 @@ pub struct CityStreamingManager {
     pub last_stream_local_xz: [f32; 2],
     pub active_tiles_loaded: usize,
     pub active_buildings_loaded: usize,
+    pub surface_materials: Option<crate::urban_surfaces::UrbanSurfaceMaterials>,
     parsed_tiles: HashMap<PathBuf, CachedUrbanTile>,
 }
 
@@ -1348,6 +1400,7 @@ impl CityStreamingManager {
             last_stream_local_xz: [f32::MAX, f32::MAX],
             active_tiles_loaded: 0,
             active_buildings_loaded: 0,
+            surface_materials: None,
             parsed_tiles: HashMap::new(),
         }
     }
@@ -1411,7 +1464,7 @@ impl CityStreamingManager {
             parsed.push(json);
         }
         let district = build_urban_district(
-            &parsed, self.origin_world_xz, viewer_local_xz, self.stream_radius_m, self.max_buildings, cancelled,
+            &parsed, self.origin_world_xz, viewer_local_xz, self.stream_radius_m, self.max_buildings, self.surface_materials.as_ref(), cancelled,
         )?;
         self.active_tiles_loaded = parsed.len();
         self.last_stream_local_xz = viewer_local_xz;
@@ -1509,13 +1562,13 @@ mod tests {
 
         let last_tile = tiles_dir.join("6_2.json");
         let cached = Arc::clone(&streamer.parsed_tiles[&last_tile].json);
-        streamer.stream_around([3_010.0, 1_210.0]).unwrap();
+        streamer.stream_around([3_030.0, 1_210.0]).unwrap();
         assert!(Arc::ptr_eq(&cached, &streamer.parsed_tiles[&last_tile].json));
 
         // A changed source must be read again; failure cannot advance the active window.
         std::fs::write(&last_tile, "{").unwrap();
         assert!(streamer.stream_around([3_020.0, 1_210.0]).is_err());
-        assert_eq!(streamer.last_stream_local_xz, [3_010.0, 1_210.0]);
+        assert_eq!(streamer.last_stream_local_xz, [3_030.0, 1_210.0]);
         assert_eq!(streamer.active_buildings_loaded, 1);
         std::fs::write(&last_tile, make_stream_test_tile(6, 2, 3_014.0, 1_210.0) + " ").unwrap();
         streamer.stream_around([3_020.0, 1_210.0]).unwrap();
@@ -1525,7 +1578,7 @@ mod tests {
         // district may reach the renderer and collider installer.
         let mut worker = streamer.start_worker().unwrap();
         worker.tick(&mut streamer, [0.0, 0.0], 0.016, 50.0).unwrap();
-        let destination = [2_510.0, 10.0];
+        let destination = [2_500.0, 0.0];
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             if let Some(district) = worker.tick(&mut streamer, destination, 0.016, 50.0).unwrap() {

@@ -650,6 +650,16 @@ pub fn build_batched_arch_components_mesh(
     viewer_xz: [f32; 2],
     max_lod0_dist_m: f32,
 ) -> MeshData {
+    build_arch_mesh_with_railings(buildings, profile, viewer_xz, max_lod0_dist_m, None)
+}
+
+pub(crate) fn build_arch_mesh_with_railings(
+    buildings: &[ArchBuilding],
+    profile: &ArchitecturalStyleProfile,
+    viewer_xz: [f32; 2],
+    max_lod0_dist_m: f32,
+    mut railings: Option<&mut MeshData>,
+) -> MeshData {
     let mut v = Vec::new();
     let mut idx = Vec::new();
 
@@ -713,31 +723,38 @@ pub fn build_batched_arch_components_mesh(
                     }
                 }
                 ArchComponentKind::BalconyRailing => {
+                    let mut push_rail = |center, half| {
+                        if let Some(mesh) = railings.as_deref_mut() {
+                            crate::urban_tile_importer::append_surface_box(mesh, center, half, rot, [1.0; 4]);
+                        } else {
+                            push_arch_box(&mut v, &mut idx, center, half, rot, rail_palette);
+                        }
+                    };
                     // Front handrail & bottom rail + side return rails
                     let top_y = he.y - 0.02;
                     let bot_y = -he.y + 0.08;
                     let side_d = profile.balcony_depth_m.max(0.55);
                     let front_z = he.z; // local Z center is already near front edge
                     // Top handrail (front)
-                    push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(0.0, top_y, front_z), Vec3::new(he.x, 0.03, 0.03), rot, rail_palette);
+                    push_rail(pos + rot * Vec3::new(0.0, top_y, front_z), Vec3::new(he.x, 0.03, 0.03));
                     // Bottom rail (front)
-                    push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(0.0, bot_y, front_z), Vec3::new(he.x, 0.02, 0.02), rot, rail_palette);
+                    push_rail(pos + rot * Vec3::new(0.0, bot_y, front_z), Vec3::new(he.x, 0.02, 0.02));
                     // Corner posts (montanti)
                     for sx in [-1.0_f32, 1.0_f32] {
-                        push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(sx * he.x, 0.0, front_z), Vec3::new(0.032, he.y, 0.032), rot, rail_palette);
+                        push_rail(pos + rot * Vec3::new(sx * he.x, 0.0, front_z), Vec3::new(0.032, he.y, 0.032));
                         // Side return top & bottom rails back to facade
-                        push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(sx * he.x, top_y, -side_d * 0.48), Vec3::new(0.025, 0.025, side_d * 0.5), rot, rail_palette);
-                        push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(sx * he.x, bot_y, -side_d * 0.48), Vec3::new(0.02, 0.02, side_d * 0.5), rot, rail_palette);
+                        push_rail(pos + rot * Vec3::new(sx * he.x, top_y, -side_d * 0.48), Vec3::new(0.025, 0.025, side_d * 0.5));
+                        push_rail(pos + rot * Vec3::new(sx * he.x, bot_y, -side_d * 0.48), Vec3::new(0.02, 0.02, side_d * 0.5));
                     }
                     if !lod_far {
                         // Decorative upper mid-bar
-                        push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(0.0, top_y - 0.14, front_z), Vec3::new(he.x, 0.014, 0.014), rot, rail_palette);
+                        push_rail(pos + rot * Vec3::new(0.0, top_y - 0.14, front_z), Vec3::new(he.x, 0.014, 0.014));
                         // Modular vertical wrought-iron bars along front
                         let span = (he.x * 2.0 - 0.16).max(0.2);
                         let bars = ((span / 0.24).round() as usize).clamp(3, 14);
                         for bi in 1..bars {
                             let u = -he.x + (bi as f32 / bars as f32) * (he.x * 2.0);
-                            push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(u, 0.0, front_z), Vec3::new(0.012, he.y - 0.04, 0.012), rot, rail_palette);
+                            push_rail(pos + rot * Vec3::new(u, 0.0, front_z), Vec3::new(0.012, he.y - 0.04, 0.012));
                         }
                         // Deterministic terracotta flower planter (fioriera) + foliage on ~34% of balconies!
                         if comp_hash % 3 == 0 {

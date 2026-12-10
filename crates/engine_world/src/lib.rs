@@ -31,6 +31,7 @@ pub mod traffic_signage;
 pub mod urban_model;
 pub mod urban_tile_importer;
 pub mod urban_stream_worker;
+pub mod urban_surfaces;
 pub mod vehicle_mesh_builder;
 pub mod visual_labs;
 pub mod volumes;

@@ -1,0 +1,118 @@
+"""Install the engine's PalermoAnime materials into the Palermo La Noce project."""
+
+import argparse
+import json
+import re
+import uuid
+from pathlib import Path
+
+
+PACK = Path(__file__).resolve().parents[1] / "content" / "MaterialPacks" / "PalermoAnime"
+SURFACES = {
+    "urban_lidar_roads": "asphalt",
+    "urban_lidar_terrain": "paving",
+    "urban_sidewalks": "sidewalk_concrete",
+    "urban_buildings_mat_facade_ochre": "plaster",
+    "urban_buildings_mat_facade_terracotta": "plaster",
+    "urban_buildings_mat_facade_cream": "limestone",
+    "mesh_urban_bench": "bench_wood",
+}
+LAYERS = {"traffic_sign_atlas": "traffic_signs", "entrance_atlas": "entrance_atlas", "sidewalk": "sidewalk_concrete", "curb": "sidewalk_curb", "railings": "balcony", "sign_atlas": "sign_atlas",
+          "shutter_atlas": "shutter_atlas", "storefront_atlas": "storefront_atlas"}
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def encoded(value):
+    return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode()
+
+
+def update_scene(data, namespace):
+    # Preserve the editor's original formatting and every unrelated property.
+    text = data.decode("utf-8-sig")
+    scene = json.loads(text)
+    if scene["level_name"] != "Palermo_LaNoce_VerticalSlice":
+        raise ValueError("This installer expects the Palermo La Noce level")
+    decoder = json.JSONDecoder()
+    changes = []
+    counts = {}
+    for entity_id, entity in scene["entities"].items():
+        surface = SURFACES.get(entity.get("mesh"))
+        if not surface:
+            continue
+        material = f"{namespace}_{surface}"
+        counts[material] = counts.get(material, 0) + 1
+        if entity["material"] == material:
+            continue
+        match = re.search(r'"' + re.escape(entity_id) + r'"\s*:\s*(?=\{)', text)
+        obj, end = decoder.raw_decode(text, match.end())
+        if obj != entity:
+            raise ValueError(f"Unexpected scene entry for {entity_id}")
+        old = re.search(r'("material"\s*:\s*)' + re.escape(json.dumps(obj["material"])), text[match.end():end])
+        changes.append((match.end() + old.start() + len(old[1]), match.end() + old.end(), json.dumps(material)))
+        entity["material"] = material
+    for start, end, value in sorted(changes, reverse=True):
+        text = text[:start] + value + text[end:]
+    if json.loads(text) != scene:
+        raise ValueError("Scene failed round-trip validation")
+    return (b"\xef\xbb\xbf" if data.startswith(b"\xef\xbb\xbf") else b"") + text.encode(), counts
+
+
+def install(project, dry_run):
+    spec = load(PACK / "materials.json")
+    namespace = spec["namespace"]
+    material_dir = project / "Saved/materials"
+    texture_dir = Path("Content/Textures/PalermoAnimePBR")
+    outputs = {}
+    for entry in spec["materials"]:
+        sid = entry["id"]
+        name = f"{namespace}_{sid}"
+        preset = load(material_dir / f'{entry["surface"].lower()}.mat.json')
+        preset.update(id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"RedDragonEngine/PalermoAnime/{sid}")),
+                      name=name, base_color=[1.0] * 4, metallic=1.0, roughness=1.0,
+                      blend_mode="Opaque", opacity=1.0, emissive=[0.0]*3, emissive_strength=0.0,
+                      linear_color_factors=True, emissive_texture=None, parent_material=None)
+        for field, role in (("albedo_texture", "basecolor"), ("normal_texture", "normal"),
+                            ("metallic_roughness_texture", "mr")):
+            filename = f"{sid}_{role}.png"
+            outputs[project / texture_dir / filename] = (PACK / filename).read_bytes()
+            preset[field] = (texture_dir / filename).as_posix()
+        outputs[material_dir / f"{name}.mat.json"] = encoded(preset)
+
+    scene = project / "Saved/main.scene.json"
+    config = project / "Content/Data/urban_lidar_config.json"
+    settings = load(config)
+    settings["surface_materials"] = {key: f"{namespace}_{sid}" for key, sid in LAYERS.items()}
+    facades = ("cream", "rose", "sage", "ochre", "limestone", "brick", "travertine", "concrete")
+    settings["surface_materials"]["facades"] = [f"{namespace}_facade_{style}" for style in facades]
+    settings["surface_materials"]["windows"] = [f"{namespace}_{name}" for name in ("window", "window_sage", "window_walnut", "window_blue")]
+    settings["surface_materials"].update(landmark_xz=[-26.79, -11.08], business_catalog="Saved/poi_businesses_catalog.json")
+    available = {f"{namespace}_{item['id']}" for item in spec["materials"]}
+    required = {f"{namespace}_{sid}" for sid in (*SURFACES.values(), *LAYERS.values())}
+    required.update(settings["surface_materials"]["windows"] + settings["surface_materials"]["facades"])
+    if required - available:
+        raise ValueError(f"Missing material definitions: {sorted(required - available)}")
+    outputs[config] = encoded(settings)
+    outputs[scene], actors = update_scene(scene.read_bytes(), namespace)
+    changed = 0
+    for dest, data in outputs.items():
+        if dest.exists() and dest.read_bytes() == data:
+            continue
+        changed += 1
+        if not dry_run:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            temporary = dest.with_name(dest.name + ".installing")
+            temporary.write_bytes(data)
+            temporary.replace(dest)
+    print(json.dumps({"project": str(project), "dry_run": dry_run, "changed_files": changed,
+                      "scene_actors": actors, "streamed_layers": settings["surface_materials"]}, indent=2))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", type=Path)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    install(args.project.resolve(), args.dry_run)

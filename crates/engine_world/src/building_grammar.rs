@@ -102,7 +102,7 @@ pub struct VarietyReport {
     pub adjacent_same_archetype: usize,
 }
 
-fn hash_u64(x: u64) -> u64 {
+pub(crate) fn hash_u64(x: u64) -> u64 {
     let mut z = x.wrapping_add(0x9e3779b97f4a7c15);
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
@@ -487,6 +487,22 @@ pub fn emit_grammar_facade_details(
     detail_idx: &mut Vec<u32>,
     report: &mut VarietyReport,
 ) {
+    emit_facade_details_with_panes(poly, y0, y1, seed, spec, detail_verts, detail_idx, report, None, None);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn emit_facade_details_with_panes(
+    poly: &[[f32; 2]],
+    y0: f32,
+    y1: f32,
+    seed: u64,
+    spec: &BuildingGrammarSpec,
+    detail_verts: &mut Vec<Vertex>,
+    detail_idx: &mut Vec<u32>,
+    report: &mut VarietyReport,
+    mut panes: Option<&mut engine_core::mesh::MeshData>,
+    mut commercial: Option<&mut crate::urban_surfaces::CommercialSurfaces>,
+) {
     let h_total = (y1 - y0).max(3.0);
     let upper_start = y0 + spec.ground_floor_h;
     let upper_floors = (((y1 - upper_start) / spec.floor_h).floor() as usize).clamp(0, 8);
@@ -529,9 +545,10 @@ pub fn emit_grammar_facade_details(
             for bi in 0..bays {
                 let u = 0.6 + (bi as f32 + 0.5) * step_u;
                 let bh = hash_u64(seed ^ ((ei as u64) << 16) ^ (bi as u64));
-                if spec.has_shopfront && bh % 3 != 0 {
+                let sp = start + tu * u + Vec3::Y * (y0 + 1.85) + on * 0.06;
+                let textured = commercial.as_deref_mut().is_some_and(|surfaces| surfaces.storefront(sp, rot));
+                if textured || (commercial.is_none() && spec.has_shopfront && bh % 3 != 0) {
                     // Dark glass shopfront frame + warm lit interior + awning
-                    let sp = start + tu * u + Vec3::Y * (y0 + 1.85) + on * 0.06;
                     let lit = bh % 2 == 0;
                     let glass_col = if lit { [0.95, 0.78, 0.48, 1.0] } else { [0.14, 0.16, 0.22, 1.0] };
                     push_box(detail_verts, detail_idx, sp, Vec3::new(1.15, 1.25, 0.06), rot, [0.15, 0.15, 0.18, 1.0]);
@@ -556,6 +573,9 @@ pub fn emit_grammar_facade_details(
                     let pp = start + tu * u + Vec3::Y * (y0 + 1.75) + on * 0.06;
                     push_box(detail_verts, detail_idx, pp, Vec3::new(0.76, 1.35, 0.07), rot, spec.trim_tint);
                     push_box(detail_verts, detail_idx, pp + on * 0.03, Vec3::new(0.62, 1.22, 0.05), rot, [0.24, 0.15, 0.10, 1.0]);
+                    if let Some(surfaces) = commercial.as_deref_mut() {
+                        surfaces.entrance(pp, rot, h_total, len);
+                    }
                 }
 
                 // 4. Upper-Floor 3D Recessed Windows (Stone Sill + Lintel + Selective Warm Lit Glass + Shutters)
@@ -569,7 +589,14 @@ pub fn emit_grammar_facade_details(
                     let pane_col = if is_lit { [0.96, 0.78, 0.44, 1.0] } else { [0.11, 0.13, 0.20, 1.0] };
                     // Outer window frame + recessed pane
                     push_box(detail_verts, detail_idx, wp, Vec3::new(0.56, 0.78, 0.05), rot, spec.trim_tint);
-                    push_box(detail_verts, detail_idx, wp + on * 0.025, Vec3::new(0.46, 0.68, 0.04), rot, pane_col);
+                    let pane_center = wp + on * 0.025;
+                    let pane_half = Vec3::new(0.46, 0.68, 0.04);
+                    if let Some(mesh) = panes.as_deref_mut() {
+                        crate::urban_tile_importer::append_surface_box(mesh, pane_center, pane_half, rot,
+                            if is_lit { [1.0, 0.92, 0.78, 1.0] } else { [0.74, 0.83, 1.0, 1.0] });
+                    } else {
+                        push_box(detail_verts, detail_idx, pane_center, pane_half, rot, pane_col);
+                    }
                     // Protruding Stone Sill (`Davanzale`) & Lintel
                     push_box(detail_verts, detail_idx, wp + Vec3::Y * -0.80 + on * 0.08, Vec3::new(0.64, 0.06, 0.11), rot, spec.trim_tint);
                     push_box(detail_verts, detail_idx, wp + Vec3::Y * 0.80 + on * 0.06, Vec3::new(0.62, 0.05, 0.08), rot, spec.trim_tint);

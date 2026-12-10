@@ -1,5 +1,5 @@
 //! Measures CPU tile preparation over a project's urban dataset. Pass the project
-//! directory, then either "sync-uncached" or "background".
+//! directory, then "inspect", "sync-uncached" or "background".
 use anyhow::{ensure, Context, Result};
 use engine_world::urban_tile_importer::{CityStreamingManager, ImportedUrbanDistrict};
 use serde_json::{json, Value};
@@ -17,6 +17,7 @@ fn triangles(district: &ImportedUrbanDistrict) -> usize {
     ];
     layers
         .into_iter()
+        .chain(district.surface_meshes.iter())
         .chain(district.buildings_by_mat.iter().map(|(_, mesh)| mesh))
         .map(|mesh| mesh.indices.len() / 3)
         .sum()
@@ -27,15 +28,18 @@ fn main() -> Result<()> {
     let project = PathBuf::from(args.next().context("missing project directory")?);
     let mode = args
         .next()
-        .context("missing mode: sync-uncached or background")?;
+        .context("missing mode: inspect, sync-uncached or background")?;
     let background = mode == "background";
-    ensure!(background || mode == "sync-uncached", "unknown mode");
+    ensure!(
+        background || mode == "sync-uncached" || mode == "inspect",
+        "unknown mode"
+    );
     let config: Value = serde_json::from_slice(&std::fs::read(
         project.join("Content/Data/urban_lidar_config.json"),
     )?)?;
     let center = &config["center_xz"];
     let radius = config["radius_m"].as_f64().context("missing radius")? as f32;
-    let index = CityStreamingManager::index_directory(
+    let mut index = CityStreamingManager::index_directory(
         project.join(
             config["tiles_dir"]
                 .as_str()
@@ -54,6 +58,43 @@ fn main() -> Result<()> {
             .context("missing building budget")? as usize,
     );
     ensure!(index.enabled, "empty tile index");
+    index.surface_materials =
+        engine_world::urban_surfaces::UrbanSurfaceMaterials::from_config(&config, &project);
+    if mode == "inspect" {
+        let district = index.stream_around([0.0, 0.0])?;
+        let surfaces: Vec<_> = district.surface_meshes.iter().map(|mesh| {
+            let face = mesh.vertices.first();
+            let grid = match mesh.name.as_str() {
+                "urban_shop_signs" => Some([4,5]),
+                "urban_entrances" => Some([4,2]),
+                "urban_shop_windows" | "urban_shop_shutters" => Some([2,2]),
+                _ => None,
+            };
+            let mut cells = std::collections::BTreeMap::new();
+            let mut landmark = None;
+            if let Some([columns,rows]) = grid {
+                for quad in mesh.vertices.chunks_exact(4) {
+                    let cell = (quad[0].uv[0] * columns as f32) as usize
+                        + columns * (quad[0].uv[1] * rows as f32) as usize;
+                    *cells.entry(cell).or_insert(0_u32) += 1;
+                    if columns == 4 && cell == 15 {
+                        let center = quad.iter().map(|v| glam::Vec3::from_array(v.position)).sum::<glam::Vec3>() / 4.0;
+                        landmark = Some(json!({"center":center.to_array(),"normal":quad[0].normal}));
+                    }
+                }
+            }
+            json!({"cells": cells, "landmark":landmark,"mesh": mesh.name, "material": mesh.material_name, "triangles": mesh.triangle_count(),
+                "center": mesh.aabb().center().to_array(), "first_face_normal": face.map(|v| v.normal),
+                "first_uv": mesh.vertices.iter().take(4).map(|v| v.uv).collect::<Vec<_>>()})
+        }).collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(
+                &json!({"buildings": district.building_count, "surfaces": surfaces})
+            )?
+        );
+        return Ok(());
+    }
     let mut active = index.clone();
     drop(active.stream_around([0.0, 0.0])?);
     let mut worker = if background {
