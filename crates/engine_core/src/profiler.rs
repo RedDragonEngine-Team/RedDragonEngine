@@ -67,6 +67,9 @@ pub struct FrameMetrics {
     pub gpu_frame_ms: f64,
     #[serde(default)]
     pub ui_gpu_ms: f64,
+    /// Completed GPU submission observed this frame: setup, shadows, sky, geometry, particles (ms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raster_pass_ms: Option<[f64; 5]>,
     #[serde(default)]
     pub ui_geometry_upload: UiGeometryUpload,
     pub fps: f64,
@@ -106,6 +109,7 @@ struct ScopeAccum {
 
 struct ActiveFrameState {
     frame_start: Instant,
+    raster_pass_ms: Option<[f64; 5]>,
     /// Persistent slot table: entries keep their `String` capacity across frames (only `calls` is zeroed!).
     scopes: Vec<ScopeAccum>,
 }
@@ -148,6 +152,7 @@ impl Profiler {
             frame_index: AtomicU64::new(0),
             active: Mutex::new(ActiveFrameState {
                 frame_start: Instant::now(),
+                raster_pass_ms: None,
                 scopes: Vec::with_capacity(32),
             }),
             history: RwLock::new(VecDeque::with_capacity(max_history)),
@@ -221,6 +226,7 @@ impl Profiler {
         {
             let mut active = self.active.lock();
             active.frame_start = Instant::now();
+            active.raster_pass_ms = None;
             for s in &mut active.scopes {
                 s.duration_ms = 0.0;
                 s.calls = 0;
@@ -335,6 +341,10 @@ impl Profiler {
             .store(ui_gpu_ms.to_bits(), Ordering::Relaxed);
     }
 
+    pub fn set_raster_pass_ms(&self, times: [f64; 5]) {
+        self.active.lock().raster_pass_ms = Some(times);
+    }
+
     pub fn record_ui_geometry_upload(&self, upload: UiGeometryUpload) {
         self.ui_vertex_bytes.fetch_add(upload.vertex_bytes, Ordering::Relaxed);
         self.ui_index_bytes.fetch_add(upload.index_bytes, Ordering::Relaxed);
@@ -351,7 +361,7 @@ impl Profiler {
 
     pub fn end_frame(&self) -> FrameMetrics {
         let frame_index = self.frame_index.fetch_add(1, Ordering::Relaxed) + 1;
-        let (total_ms, mut scopes) = {
+        let (total_ms, mut scopes, raster_pass_ms) = {
             let active = self.active.lock();
             let elapsed = active.frame_start.elapsed().as_secs_f64() * 1000.0;
             let active_scopes: Vec<ScopeSample> = active
@@ -365,7 +375,7 @@ impl Profiler {
                     calls: s.calls,
                 })
                 .collect();
-            (elapsed, active_scopes)
+            (elapsed, active_scopes, active.raster_pass_ms)
         };
 
         scopes.sort_by(|a, b| {
@@ -414,6 +424,7 @@ impl Profiler {
             frame_limiter_sleep_ms,
             gpu_frame_ms: f64::from_bits(self.gpu_frame_ms_bits.load(Ordering::Relaxed)),
             ui_gpu_ms: f64::from_bits(self.ui_gpu_ms_bits.load(Ordering::Relaxed)),
+            raster_pass_ms,
             ui_geometry_upload: UiGeometryUpload {
                 vertex_bytes: self.ui_vertex_bytes.load(Ordering::Relaxed),
                 index_bytes: self.ui_index_bytes.load(Ordering::Relaxed),

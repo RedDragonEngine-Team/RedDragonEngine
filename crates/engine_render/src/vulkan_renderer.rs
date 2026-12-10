@@ -203,6 +203,7 @@ struct UiTexture {
 }
 
 pub const MAX_FRAMES_IN_FLIGHT: usize = 3;
+const FRAME_TIMESTAMP_COUNT: u32 = 7;
 
 /// Per-frame-in-flight synchronization and dynamic-geometry ring slot (Mandato 11 P2).
 /// Immutable GPU assets (pipelines, static meshes, textures, samplers) are shared across all slots.
@@ -323,6 +324,9 @@ pub struct VulkanRenderer {
     timestamp_period_ns: f32,
     pub last_gpu_frame_ms: f64,
     pub last_ui_gpu_ms: f64,
+    pub profile_gpu_passes: bool,
+    /// GPU milliseconds for setup/culling, shadows, sky, scene geometry and particles.
+    pub last_raster_pass_ms: Option<[f64; 5]>,
     pub last_fence_wait_ms: f64,
     pub last_acquire_wait_ms: f64,
     pub last_present_wait_ms: f64,
@@ -611,7 +615,7 @@ impl VulkanRenderer {
                     ui_vertex_shadow: Vec::new(),
                     ui_index_shadow: Vec::new(),
                     ui_geometry_revision: None,
-                    query_base: (i as u32) * 3,
+                    query_base: (i as u32) * FRAME_TIMESTAMP_COUNT,
                     submission_frame: 0,
                     screenshot: None,
                 });
@@ -1001,7 +1005,7 @@ impl VulkanRenderer {
             let timestamp_query_pool = device.create_query_pool(
                 &vk::QueryPoolCreateInfo::default()
                     .query_type(vk::QueryType::TIMESTAMP)
-                    .query_count((MAX_FRAMES_IN_FLIGHT * 3) as u32),
+                    .query_count(MAX_FRAMES_IN_FLIGHT as u32 * FRAME_TIMESTAMP_COUNT),
                 None,
             )?;
 
@@ -1088,6 +1092,8 @@ impl VulkanRenderer {
                 timestamp_period_ns,
                 last_gpu_frame_ms: 0.0,
                 last_ui_gpu_ms: 0.0,
+                profile_gpu_passes: std::env::var("RDE_PROFILE_GPU_PASSES").as_deref() == Ok("1"),
+                last_raster_pass_ms: None,
                 last_fence_wait_ms: 0.0,
                 last_acquire_wait_ms: 0.0,
                 last_present_wait_ms: 0.0,

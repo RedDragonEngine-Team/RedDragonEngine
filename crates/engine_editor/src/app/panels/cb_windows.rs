@@ -104,6 +104,19 @@ impl EditorApp {
                     .resizable(true)
                     .show(ui_ctx, |ui| {
                         ui.multiply_opacity(t);
+                        if let Some(renderer) = self.renderer.as_mut() {
+                            ui.checkbox(&mut renderer.profile_gpu_passes, "Misura pass GPU Raster");
+                            if renderer.profile_gpu_passes {
+                                if let Some(times) = renderer.last_raster_pass_ms {
+                                    let names = ["Setup e culling", "Ombre", "Cielo", "Geometria", "DragonFX"];
+                                    let mut passes = [0, 1, 2, 3, 4].map(|i| (names[i], times[i]));
+                                    passes.sort_by(|a, b| b.1.total_cmp(&a.1));
+                                    for (name, ms) in passes {
+                                        ui.label(format!("{name}  {ms:.3} ms"));
+                                    }
+                                }
+                            }
+                        }
                         self.profiler_panel.draw_contents(
                             ui,
                             &self.ctx,

@@ -3525,6 +3525,7 @@ impl ApplicationHandler for ShowcaseApp {
 }
 
 fn main() -> anyhow::Result<()> {
+    let startup = Instant::now();
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--benchmark" || a == "--render-labs") {
         return run_headless_benchmark_and_labs();
@@ -3551,7 +3552,7 @@ fn main() -> anyhow::Result<()> {
     let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog, mandato22_03_rtx_fog, mandato22_04_denoise_motion);
     let visual_fidelity = args.iter().position(|arg| arg == "--mandato23");
     if let Some(index) = visual_fidelity {
-        app.visual_fidelity = Some(visual_fidelity::Run::parse(&args[index + 1..])?);
+        app.visual_fidelity = Some(visual_fidelity::Run::parse(&args[index + 1..], startup)?);
     }
     event_loop.run_app(&mut app)?;
     if alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog || mandato22_04_denoise_motion.is_some() || visual_fidelity.is_some() {

@@ -564,6 +564,7 @@ impl VulkanRenderer {
             self.apply_skin_uniform(slot)?;
 
             let completed_frame = self.frames[slot].submission_frame;
+            self.last_raster_pass_ms = None;
             if completed_frame != 0 && self.timestamp_period_ns > 0.0 {
                 let mut ts = [0u64; 3];
                 if self
@@ -579,6 +580,17 @@ impl VulkanRenderer {
                     let ns_per_tick = self.timestamp_period_ns as f64;
                     self.last_gpu_frame_ms = (ts[2].saturating_sub(ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
                     self.last_ui_gpu_ms = (ts[2].saturating_sub(ts[1]) as f64 * ns_per_tick) / 1_000_000.0;
+                    if self.profile_gpu_passes {
+                        let mut boundaries = [0u64; 4];
+                        if self.device.get_query_pool_results(
+                            self.timestamp_query_pool, query_base + 3, &mut boundaries, vk::QueryResultFlags::TYPE_64,
+                        ).is_ok() {
+                            let ticks = [ts[0], boundaries[0], boundaries[1], boundaries[2], boundaries[3], ts[1]];
+                            self.last_raster_pass_ms = Some(std::array::from_fn(|i| {
+                                ticks[i + 1].saturating_sub(ticks[i]) as f64 * ns_per_tick / 1_000_000.0
+                            }));
+                        }
+                    }
                 }
             }
             self.frame_counter = self.frame_counter.wrapping_add(1);
@@ -605,6 +617,9 @@ impl VulkanRenderer {
                 mem_stats.device_local_bytes,
             );
             ctx.profiler.set_ui_gpu_ms(self.last_ui_gpu_ms);
+            if let Some(times) = self.last_raster_pass_ms {
+                ctx.profiler.set_raster_pass_ms(times);
+            }
 
             let mut particle_index_count = 0u32;
             if let Some(pm) = niagara_mesh {
@@ -915,7 +930,7 @@ impl VulkanRenderer {
 
             self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
             self.device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default())?;
-            self.device.cmd_reset_query_pool(cmd, self.timestamp_query_pool, query_base, 3);
+            self.device.cmd_reset_query_pool(cmd, self.timestamp_query_pool, query_base, super::FRAME_TIMESTAMP_COUNT);
             self.device.cmd_write_timestamp(
                 cmd,
                 vk::PipelineStageFlags::TOP_OF_PIPE,
@@ -1113,6 +1128,9 @@ impl VulkanRenderer {
 
             // 0. Unified 2x2 Shadow Atlas Pass (Tile 0 = Sun, Tiles 1..3 = Dynamic Local Lights!)
             // Uses O(1) `shadow_caster_version` (ZERO 100k matrix hashing!) + per-tile frustum culling (Mandato 11E §13)!
+            if self.profile_gpu_passes {
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.timestamp_query_pool, query_base + 3);
+            }
             let shadow_t0 = std::time::Instant::now();
             let half_sh = SHADOW_MAP_SIZE / 2;
             let atlas_tiles: [(i32, i32, Mat4); 4] = [
@@ -1258,6 +1276,9 @@ impl VulkanRenderer {
                 self.device.cmd_end_render_pass(cmd);
                 self.shadow_cache.initialized = true;
             }
+            if self.profile_gpu_passes {
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.timestamp_query_pool, query_base + 4);
+            }
             self.scene_cache.last_shadow_prep_ms = shadow_t0.elapsed().as_secs_f64() * 1000.0;
             ctx.profiler.record_scope("vulkan.world_extract", "Render", self.scene_cache.last_world_extract_ms);
             ctx.profiler.record_scope("vulkan.batch_update", "Render", self.scene_cache.last_batch_update_ms);
@@ -1351,6 +1372,9 @@ impl VulkanRenderer {
                 self.device.cmd_draw(cmd, 3, 1, 0, 0);
             }
 
+            if self.profile_gpu_passes {
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.timestamp_query_pool, query_base + 5);
+            }
             // 1. Draw 3D Scene (Fill or Wireframe pipeline depending on ViewportMode)
             let active_pipeline = if self.settings.view_mode == ViewportMode::Wireframe {
                 self.pipeline_wireframe
@@ -1565,6 +1589,9 @@ impl VulkanRenderer {
                 }
             }
 
+            if self.profile_gpu_passes {
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.timestamp_query_pool, query_base + 6);
+            }
             // 1b. Draw Niagara VFX Alpha Batch (Depth-Read-Only, Soft Smoke/Dust/Water/Decals)
             let vfx_pc = ObjectPush {
                 model: Mat4::IDENTITY.to_cols_array_2d(),
