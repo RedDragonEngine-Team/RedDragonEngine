@@ -629,6 +629,36 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
             camera.position = Vec3::new(0.0, 1.95, 5.0);
             camera.target = Vec3::new(0.0, 1.85, -0.5);
         }
+        9 => {
+            // Mandato 29 §2/§11: Live DragonWater Showcase (Gerstner LOD0 ocean + coastal rocks)
+            let wcfg = engine_render::water::DragonWaterPreset::MediterraneanSea.to_config();
+            let mut wmesh = engine_render::water::generate_water_grid_mesh("dragon_water_ocean", 48.0, 48.0, 0);
+            for v in &mut wmesh.vertices {
+                let (pos, n) = wcfg.evaluate_gerstner(glam::Vec2::new(v.position[0], v.position[2]), 1.25);
+                v.position = pos.to_array();
+                v.normal = n.to_array();
+            }
+            ctx.asset_registry.write().register_mesh("dragon_water_ocean", wmesh, false);
+            let mut wmat = Material::preset("dragon_water_mediterranean", PhysicalSurfaceType::Water);
+            wmat.base_color = [0.08, 0.46, 0.56, 0.88];
+            wmat.roughness = 0.04;
+            wmat.metallic = 0.08;
+            wmat.shading_model = MaterialShadingModel::ClearCoat;
+            ctx.materials.write().insert(wmat);
+
+            let mut water_e = Entity::new("DragonWater_Ocean");
+            water_e.mesh = Some("dragon_water_ocean".into());
+            water_e.material = Some("dragon_water_mediterranean".into());
+            w.spawn(water_e);
+
+            add_box(&mut w, "Seabed", Vec3::new(0.0, -2.5, 0.0), Vec3::new(56.0, 0.4, 56.0), "lab_concrete");
+            add_sphere(&mut w, "CoastalRockA", Vec3::new(-4.5, -0.4, -3.0), 2.1, "lab_concrete");
+            add_sphere(&mut w, "CoastalRockB", Vec3::new(5.2, -0.6, -5.5), 2.6, "lab_concrete");
+            add_box(&mut w, "PierPillar", Vec3::new(0.0, 1.4, -7.5), Vec3::new(1.2, 4.2, 1.2), "lab_gold");
+            add_light(&mut w, "OceanSun", Vec3::new(12.0, 14.0, 8.0), LightKind::Directional, [1.0, 0.94, 0.84], 2.8, 80.0);
+            camera.position = Vec3::new(0.0, 3.8, 12.5);
+            camera.target = Vec3::new(0.0, 0.4, -4.0);
+        }
         _ => {
             // Modern Apartment / Industrial Warehouse / Character Studio / Forest & Atmosphere
             add_box(&mut w, "Floor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(16.0, 0.2, 16.0), "lab_concrete");
