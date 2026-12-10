@@ -1162,6 +1162,13 @@ impl VulkanRenderer {
 
                 if let Some(ref mut gdp) = self.gpu_driven_pass {
                     let _ = gdp.readback_completed_slot(&self.device, slot);
+                    let gpu_hiz_vis = if scene_unchanged {
+                        self.live_compute_passes
+                            .as_ref()
+                            .and_then(|lp| lp.gpu_hiz_visibility_binding())
+                    } else {
+                        None
+                    };
                     if gdp
                         .record_compute_cull(
                             &self.instance,
@@ -1177,6 +1184,7 @@ impl VulkanRenderer {
                             lod_distance_scale,
                             self.scene_cache.gpu_scene_version,
                             &self.scene_cache.dirty_gpu_slots,
+                            gpu_hiz_vis,
                         )
                         .is_ok()
                         && gdp.last_dispatched_instances > 0

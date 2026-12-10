@@ -288,6 +288,8 @@ pub struct LiveFrameComputePasses {
     pub hiz_guard: HiZCameraGuard,
     pub last_hiz_counters: HiZDebugCountersPod,
     pub last_hiz_visibility: Vec<u32>,
+    pub last_dispatched_hiz_count: u32,
+    pub last_hiz_valid: bool,
 
     ssr_out: StorageImage2D,
     ssr_layout: vk::DescriptorSetLayout,
@@ -427,6 +429,8 @@ impl LiveFrameComputePasses {
             hiz_guard: HiZCameraGuard::default(),
             last_hiz_counters: HiZDebugCountersPod::default(),
             last_hiz_visibility: Vec::new(),
+            last_dispatched_hiz_count: 0,
+            last_hiz_valid: false,
             ssr_out,
             ssr_layout,
             ssr_pipe_layout,
@@ -464,6 +468,16 @@ impl LiveFrameComputePasses {
 
     pub fn vfx_upsampled_view(&self) -> vk::ImageView {
         self.vfx_upsampled.view
+    }
+
+    /// Mandato 30 §2: Direct GPU-to-GPU Hi-Z visibility SSBO binding for `GpuDrivenVulkanPass`
+    /// (`cs_cull_compact` reads `hiz_visibility_ssbo` directly in VRAM with zero CPU readback!).
+    pub fn gpu_hiz_visibility_binding(&self) -> Option<(vk::Buffer, u32)> {
+        if self.last_hiz_valid && self.last_dispatched_hiz_count > 0 {
+            Some((self.hiz_visibility_ssbo.buffer, self.last_dispatched_hiz_count))
+        } else {
+            None
+        }
     }
 
     unsafe fn ensure_descriptors(&mut self, color_view: vk::ImageView, depth_view: vk::ImageView) {
@@ -622,7 +636,21 @@ impl LiveFrameComputePasses {
             self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.hiz_cull_pipe);
             self.device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.hiz_cull_pipe_layout, 0, &[self.hiz_cull_set], &[]);
             self.device.cmd_dispatch(cmd, (count as u32).div_ceil(64), 1, 1);
+            let mem_b = [vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                .dst_access_mask(vk::AccessFlags::SHADER_READ)];
+            self.device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::DependencyFlags::empty(),
+                &mem_b,
+                &[],
+                &[],
+            );
         }
+        self.last_dispatched_hiz_count = count as u32;
+        self.last_hiz_valid = hiz_valid && count > 0;
 
         if run_ssr {
             let ssr_u = SsrUniformsPod {
