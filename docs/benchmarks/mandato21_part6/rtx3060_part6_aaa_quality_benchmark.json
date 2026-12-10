@@ -3,24 +3,26 @@
   "mandato": "MANDATO_21_PART6_AAA_IMAGE_QUALITY",
   "metallari_vs_truzzi_full_world": {
     "entities_loaded": 71,
-    "hybrid_rtx_1080p_balanced_gpu_ms": 11.886016,
-    "hybrid_rtx_1080p_balanced_gpu_texture_samples": 8959260,
+    "hybrid_rtx_1080p_balanced_gpu_ms": 14.210048,
+    "hybrid_rtx_1080p_balanced_gpu_texture_samples": 9082229,
     "hybrid_rtx_1080p_device_local_vram_bytes": 1254525392,
     "hybrid_rtx_1080p_gpu_texture_vram_bytes": 171323904,
-    "hybrid_rtx_1080p_perf_100f_avg_ms": 8.125734080000004,
-    "hybrid_rtx_1080p_perf_100f_p99_ms": 8.798112,
-    "hybrid_rtx_1080p_perf_fps": 123.06580428977064,
+    "hybrid_rtx_1080p_perf_100f_avg_ms": 9.31115648,
+    "hybrid_rtx_1080p_perf_100f_p99_ms": 9.546848,
+    "hybrid_rtx_1080p_perf_fps": 107.39804471635301,
     "player_spawn_pos": [
       0.0,
       0.0,
       0.0
     ],
-    "raster_2000f_1pct_low_fps": 217.54737094002223,
-    "raster_2000f_avg_fps": 286.70434133734443,
-    "raster_2000f_avg_frame_ms": 3.4879137,
-    "raster_2000f_avg_gpu_ms": 3.2072347839999953,
-    "raster_2000f_p50_ms": 3.3742,
-    "raster_2000f_p99_ms": 4.596699999999999,
+    "raster_2000f_1pct_low_fps": 235.4825036499788,
+    "raster_2000f_avg_fps": 276.18206684108605,
+    "raster_2000f_avg_frame_ms": 3.620799900000008,
+    "raster_2000f_avg_gpu_ms": 3.3375376319999948,
+    "raster_2000f_p50_ms": 3.5332,
+    "raster_2000f_p99_ms": 4.2466,
+    "raster_pbr_material_descriptors": 17,
+    "raster_pbr_path_fallbacks": [],
     "rtx_full_world_triangles": 2600020,
     "scene_parity_diagnostics": {
       "assigned_texture_maps": 63,
@@ -34,6 +36,7 @@
       "resolved_material_entities": 55,
       "resolved_texture_maps": 63,
       "rtx_extracted_entities": 55,
+      "sampler_descriptor_overflow": 0,
       "texture_descriptor_overflow": 0,
       "unassigned_material_entities": 0,
       "unique_meshes_resolved_from_registry": 35
@@ -43,22 +46,22 @@
   "rtx_quality_profiles_1080p": [
     {
       "actual_rays_per_pixel": 4.798898533950617,
-      "avg_gpu_total_ms": 4.9172128,
-      "effective_gpu_fps": 203.36724088898492,
+      "avg_gpu_total_ms": 6.710361599999999,
+      "effective_gpu_fps": 149.02326575068625,
       "gpu_actual_rays_traced": 9950996,
       "preset": "1-SPP Performance (60 FPS Target)"
     },
     {
       "actual_rays_per_pixel": 8.081203703703704,
-      "avg_gpu_total_ms": 9.957681599999999,
-      "effective_gpu_fps": 100.42498245776407,
+      "avg_gpu_total_ms": 9.397828800000003,
+      "effective_gpu_fps": 106.40755660498941,
       "gpu_actual_rays_traced": 16757184,
       "preset": "Balanced (2-SPP)"
     },
     {
       "actual_rays_per_pixel": 13.725220389660494,
-      "avg_gpu_total_ms": 12.746168,
-      "effective_gpu_fps": 78.45495210795903,
+      "avg_gpu_total_ms": 15.623352,
+      "effective_gpu_fps": 64.00675092003304,
       "gpu_actual_rays_traced": 28460617,
       "preset": "High Quality (4-SPP)"
     }
