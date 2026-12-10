@@ -102,6 +102,22 @@ impl RasterResolve {
         self.extent
     }
 
+    pub unsafe fn bind_ssr_view(&mut self, ssr_view: vk::ImageView) {
+        for side in 0..2 {
+            let info = [vk::DescriptorImageInfo::default()
+                .image_view(ssr_view)
+                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+            self.device.update_descriptor_sets(
+                &[vk::WriteDescriptorSet::default()
+                    .dst_set(self.sets[side])
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                    .image_info(&info)],
+                &[],
+            );
+        }
+    }
+
     pub unsafe fn new(
         instance: &ash::Instance,
         pd: vk::PhysicalDevice,
@@ -261,7 +277,7 @@ impl RasterResolve {
                 .layers(1),
             None,
         )?;
-        let bindings = [0, 1, 2, 3].map(|binding| {
+        let bindings = [0, 1, 2, 3, 4].map(|binding| {
             vk::DescriptorSetLayoutBinding::default()
                 .binding(binding)
                 .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
@@ -274,7 +290,7 @@ impl RasterResolve {
         )?;
         let sizes = [vk::DescriptorPoolSize::default()
             .ty(vk::DescriptorType::SAMPLED_IMAGE)
-            .descriptor_count(8)];
+            .descriptor_count(10)];
         r.pool = device.create_descriptor_pool(
             &vk::DescriptorPoolCreateInfo::default()
                 .max_sets(2)
@@ -292,6 +308,7 @@ impl RasterResolve {
                 (1, 1, vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL),
                 (2, 3 - side, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
                 (3, 4, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (4, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
             ] {
                 let info = [vk::DescriptorImageInfo::default()
                     .image_view(r.images[image].2)
@@ -398,6 +415,7 @@ impl RasterResolve {
         snap: bool,
         output_viewport: [f32; 4],
         internal: vk::Extent2D,
+        ssr_blend_weight: f32,
     ) {
         let d = &self.device;
         let prev = self.previous.filter(|p| p.continuous(&current));
@@ -419,7 +437,7 @@ impl RasterResolve {
                     RasterAa::Fxaa => 1.,
                     RasterAa::Taa => 2.,
                 },
-                0.,
+                ssr_blend_weight.clamp(0.0, 1.0),
             ],
         };
         d.cmd_pipeline_barrier(

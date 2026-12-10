@@ -1,7 +1,7 @@
 struct Resolve {
     clip_to_previous: mat4x4<f32>,
     viewport: vec4<f32>,
-    // History valid, sharpening, AA mode (1 FXAA, 2 temporal), reserved.
+    // History valid, sharpening, AA mode (1 FXAA, 2 temporal), SSR blend weight (>0 samples ssr_tex).
     options: vec4<f32>,
     output_viewport: vec4<f32>,
     internal: vec4<f32>,
@@ -10,8 +10,8 @@ var<immediate> params: Resolve;
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var depth: texture_depth_2d;
 @group(0) @binding(2) var history: texture_2d<f32>;
-
 @group(0) @binding(3) var object_motion: texture_2d<f32>;
+@group(0) @binding(4) var ssr_tex: texture_2d<f32>;
 
 @vertex
 fn vs_resolve(@builtin(vertex_index) id: u32) -> @builtin(position) vec4<f32> {
@@ -70,7 +70,16 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         out.display = now;
         out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     }
-    if params.options.z == 0.0 { return out; }
+    if params.options.z == 0.0 {
+        if params.options.w > 0.001 {
+            let ssr_sample = textureLoad(ssr_tex, pixel, 0);
+            let ssr_conf = clamp(ssr_sample.a, 0.0, 1.0) * params.options.w;
+            let comp = mix(out.display.rgb, ssr_sample.rgb, ssr_conf);
+            out.display = vec4<f32>(comp, out.display.a);
+            out.next_history = vec4<f32>(comp, 1.0 - z);
+        }
+        return out;
+    }
 
     // 3x3 neighborhood stats in both RGB (for final clamp) and YCoCg (for DragonTemporal 2.0 variance clipping)
     // + closest-depth dilation for clean silhouette velocity reprojection!
@@ -170,6 +179,12 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
                 resolved = (now.rgb * w_cur + clipped * w_his) / max(w_cur + w_his, 0.0001);
             }
         }
+    }
+    // Mandato 27 Phase A2: Composite live GPU SSR reflection buffer into final resolved output!
+    if params.options.w > 0.001 {
+        let ssr_sample = textureLoad(ssr_tex, pixel, 0);
+        let ssr_conf = clamp(ssr_sample.a, 0.0, 1.0) * params.options.w;
+        resolved = mix(resolved, ssr_sample.rgb, ssr_conf);
     }
     out.next_history = vec4<f32>(resolved, 1.0 - z);
     // Sharpen the temporally resolved signal (not raw jittered `now.rgb`) to avoid re-injecting aliasing!

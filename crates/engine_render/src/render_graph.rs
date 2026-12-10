@@ -48,6 +48,8 @@ pub struct RenderGraphSummary {
     pub aliased_peak_bytes: usize,
     pub memory_saved_pct: f32,
     pub total_budget_ms: f32,
+    /// Mandato 27 §5: Diagnostic list of resources written by active passes but never consumed by any downstream pass.
+    pub unused_produced_resources: Vec<String>,
 }
 
 /// Directed Acyclic Render Graph with topological scheduling, conflict detection, and transient aliasing.
@@ -245,12 +247,34 @@ impl RenderGraph {
             0.0
         };
 
+        let mut all_reads: HashSet<&str> = HashSet::new();
+        for p in &active {
+            for r in &p.reads {
+                all_reads.insert(r.as_str());
+            }
+        }
+        let last_step_writes: HashSet<&str> = order
+            .last()
+            .map(|&idx| active[idx].writes.iter().map(|s| s.as_str()).collect())
+            .unwrap_or_default();
+        let mut unused_produced_resources: Vec<String> = Vec::new();
+        for p in &active {
+            for w in &p.writes {
+                if !all_reads.contains(w.as_str()) && !last_step_writes.contains(w.as_str()) {
+                    unused_produced_resources.push(w.clone());
+                }
+            }
+        }
+        unused_produced_resources.sort();
+        unused_produced_resources.dedup();
+
         Ok(RenderGraphSummary {
             execution_order: order.iter().map(|&i| active[i].name.clone()).collect(),
             total_unaliased_bytes: total_unaliased,
             aliased_peak_bytes: peak,
             memory_saved_pct: saved_pct,
             total_budget_ms: active.iter().map(|p| p.gpu_budget_ms).sum(),
+            unused_produced_resources,
         })
     }
 }
@@ -288,6 +312,11 @@ pub struct FrameGraphExecutionSignature {
     pub particles_rendered: u32,
     pub gpu_frame_ms: f64,
     pub features: ExecutedFeatureFlags,
+    /// Mandato 27 §5: Explicit producer/consumer tracking so disconnected GPU outputs are immediately visible.
+    pub resources_written: Vec<String>,
+    pub resources_consumed: Vec<String>,
+    pub unused_produced_resources: Vec<String>,
+    pub ssr_output_consumed: bool,
 }
 
 impl FrameGraphExecutionSignature {
