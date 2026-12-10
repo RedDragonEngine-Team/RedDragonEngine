@@ -197,13 +197,29 @@ impl VulkanRenderer {
         Ok(())
     }
 
+    /// Mandato 28 §9: Waits ONLY for active graphics in-flight fences instead of stalling the
+    /// entire Vulkan device (`device_wait_idle`), guaranteeing descriptor/image lifetime safety
+    /// without blocking async transfer/compute queues.
+    unsafe fn wait_in_flight_graphics_fences(&self) -> Result<()> {
+        let fences: Vec<vk::Fence> = self
+            .frames
+            .iter()
+            .map(|f| f.in_flight)
+            .filter(|&f| f != vk::Fence::null())
+            .collect();
+        if !fences.is_empty() {
+            self.device.wait_for_fences(&fences, true, u64::MAX)?;
+        }
+        Ok(())
+    }
+
     /// Load a PNG/JPG/TGA/BMP texture from disk into Vulkan VRAM bound specifically to `material_name`!
     pub fn load_material_texture(&mut self, material_name: &str, path: &std::path::Path) -> Result<()> {
         let img = image::open(path)?.to_rgba8();
         let (w, h) = img.dimensions();
         unsafe {
             if self.material_textures.contains_key(material_name) {
-                self.device.device_wait_idle()?;
+                self.wait_in_flight_graphics_fences()?;
             }
             let reused_ds = if let Some((old_img, old_mem, old_view, old_ds)) = self.material_textures.remove(material_name) {
                 if old_view != vk::ImageView::null() { self.device.destroy_image_view(old_view, None); }
@@ -331,7 +347,7 @@ impl VulkanRenderer {
         }
         if !updates.is_empty() {
             unsafe {
-                self.device.device_wait_idle()?;
+                self.wait_in_flight_graphics_fences()?;
                 for (binding, view) in updates {
                     let info = [vk::DescriptorImageInfo::default()
                         .image_view(view)
@@ -528,7 +544,7 @@ impl VulkanRenderer {
         });
         unsafe {
             if items.iter().any(|item| self.material_textures.contains_key(&item.0)) {
-                self.device.device_wait_idle()?;
+                self.wait_in_flight_graphics_fences()?;
             }
             for (key, tex) in decoded {
                 let label = format!("pbr_tex_s{}", key.1);
@@ -717,7 +733,7 @@ impl VulkanRenderer {
         let img = image::open(path)?.to_rgba8();
         let (w, h) = img.dimensions();
         unsafe {
-            self.device.device_wait_idle()?;
+            self.wait_in_flight_graphics_fences()?;
             self.device.destroy_image_view(self.pbr_albedo_view, None);
             self.device.destroy_image(self.pbr_albedo_image, None);
             self.device.free_memory(self.pbr_albedo_memory, None);
