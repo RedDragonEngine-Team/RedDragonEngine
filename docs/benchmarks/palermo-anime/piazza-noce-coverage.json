@@ -1,0 +1,250 @@
+{
+  "buildings": 2200,
+  "piazza_layers": [
+    {
+      "cells": {},
+      "center": [
+        -9.23469352722168,
+        3.2957210540771484,
+        0.09873580932617188
+      ],
+      "first_face_normal": [
+        -0.29638803005218506,
+        -0.3145665228366852,
+        0.9017770886421204
+      ],
+      "first_uv": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "material": "palermo_anime_awning_noce_stripe",
+      "mesh": "urban_finish_piazza_awning",
+      "nearest_fronts": {},
+      "triangles": 144
+    },
+    {
+      "cells": {},
+      "center": [
+        1.0,
+        0.1850000023841858,
+        0.600006103515625
+      ],
+      "first_face_normal": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "first_uv": [
+        [
+          -2.2963685989379883,
+          0.37037035822868347
+        ],
+        [
+          -8.07400131225586,
+          0.37037035822868347
+        ],
+        [
+          -7.037036895751953,
+          -3.48149037361145
+        ],
+        [
+          -7.037036895751953,
+          -3.48149037361145
+        ]
+      ],
+      "material": "palermo_anime_piazza_square",
+      "mesh": "urban_finish_piazza_island",
+      "nearest_fronts": {},
+      "triangles": 20
+    },
+    {
+      "cells": {},
+      "center": [
+        4.300000190734863,
+        3.119999885559082,
+        -3.4000000953674316
+      ],
+      "first_face_normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "first_uv": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "material": "palermo_anime_limestone",
+      "mesh": "urban_finish_piazza_monument",
+      "nearest_fronts": {},
+      "triangles": 1500
+    },
+    {
+      "cells": {},
+      "center": [
+        4.5999755859375,
+        12.028069496154785,
+        -55.79998779296875
+      ],
+      "first_face_normal": [
+        -0.8269214630126953,
+        0.0,
+        0.5623173713684082
+      ],
+      "first_uv": [
+        [
+          0.0,
+          0.8799999952316284
+        ],
+        [
+          1.511630892753601,
+          0.8799999952316284
+        ],
+        [
+          1.511630892753601,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "material": "palermo_anime_facade_noce_olive",
+      "mesh": "urban_finish_piazza_olive_facade",
+      "nearest_fronts": {},
+      "triangles": 32
+    },
+    {
+      "cells": {},
+      "center": [
+        0.9999990463256836,
+        0.05999999865889549,
+        -9.5367431640625e-07
+      ],
+      "first_face_normal": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "first_uv": [
+        [
+          -1.7000000476837158,
+          -5.5
+        ],
+        [
+          -3.0,
+          -5.25
+        ],
+        [
+          -2.2500085830688477,
+          -5.5
+        ],
+        [
+          5.125,
+          -4.625
+        ]
+      ],
+      "material": "palermo_anime_asphalt",
+      "mesh": "urban_finish_piazza_road",
+      "nearest_fronts": {},
+      "triangles": 102
+    },
+    {
+      "cells": {},
+      "center": [
+        -1.8489551544189453,
+        12.692171096801758,
+        8.790599822998047
+      ],
+      "first_face_normal": [
+        0.954479992389679,
+        0.0,
+        0.2982749938964844
+      ],
+      "first_uv": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "material": "palermo_anime_shutter_noce_brown",
+      "mesh": "urban_finish_piazza_roller",
+      "nearest_fronts": {},
+      "triangles": 432
+    },
+    {
+      "cells": {},
+      "center": [
+        4.300000190734863,
+        0.19699999690055847,
+        -3.4000000953674316
+      ],
+      "first_face_normal": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "first_uv": [
+        [
+          3.4750001430511475,
+          -1.7000000476837158
+        ],
+        [
+          3.4666688442230225,
+          -1.5516470670700073
+        ],
+        [
+          3.8144679069519043,
+          -1.5124595165252686
+        ],
+        [
+          3.4750001430511475,
+          -1.7000000476837158
+        ]
+      ],
+      "material": "palermo_anime_road_basalt",
+      "mesh": "urban_finish_piazza_setts",
+      "nearest_fronts": {},
+      "triangles": 112
+    }
+  ]
+}
