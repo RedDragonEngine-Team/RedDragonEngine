@@ -635,6 +635,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     let linear_factors = alpha_params.z > 0.5;
+    let dp1 = dpdx(in.world_pos);
+    let dp2 = dpdy(in.world_pos);
+    let duv1 = dpdx(in.uv);
+    let duv2 = dpdy(in.uv);
     let bound_albedo = textureSample(albedo_tex, albedo_sampler, in.uv);
     let tex_sample = select(bound_albedo, vec4<f32>(1.0), linear_factors && alpha_params.w < 0.5);
     let raw_albedo = obj_base_color.rgb * in.color.rgb * tex_sample.rgb;
@@ -656,24 +660,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Tangent-space Normal Map perturbation (supports BOTH RGBA8 RGB and BC5 2-channel XY normal maps!)
     let gi_quality = scene.gi_px.w;
-    let n_raw = textureSample(normal_tex, normal_sampler, in.uv).rgb;
-    let n_xy = n_raw.xy * 2.0 - vec2<f32>(1.0);
-    let n_z = select(n_raw.z * 2.0 - 1.0, sqrt(max(0.0, 1.0 - dot(n_xy, n_xy))), n_raw.z < 0.05);
-    let n_sample = vec3<f32>(n_xy, n_z);
     var n = n_geom;
-    if (enable_normal_maps && !is_ab_legacy_left && (abs(n_sample.x) > 0.025 || abs(n_sample.y) > 0.025)) {
-        let dp1 = dpdx(in.world_pos);
-        let dp2 = dpdy(in.world_pos);
-        let duv1 = dpdx(in.uv);
-        let duv2 = dpdy(in.uv);
-        let dp2perp = cross(dp2, n_geom);
-        let dp1perp = cross(n_geom, dp1);
-        let t_vec = dp2perp * duv1.x + dp1perp * duv2.x;
-        let b_vec = dp2perp * duv1.y + dp1perp * duv2.y;
-        let invmax = inverseSqrt(max(dot(t_vec, t_vec), dot(b_vec, b_vec)) + 1e-6);
-        let t_n = t_vec * invmax;
-        let b_n = b_vec * invmax;
-        n = normalize(t_n * n_sample.x + b_n * n_sample.y + n_geom * max(n_sample.z, 0.1));
+    if enable_normal_maps && !is_ab_legacy_left {
+        let texel = textureSampleGrad(normal_tex, normal_sampler, in.uv, duv1, duv2).rgb;
+        let map_normal = decode_material_normal(texel);
+        // The flat RGBA8 fallback may round 0.5 to either 127 or 128.
+        if any(abs(map_normal.xy) > vec2<f32>(0.004)) {
+            n = perturb_material_normal(n_geom, map_normal, dp1, dp2, duv1, duv2);
+        }
     }
 
     // Metallic-Roughness Map (glTF 2.0: G=Roughness, B=Metallic) & Emissive Map
@@ -1355,7 +1349,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     return vec4<f32>(color, alpha);
 }
-"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"), include_str!("atmosphere_fog.wgsl"));
+"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"), include_str!("material_normal.wgsl"), include_str!("atmosphere_fog.wgsl"));
 
 /// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
 pub const SKY_WGSL: &str = r#"

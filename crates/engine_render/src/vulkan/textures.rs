@@ -426,6 +426,7 @@ impl VulkanRenderer {
         // 2. Parallel multi-core DDC load or BCn compression (Saved/DDC/textures/<hash>.etex)
         let ddc_tex_dir = PathBuf::from("Saved/DDC/textures");
         let _ = std::fs::create_dir_all(&ddc_tex_dir);
+        let pbr_bc_formats = self.pbr_bc_formats;
         let load_vec: Vec<(PathBuf, u8, u8)> = to_load.into_iter().collect();
         let decoded: Vec<((PathBuf, u8, u8), DecodedTex)> = load_vec
             .par_iter()
@@ -437,7 +438,7 @@ impl VulkanRenderer {
                     let mips = coverage_mips(img, *cutoff, *slot == 3);
                     return Some((key, DecodedTex::Masked([w, h], mips)));
                 }
-                if *slot == 2 {
+                if !pbr_bc_formats[usize::from(*slot)] {
                     let img = image::open(p).ok()?.to_rgba8();
                     let (w, h) = img.dimensions();
                     return Some((key, DecodedTex::Rgba(w, h, img.into_raw())));
@@ -494,9 +495,9 @@ impl VulkanRenderer {
                 let label = format!("pbr_tex_s{}", key.1);
                 let srgb = key.1 == 3;
                 let rgba_format = if srgb { vk::Format::R8G8B8A8_SRGB } else { vk::Format::R8G8B8A8_UNORM };
-                match tex {
+                let (w, h, pixels) = match tex {
                     DecodedTex::Bcn(cooked) => {
-                        if let Ok(alloc_img) = self.mem_mgr.create_bcn_image(
+                        match self.mem_mgr.create_bcn_image(
                             &self.device,
                             self.command_pool,
                             self.graphics_queue,
@@ -504,9 +505,22 @@ impl VulkanRenderer {
                             &cooked,
                             srgb,
                         ) {
-                            let view = alloc_img.view;
-                            self.managed_pbr_images.insert(key.clone(), alloc_img);
-                            uploaded_views.insert(key, view);
+                            Ok(alloc_img) => {
+                                let view = alloc_img.view;
+                                self.managed_pbr_images.insert(key.clone(), alloc_img);
+                                uploaded_views.insert(key, view);
+                                continue;
+                            }
+                            Err(error) => {
+                                eprintln!(
+                                    "[Vulkan][PBR] BC upload failed for '{}', retrying RGBA8: {error}",
+                                    key.0.display()
+                                );
+                                let Ok(source) = image::open(&key.0) else { continue };
+                                let source = source.into_rgba8();
+                                let (w, h) = source.dimensions();
+                                (w, h, source.into_raw())
+                            }
                         }
                     }
                     DecodedTex::Masked(size, mips) => {
@@ -517,22 +531,27 @@ impl VulkanRenderer {
                             uploaded_views.insert(key.clone(), image.view);
                             self.managed_pbr_images.insert(key, image);
                         }
+                        continue;
                     }
-                    DecodedTex::Rgba(w, h, pixels) => {
-                        if let Ok((img_vk, mem_vk, view_vk)) = create_rgba_texture_with_format(
-                            &self.instance,
-                            self.physical_device,
-                            &self.device,
-                            self.command_pool,
-                            self.graphics_queue,
-                            w,
-                            h,
-                            &pixels,
-                            rgba_format,
-                        ) {
-                            self.extra_pbr_textures.push((img_vk, mem_vk, view_vk));
-                            uploaded_views.insert(key, view_vk);
-                        }
+                    DecodedTex::Rgba(w, h, pixels) => (w, h, pixels),
+                };
+                match create_rgba_texture_with_format(
+                    &self.instance,
+                    self.physical_device,
+                    &self.device,
+                    self.command_pool,
+                    self.graphics_queue,
+                    w,
+                    h,
+                    &pixels,
+                    rgba_format,
+                ) {
+                    Ok((img_vk, mem_vk, view_vk)) => {
+                        self.extra_pbr_textures.push((img_vk, mem_vk, view_vk));
+                        uploaded_views.insert(key, view_vk);
+                    }
+                    Err(error) => {
+                        eprintln!("[Vulkan][PBR] RGBA8 upload failed for '{}': {error}", key.0.display());
                     }
                 }
             }

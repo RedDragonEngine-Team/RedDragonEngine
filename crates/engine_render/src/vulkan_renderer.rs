@@ -330,6 +330,7 @@ pub struct VulkanRenderer {
     pbr_albedo_view: vk::ImageView,
     pbr_albedo_sampler: vk::Sampler,
     pbr_samplers: HashMap<engine_core::material::MaterialSampler, vk::Sampler>,
+    pbr_bc_formats: [bool; 4],
     pbr_normal_image: vk::Image,
     pbr_normal_memory: vk::DeviceMemory,
     pbr_normal_view: vk::ImageView,
@@ -508,11 +509,27 @@ impl VulkanRenderer {
             }
             let supported_feats = instance.get_physical_device_features(physical_device);
             let aniso_ok = supported_feats.sampler_anisotropy == vk::TRUE;
+            let bc_textures = supported_feats.texture_compression_bc == vk::TRUE;
+            let pbr_bc_features = vk::FormatFeatureFlags::SAMPLED_IMAGE
+                | vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR
+                | vk::FormatFeatureFlags::TRANSFER_DST;
+            let pbr_bc_formats = [
+                vk::Format::BC1_RGBA_UNORM_BLOCK,
+                vk::Format::BC5_UNORM_BLOCK,
+                vk::Format::UNDEFINED, // Metallic/roughness uses RGBA8 to preserve both data channels.
+                vk::Format::BC1_RGBA_SRGB_BLOCK,
+            ]
+            .map(|format| {
+                bc_textures && format != vk::Format::UNDEFINED
+                    && instance.get_physical_device_format_properties(physical_device, format)
+                        .optimal_tiling_features.contains(pbr_bc_features)
+            });
             let mdi_ok = supported_feats.multi_draw_indirect == vk::TRUE;
             let first_inst_ok = supported_feats.draw_indirect_first_instance == vk::TRUE;
             let features = vk::PhysicalDeviceFeatures::default()
                 .fill_mode_non_solid(true)
                 .sampler_anisotropy(aniso_ok)
+                .texture_compression_bc(bc_textures)
                 .multi_draw_indirect(mdi_ok)
                 .draw_indirect_first_instance(first_inst_ok);
             let mut en_vk12 = vk::PhysicalDeviceVulkan12Features::default()
@@ -1073,6 +1090,7 @@ impl VulkanRenderer {
                 pbr_albedo_view,
                 pbr_albedo_sampler,
                 pbr_samplers: HashMap::new(),
+                pbr_bc_formats,
                 pbr_normal_image,
                 pbr_normal_memory,
                 pbr_normal_view,

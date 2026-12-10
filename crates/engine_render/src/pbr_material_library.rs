@@ -6,7 +6,7 @@
 //! `PersistentRtxEngine` hardware ray-tracing pipeline.
 
 use anyhow::Result;
-use engine_core::material::{Material, MaterialShadingModel, PhysicalSurfaceType};
+use engine_core::material::{Material, MaterialBlendMode, MaterialShadingModel, PhysicalSurfaceType};
 use engine_core::EngineContext;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -210,9 +210,18 @@ pub fn generate_and_register_official_20_pbr_materials(
         }
 
         let mut m = Material::preset(spec.id, spec.surface_type);
-        m.base_color = spec.base_color;
-        m.metallic = spec.metallic;
-        m.roughness = spec.roughness;
+        // The PNGs contain absolute channel values, including glass opacity.
+        // Apply each authored value once and let the sRGB view filter color in linear light.
+        m.base_color = [1.0; 4];
+        m.linear_color_factors = true;
+        m.opacity = 1.0;
+        m.metallic = 1.0;
+        m.roughness = 1.0;
+        m.blend_mode = if spec.base_color[3] < 0.99 {
+            MaterialBlendMode::Translucent
+        } else {
+            MaterialBlendMode::Opaque
+        };
         m.shading_model = spec.shading_model;
         m.albedo_texture = Some(alb_path.to_string_lossy().replace('\\', "/"));
         m.normal_texture = Some(nrm_path.to_string_lossy().replace('\\', "/"));
@@ -255,7 +264,22 @@ mod tests {
             assert!(Path::new(&r.albedo_map).exists());
             assert!(Path::new(&r.normal_map).exists());
             assert!(Path::new(&r.orm_map).exists());
+            assert!(m.linear_color_factors);
+            assert_eq!(m.base_color, [1.0; 4]);
+            assert_eq!(m.opacity, 1.0);
+            assert_eq!(m.metallic, 1.0);
+            assert_eq!(m.effective_roughness(), 1.0);
         }
+        let glass = mats.get("pbr_vetro").unwrap();
+        assert_eq!(glass.blend_mode, MaterialBlendMode::Translucent);
+        let glass_albedo = image::open(glass.albedo_texture.as_ref().unwrap()).unwrap().to_rgba8();
+        let alpha = f32::from(glass_albedo.get_pixel(0, 0).0[3]) / 255.0 * glass.opacity;
+        assert!((alpha - 0.85).abs() <= 1.0 / 255.0);
+
+        let car_paint = mats.get("pbr_vernice_auto").unwrap();
+        let orm = image::open(car_paint.metallic_roughness_texture.as_ref().unwrap()).unwrap().to_rgba8();
+        let metallic = f32::from(orm.get_pixel(0, 0).0[2]) / 255.0 * car_paint.metallic;
+        assert!((metallic - 0.72).abs() <= 1.0 / 255.0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

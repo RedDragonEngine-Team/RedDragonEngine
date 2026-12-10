@@ -457,7 +457,7 @@ impl VulkanMemoryManager {
             vk::BufferUsageFlags::TRANSFER_SRC,
         )?;
 
-        let image = device.create_image(
+        let image = match device.create_image(
             &vk::ImageCreateInfo::default()
                 .image_type(vk::ImageType::TYPE_2D)
                 .format(vk_format)
@@ -470,7 +470,13 @@ impl VulkanMemoryManager {
                 .sharing_mode(vk::SharingMode::EXCLUSIVE)
                 .initial_layout(vk::ImageLayout::UNDEFINED),
             None,
-        )?;
+        ) {
+            Ok(image) => image,
+            Err(error) => {
+                self.free_buffer_immediate(device, staging);
+                return Err(error.into());
+            }
+        };
         let req = device.get_image_memory_requirements(image);
         let allocation = self
             .allocator

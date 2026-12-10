@@ -9,6 +9,83 @@ use std::{f64::consts::PI, ffi::CStr};
 
 #[test]
 #[ignore = "requires a Vulkan 1.1+ compute device"]
+fn shared_material_normal_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct Sample {
+        dp1: [f32; 4],
+        dp2: [f32; 4],
+        uv_edges: [f32; 4],
+        texel: [f32; 4],
+        result: [f32; 4],
+    }
+
+    const X: [f32; 4] = [1.0, 0.0, 0.0, 0.0];
+    const Y: [f32; 4] = [0.0, 1.0, 0.0, 0.0];
+    const NEG_Y: [f32; 4] = [0.0, -1.0, 0.0, 0.0];
+    const RGB: [f32; 4] = [0.68, 0.74, 0.90, 0.0];
+    const BC5: [f32; 4] = [0.68, 0.74, 0.0, 0.0];
+    let cases = [
+        ("triangle + RGB", X, Y, [1.0, 0.0, 0.0, 1.0], RGB, [0.36, 0.48, 0.80]),
+        ("screen Y-down + BC5", X, NEG_Y, [1.0, 0.0, 0.0, -1.0], BC5, [0.36, 0.48, 0.80]),
+        ("mirrored U", X, NEG_Y, [-1.0, 0.0, 0.0, -1.0], RGB, [-0.36, 0.48, 0.80]),
+        ("mirrored V", X, Y, [1.0, 0.0, 0.0, -1.0], RGB, [0.36, -0.48, 0.80]),
+        (
+            "stretched and skewed UV",
+            [2.0, 0.0, 0.0, 0.0],
+            [5.0, 0.1, 0.0, 0.0],
+            [0.5, 0.0, 1.0, 1.0],
+            RGB,
+            [0.36, 0.48, 0.80],
+        ),
+        ("degenerate UV", X, Y, [1.0, 0.0, 0.5, 0.0], RGB, [0.0, 0.0, 1.0]),
+        ("degenerate geometry", X, X, [1.0, 0.0, 0.0, 1.0], RGB, [0.0, 0.0, 1.0]),
+    ];
+    let mut samples = cases.map(|(_, dp1, dp2, uv_edges, texel, _)| Sample {
+        dp1,
+        dp2,
+        uv_edges,
+        texel,
+        result: [f32::NAN; 4],
+    });
+
+    let source = concat!(
+        include_str!("material_normal.wgsl"),
+        r#"
+struct NormalSample {
+    dp1: vec4<f32>,
+    dp2: vec4<f32>,
+    uv_edges: vec4<f32>,
+    texel: vec4<f32>,
+    result: vec4<f32>,
+}
+
+@group(0) @binding(0) var<storage, read_write> samples: array<NormalSample>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if id.x >= arrayLength(&samples) { return; }
+    let input = samples[id.x];
+    let result = perturb_material_normal(
+        vec3<f32>(0.0, 0.0, 1.0), decode_material_normal(input.texel.xyz),
+        input.dp1.xyz, input.dp2.xyz, input.uv_edges.xy, input.uv_edges.zw,
+    );
+    samples[id.x].result = vec4<f32>(result, 0.0);
+}
+"#
+    );
+    run_storage_compute(source, &mut samples)?;
+    for (sample, (name, _, _, _, _, expected)) in samples.iter().zip(cases) {
+        println!("{name}: {:?} (expected {expected:?})", &sample.result[..3]);
+        for (&value, expected) in sample.result.iter().zip(expected) {
+            assert!((value - expected).abs() <= 1e-5, "{name}: {value} vs {expected}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
 fn shared_d_ggx_on_vulkan() -> Result<()> {
     const PEAK_ROUGHNESSES: [f32; 8] = [0.0, 0.02, 0.045, 0.05, 0.08, 0.25, 0.5, 1.0];
     const INTEGRAL_ROUGHNESSES: [f32; 3] = [0.0, 0.25, 1.0];
