@@ -441,5 +441,25 @@ mod tests {
         }
         assert!(lr > lg, "Left wall patch must be red-dominant (R={lr}, G={lg})");
         assert!(rg > rr, "Right wall patch must be green-dominant (G={rg}, R={rr})");
+
+        let (mae_1_vs_5, psnr_1_vs_5) = compare_single_vs_multibounce_gi(&scene, 32, 32, 16);
+        assert!(mae_1_vs_5 > 1.0 && psnr_1_vs_5.is_finite(), "Multi-bounce GI must measurably enrich indirect lighting over 1-bounce: MAE={mae_1_vs_5}, PSNR={psnr_1_vs_5}");
     }
+}
+
+/// Mandato 30 §18 (WS12): Quantifies indirect multi-bounce GI contribution by comparing 1-bounce
+/// vs `5`-bounce path-traced reference on the same scene, returning `(mae_0_255, psnr_db)`.
+pub fn compare_single_vs_multibounce_gi(scene: &PtScene, width: u32, height: u32, spp: u32) -> (f64, f64) {
+    let direct_1b = scene.render_rgba8(width, height, spp, 1, 1.0, ToneMapperKind::AgX);
+    let multi_5b = scene.render_rgba8(width, height, spp, 5, 1.0, ToneMapperKind::AgX);
+    let cmp = crate::visual_regression::compare_rgba8_images(
+        &direct_1b,
+        &multi_5b,
+        width,
+        height,
+        crate::visual_regression::VisualRegressionTolerance::default(),
+        None,
+    )
+    .expect("valid reference buffer dimensions");
+    (cmp.mae, cmp.psnr_db)
 }

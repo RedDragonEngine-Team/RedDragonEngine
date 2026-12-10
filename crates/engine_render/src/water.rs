@@ -316,6 +316,193 @@ pub fn generate_water_grid_mesh(
     engine_core::mesh::MeshData::new(name, vertices, indices)
 }
 
+// ============================================================================
+// MANDATO 30 §12 — DRAGONWATER ULTRA: PHILLIPS SPECTRUM FFT TILE, DYNAMIC
+// RIPPLES / WAKES, SPLINE RIVER FLOW & CHROMATIC UNDERWATER CAUSTICS WGSL
+// ============================================================================
+
+/// Tessendorf / Phillips ocean wave spectrum configuration (§12).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct PhillipsSpectrumConfig {
+    pub patch_size_m: f32,
+    pub wind_speed_mps: f32,
+    pub wind_dir_xz: [f32; 2],
+    pub amplitude_scale: f32,
+    pub choppiness_lambda: f32,
+}
+
+impl Default for PhillipsSpectrumConfig {
+    fn default() -> Self {
+        Self {
+            patch_size_m: 64.0,
+            wind_speed_mps: 14.0,
+            wind_dir_xz: [0.85, 0.52],
+            amplitude_scale: 0.00045,
+            choppiness_lambda: 0.85,
+        }
+    }
+}
+
+/// Evaluates Phillips spectrum energy `P_h(k)` for wavevector `k` (`rad/m`).
+#[inline]
+pub fn phillips_spectrum(k: glam::Vec2, wind_dir: glam::Vec2, wind_speed_mps: f32, amp: f32) -> f32 {
+    let k_len2 = k.length_squared();
+    if k_len2 < 1e-6 {
+        return 0.0;
+    }
+    let l = (wind_speed_mps * wind_speed_mps) / 9.81;
+    let k_hat = k / k_len2.sqrt();
+    let kw = k_hat.dot(wind_dir.normalize_or_zero());
+    let damping = (-k_len2 * (0.001 * l).powi(2)).exp();
+    amp * (-(1.0 / (k_len2 * l * l))).exp() / (k_len2 * k_len2) * (kw * kw) * damping
+}
+
+/// Evaluates a `tile_n x tile_n` spectral inverse-DFT/FFT height & choppiness displacement tile at `time_s`.
+pub fn evaluate_phillips_fft_tile(cfg: &PhillipsSpectrumConfig, tile_n: usize, time_s: f32) -> Vec<[f32; 3]> {
+    let n = tile_n.clamp(4, 32);
+    let l_patch = cfg.patch_size_m.max(4.0);
+    let wind = glam::Vec2::from(cfg.wind_dir_xz).normalize_or_zero();
+    let half = (n as i32) / 2;
+
+    // Precompute dispersion spectrum modes h(k, t)
+    let mut modes = Vec::with_capacity(n * n);
+    for mz in -half..half {
+        for mx in -half..half {
+            let k = glam::Vec2::new(
+                std::f32::consts::TAU * (mx as f32) / l_patch,
+                std::f32::consts::TAU * (mz as f32) / l_patch,
+            );
+            let p = phillips_spectrum(k, wind, cfg.wind_speed_mps, cfg.amplitude_scale).sqrt();
+            let omega = (9.81 * k.length()).sqrt();
+            let phase = ((mx * 73856093) ^ (mz * 19349663)) as f32 * 0.0001 + omega * time_s;
+            modes.push((k, p, phase));
+        }
+    }
+
+    let mut out = Vec::with_capacity(n * n);
+    for iz in 0..n {
+        let z = (iz as f32 / n as f32) * l_patch;
+        for ix in 0..n {
+            let x = (ix as f32 / n as f32) * l_patch;
+            let pos = glam::Vec2::new(x, z);
+            let (mut dy, mut dx, mut dz) = (0.0f32, 0.0f32, 0.0f32);
+            for &(k, amp, ph) in &modes {
+                if amp <= 1e-7 {
+                    continue;
+                }
+                let ang = k.dot(pos) - ph;
+                let (s, c) = ang.sin_cos();
+                dy += amp * c;
+                let k_inv = 1.0 / k.length().max(1e-4);
+                dx -= cfg.choppiness_lambda * (k.x * k_inv) * amp * s;
+                dz -= cfg.choppiness_lambda * (k.y * k_inv) * amp * s;
+            }
+            out.push([dx, dy, dz]);
+        }
+    }
+    out
+}
+
+/// Interactive wake & dynamic ripple ring impulse queue for objects/characters entering water (§12).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DynamicRippleImpulse {
+    pub center_xz: [f32; 2],
+    pub birth_time_s: f32,
+    pub amplitude_m: f32,
+    pub speed_mps: f32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DynamicRippleQueue {
+    pub impulses: Vec<DynamicRippleImpulse>,
+}
+
+impl DynamicRippleQueue {
+    pub fn add_impulse(&mut self, center_xz: [f32; 2], time_s: f32, amplitude_m: f32) {
+        if self.impulses.len() >= 64 {
+            self.impulses.remove(0);
+        }
+        self.impulses.push(DynamicRippleImpulse {
+            center_xz,
+            birth_time_s: time_s,
+            amplitude_m: amplitude_m.clamp(0.01, 2.0),
+            speed_mps: 3.2,
+        });
+    }
+
+    pub fn sample_height(&self, world_xz: [f32; 2], time_s: f32) -> f32 {
+        let p = glam::Vec2::from(world_xz);
+        let mut h = 0.0f32;
+        for imp in &self.impulses {
+            let age = time_s - imp.birth_time_s;
+            if !(0.0..=5.0).contains(&age) {
+                continue;
+            }
+            let r = p.distance(glam::Vec2::from(imp.center_xz));
+            let front = age * imp.speed_mps;
+            let env = (-(r - front).powi(2) * 1.8).exp() * (-age * 0.75).exp();
+            h += imp.amplitude_m * env * ((r - front) * 8.0).cos();
+        }
+        h
+    }
+}
+
+/// Evaluates river flow velocity vector along a piecewise-linear spline centerline (§12).
+pub fn evaluate_river_flow_velocity(points: &[Vec3], world_pos: Vec3, base_speed_mps: f32) -> Vec3 {
+    if points.len() < 2 {
+        return Vec3::new(base_speed_mps, 0.0, 0.0);
+    }
+    let mut best_d2 = f32::INFINITY;
+    let mut best_dir = Vec3::X;
+    for seg in points.windows(2) {
+        let ab = seg[1] - seg[0];
+        let len2 = ab.length_squared().max(1e-5);
+        let t = ((world_pos - seg[0]).dot(ab) / len2).clamp(0.0, 1.0);
+        let closest = seg[0] + ab * t;
+        let d2 = (world_pos - closest).length_squared();
+        if d2 < best_d2 {
+            best_d2 = d2;
+            best_dir = ab.normalize_or_zero();
+        }
+    }
+    best_dir * base_speed_mps
+}
+
+/// Mandato 30 §12: WGSL Compute Shader for Underwater Chromatic Refraction Caustics & Depth Absorption.
+pub const WATER_CAUSTICS_WGSL: &str = r#"
+struct CausticsSample {
+    world_xz_depth_time: vec4<f32>, // xy = world_xz, z = water_depth_m, w = time_s
+    sun_rgb_turbidity: vec4<f32>,   // rgb = sun_irradiance, w = turbidity
+    out_caustics_fog: vec4<f32>,    // rgb = caustics_hdr_add, w = underwater_transmittance
+};
+
+@group(0) @binding(0) var<storage, read_write> samples: array<CausticsSample>;
+
+fn caustic_pattern(uv: vec2<f32>, t: f32) -> f32 {
+    let p1 = sin(uv.x * 3.7 + t * 1.4) * cos(uv.y * 4.1 - t * 1.1);
+    let p2 = sin((uv.x + uv.y) * 2.9 - t * 1.7);
+    let focus = pow(clamp(1.0 - abs(p1 + p2 * 0.5), 0.0, 1.0), 4.0);
+    return focus;
+}
+
+@compute @workgroup_size(64)
+fn water_caustics_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&samples)) { return; }
+    let s = samples[id.x];
+    let depth = max(s.world_xz_depth_time.z, 0.0);
+    let t = s.world_xz_depth_time.w;
+    let uv = s.world_xz_depth_time.xy;
+    // Slight RGB chromatic dispersion across refractive wave focal lines
+    let cr = caustic_pattern(uv + vec2<f32>(0.015, 0.0), t);
+    let cg = caustic_pattern(uv, t);
+    let cb = caustic_pattern(uv - vec2<f32>(0.015, 0.0), t);
+    let atten = exp(-depth * (0.12 + s.sun_rgb_turbidity.w * 0.35)) * smoothstep(0.0, 0.35, depth);
+    let caustics = vec3<f32>(cr, cg, cb) * s.sun_rgb_turbidity.xyz * atten * 1.6;
+    let trans = exp(-depth * (0.08 + s.sun_rgb_turbidity.w * 0.25));
+    samples[id.x].out_caustics_fog = vec4<f32>(caustics, trans);
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,5 +529,18 @@ mod tests {
         let shore = cfg.shade_surface(Vec3::Y, Vec3::Y, 0.05, Vec3::new(0.4, 0.7, 1.0));
         let deep = cfg.shade_surface(Vec3::Y, Vec3::Y, 20.0, Vec3::new(0.4, 0.7, 1.0));
         assert!(shore.x > deep.x + 0.5, "shoreline must have bright foam vs deep water");
+
+        // Mandato 30 §12: Phillips FFT tile, dynamic ripples, river spline flow & Caustics SPIR-V
+        let spv_c = compile_wgsl_to_spirv(WATER_CAUSTICS_WGSL, "water_caustics_main", ShaderStage::Compute).unwrap();
+        assert!(!spv_c.is_empty());
+        let tile = evaluate_phillips_fft_tile(&PhillipsSpectrumConfig::default(), 8, 1.2);
+        assert_eq!(tile.len(), 64);
+        assert!(tile.iter().any(|v| v[1].abs() > 1e-4));
+
+        let mut ripples = DynamicRippleQueue::default();
+        ripples.add_impulse([0.0, 0.0], 1.0, 0.4);
+        assert!(ripples.sample_height([1.6, 0.0], 1.5).abs() > 0.01);
+        let flow = evaluate_river_flow_velocity(&[Vec3::ZERO, Vec3::new(0.0, -1.0, 10.0)], Vec3::new(1.0, 0.0, 5.0), 3.0);
+        assert!(flow.z > 2.5);
     }
 }

@@ -994,3 +994,122 @@ fn mandato30_anime_outline_sdf_on_vulkan() -> Result<()> {
     println!("Mandato 30 Anime Outline + SDF Face Shadow GPU readback PASS: edge={:?}, lit={:?}", pixels[0].out_rgba, pixels[1].out_rgba);
     Ok(())
 }
+
+/// Mandato 30 §12 (WS08): Real Vulkan GPU compute readback verification of Underwater Chromatic
+/// Caustics & Depth Absorption.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato30_water_caustics_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct CausticsSample {
+        world_xz_depth_time: [f32; 4],
+        sun_rgb_turbidity: [f32; 4],
+        out_caustics_fog: [f32; 4],
+    }
+
+    let mut samples = [
+        // Shallow sunlit seabed (1.5m depth, clear water) -> strong caustics, high transmittance
+        CausticsSample {
+            world_xz_depth_time: [0.42, 0.38, 1.5, 1.0],
+            sun_rgb_turbidity: [4.0, 3.8, 3.4, 0.05],
+            out_caustics_fog: [f32::NAN; 4],
+        },
+        // Deep abyss (35m depth, turbid water) -> heavily attenuated caustics & transmittance
+        CausticsSample {
+            world_xz_depth_time: [0.42, 0.38, 35.0, 1.0],
+            sun_rgb_turbidity: [4.0, 3.8, 3.4, 0.45],
+            out_caustics_fog: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::water::WATER_CAUSTICS_WGSL.replace("fn water_caustics_main", "fn main");
+    run_storage_compute(&wgsl, &mut samples)?;
+    assert!(samples[0].out_caustics_fog[3] > 0.75 && samples[0].out_caustics_fog[1] > samples[1].out_caustics_fog[1]);
+    assert!(samples[1].out_caustics_fog[3] < 0.05);
+    println!("Mandato 30 Water Caustics GPU readback PASS: shallow={:?}", samples[0].out_caustics_fog);
+    Ok(())
+}
+
+/// Mandato 30 §15 (WS10): Real Vulkan GPU compute readback verification of DragonFX Curl-Noise +
+/// SDF Ground/Sphere Collision & Sub-Emitter Event Flagging.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato30_dragonfx_curl_sdf_sim_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct SimParticleGpu {
+        pos_age: [f32; 4],
+        vel_life: [f32; 4],
+        forces_dt: [f32; 4],
+        sdf_collider: [f32; 4],
+        out_flags: [u32; 4],
+    }
+
+    let mut parts = [
+        // Falling particle hitting ground plane y=0 -> bounces up (vel.y > 0) and emits collision event (y=1)
+        SimParticleGpu {
+            pos_age: [0.0, 0.02, 0.0, 0.1],
+            vel_life: [0.0, -5.0, 0.0, 2.0],
+            forces_dt: [0.05, 0.5, 0.2, 0.6],
+            sdf_collider: [10.0, 10.0, 10.0, 1.0],
+            out_flags: [99; 4],
+        },
+        // Expired particle -> marked dead (x=0)
+        SimParticleGpu {
+            pos_age: [0.0, 2.0, 0.0, 1.98],
+            vel_life: [0.0, 1.0, 0.0, 2.0],
+            forces_dt: [0.05, 0.5, 0.2, 0.6],
+            sdf_collider: [10.0, 10.0, 10.0, 1.0],
+            out_flags: [99; 4],
+        },
+    ];
+    let wgsl = crate::niagara::dragonfx_ultra::DRAGONFX_CURL_SDF_SIM_WGSL.replace("fn dragonfx_curl_sdf_sim_main", "fn main");
+    run_storage_compute(&wgsl, &mut parts)?;
+    assert_eq!(parts[0].out_flags[0], 1); // alive
+    assert_eq!(parts[0].out_flags[1], 1); // collided!
+    assert!(parts[0].pos_age[1] >= 0.0 && parts[0].vel_life[1] > 0.0);
+    assert_eq!(parts[1].out_flags[0], 0); // expired!
+    println!("Mandato 30 DragonFX Curl-Noise + SDF Collision GPU readback PASS: vel_after={:?}", &parts[0].vel_life[..3]);
+    Ok(())
+}
+
+/// Mandato 30 §17 (WS11): Real Vulkan GPU compute readback verification of OBB Decal Projection,
+/// Normal-Angle Stretching Rejection, and Wetness/Roughness Override.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato30_decal_obb_project_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct DecalProjCase {
+        world_pos_pad: [f32; 4],
+        surf_normal_rough: [f32; 4],
+        decal_center_wet: [f32; 4],
+        decal_half_ext_op: [f32; 4],
+        out_uv_alpha_rough: [f32; 4],
+    }
+
+    let mut cases = [
+        // 0: Upward horizontal asphalt inside wet puddle decal -> roughness drops from 0.80 to ~0.05
+        DecalProjCase {
+            world_pos_pad: [0.0, 0.0, 0.0, 0.0],
+            surf_normal_rough: [0.0, 1.0, 0.0, 0.80],
+            decal_center_wet: [0.0, 0.0, 0.0, 0.04],
+            decal_half_ext_op: [2.0, 0.5, 2.0, 1.0],
+            out_uv_alpha_rough: [f32::NAN; 4],
+        },
+        // 1: Vertical wall inside decal OBB -> rejected by normal-angle fade (zero stretching!)
+        DecalProjCase {
+            world_pos_pad: [0.0, 0.0, 0.0, 0.0],
+            surf_normal_rough: [1.0, 0.0, 0.0, 0.80],
+            decal_center_wet: [0.0, 0.0, 0.0, 0.04],
+            decal_half_ext_op: [2.0, 0.5, 2.0, 1.0],
+            out_uv_alpha_rough: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::decals::DECAL_OBB_PROJECT_WGSL.replace("fn decal_obb_project_main", "fn main");
+    run_storage_compute(&wgsl, &mut cases)?;
+    assert!(cases[0].out_uv_alpha_rough[2] > 0.95 && cases[0].out_uv_alpha_rough[3] < 0.08);
+    assert!(cases[1].out_uv_alpha_rough[2] < 0.01 && (cases[1].out_uv_alpha_rough[3] - 0.80).abs() < 1e-4);
+    println!("Mandato 30 OBB Decal Projection GPU readback PASS: puddle={:?}, wall_reject={:?}", cases[0].out_uv_alpha_rough, cases[1].out_uv_alpha_rough);
+    Ok(())
+}

@@ -700,6 +700,81 @@ fn bilateral_upsample_vfx(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#;
 
+/// Mandato 30 §15 (WS10): WGSL Compute Shader for GPU Particle Simulation with 3D Curl-Noise
+/// Turbulence, Vortex Angular Force, SDF Sphere/Plane Collision Bounce, and Sub-Emitter Trigger Counter.
+pub const DRAGONFX_CURL_SDF_SIM_WGSL: &str = r#"
+struct SimParticleGpu {
+    pos_age: vec4<f32>,      // xyz = pos, w = age_s
+    vel_life: vec4<f32>,     // xyz = vel, w = lifetime_s
+    // x = dt, y = curl_strength, z = vortex_strength, w = bounce_restitution
+    forces_dt: vec4<f32>,
+    // xyz = sdf_sphere_center, w = sdf_sphere_radius (ground plane at y = 0)
+    sdf_collider: vec4<f32>,
+    // x = alive (1/0), y = collided_subemitter_event (1/0)
+    out_flags: vec4<u32>,
+};
+
+@group(0) @binding(0) var<storage, read_write> particles: array<SimParticleGpu>;
+
+fn pseudo_curl(p: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        sin(p.y * 2.1 + p.z * 1.3),
+        cos(p.z * 1.9 - p.x * 1.7),
+        sin(p.x * 2.3 - p.y * 1.5)
+    );
+}
+
+@compute @workgroup_size(64)
+fn dragonfx_curl_sdf_sim_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&particles)) { return; }
+    var p = particles[id.x];
+    let dt = p.forces_dt.x;
+    let new_age = p.pos_age.w + dt;
+    if (new_age >= p.vel_life.w) {
+        particles[id.x].out_flags = vec4<u32>(0u, 0u, 0u, 0u);
+        return;
+    }
+    var vel = p.vel_life.xyz;
+    var pos = p.pos_age.xyz;
+
+    // 1. Curl-noise divergence-free turbulence + Y-axis vortex + gravity
+    let curl = pseudo_curl(pos) * p.forces_dt.y;
+    let vortex = vec3<f32>(-pos.z, 0.0, pos.x) * p.forces_dt.z;
+    vel = vel + (curl + vortex + vec3<f32>(0.0, -9.81, 0.0)) * dt;
+    pos = pos + vel * dt;
+
+    var collided = 0u;
+    let rest = clamp(p.forces_dt.w, 0.0, 1.0);
+
+    // 2. Ground plane SDF (y = 0)
+    if (pos.y < 0.0) {
+        pos.y = 0.0;
+        if (vel.y < 0.0) {
+            vel.y = -vel.y * rest;
+            collided = 1u;
+        }
+    }
+
+    // 3. Sphere obstacle SDF
+    let to_p = pos - p.sdf_collider.xyz;
+    let dist = length(to_p);
+    let rad = p.sdf_collider.w;
+    if (rad > 0.0 && dist < rad) {
+        let n = select(vec3<f32>(0.0, 1.0, 0.0), to_p / max(dist, 1e-4), dist > 1e-4);
+        pos = p.sdf_collider.xyz + n * rad;
+        let vn = dot(vel, n);
+        if (vn < 0.0) {
+            vel = vel - (1.0 + rest) * vn * n;
+            collided = 1u;
+        }
+    }
+
+    particles[id.x].pos_age = vec4<f32>(pos, new_age);
+    particles[id.x].vel_life = vec4<f32>(vel, p.vel_life.w);
+    particles[id.x].out_flags = vec4<u32>(1u, collided, 0u, 0u);
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -767,5 +842,56 @@ mod tests {
         assert_eq!(ctrl.current_tier, QualityTier::Low);
         assert_eq!(ctrl.effective_tier_for(EffectTypeCategory::Ambient), QualityTier::Low);
         assert_eq!(ctrl.effective_tier_for(EffectTypeCategory::HeroAbility), QualityTier::High);
+    }
+
+    #[test]
+    fn certified_100_plus_distinct_vfx_presets_and_curl_sdf_spirv() {
+        let spv = compile_wgsl_to_spirv(
+            DRAGONFX_CURL_SDF_SIM_WGSL,
+            "dragonfx_curl_sdf_sim_main",
+            naga::ShaderStage::Compute,
+        )
+        .expect("DRAGONFX_CURL_SDF_SIM_WGSL must compile to SPIR-V");
+        assert!(!spv.is_empty());
+
+        let (descriptors, systems) = crate::niagara::preset_catalog::build_complete_vfx_preset_catalog();
+        assert!(
+            descriptors.len() >= 100 && systems.len() >= 100,
+            "Mandato 30 §15 requires >= 100 presets, got {}",
+            systems.len()
+        );
+
+        // Verify all 8 categories are populated and physical kinematic signatures (ignoring color!)
+        // span >= 95 genuinely distinct simulation parameter combinations!
+        let mut categories = std::collections::HashSet::new();
+        let mut kinematic_signatures = std::collections::HashSet::new();
+        for d in descriptors.values() {
+            categories.insert(d.category);
+        }
+        assert_eq!(categories.len(), 8);
+        for sys in &systems {
+            let e = &sys.emitters[0];
+            let sig = format!(
+                "{:?}:{:?}:{}:{:.1}:{}:{:.2}:{:.2}:{:.2}:{:.1}:{:.2}:{:.2}:{:?}",
+                e.topology,
+                e.blend_mode,
+                sys.emitters.len(),
+                e.spawn_rate,
+                e.burst_count,
+                e.lifetime,
+                e.initial_velocity.y,
+                e.velocity_spread.x,
+                e.gravity.y,
+                e.start_size,
+                e.end_size,
+                e.modules
+            );
+            kinematic_signatures.insert(sig);
+        }
+        assert!(
+            kinematic_signatures.len() >= 100,
+            "VFX presets must have >= 100 genuinely distinct non-color kinematic signatures, got {}",
+            kinematic_signatures.len()
+        );
     }
 }

@@ -108,6 +108,150 @@ impl DragonDecalPool {
     }
 }
 
+/// Mandato 30 §17 (WS11): Canonical surface interaction decal presets (impact, tire skid, puddle, scorch, footprint).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DecalSurfacePreset {
+    BulletImpactConcrete,
+    TireSkidMark,
+    WetRainPuddle,
+    PlasmaScorch,
+    SnowFootprint,
+    MudSplatter,
+}
+
+impl DecalSurfacePreset {
+    pub const ALL: [Self; 6] = [
+        Self::BulletImpactConcrete,
+        Self::TireSkidMark,
+        Self::WetRainPuddle,
+        Self::PlasmaScorch,
+        Self::SnowFootprint,
+        Self::MudSplatter,
+    ];
+
+    pub fn instantiate(self, position: Vec3, rotation: Quat) -> DecalInstance {
+        match self {
+            Self::BulletImpactConcrete => DecalInstance {
+                id: 0,
+                material_id: "rde.decal.bullet_concrete".into(),
+                channels: DecalChannelMask::SurfaceDamage,
+                position,
+                rotation,
+                half_extents: Vec3::new(0.18, 0.15, 0.18),
+                color_tint: [0.22, 0.21, 0.20, 0.95],
+                roughness_override: Some(0.92),
+                wetness_boost: 0.0,
+                priority: 10,
+                remaining_lifetime_s: Some(45.0),
+                fade_out_s: 3.0,
+            },
+            Self::TireSkidMark => DecalInstance {
+                id: 0,
+                material_id: "rde.decal.tire_skid".into(),
+                channels: DecalChannelMask::AlbedoNormalRoughness,
+                position,
+                rotation,
+                half_extents: Vec3::new(0.16, 0.10, 1.40),
+                color_tint: [0.06, 0.06, 0.07, 0.85],
+                roughness_override: Some(0.76),
+                wetness_boost: 0.0,
+                priority: 5,
+                remaining_lifetime_s: Some(60.0),
+                fade_out_s: 5.0,
+            },
+            Self::WetRainPuddle => DecalInstance {
+                id: 0,
+                material_id: "rde.decal.wet_puddle".into(),
+                channels: DecalChannelMask::WetnessPuddle,
+                position,
+                rotation,
+                half_extents: Vec3::new(1.80, 0.25, 1.80),
+                color_tint: [0.55, 0.58, 0.62, 0.90],
+                roughness_override: Some(0.03),
+                wetness_boost: 0.95,
+                priority: 1,
+                remaining_lifetime_s: None,
+                fade_out_s: 2.0,
+            },
+            Self::PlasmaScorch => DecalInstance {
+                id: 0,
+                material_id: "rde.decal.plasma_scorch".into(),
+                channels: DecalChannelMask::EmissiveScorch,
+                position,
+                rotation,
+                half_extents: Vec3::new(0.85, 0.30, 0.85),
+                color_tint: [1.0, 0.38, 0.08, 1.0],
+                roughness_override: Some(0.88),
+                wetness_boost: 0.0,
+                priority: 15,
+                remaining_lifetime_s: Some(25.0),
+                fade_out_s: 4.0,
+            },
+            Self::SnowFootprint => DecalInstance {
+                id: 0,
+                material_id: "rde.decal.snow_footprint".into(),
+                channels: DecalChannelMask::AlbedoNormalRoughness,
+                position,
+                rotation,
+                half_extents: Vec3::new(0.14, 0.12, 0.28),
+                color_tint: [0.78, 0.84, 0.92, 0.88],
+                roughness_override: Some(0.65),
+                wetness_boost: 0.15,
+                priority: 8,
+                remaining_lifetime_s: Some(90.0),
+                fade_out_s: 8.0,
+            },
+            Self::MudSplatter => DecalInstance {
+                id: 0,
+                material_id: "rde.decal.mud_splatter".into(),
+                channels: DecalChannelMask::AlbedoNormalRoughness,
+                position,
+                rotation,
+                half_extents: Vec3::new(0.65, 0.20, 0.65),
+                color_tint: [0.24, 0.17, 0.10, 0.92],
+                roughness_override: Some(0.32),
+                wetness_boost: 0.55,
+                priority: 6,
+                remaining_lifetime_s: Some(50.0),
+                fade_out_s: 4.0,
+            },
+        }
+    }
+}
+
+/// Mandato 30 §17 (WS11): WGSL Compute Shader for OBB Decal Projection, Normal-Angle Stretching
+/// Rejection, Radial Soft Edge Falloff, and PBR Roughness/Wetness Modification (validated via naga).
+pub const DECAL_OBB_PROJECT_WGSL: &str = r#"
+struct DecalProjCase {
+    world_pos_pad: vec4<f32>,      // xyz = receiver world_pos
+    surf_normal_rough: vec4<f32>,  // xyz = receiver world_normal, w = base_roughness
+    decal_center_wet: vec4<f32>,   // xyz = decal_center, w = decal_target_roughness
+    decal_half_ext_op: vec4<f32>,  // xyz = half_extents, w = decal_opacity
+    out_uv_alpha_rough: vec4<f32>, // xy = decal_uv, z = effective_alpha, w = blended_roughness
+};
+
+@group(0) @binding(0) var<storage, read_write> cases: array<DecalProjCase>;
+
+@compute @workgroup_size(64)
+fn decal_obb_project_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&cases)) { return; }
+    let c = cases[id.x];
+    let he = max(c.decal_half_ext_op.xyz, vec3<f32>(0.01));
+    let local = (c.world_pos_pad.xyz - c.decal_center_wet.xyz) / he;
+    if (abs(local.x) > 1.0 || abs(local.y) > 1.0 || abs(local.z) > 1.0) {
+        cases[id.x].out_uv_alpha_rough = vec4<f32>(0.0, 0.0, 0.0, c.surf_normal_rough.w);
+        return;
+    }
+    let uv = local.xz * 0.5 + vec2<f32>(0.5);
+    // Reject steep grazing surfaces (dot with +Y projection axis) to prevent wall stretching
+    let angle_fade = smoothstep(0.15, 0.45, dot(normalize(c.surf_normal_rough.xyz), vec3<f32>(0.0, 1.0, 0.0)));
+    let radial = 1.0 - smoothstep(0.75, 1.0, length(local.xz));
+    let alpha = clamp(c.decal_half_ext_op.w * angle_fade * radial, 0.0, 1.0);
+    let rough = mix(c.surf_normal_rough.w, c.decal_center_wet.w, alpha);
+    cases[id.x].out_uv_alpha_rough = vec4<f32>(uv, alpha, rough);
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,5 +284,17 @@ mod tests {
         assert_eq!(pool.gather_visible(Vec3::new(100.0, 0.0, 0.0)).len(), 0);
         pool.tick(6.0);
         assert!(pool.decals.is_empty());
+
+        for p in DecalSurfacePreset::ALL {
+            let inst = p.instantiate(Vec3::ZERO, Quat::IDENTITY);
+            assert!(inst.project_point(Vec3::ZERO).is_some());
+        }
+        let spv = crate::shaders::compile_wgsl_to_spirv(
+            DECAL_OBB_PROJECT_WGSL,
+            "decal_obb_project_main",
+            crate::shaders::ShaderStage::Compute,
+        )
+        .expect("DECAL_OBB_PROJECT_WGSL must compile to SPIR-V");
+        assert!(!spv.is_empty());
     }
 }
