@@ -42,6 +42,7 @@ use winit::window::{Window, WindowId};
 mod visual_fidelity;
 mod geometry_benchmark;
 mod production_slices;
+mod mandato33_slices;
 
 const ENVIRONMENTS: [&str; 20] = [
     "1. Survival Horror Corridor",
@@ -1045,6 +1046,7 @@ struct ShowcaseApp {
     mandato30_offscreen_mode: bool,
     mandato31_mode: bool,
     mandato32_command: Option<String>,
+    user_assets_dir: Option<PathBuf>,
     mandato21_fixture_result: Option<anyhow::Result<()>>,
     benchmark_gpu_done: bool,
 }
@@ -1106,6 +1108,7 @@ impl ShowcaseApp {
             mandato30_offscreen_mode,
             mandato31_mode,
             mandato32_command: None,
+            user_assets_dir: None,
             mandato21_fixture_result: None,
             benchmark_gpu_done: false,
         }
@@ -3102,6 +3105,160 @@ impl ShowcaseApp {
         Ok(())
     }
 
+    /// Mandato 33 Fase C (WS21): Build, render & audit the 5 Curated Real-Asset Vertical Slices
+    /// combining user GLB assets (`--user-assets-dir`, strictly read-only) with CC0 Poly Haven/Khronos pack.
+    fn run_mandato33_vertical_slices(&mut self) -> anyhow::Result<()> {
+        let user_dir = self
+            .user_assets_dir
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-slices"))?;
+        let out_dir = PathBuf::from("docs/benchmarks/mandato33");
+        let shots_dir = out_dir.join("slices");
+        std::fs::create_dir_all(&shots_dir)?;
+
+        let mut slices_report = Vec::new();
+        for slice_idx in 0..5usize {
+            // Reclaim previous slice GPU textures & CPU mesh cache cleanly so VRAM stays bounded
+            if let Some(r) = self.renderer.as_mut() {
+                r.clear_managed_textures();
+                r.reset_rtx_temporal_history();
+            }
+
+            let mut cam = Camera::default();
+            let (slug, manifest) = match slice_idx {
+                0 => ("01_urban_realistic", mandato33_slices::build_slice_01_urban_realistic(&self.ctx, &user_dir, &mut cam)),
+                1 => ("02_furnished_apartment", mandato33_slices::build_slice_02_furnished_apartment(&self.ctx, &user_dir, &mut cam)),
+                2 => ("03_automotive_scifi_showroom", mandato33_slices::build_slice_03_automotive_scifi_showroom(&self.ctx, &user_dir, &mut cam)),
+                3 => ("04_forest_cottage_nature", mandato33_slices::build_slice_04_forest_cottage_nature(&self.ctx, &user_dir, &mut cam)),
+                _ => ("05_character_hero_studio", mandato33_slices::build_slice_05_character_hero_studio(&self.ctx, &user_dir, &mut cam)),
+            };
+
+            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+            r.settings.tone_mapper = ToneMapperKind::AgX;
+            r.settings.exposure = 1.05;
+
+            let p_raster = shots_dir.join(format!("{slug}_raster_1080p.png"));
+            let m_ras = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 1920, 1080, 3, 6, Some(&p_raster))?;
+
+            let mut rtx_gpu_ms = 0.0f64;
+            let mut rtx_rays = 0u64;
+            let mut rtx_png = None;
+            if r.rt_hw_enabled {
+                let p_rtx = shots_dir.join(format!("{slug}_rtx_1080p.png"));
+                r.reset_rtx_temporal_history();
+                let mut last = None;
+                for f in 0..20 {
+                    let save = if f == 19 { Some(p_rtx.as_path()) } else { None };
+                    last = Some(r.render_production_rtx_frame(
+                        &self.ctx,
+                        &cam,
+                        1920,
+                        1080,
+                        RayBudgetPreset::Balanced,
+                        true,
+                        false,
+                        save,
+                    )?);
+                }
+                if let Some(lm) = last {
+                    rtx_gpu_ms = lm.gpu_total_ms;
+                    rtx_rays = lm.gpu_actual_rays_traced;
+                    rtx_png = Some(p_rtx.to_string_lossy().replace('\\', "/"));
+                }
+            }
+
+            slices_report.push(json!({
+                "slug": slug,
+                "raster_1080p_png": p_raster.to_string_lossy().replace('\\', "/"),
+                "rtx_1080p_png": rtx_png,
+                "raster_1080p_avg_gpu_ms": m_ras.avg_gpu_ms,
+                "raster_1080p_fps": m_ras.effective_gpu_fps,
+                "raster_submitted_tris": m_ras.triangles_submitted,
+                "raster_draw_calls": m_ras.draw_calls,
+                "rtx_1080p_gpu_ms": rtx_gpu_ms,
+                "rtx_rays_traced": rtx_rays,
+                "manifest": manifest,
+            }));
+            eprintln!(
+                "[Mandato33][Slice {}/5] {} — tris={} | Raster {:.2} ms ({:.1} FPS) | RTX {:.2} ms",
+                slice_idx + 1,
+                slug,
+                manifest.total_source_triangles,
+                m_ras.avg_gpu_ms,
+                m_ras.effective_gpu_fps,
+                rtx_gpu_ms
+            );
+        }
+
+        let report = json!({
+            "mandato": "MANDATO_33_FASE_C_5_CURATED_VERTICAL_SLICES",
+            "gpu_name": self.gpu_caps.device_name,
+            "slices": slices_report,
+        });
+        std::fs::write(
+            out_dir.join("mandato33_vertical_slices.json"),
+            serde_json::to_string_pretty(&report)?,
+        )?;
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        Ok(())
+    }
+
+    /// Mandato 33 WS05: Renders genuine 256x256 GPU thumbnails of every user 3D model into
+    /// `Saved/DDC/thumbnails/<slug>_<hash12>.png` so DragonVault displays real models instead of spheres.
+    fn run_mandato33_real_thumbnails(&mut self) -> anyhow::Result<()> {
+        let user_dir = self
+            .user_assets_dir
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-thumbnails"))?;
+        let inv_raw = std::fs::read_to_string("docs/benchmarks/mandato33/user_asset_inventory.json")?;
+        let inv: engine_assets::import_manager::AssetDirectoryInventory = serde_json::from_str(&inv_raw)?;
+        let targets = mandato33_slices::collect_thumbnail_targets(&user_dir, &inv);
+        let thumb_dir = PathBuf::from("Saved/DDC/thumbnails");
+        std::fs::create_dir_all(&thumb_dir)?;
+
+        let mut generated = Vec::new();
+        for (slug, thumb_name, glb_path) in targets {
+            let out_png = thumb_dir.join(&thumb_name);
+            if let Some(r) = self.renderer.as_mut() {
+                r.clear_managed_textures();
+                r.reset_rtx_temporal_history();
+            }
+
+            let mut cam = Camera::default();
+            let stats = mandato33_slices::build_single_model_thumbnail_scene(
+                &self.ctx,
+                &format!("thumb_{slug}"),
+                &glb_path,
+                &mut cam,
+            )?;
+            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            r.settings.apply_graphics_profile(GraphicsProfileKind::High);
+            r.settings.tone_mapper = ToneMapperKind::AgX;
+            r.settings.exposure = 1.05;
+            let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 256, 256, 2, 2, Some(&out_png))?;
+            generated.push(json!({
+                "slug": slug,
+                "thumbnail_png": out_png.to_string_lossy().replace('\\', "/"),
+                "source_tris": stats.triangles,
+                "gpu_ms": m.avg_gpu_ms,
+            }));
+            eprintln!("[Mandato33][Thumb] {} -> {} ({} tris)", slug, out_png.display(), stats.triangles);
+        }
+
+        let report = json!({
+            "mandato": "MANDATO_33_WS05_REAL_3D_THUMBNAILS",
+            "thumbnails_generated": generated.len(),
+            "entries": generated,
+        });
+        std::fs::write(
+            "docs/benchmarks/mandato33/dragonvault_real_thumbnails.json",
+            serde_json::to_string_pretty(&report)?,
+        )?;
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        Ok(())
+    }
+
     /// Mandato 32 Fase D+E (`WS21`): Render all 12 Production Showcases using real CC0 Poly Haven
     /// & Khronos glTF 2.0 assets (including 3 camera angles on core hero scenes) + full asset manifest.
     fn run_mandato32_production_showcases(&mut self) -> anyhow::Result<()> {
@@ -5043,6 +5200,8 @@ impl ApplicationHandler for ShowcaseApp {
                     "vertical_slices_improved" => self.run_mandato32_vertical_slices("improved"),
                     "showcase_mandato32" => self.run_mandato32_production_showcases(),
                     "benchmark_mandato32" => self.run_mandato32_realworld_benchmarks(),
+                    "mandato33_slices" => self.run_mandato33_vertical_slices(),
+                    "mandato33_thumbnails" => self.run_mandato33_real_thumbnails(),
                     _ => self.run_mandato32_vertical_slices("baseline"),
                 }
             };
@@ -5250,7 +5409,16 @@ fn main() -> anyhow::Result<()> {
     };
     let mandato30_offscreen = args.iter().any(|a| a == "--benchmark-offscreen" || a == "--mandato30");
     let mandato31 = args.iter().any(|a| a == "--benchmark-mandato31" || a == "--mandato31");
-    let mandato32_cmd = if args.iter().any(|a| a == "--vertical-slices-mandato32") {
+    let user_assets_dir = args
+        .iter()
+        .position(|a| a == "--user-assets-dir")
+        .and_then(|pos| args.get(pos + 1))
+        .map(PathBuf::from);
+    let mandato32_cmd = if args.iter().any(|a| a == "--mandato33-slices") {
+        Some("mandato33_slices".to_string())
+    } else if args.iter().any(|a| a == "--mandato33-thumbnails") {
+        Some("mandato33_thumbnails".to_string())
+    } else if args.iter().any(|a| a == "--vertical-slices-mandato32") {
         Some("vertical_slices_baseline".to_string())
     } else if args.iter().any(|a| a == "--vertical-slices-mandato32-improved") {
         Some("vertical_slices_improved".to_string())
@@ -5268,6 +5436,7 @@ fn main() -> anyhow::Result<()> {
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog, mandato22_03_rtx_fog, mandato22_04_denoise_motion, mandato30_offscreen, mandato31);
     app.mandato32_command = mandato32_cmd.clone();
+    app.user_assets_dir = user_assets_dir;
     let visual_fidelity = args.iter().position(|arg| arg == "--mandato23");
     if let Some(index) = visual_fidelity {
         app.visual_fidelity = Some(visual_fidelity::Run::parse(&args[index + 1..], startup)?);

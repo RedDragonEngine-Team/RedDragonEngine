@@ -1,0 +1,766 @@
+{
+  "gpu_name": "NVIDIA GeForce RTX 5060 Ti",
+  "mandato": "MANDATO_33_FASE_C_5_CURATED_VERTICAL_SLICES",
+  "slices": [
+    {
+      "manifest": {
+        "hdri_path": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+        "imported_models": [
+          {
+            "animations": 0,
+            "asset_id": "m33_urban_bench",
+            "diagnostics": {
+              "baked_static_node_instances": 1,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/DDC/user_zip_extract/hospital_waiting_bench_glb/Hospital_Waiting_Bench_GLB/Hospital_Waiting_Bench.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 4756,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_urban_truck",
+            "diagnostics": {
+              "baked_static_node_instances": 3,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 5,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "Saved/ContentPacks/mandato32_cc0/khronos_gltf/CesiumMilkTruck.glb",
+            "skeletons": 0,
+            "submeshes": 5,
+            "triangles": 3624,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_urban_car",
+            "diagnostics": {
+              "baked_static_node_instances": 3,
+              "extensions_supported": [
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_materials_transmission",
+                "KHR_materials_sheen"
+              ],
+              "extensions_unsupported": [],
+              "extensions_used": [
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_materials_transmission",
+                "KHR_materials_sheen"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 3,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 3,
+            "path": "Saved/ContentPacks/mandato32_cc0/khronos_gltf/ToyCar.glb",
+            "skeletons": 0,
+            "submeshes": 3,
+            "triangles": 108936,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_urban_lantern",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [],
+              "extensions_used": [
+                "KHR_materials_transmission"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 2,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Lantern_01/Lantern_01.gltf",
+            "skeletons": 0,
+            "submeshes": 2,
+            "triangles": 33902,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_urban_plant",
+            "diagnostics": {
+              "baked_static_node_instances": 5,
+              "extensions_supported": [
+                "KHR_materials_ior"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_ior"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 6,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/anthurium_botany_01/anthurium_botany_01.gltf",
+            "skeletons": 0,
+            "submeshes": 6,
+            "triangles": 67152,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "real_pbr_materials_used": [
+          "ph_wood_floor",
+          "ph_wood_planks",
+          "ph_plastered_wall",
+          "ph_painted_plaster_wall",
+          "ph_marble_01",
+          "ph_concrete_floor_02",
+          "ph_cobblestone_floor_05",
+          "ph_red_brick",
+          "ph_corrugated_iron",
+          "ph_rusty_metal_02",
+          "ph_metal_plate",
+          "ph_ceramic_roof_01",
+          "ph_asphalt_02",
+          "ph_asphalt_wet",
+          "ph_snow_02",
+          "ph_sand_01",
+          "ph_coast_sand_rocks_02",
+          "ph_forest_ground_04",
+          "ph_bark_brown_02",
+          "ph_rock_wall_02",
+          "ph_medieval_blocks_05"
+        ],
+        "scene_name": "01_urban_realistic",
+        "total_entities": 26,
+        "total_lights": 3,
+        "total_source_triangles": 218370
+      },
+      "raster_1080p_avg_gpu_ms": 0.99792,
+      "raster_1080p_fps": 1002.0843354176687,
+      "raster_1080p_png": "docs/benchmarks/mandato33/slices/01_urban_realistic_raster_1080p.png",
+      "raster_draw_calls": 24,
+      "raster_submitted_tris": 218443,
+      "rtx_1080p_gpu_ms": 21.340416,
+      "rtx_1080p_png": "docs/benchmarks/mandato33/slices/01_urban_realistic_rtx_1080p.png",
+      "rtx_rays_traced": 18549749,
+      "slug": "01_urban_realistic"
+    },
+    {
+      "manifest": {
+        "hdri_path": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/modern_buildings_2_2k.hdr",
+        "imported_models": [
+          {
+            "animations": 0,
+            "asset_id": "m33_apt_sofa",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Sofa_01/Sofa_01.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 4101,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_apt_armchair",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/ArmChair_01/ArmChair_01.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 5626,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_apt_coffee_table",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/CoffeeTable_01/CoffeeTable_01.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 10404,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_apt_console",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/ClassicConsole_01/ClassicConsole_01.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 7566,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_apt_plant",
+            "diagnostics": {
+              "baked_static_node_instances": 5,
+              "extensions_supported": [
+                "KHR_materials_ior"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_ior"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 6,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/anthurium_botany_01/anthurium_botany_01.gltf",
+            "skeletons": 0,
+            "submeshes": 6,
+            "triangles": 67152,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_apt_lantern",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [],
+              "extensions_used": [
+                "KHR_materials_transmission"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 2,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Lantern_01/Lantern_01.gltf",
+            "skeletons": 0,
+            "submeshes": 2,
+            "triangles": 33902,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_apt_sneakers",
+            "diagnostics": {
+              "baked_static_node_instances": 1,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "C:/Users/Michele/Desktop/Asset 3D/sm_custom_sneakers_lod0.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 43672,
+            "warnings": []
+          }
+        ],
+        "real_pbr_materials_used": [
+          "ph_wood_floor",
+          "ph_wood_planks",
+          "ph_plastered_wall",
+          "ph_painted_plaster_wall",
+          "ph_marble_01",
+          "ph_concrete_floor_02",
+          "ph_cobblestone_floor_05",
+          "ph_red_brick",
+          "ph_corrugated_iron",
+          "ph_rusty_metal_02",
+          "ph_metal_plate",
+          "ph_ceramic_roof_01",
+          "ph_asphalt_02",
+          "ph_asphalt_wet",
+          "ph_snow_02",
+          "ph_sand_01",
+          "ph_coast_sand_rocks_02",
+          "ph_forest_ground_04",
+          "ph_bark_brown_02",
+          "ph_rock_wall_02",
+          "ph_medieval_blocks_05"
+        ],
+        "scene_name": "02_furnished_apartment",
+        "total_entities": 22,
+        "total_lights": 3,
+        "total_source_triangles": 172423
+      },
+      "raster_1080p_avg_gpu_ms": 2.4630826666666663,
+      "raster_1080p_fps": 405.99530561161305,
+      "raster_1080p_png": "docs/benchmarks/mandato33/slices/02_furnished_apartment_raster_1080p.png",
+      "raster_draw_calls": 20,
+      "raster_submitted_tris": 173252,
+      "rtx_1080p_gpu_ms": 41.167328,
+      "rtx_1080p_png": "docs/benchmarks/mandato33/slices/02_furnished_apartment_rtx_1080p.png",
+      "rtx_rays_traced": 28838455,
+      "slug": "02_furnished_apartment"
+    },
+    {
+      "manifest": {
+        "hdri_path": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_08_2k.hdr",
+        "imported_models": [
+          {
+            "animations": 0,
+            "asset_id": "m33_show_toycar",
+            "diagnostics": {
+              "baked_static_node_instances": 3,
+              "extensions_supported": [
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_materials_transmission",
+                "KHR_materials_sheen"
+              ],
+              "extensions_unsupported": [],
+              "extensions_used": [
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_materials_transmission",
+                "KHR_materials_sheen"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 3,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 3,
+            "path": "Saved/ContentPacks/mandato32_cc0/khronos_gltf/ToyCar.glb",
+            "skeletons": 0,
+            "submeshes": 3,
+            "triangles": 108936,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_show_helmet",
+            "diagnostics": {
+              "baked_static_node_instances": 1,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/khronos_gltf/DamagedHelmet.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 15452,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_show_turret",
+            "diagnostics": {
+              "baked_static_node_instances": 130,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 130,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "C:/Users/Michele/Desktop/Asset 3D/sci_fi_turret.glb",
+            "skeletons": 0,
+            "submeshes": 130,
+            "triangles": 19618,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_show_ak47",
+            "diagnostics": {
+              "baked_static_node_instances": 1,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "C:/Users/Michele/Desktop/Asset 3D/ak47fbx.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 31020,
+            "warnings": []
+          }
+        ],
+        "real_pbr_materials_used": [
+          "ph_wood_floor",
+          "ph_wood_planks",
+          "ph_plastered_wall",
+          "ph_painted_plaster_wall",
+          "ph_marble_01",
+          "ph_concrete_floor_02",
+          "ph_cobblestone_floor_05",
+          "ph_red_brick",
+          "ph_corrugated_iron",
+          "ph_rusty_metal_02",
+          "ph_metal_plate",
+          "ph_ceramic_roof_01",
+          "ph_asphalt_02",
+          "ph_asphalt_wet",
+          "ph_snow_02",
+          "ph_sand_01",
+          "ph_coast_sand_rocks_02",
+          "ph_forest_ground_04",
+          "ph_bark_brown_02",
+          "ph_rock_wall_02",
+          "ph_medieval_blocks_05"
+        ],
+        "scene_name": "03_automotive_scifi_showroom",
+        "total_entities": 143,
+        "total_lights": 3,
+        "total_source_triangles": 175026
+      },
+      "raster_1080p_avg_gpu_ms": 0.8862773333333333,
+      "raster_1080p_fps": 1128.314989438972,
+      "raster_1080p_png": "docs/benchmarks/mandato33/slices/03_automotive_scifi_showroom_raster_1080p.png",
+      "raster_draw_calls": 141,
+      "raster_submitted_tris": 176599,
+      "rtx_1080p_gpu_ms": 21.6224,
+      "rtx_1080p_png": "docs/benchmarks/mandato33/slices/03_automotive_scifi_showroom_rtx_1080p.png",
+      "rtx_rays_traced": 19734528,
+      "slug": "03_automotive_scifi_showroom"
+    },
+    {
+      "manifest": {
+        "hdri_path": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/spruit_sunrise_2k.hdr",
+        "imported_models": [
+          {
+            "animations": 0,
+            "asset_id": "m33_nature_cottage",
+            "diagnostics": {
+              "baked_static_node_instances": 392,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 391,
+              "uv1_primitives": 154
+            },
+            "materials": 12,
+            "path": "C:/Users/Michele/Desktop/Asset 3D/realistic_wooden_cottage_garden_house_3d_model.glb",
+            "skeletons": 0,
+            "submeshes": 392,
+            "triangles": 859352,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_nature_beech_tree",
+            "diagnostics": {
+              "baked_static_node_instances": 2,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 2,
+              "uv1_primitives": 0
+            },
+            "materials": 2,
+            "path": "C:/Users/Michele/Desktop/Asset 3D/Realistic Beech Tree 3D Vegetation.glb",
+            "skeletons": 0,
+            "submeshes": 2,
+            "triangles": 70868,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_nature_rock1",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/boulder_01/boulder_01.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 66122,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_nature_rock2",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coast_rocks_01/coast_rocks_01.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 679936,
+            "warnings": []
+          }
+        ],
+        "real_pbr_materials_used": [
+          "ph_wood_floor",
+          "ph_wood_planks",
+          "ph_plastered_wall",
+          "ph_painted_plaster_wall",
+          "ph_marble_01",
+          "ph_concrete_floor_02",
+          "ph_cobblestone_floor_05",
+          "ph_red_brick",
+          "ph_corrugated_iron",
+          "ph_rusty_metal_02",
+          "ph_metal_plate",
+          "ph_ceramic_roof_01",
+          "ph_asphalt_02",
+          "ph_asphalt_wet",
+          "ph_snow_02",
+          "ph_sand_01",
+          "ph_coast_sand_rocks_02",
+          "ph_forest_ground_04",
+          "ph_bark_brown_02",
+          "ph_rock_wall_02",
+          "ph_medieval_blocks_05"
+        ],
+        "scene_name": "04_forest_cottage_nature",
+        "total_entities": 400,
+        "total_lights": 2,
+        "total_source_triangles": 1676278
+      },
+      "raster_1080p_avg_gpu_ms": 2.646533333333333,
+      "raster_1080p_fps": 377.85278855357956,
+      "raster_1080p_png": "docs/benchmarks/mandato33/slices/04_forest_cottage_nature_raster_1080p.png",
+      "raster_draw_calls": 399,
+      "raster_submitted_tris": 1676303,
+      "rtx_1080p_gpu_ms": 89.643712,
+      "rtx_1080p_png": "docs/benchmarks/mandato33/slices/04_forest_cottage_nature_rtx_1080p.png",
+      "rtx_rays_traced": 13649452,
+      "slug": "04_forest_cottage_nature"
+    },
+    {
+      "manifest": {
+        "hdri_path": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr",
+        "imported_models": [
+          {
+            "animations": 0,
+            "asset_id": "m33_char_realistic_man",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 7,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "C:/Users/Michele/Desktop/Asset 3D/realistic_man_base_mesh_rigged_and_ready_free.glb",
+            "skeletons": 7,
+            "submeshes": 7,
+            "triangles": 69480,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m33_char_cyborg_katana",
+            "diagnostics": {
+              "baked_static_node_instances": 5,
+              "extensions_supported": [
+                "KHR_materials_emissive_strength"
+              ],
+              "extensions_unsupported": [],
+              "extensions_used": [
+                "KHR_materials_emissive_strength"
+              ],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 12,
+              "uv1_primitives": 0
+            },
+            "materials": 9,
+            "path": "C:/Users/Michele/Desktop/Asset 3D/cyborg_with_thermal_katana.glb",
+            "skeletons": 7,
+            "submeshes": 12,
+            "triangles": 106059,
+            "warnings": []
+          },
+          {
+            "animations": 1,
+            "asset_id": "m33_char_ancient_hero",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 5,
+              "uv1_primitives": 0
+            },
+            "materials": 5,
+            "path": "C:/Users/Michele/Desktop/Asset 3D/free_game_character_ancient.glb",
+            "skeletons": 5,
+            "submeshes": 5,
+            "triangles": 52076,
+            "warnings": []
+          }
+        ],
+        "real_pbr_materials_used": [
+          "ph_wood_floor",
+          "ph_wood_planks",
+          "ph_plastered_wall",
+          "ph_painted_plaster_wall",
+          "ph_marble_01",
+          "ph_concrete_floor_02",
+          "ph_cobblestone_floor_05",
+          "ph_red_brick",
+          "ph_corrugated_iron",
+          "ph_rusty_metal_02",
+          "ph_metal_plate",
+          "ph_ceramic_roof_01",
+          "ph_asphalt_02",
+          "ph_asphalt_wet",
+          "ph_snow_02",
+          "ph_sand_01",
+          "ph_coast_sand_rocks_02",
+          "ph_forest_ground_04",
+          "ph_bark_brown_02",
+          "ph_rock_wall_02",
+          "ph_medieval_blocks_05"
+        ],
+        "scene_name": "05_character_hero_studio",
+        "total_entities": 31,
+        "total_lights": 3,
+        "total_source_triangles": 227615
+      },
+      "raster_1080p_avg_gpu_ms": 0.8848906666666666,
+      "raster_1080p_fps": 1130.0831138460796,
+      "raster_1080p_png": "docs/benchmarks/mandato33/slices/05_character_hero_studio_raster_1080p.png",
+      "raster_draw_calls": 29,
+      "raster_submitted_tris": 229176,
+      "rtx_1080p_gpu_ms": 34.9472,
+      "rtx_1080p_png": "docs/benchmarks/mandato33/slices/05_character_hero_studio_rtx_1080p.png",
+      "rtx_rays_traced": 20682097,
+      "slug": "05_character_hero_studio"
+    }
+  ]
+}

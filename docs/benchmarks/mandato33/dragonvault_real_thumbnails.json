@@ -1,0 +1,72 @@
+{
+  "entries": [
+    {
+      "gpu_ms": 0.097936,
+      "slug": "realistic_beech_tree_3d_vegetation",
+      "source_tris": 70868,
+      "thumbnail_png": "Saved/DDC/thumbnails/realistic_beech_tree_3d_vegetation_71087b6aec7f.png"
+    },
+    {
+      "gpu_ms": 0.065808,
+      "slug": "ak47fbx",
+      "source_tris": 31020,
+      "thumbnail_png": "Saved/DDC/thumbnails/ak47fbx_37b23afaa43d.png"
+    },
+    {
+      "gpu_ms": 0.076656,
+      "slug": "cyborg_with_thermal_katana",
+      "source_tris": 106059,
+      "thumbnail_png": "Saved/DDC/thumbnails/cyborg_with_thermal_katana_f25e2ee92b36.png"
+    },
+    {
+      "gpu_ms": 0.036112,
+      "slug": "free_game_character_ancient",
+      "source_tris": 52076,
+      "thumbnail_png": "Saved/DDC/thumbnails/free_game_character_ancient_9927ed49869b.png"
+    },
+    {
+      "gpu_ms": 0.06967999999999999,
+      "slug": "free_male_body_low_poly_fre",
+      "source_tris": 49437,
+      "thumbnail_png": "Saved/DDC/thumbnails/free_male_body_low_poly_fre_b3e56e0d7766.png"
+    },
+    {
+      "gpu_ms": 0.077168,
+      "slug": "hospital_waiting_bench_glb",
+      "source_tris": 4756,
+      "thumbnail_png": "Saved/DDC/thumbnails/hospital_waiting_bench_glb_778fc769e76e.png"
+    },
+    {
+      "gpu_ms": 0.070432,
+      "slug": "realistic_man_base_mesh_rigged_and_ready_free",
+      "source_tris": 69480,
+      "thumbnail_png": "Saved/DDC/thumbnails/realistic_man_base_mesh_rigged_and_ready_free_bb7d7ace2c75.png"
+    },
+    {
+      "gpu_ms": 0.27734400000000003,
+      "slug": "realistic_wooden_cottage_garden_house_3d_model",
+      "source_tris": 859352,
+      "thumbnail_png": "Saved/DDC/thumbnails/realistic_wooden_cottage_garden_house_3d_model_de8a7bd4d9bf.png"
+    },
+    {
+      "gpu_ms": 0.08592,
+      "slug": "sci_fi_turret",
+      "source_tris": 19618,
+      "thumbnail_png": "Saved/DDC/thumbnails/sci_fi_turret_1291d0fbc135.png"
+    },
+    {
+      "gpu_ms": 0.169136,
+      "slug": "sm_custom_sneakers_lod0",
+      "source_tris": 43672,
+      "thumbnail_png": "Saved/DDC/thumbnails/sm_custom_sneakers_lod0_715477a3ea9c.png"
+    },
+    {
+      "gpu_ms": 0.029471999999999998,
+      "slug": "source",
+      "source_tris": 364,
+      "thumbnail_png": "Saved/DDC/thumbnails/source_24835a65475b.png"
+    }
+  ],
+  "mandato": "MANDATO_33_WS05_REAL_3D_THUMBNAILS",
+  "thumbnails_generated": 11
+}
