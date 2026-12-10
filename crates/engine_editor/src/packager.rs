@@ -487,14 +487,14 @@ fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u
 
 /// Keep streamed tile and catalog references relative to the exported game, including
 /// project catalogs stored outside Content and sources imported from another disk.
-fn package_urban_streaming(content: &Path, output: &Path) -> Result<Option<serde_json::Value>, String> {
+fn package_urban_streaming(content: &Path, output: &Path) -> Result<(), String> {
     let source = content.join("Data/urban_lidar_config.json");
-    if !source.is_file() { return Ok(None); }
+    if !source.is_file() { return Ok(()); }
     let project = content.parent().ok_or("Missing project root")?;
     let mut config: serde_json::Value = serde_json::from_slice(
         &std::fs::read(&source).map_err(|e| e.to_string())?,
     ).map_err(|e| format!("{}: {e}", source.display()))?;
-    let Some(tiles) = config["tiles_dir"].as_str() else { return Ok(None); };
+    let Some(tiles) = config["tiles_dir"].as_str() else { return Ok(()); };
     let tiles = project.join(tiles);
     let common = |path: &Path| path.strip_prefix(project).ok()
         .filter(|relative| relative.components().all(|c| matches!(c, std::path::Component::Normal(_))))
@@ -525,16 +525,21 @@ fn package_urban_streaming(content: &Path, output: &Path) -> Result<Option<serde
     }
     let json = serde_json::to_vec_pretty(&config).map_err(|e| e.to_string())?;
     std::fs::write(output.join("game.urban.json"), json).map_err(|e| e.to_string())?;
-    Ok(Some(config))
+    Ok(())
 }
 
-fn collect_urban_materials<'a>(value: &'a serde_json::Value, materials: &mut std::collections::HashSet<&'a str>) {
-    match value {
-        serde_json::Value::String(name) => { materials.insert(name); }
-        serde_json::Value::Array(items) => items.iter().for_each(|item| collect_urban_materials(item, materials)),
-        serde_json::Value::Object(items) => items.values().for_each(|item| collect_urban_materials(item, materials)),
-        _ => {}
+fn relocated_project_texture(path: &Path, content: Option<&Path>) -> Option<PathBuf> {
+    let mut parts = path.components();
+    while let Some(part) = parts.next() {
+        if part.as_os_str().eq_ignore_ascii_case("Content") {
+            let suffix = parts.as_path();
+            if suffix.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+                let restored = content?.join(suffix);
+                if restored.is_file() { return Some(restored); }
+            }
+        }
     }
+    None
 }
 
 fn collect_manifest_entries(root: &Path, dir: &Path, out: &mut Vec<BuildManifestEntry>) {
@@ -994,16 +999,11 @@ fn run_export_worker(
             }
         }
 
-        let urban = proj.project_content_dir.as_deref().map(|dir| package_urban_streaming(dir, &export_dir)).transpose()?.flatten();
-        let mut used_mat_names: std::collections::HashSet<&str> = world
-            .entities
-            .values()
-            .filter_map(|e| e.material.as_deref())
-            .collect();
-        if let Some(config) = urban.as_ref() { collect_urban_materials(&config["surface_materials"], &mut used_mat_names); }
+        if let Some(content) = proj.project_content_dir.as_deref() { package_urban_streaming(content, &export_dir)?; }
+        // Every material serialized in the runtime library may be assigned later by a Blueprint
+        // or a streamed district, including materials absent from the startup scene.
         let mut custom_tex_count = 0usize;
         for m in &mut materials {
-            let used = used_mat_names.contains(m.name.as_str());
             for tex_slot in [
                 &mut m.albedo_texture,
                 &mut m.normal_texture,
@@ -1012,10 +1012,10 @@ fn run_export_worker(
             ] {
                 if let Some(tex_str) = tex_slot.clone() {
                     let requested = Path::new(&tex_str);
-                    if !used && requested.is_relative() { continue; }
                     let project_path = proj.project_content_dir.as_deref().and_then(Path::parent)
                         .filter(|_| requested.is_relative()).map(|dir| dir.join(requested));
                     let src_path = project_path.filter(|p| p.is_file())
+                        .or_else(|| relocated_project_texture(requested, proj.project_content_dir.as_deref()))
                         .or_else(|| requested.is_file().then(|| requested.to_path_buf()))
                         .or_else(|| engine_core::material_packs::resolve_engine_texture(requested));
                     if let Some(src_path) = src_path {
@@ -1048,7 +1048,7 @@ fn run_export_worker(
                             custom_tex_count += 1;
                         }
                         *tex_slot = Some(rel_dst.to_string_lossy().replace('\\', "/"));
-                    } else if requested.is_absolute() {
+                    } else {
                         progress.lock().log(format!("Missing texture in material {}: {}", m.name, requested.display()));
                         *tex_slot = None;
                     }
