@@ -429,7 +429,12 @@ impl EditorApp {
                                             }
                                         });
                                         ui.separator();
-                                        ui.add(egui::Slider::new(&mut r.settings.gi_intensity, 0.0..=2.2).text("GI Intensity"));
+                                        let lights = &r.scene_cache.cached_lights;
+                                        if lights.has_any_skylight {
+                                            ui.small("La Sky Light della scena controlla l'intensità GI.");
+                                        } else {
+                                            ui.add(egui::Slider::new(&mut r.settings.gi_intensity, 0.0..=2.2).text("GI Intensity"));
+                                        }
                                         ui.add(egui::Slider::new(&mut r.settings.gi_bounce_strength, 0.0..=2.5).text("Color Bounce"));
                                         ui.add(egui::Slider::new(&mut r.settings.gi_ao_strength, 0.0..=1.0).text("Cavity & Sky AO"));
                                         if self.preview_biome_fog && !self.pie_active {
@@ -437,7 +442,11 @@ impl EditorApp {
                                         } else {
                                             ui.add(egui::Slider::new(&mut r.settings.fog_density, 0.0..=0.04).text("Sun Haze / Fog"));
                                         }
-                                        ui.add(egui::Slider::new(&mut r.settings.sun_intensity, 0.0..=5.0).text("Sun Intensity"));
+                                        if lights.has_any_directional {
+                                            ui.small("La Directional Light della scena controlla l'intensità solare.");
+                                        } else {
+                                            ui.add(egui::Slider::new(&mut r.settings.sun_intensity, 0.0..=5.0).text("Sun Intensity"));
+                                        }
                                     });
                                 }
 

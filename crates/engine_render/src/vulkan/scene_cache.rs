@@ -51,6 +51,90 @@ pub struct PersistentLightScene {
     pub local_lights: Vec<PersistentLightEntry>,
 }
 
+pub(super) struct FrameEnvironment {
+    pub sun_direction: Vec3,
+    pub sun_color: [f32; 3],
+    pub sun_intensity: f32,
+    pub sun_cast_shadows: bool,
+    pub sky_color: [f32; 3],
+    pub gi_intensity: f32,
+}
+
+impl PersistentLightScene {
+    pub(super) fn environment(&self, defaults: &crate::view_mode::RenderSettings) -> FrameEnvironment {
+        let mut environment = FrameEnvironment {
+            sun_direction: defaults.sun_direction,
+            sun_color: defaults.sun_color,
+            sun_intensity: defaults.sun_intensity,
+            sun_cast_shadows: true,
+            sky_color: defaults.sky_color,
+            gi_intensity: defaults.gi_intensity,
+        };
+        if self.found_active_directional {
+            if self.sun_direction.length_squared() > 0.01 {
+                environment.sun_direction = self.sun_direction;
+            }
+            environment.sun_color = self.sun_color;
+            environment.sun_intensity = self.sun_intensity;
+            environment.sun_cast_shadows = self.sun_cast_shadows;
+        } else if self.has_any_directional {
+            environment.sun_intensity = 0.0;
+            environment.sun_cast_shadows = false;
+        }
+        if self.found_active_skylight {
+            environment.sky_color = self.sky_color;
+            environment.gi_intensity = self.gi_intensity;
+        } else if self.has_any_skylight {
+            environment.gi_intensity = 0.0;
+        }
+        environment
+    }
+}
+
+#[cfg(test)]
+mod environment_tests {
+    use super::*;
+    use crate::view_mode::RenderSettings;
+
+    #[test]
+    fn authored_and_inactive_lights_leave_project_defaults_available() {
+        let defaults = RenderSettings {
+            sun_direction: Vec3::Y,
+            sun_intensity: 3.0,
+            gi_intensity: 0.6,
+            ..Default::default()
+        };
+        let mut lights = PersistentLightScene {
+            has_any_directional: true,
+            found_active_directional: true,
+            sun_direction: Vec3::X,
+            sun_intensity: 1.2,
+            has_any_skylight: true,
+            found_active_skylight: true,
+            gi_intensity: 0.4,
+            ..Default::default()
+        };
+        let authored = lights.environment(&defaults);
+        assert_eq!(authored.sun_direction, Vec3::X);
+        assert_eq!(authored.sun_intensity, 1.2);
+        assert_eq!(authored.gi_intensity, 0.4);
+        assert!(!authored.sun_cast_shadows);
+
+        lights.found_active_directional = false;
+        lights.found_active_skylight = false;
+        let inactive = lights.environment(&defaults);
+        assert_eq!(inactive.sun_intensity, 0.0);
+        assert_eq!(inactive.gi_intensity, 0.0);
+        assert!(!inactive.sun_cast_shadows);
+
+        let fallback = PersistentLightScene::default().environment(&defaults);
+        assert_eq!(fallback.sun_direction, Vec3::Y);
+        assert_eq!(fallback.sun_intensity, 3.0);
+        assert_eq!(fallback.gi_intensity, 0.6);
+        assert!(fallback.sun_cast_shadows);
+    }
+}
+
 /// Persistent extracted renderable item stored across frames (Mandato 11E §3).
 #[derive(Debug, Clone)]
 pub struct PersistentDrawItem {

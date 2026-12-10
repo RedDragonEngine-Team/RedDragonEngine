@@ -197,15 +197,7 @@ impl VulkanRenderer {
 
             if !incremental_ok {
                 // Single-pass full scene & light extraction using cached per-mesh local AABBs (Mandato 11E §3, §5, §14)
-                let mut lights = super::scene_cache::PersistentLightScene {
-                    sun_direction: self.settings.sun_direction,
-                    sun_color: self.settings.sun_color,
-                    sun_intensity: self.settings.sun_intensity,
-                    sun_cast_shadows: true,
-                    sky_color: self.settings.sky_color,
-                    gi_intensity: self.settings.gi_intensity,
-                    ..Default::default()
-                };
+                let mut lights = super::scene_cache::PersistentLightScene::default();
                 let mut seen_meshes: std::collections::HashSet<String> = std::collections::HashSet::with_capacity(32);
                 self.scene_cache.cached_draw_items.clear();
                 self.scene_cache.entity_to_draw_slot.clear();
@@ -503,21 +495,8 @@ impl VulkanRenderer {
             layer_mask: u32::MAX,
             cast_shadows: false,
         }));
-        let mut sun_cast_shadows = self.scene_cache.cached_lights.sun_cast_shadows;
-        if self.scene_cache.cached_lights.found_active_directional {
-            self.settings.sun_direction = self.scene_cache.cached_lights.sun_direction;
-            self.settings.sun_color = self.scene_cache.cached_lights.sun_color;
-            self.settings.sun_intensity = self.scene_cache.cached_lights.sun_intensity;
-        } else if self.scene_cache.cached_lights.has_any_directional {
-            self.settings.sun_intensity = 0.0;
-            sun_cast_shadows = false;
-        }
-        if self.scene_cache.cached_lights.found_active_skylight {
-            self.settings.sky_color = self.scene_cache.cached_lights.sky_color;
-            self.settings.gi_intensity = self.scene_cache.cached_lights.gi_intensity;
-        } else if self.scene_cache.cached_lights.has_any_skylight {
-            self.settings.gi_intensity = 0.0;
-        }
+        let environment = cached_lights.environment(&self.settings);
+        let sun_cast_shadows = environment.sun_cast_shadows;
 
         // Update Dynamic 6-Axis Global Illumination probes (amortized by GiQuality for low-end GPUs!)
         {
@@ -525,10 +504,10 @@ impl VulkanRenderer {
             self.gi.update_probes_with_world(
                 ctx,
                 camera.target,
-                self.settings.sun_direction,
-                glam::Vec3::from_array(self.settings.sun_color),
-                self.settings.sun_intensity,
-                glam::Vec3::from_array(self.settings.sky_color),
+                environment.sun_direction,
+                glam::Vec3::from_array(environment.sun_color),
+                environment.sun_intensity,
+                glam::Vec3::from_array(environment.sky_color),
                 glam::Vec3::from_array(self.settings.ground_bounce_color),
                 self.settings.gi_bounce_strength,
                 self.settings.gi_quality,
@@ -800,7 +779,7 @@ impl VulkanRenderer {
 
             // Compute Texel-Snapped Directional Sun Shadow Matrix:
             // Tight 24m x 24m high-res frustum in Pre-Rendered GC mode (2.3cm/texel crisp character shadows!), 60m x 60m otherwise.
-            let sun_dir = self.settings.sun_direction.normalize_or_zero();
+            let sun_dir = environment.sun_direction.normalize_or_zero();
             let shadow_radius = if self.prerendered_mode { 12.0_f32 } else { 30.0_f32 };
             let tile_res = (SHADOW_MAP_SIZE / 2) as f32; // 1024.0
             let world_units_per_texel = (shadow_radius * 2.0) / tile_res;
@@ -824,22 +803,22 @@ impl VulkanRenderer {
             light_proj.y_axis.y *= -1.0;
             let light_view_proj = light_proj * light_view;
 
-            let sky_color = self.settings.sky_color;
+            let sky_color = environment.sky_color;
             let ground_color = self.settings.ground_bounce_color;
             let uniforms = SceneUniforms {
                 view_proj: view_proj.to_cols_array_2d(),
                 light_view_proj: light_view_proj.to_cols_array_2d(),
                 sun_dir_int: [
-                    self.settings.sun_direction.x,
-                    self.settings.sun_direction.y,
-                    self.settings.sun_direction.z,
-                    self.settings.sun_intensity,
+                    environment.sun_direction.x,
+                    environment.sun_direction.y,
+                    environment.sun_direction.z,
+                    environment.sun_intensity,
                 ],
                 sky_gi: [
                     gi_up.x,
                     gi_up.y,
                     gi_up.z,
-                    if self.settings.gi_enabled { self.settings.gi_intensity } else { 0.0 },
+                    if self.settings.gi_enabled { environment.gi_intensity } else { 0.0 },
                 ],
                 sky_environment: [sky_color[0], sky_color[1], sky_color[2], 0.0],
                 ground_environment: [ground_color[0], ground_color[1], ground_color[2], 0.0],
@@ -877,9 +856,9 @@ impl VulkanRenderer {
                 ],
                 local_shadow_idx,
                 sun_color_sh: [
-                    self.settings.sun_color[0],
-                    self.settings.sun_color[1],
-                    self.settings.sun_color[2],
+                    environment.sun_color[0],
+                    environment.sun_color[1],
+                    environment.sun_color[2],
                     (if sun_cast_shadows { 1.0 } else { 0.0 }) + (self.settings.tone_mapper as u32 as f32) * 10.0,
                 ],
                 character_contact_ao: {

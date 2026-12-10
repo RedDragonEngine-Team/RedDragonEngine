@@ -72,33 +72,9 @@ impl EditorApp {
             }
         }
 
-        // 2. Rendering & Vulkan 1.3 (Atmosphere Director + Live Slider Overrides + Scene Light Sync!)
-        let (sun_dir, sun_col, _) = self.atmosphere_director.compute_sun_light();
+        // Project defaults supply lighting only when the scene has no authored light of that kind.
         if let Some(r) = self.renderer.as_mut() {
             apply_render_settings(&mut r.settings, s, &self.atmosphere_director);
-        }
-        // Update the world lights that feed the renderer's persistent light cache.
-        {
-            let mut w = self.ctx.world.write();
-            let sun_rot = glam::Quat::from_rotation_arc(Vec3::NEG_Z, (-sun_dir).normalize_or_zero());
-            let sky_color = self.atmosphere_director.current.sky_tint;
-            let changes: Vec<_> = w.entities.iter().filter_map(|(&id, entity)| {
-                let light = entity.light.as_ref()?;
-                let (rotation, color, intensity) = match light.kind {
-                    engine_core::world::LightKind::Directional => (sun_rot, sun_col, s.sun_intensity),
-                    engine_core::world::LightKind::SkyLight => (entity.transform.rotation, sky_color, s.gi_intensity),
-                    _ => return None,
-                };
-                (entity.transform.rotation != rotation || light.color != color || light.intensity != intensity)
-                    .then_some((id, rotation, color, intensity))
-            }).collect();
-            for (id, rotation, color, intensity) in changes {
-                let entity = w.get_mut(id).expect("light entity still in the locked world");
-                entity.transform.rotation = rotation;
-                let light = entity.light.as_mut().expect("light component still present");
-                light.color = color;
-                light.intensity = intensity;
-            }
         }
 
         // 3. Physics (Rapier3D)
@@ -549,8 +525,9 @@ fn draw_rendering_tab(
     use engine_render::gi::GiQuality;
     use engine_render::nextgen_pipeline::BiomeRenderProfile;
     let mut dirty = false;
-    ui.heading("🎨 Next-Gen Vulkan 1.3, Lumen GI & Atmosphere Director");
+    ui.heading("Rendering, GI e atmosfera");
     ui.separator();
+    ui.small("Le luci Directional e Sky Light della scena si modificano nell'Inspector. I valori ambiente del progetto alimentano il renderer quando manca la luce corrispondente.");
 
     ui.checkbox(preview_biome_fog, "Preview biome fog")
         .on_hover_text(
@@ -629,7 +606,7 @@ fn draw_rendering_tab(
         });
         ui.end_row();
 
-        ui.label("Dynamic GI Intensity");
+        ui.label("Intensità GI di default");
         dirty |= ui.add(egui::DragValue::new(&mut s.gi_intensity).speed(0.01).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
@@ -641,7 +618,7 @@ fn draw_rendering_tab(
         dirty |= ui.add(egui::Slider::new(&mut s.gi_ao_strength, 0.0..=1.0)).changed();
         ui.end_row();
 
-        ui.label("Sun Intensity");
+        ui.label("Intensità sole di default");
         dirty |= ui.add(egui::DragValue::new(&mut s.sun_intensity).speed(0.01).range(0.0..=f32::MAX)).changed();
         ui.end_row();
 
