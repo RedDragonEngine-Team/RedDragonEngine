@@ -955,7 +955,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#, include_str!("../material_brdf.wgsl"), include_str!("../material_alpha.wgsl"));
 
-const PROD_TEMPORAL_SVGF_WGSL: &str = r#"
+const PROD_TEMPORAL_SVGF_WGSL: &str = concat!(include_str!("svgf_reprojection.wgsl"), r#"
 struct ProdParams {
     cam_pos: vec4<f32>,
     cam_right: vec4<f32>,
@@ -1086,9 +1086,9 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
         let hit_pos = pos_id_curr[idx].xyz;
         let prev_clip = params.prev_view_proj * vec4<f32>(hit_pos, 1.0);
         if (prev_clip.w > 0.001) {
-            let prev_ndc = prev_clip.xyz / prev_clip.w;
-            let prev_u = (prev_ndc.x * 0.5 + 0.5) * f32(w);
-            let prev_v = (0.5 - prev_ndc.y * 0.5) * f32(h);
+            let prev_pixel = svgf_ndc_to_pixel(prev_clip.xy / prev_clip.w, vec2<u32>(w, h));
+            let prev_u = prev_pixel.x;
+            let prev_v = prev_pixel.y;
             if (prev_u >= 0.0 && prev_u < f32(w) && prev_v >= 0.0 && prev_v < f32(h)) {
                 let pidx = u32(prev_v) * w + u32(prev_u);
                 let pg = gbuf_prev[pidx];
@@ -1098,12 +1098,12 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
                     let prev_hw = unpack_hdr16_w(history_in[pidx]);
                     let prev_c = prev_hw.xyz;
                     hist_len = min(max(prev_hw.w, 1.0) + 1.0, 48.0);
-                    let motion_px = length(vec2<f32>(prev_u - f32(gid.x), prev_v - f32(gid.y)));
+                    let moving = svgf_is_moving(svgf_motion_px(prev_pixel, gid.xy));
                     // Tighter variance box when moving -> zero ghosting; wide convergence when static -> zero noise!
-                    let clamp_k = select(2.4, 1.45, motion_px > 0.65);
+                    let clamp_k = select(2.4, 1.45, moving);
                     let clamped_prev = clamp(prev_c, max(mean - sigma * clamp_k, vec3<f32>(0.0)), mean + sigma * clamp_k);
                     let static_alpha = max(1.0 / hist_len, 0.045);
-                    let alpha = select(static_alpha, max(static_alpha, 0.24), motion_px > 0.65);
+                    let alpha = select(static_alpha, max(static_alpha, 0.24), moving);
                     accum = mix(clamped_prev, filtered, alpha);
                 }
             }
@@ -1114,7 +1114,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     history_out[idx] = pk;
     denoised_out[idx] = pk;
 }
-"#;
+"#);
 
 const PROD_HDR_RESOLVE_WGSL: &str = concat!(r#"
 struct ProdParams {
@@ -2648,6 +2648,52 @@ mod tests {
         let res = compile_wgsl_to_spirv(PROD_HDR_RESOLVE_WGSL, "cs_prod_resolve", naga::ShaderStage::Compute)
             .expect("PROD_HDR_RESOLVE_WGSL must compile to SPIR-V");
         assert!(rt.len() > 200 && temp.len() > 80 && res.len() > 80);
+    }
+
+    #[test]
+    #[ignore = "requires a Vulkan 1.1+ compute device"]
+    fn svgf_reprojection_motion_on_vulkan() -> anyhow::Result<()> {
+        let source = concat!(include_str!("svgf_reprojection.wgsl"), r#"
+struct Sample {
+    prev_ndc: vec2<f32>,
+    distance_px: f32,
+    moving: f32,
+}
+@group(0) @binding(0) var<storage, read_write> samples: array<Sample>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if id.x < arrayLength(&samples) {
+        let prev_pixel = svgf_ndc_to_pixel(samples[id.x].prev_ndc, vec2<u32>(2u, 8u));
+        let motion_px = svgf_motion_px(prev_pixel, vec2<u32>(0u, 2u));
+        samples[id.x].distance_px = motion_px;
+        samples[id.x].moving = select(0.0, 1.0, svgf_is_moving(motion_px));
+    }
+}
+"#);
+        // In a 2x8 image, pixel (0, 2) has center NDC (-0.5, 0.375).
+        let cases = [
+            ("static center", [-0.5, 0.375], 0.0, 0.0),
+            ("half pixel", [0.0, 0.375], 0.5, 0.0),
+            ("half pixel on both axes", [0.0, 0.25], std::f32::consts::FRAC_1_SQRT_2, 1.0),
+            ("one pixel right", [0.5, 0.375], 1.0, 1.0),
+            ("one pixel up", [-0.5, 0.625], 1.0, 1.0),
+            ("one pixel down", [-0.5, 0.125], 1.0, 1.0),
+            ("below cutoff", [0.14, 0.375], 0.64, 0.0),
+            ("at cutoff", [0.15, 0.375], 0.65, 0.0),
+            ("above cutoff", [0.16, 0.375], 0.66, 1.0),
+        ];
+        let mut samples = cases.map(|(_, [x, y], _, _)| [x, y, f32::NAN, f32::NAN]);
+        crate::shader_vulkan_tests::run_storage_compute(source, &mut samples)?;
+        for ((name, _, expected_px, expected_moving), [_, _, px, moving]) in
+            cases.into_iter().zip(samples)
+        {
+            assert!(
+                (px - expected_px).abs() < 1e-5,
+                "{name}: {px} px, expected {expected_px} px"
+            );
+            assert_eq!(moving, expected_moving, "{name}: classification at {px} px");
+        }
+        Ok(())
     }
 
     #[test]

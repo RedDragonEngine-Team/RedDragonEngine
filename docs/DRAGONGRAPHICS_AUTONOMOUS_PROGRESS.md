@@ -5,8 +5,8 @@ Il registro distingue il codice implementato dalle verifiche in runtime. Una mil
 | Milestone | Nome | Stato | Riferimento |
 |---|---|---|---|
 | 22.02 | DragonMaterials Ultimate | `PARTIAL_IMPLEMENTATION` | `e6777be`, su baseline `630516b` che include già `5cabfcc`. [Report 22.02](MANDATO_22_02_DRAGONMATERIALS_ULTIMATE.md) |
-| 22.03 | DragonAtmosphere Ultimate | `PARTIAL_IMPLEMENTATION` | Raster `9dd14c6`, RTX `64dac6e`, anteprima editor nel commit che aggiorna questo registro. [Report 22.03](MANDATO_22_03_DRAGONATMOSPHERE.md) |
-| 22.04 | DragonDenoise Ultimate | `NOT_STARTED` | §§10–18 |
+| 22.03 | DragonAtmosphere Ultimate | `PARTIAL_IMPLEMENTATION` | Raster `9dd14c6`, RTX `64dac6e`, anteprima editor `0a3ab76`. [Report 22.03](MANDATO_22_03_DRAGONATMOSPHERE.md) |
+| 22.04 | DragonDenoise Ultimate | `PARTIAL_IMPLEMENTATION` | Correzione della riproiezione centro-centro e baseline Cornell GPU nella tranche di questo aggiornamento. [Report 22.04](MANDATO_22_04_DRAGONDENOISE.md) |
 | 22.05 | DragonGeometry Ultimate | `NOT_STARTED` | §§19–29 |
 | 22.06 | DragonVegetation Ultimate | `NOT_STARTED` | §§30–39 |
 | 22.07 | DragonCharacter Ultimate | `NOT_STARTED` | §§40–49 |
@@ -30,7 +30,7 @@ Il registro distingue il codice implementato dalle verifiche in runtime. Una mil
 
 1. **Atmosphere:** integrare un modello di cielo verificabile, partendo da una baseline con disco solare e trasmittanza a parametri fissi; mantenere la nebbia RTX opt-in finché non passano i progetti legacy. Verificare dal pannello il flusso preview, PIE, salvataggio e riapertura.
 2. **Fixture:** estendere `--mandato22-03-rtx-fog` a pendenze e al cap a 140 m, poi misurare il resolve live con UI, bloom e temporale. Non dedurre parità dal solo smoke test.
-3. **Denoise:** proseguire sul contratto della storia temporale senza attendere il completamento del cielo, usando `rtx_production.rs` e un riferimento Cornell con camera fissa e in movimento.
+3. **Denoise:** estendere `--mandato22-04-denoise` a camera in movimento, tagli e disocclusioni; in `rtx_production.rs` verificare il rigetto e il riuso della storia oltre al risultato RGB. Produrne la baseline spaziale-only e ad alto campionamento.
 
 ## Roadmap operativa: 22.02–22.14
 
@@ -52,4 +52,4 @@ Le dipendenze indicano quali contratti o prove servono per l'uscita, non impongo
 | 22.13 | Raccogliere baseline per preset e ottimizzare i colli misurati, senza cambiare qualità o risoluzione fra prima e dopo. | Replay e fixture 22.02–22.12, budget CPU/GPU/VRAM dichiarati prima delle misure. | Report riproducibile con p50/p95/p99, tempi per pass, picchi VRAM, cache fredda/calda e diff delle catture; distinguere GPU testate da quelle mancanti. |
 | 22.14 | Eseguire la regressione finale delle fixture e dei due giochi reali, inclusi progetti legacy e fallback; raccogliere gli esiti in una matrice di rilascio. | Evidenze 22.02–22.13, accesso ai giochi, alle GPU e ai Vulkan Validation Layers. | Log di build/test Release, check senza default feature, validazioni e replay dei giochi, catture e benchmark per configurazione; lacune e blocker espliciti, senza dedurre parità o qualità AAA da prove parziali. |
 
-**Consegna per tranche.** Per ogni tranche verificata, registrare comandi, risultati e artefatti, quindi fare commit e push su `main`. Se i permessi bloccano commit o push, annotare comando, errore e azione ancora in sospeso; proseguire con il lavoro e le verifiche consentiti senza dichiarare riuscita l'operazione bloccata. Push confermati su `origin/main` fino a `64dac6e`; nessun blocco di permessi finora.
+**Consegna per tranche.** Per ogni tranche verificata, registrare comandi, risultati e artefatti, quindi fare commit e push su `main`. Se i permessi bloccano commit o push, annotare comando, errore e azione ancora in sospeso; proseguire con il lavoro e le verifiche consentiti senza dichiarare riuscita l'operazione bloccata. L'anteprima editor `0a3ab76` è pubblicata; nessun blocco di permessi rilevato fino alla verifica delle tranche precedenti al 22.04. La revisione della tranche Denoise è identificabile con `git log --oneline -- docs/MANDATO_22_04_DRAGONDENOISE.md`.

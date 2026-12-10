@@ -1,0 +1,100 @@
+{
+  "enabled_temporal_dispatch_timed": true,
+  "extent": [
+    320,
+    180
+  ],
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "initial_frame_index": 0,
+  "raw": [
+    {
+      "frame": 1,
+      "gpu_temporal_denoise_ms": 0.009088,
+      "mean_abs_rgb8": null,
+      "png": "raw_01.png",
+      "previous_capture_frame": null
+    },
+    {
+      "frame": 4,
+      "gpu_temporal_denoise_ms": 0.009216,
+      "mean_abs_rgb8": 17.280462962962964,
+      "png": "raw_04.png",
+      "previous_capture_frame": 1
+    },
+    {
+      "frame": 8,
+      "gpu_temporal_denoise_ms": 0.009216,
+      "mean_abs_rgb8": 18.13013310185185,
+      "png": "raw_08.png",
+      "previous_capture_frame": 4
+    },
+    {
+      "frame": 16,
+      "gpu_temporal_denoise_ms": 0.009088,
+      "mean_abs_rgb8": 17.621724537037036,
+      "png": "raw_16.png",
+      "previous_capture_frame": 8
+    },
+    {
+      "frame": 32,
+      "gpu_temporal_denoise_ms": 0.009216,
+      "mean_abs_rgb8": 18.0171875,
+      "png": "raw_32.png",
+      "previous_capture_frame": 16
+    },
+    {
+      "frame": 64,
+      "gpu_temporal_denoise_ms": 0.008704,
+      "mean_abs_rgb8": 16.78292824074074,
+      "png": "raw_64.png",
+      "previous_capture_frame": 32
+    }
+  ],
+  "ray_budget": "1-SPP Performance (60 FPS Target)",
+  "residual": "Mean absolute RGB8 difference (0-255) from the previous capture in the same run",
+  "scene": "Cornell Box",
+  "temporal": [
+    {
+      "frame": 1,
+      "gpu_temporal_denoise_ms": 0.017024,
+      "mean_abs_rgb8": null,
+      "png": "temporal_01.png",
+      "previous_capture_frame": null
+    },
+    {
+      "frame": 4,
+      "gpu_temporal_denoise_ms": 0.020416,
+      "mean_abs_rgb8": 5.34947337962963,
+      "png": "temporal_04.png",
+      "previous_capture_frame": 1
+    },
+    {
+      "frame": 8,
+      "gpu_temporal_denoise_ms": 0.02048,
+      "mean_abs_rgb8": 2.1073726851851853,
+      "png": "temporal_08.png",
+      "previous_capture_frame": 4
+    },
+    {
+      "frame": 16,
+      "gpu_temporal_denoise_ms": 0.02128,
+      "mean_abs_rgb8": 1.7687673611111112,
+      "png": "temporal_16.png",
+      "previous_capture_frame": 8
+    },
+    {
+      "frame": 32,
+      "gpu_temporal_denoise_ms": 0.02192,
+      "mean_abs_rgb8": 1.4816145833333334,
+      "png": "temporal_32.png",
+      "previous_capture_frame": 16
+    },
+    {
+      "frame": 64,
+      "gpu_temporal_denoise_ms": 0.021504,
+      "mean_abs_rgb8": 1.3968287037037037,
+      "png": "temporal_64.png",
+      "previous_capture_frame": 32
+    }
+  ]
+}
