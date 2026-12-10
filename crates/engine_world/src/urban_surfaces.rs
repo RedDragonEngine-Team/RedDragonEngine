@@ -367,3 +367,70 @@ pub(crate) fn add_sidewalks(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn storefront_panels_share_exact_uv_cells_and_keep_one_landmark() {
+        let materials = UrbanSurfaceMaterials {
+            windows: Default::default(),
+            facades: Default::default(),
+            sidewalk: String::new(),
+            curb: String::new(),
+            railings: String::new(),
+            sign_atlas: String::new(),
+            entrance_atlas: String::new(),
+            traffic_sign_atlas: None,
+            shutter_atlas: String::new(),
+            storefront_atlas: String::new(),
+            landmark_xz: [0., 0.1],
+            businesses: vec![([30., 0.], 16)],
+        };
+        let mut batch = CommercialSurfaces::new(&materials);
+        assert!(batch.storefront(Vec3::ZERO, Quat::IDENTITY));
+        assert!(batch.storefront(Vec3::X * 30., Quat::IDENTITY));
+        let occupied = |quad: &[Vertex]| {
+            let cell = |v: &Vertex| (v.uv[0] * 4.) as usize + 4 * (v.uv[1] * 5.) as usize;
+            let first = cell(&quad[0]);
+            assert!(quad.iter().all(|v| cell(v) == first));
+            first
+        };
+        assert_eq!(
+            batch
+                .signs
+                .vertices
+                .chunks_exact(4)
+                .map(occupied)
+                .collect::<Vec<_>>(),
+            [15, 16]
+        );
+        assert_eq!(
+            batch.shutters.triangle_count() + batch.storefronts.triangle_count(),
+            4
+        );
+    }
+
+    #[test]
+    fn surveyed_sidewalk_holes_stay_open_and_face_up() {
+        let terrain = MeshData::plane(10., 10., 1);
+        let streets = serde_json::json!({"raised":[[[-4,-4,4,-4,4,4,-4,4], [-1,-1,-1,1,1,1,1,-1]]],
+            "curbs":[[-4,-4,4,-4]]});
+        let mut sidewalks = material_mesh("walk", "concrete");
+        let mut curbs = material_mesh("curb", "stone");
+        add_sidewalks(&streets, [0., 0.], &terrain, &mut sidewalks, &mut curbs);
+        let area: f32 = sidewalks
+            .indices
+            .chunks_exact(3)
+            .map(|t| {
+                let p = |i: usize| Vec3::from_array(sidewalks.vertices[t[i] as usize].position);
+                let area = (p(1) - p(0)).cross(p(2) - p(0)).y * 0.5;
+                assert!(area > 0.);
+                area
+            })
+            .sum();
+        assert!((area - 60.).abs() < 0.001);
+        assert_eq!(curbs.triangle_count(), 2);
+    }
+}

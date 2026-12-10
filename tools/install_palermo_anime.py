@@ -1,8 +1,10 @@
 """Install the engine's PalermoAnime materials into the Palermo La Noce project."""
 
 import argparse
+import filecmp
 import json
 import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -17,7 +19,7 @@ SURFACES = {
     "urban_buildings_mat_facade_cream": "limestone",
     "mesh_urban_bench": "bench_wood",
 }
-LAYERS = {"traffic_sign_atlas": "traffic_signs", "entrance_atlas": "entrance_atlas", "sidewalk": "sidewalk_concrete", "curb": "sidewalk_curb", "railings": "balcony", "sign_atlas": "sign_atlas",
+LAYERS = {"entrance_atlas": "entrance_atlas", "sidewalk": "sidewalk_concrete", "curb": "sidewalk_curb", "railings": "balcony", "sign_atlas": "sign_atlas",
           "shutter_atlas": "shutter_atlas", "storefront_atlas": "storefront_atlas"}
 
 
@@ -77,7 +79,10 @@ def install(project, dry_run):
         for field, role in (("albedo_texture", "basecolor"), ("normal_texture", "normal"),
                             ("metallic_roughness_texture", "mr")):
             filename = f"{sid}_{role}.png"
-            outputs[project / texture_dir / filename] = (PACK / filename).read_bytes()
+            source = PACK / filename
+            if not source.is_file():
+                raise FileNotFoundError(source)
+            outputs[project / texture_dir / filename] = source
             preset[field] = (texture_dir / filename).as_posix()
         outputs[material_dir / f"{name}.mat.json"] = encoded(preset)
 
@@ -90,6 +95,8 @@ def install(project, dry_run):
     settings["surface_materials"]["windows"] = [f"{namespace}_{name}" for name in ("window", "window_sage", "window_walnut", "window_blue")]
     settings["surface_materials"].update(landmark_xz=[-26.79, -11.08], business_catalog="Saved/poi_businesses_catalog.json")
     available = {f"{namespace}_{item['id']}" for item in spec["materials"]}
+    if f"{namespace}_traffic_signs" in available:
+        settings["surface_materials"]["traffic_sign_atlas"] = f"{namespace}_traffic_signs"
     required = {f"{namespace}_{sid}" for sid in (*SURFACES.values(), *LAYERS.values())}
     required.update(settings["surface_materials"]["windows"] + settings["surface_materials"]["facades"])
     if required - available:
@@ -98,13 +105,18 @@ def install(project, dry_run):
     outputs[scene], actors = update_scene(scene.read_bytes(), namespace)
     changed = 0
     for dest, data in outputs.items():
-        if dest.exists() and dest.read_bytes() == data:
-            continue
+        if dest.exists():
+            unchanged = filecmp.cmp(dest, data, shallow=False) if isinstance(data, Path) else dest.read_bytes() == data
+            if unchanged:
+                continue
         changed += 1
         if not dry_run:
             dest.parent.mkdir(parents=True, exist_ok=True)
             temporary = dest.with_name(dest.name + ".installing")
-            temporary.write_bytes(data)
+            if isinstance(data, Path):
+                shutil.copyfile(data, temporary)
+            else:
+                temporary.write_bytes(data)
             temporary.replace(dest)
     print(json.dumps({"project": str(project), "dry_run": dry_run, "changed_files": changed,
                       "scene_actors": actors, "streamed_layers": settings["surface_materials"]}, indent=2))

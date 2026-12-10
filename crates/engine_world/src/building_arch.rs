@@ -725,7 +725,16 @@ pub(crate) fn build_arch_mesh_with_railings(
                 ArchComponentKind::BalconyRailing => {
                     let mut push_rail = |center, half| {
                         if let Some(mesh) = railings.as_deref_mut() {
-                            crate::urban_tile_importer::append_surface_box(mesh, center, half, rot, [1.0; 4]);
+                            let start = mesh.vertices.len();
+                            push_arch_box(&mut mesh.vertices, &mut mesh.indices, center, half, rot, [1.0; 4]);
+                            // A repeating metal surface can share the eight corners of each slender rail.
+                            // Oblique metric UVs have nonzero area on all three pairs of faces.
+                            let inverse = rot.conjugate();
+                            for vertex in &mut mesh.vertices[start..] {
+                                let local = inverse * (Vec3::from_array(vertex.position) - center);
+                                vertex.uv = [local.x + local.z * 0.71, local.y + local.z * 0.71];
+                                vertex.normal = (rot * local.signum().normalize_or_zero()).to_array();
+                            }
                         } else {
                             push_arch_box(&mut v, &mut idx, center, half, rot, rail_palette);
                         }
