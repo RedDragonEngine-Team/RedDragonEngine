@@ -220,6 +220,72 @@ pub fn run_optimization_analyzer(
     findings
 }
 
+// ============================================================================
+// 4. MANDATO 31 WS22 — GUIDED ASSET IMPORT PRESETS, AUTOMATED MESHLET / LOD /
+//    IMPOSTOR PLANNER & INCREMENTAL DDC FINGERPRINT
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GuidedImportPreset {
+    PhotorealArchitecture,
+    SkeletalCharacter,
+    AlphaMaskedFoliage,
+    StylizedAnime,
+    HeroVehicle,
+    LargeTerrain,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuidedImportExecutionPlan {
+    pub preset: GuidedImportPreset,
+    pub generate_meshlets: bool,
+    pub qem_lod_levels: u8,
+    pub bake_octahedral_impostor: bool,
+    pub enable_virtual_texturing: bool,
+    pub recommended_bcn_format: &'static str,
+    pub max_texture_resolution: u32,
+    pub auto_repair_normals_tangents_uvs: bool,
+    pub validate_skeleton_weights: bool,
+    pub incremental_ddc_key_hex: String,
+}
+
+impl GuidedImportPreset {
+    pub const ALL: [Self; 6] = [
+        Self::PhotorealArchitecture,
+        Self::SkeletalCharacter,
+        Self::AlphaMaskedFoliage,
+        Self::StylizedAnime,
+        Self::HeroVehicle,
+        Self::LargeTerrain,
+    ];
+
+    /// Builds a deterministic, guided import & cooking plan with incremental `blake3` DDC key (`WS22`).
+    pub fn build_plan(self, asset_name: &str, source_triangles: usize, max_tex_dim: u32) -> GuidedImportExecutionPlan {
+        let (meshlets, lods, impostor, vt, bcn, cap_res, skel) = match self {
+            Self::PhotorealArchitecture => (true, 4, source_triangles >= 15_000, max_tex_dim >= 4096, "BC7_SRGB + BC5_NORMAL", 4096, false),
+            Self::SkeletalCharacter => (true, 4, false, max_tex_dim >= 4096, "BC7_SRGB + BC5_MICRO_NORMAL", 4096, true),
+            Self::AlphaMaskedFoliage => (true, 4, true, false, "BC7_ALPHA_COVERAGE_MIPS", 2048, false),
+            Self::StylizedAnime => (true, 3, false, false, "BC7_CRISP_RAMP_SDF", 2048, true),
+            Self::HeroVehicle => (true, 4, true, max_tex_dim >= 4096, "BC7_CLEARCOAT + BC5_FLAKES", 4096, false),
+            Self::LargeTerrain => (true, 5, false, true, "RVT_BC7_BC5_STREAMED", 8192, false),
+        };
+        let key_payload = format!("{self:?}:{asset_name}:{source_triangles}:{max_tex_dim}:v31");
+        let ddc_hex = blake3::hash(key_payload.as_bytes()).to_hex()[..24].to_string();
+        GuidedImportExecutionPlan {
+            preset: self,
+            generate_meshlets: meshlets,
+            qem_lod_levels: lods,
+            bake_octahedral_impostor: impostor,
+            enable_virtual_texturing: vt,
+            recommended_bcn_format: bcn,
+            max_texture_resolution: max_tex_dim.min(cap_res).max(256),
+            auto_repair_normals_tangents_uvs: true,
+            validate_skeleton_weights: skel,
+            incremental_ddc_key_hex: ddc_hex,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,5 +325,13 @@ mod tests {
         assert!(findings.iter().any(|f| f.category == "OversizedTexture"));
         assert!(findings.iter().any(|f| f.category == "MissingMipmaps"));
         assert!(findings.iter().any(|f| f.category == "UncompressedTexture"));
+
+        // Mandato 31 WS22: Guided import presets & deterministic incremental DDC key
+        for preset in GuidedImportPreset::ALL {
+            let p1 = preset.build_plan("SM_CathedralArch", 48_000, 4096);
+            let p2 = preset.build_plan("SM_CathedralArch", 48_000, 4096);
+            assert_eq!(p1.incremental_ddc_key_hex, p2.incremental_ddc_key_hex);
+            assert!(p1.generate_meshlets && p1.qem_lod_levels >= 3);
+        }
     }
 }
