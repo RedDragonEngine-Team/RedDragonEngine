@@ -16,18 +16,6 @@ use engine_core::EngineContext;
 use engine_ui::paint::UiPaintCompiler;
 use glam::Mat4;
 
-/// Typed local light entry collected per frame from the `World` (replaces raw 8-tuple).
-struct LocalLightEntry {
-    pos: glam::Vec3,
-    radius: f32,
-    color: [f32; 3],
-    intensity: f32,
-    forward: glam::Vec3,
-    light_type: f32,
-    spot_rect: [f32; 4],
-    cast_shadows: bool,
-}
-
 enum UiFrame<'a> {
     Egui(&'a [egui::ClippedPrimitive]),
     Retained {
@@ -488,37 +476,33 @@ impl VulkanRenderer {
         }
         self.scene_cache.last_world_extract_ms = extract_t0.elapsed().as_secs_f64() * 1000.0;
 
-        // Apply cached PersistentLightScene + ephemeral VFX dynamic lights in O(lights) (ZERO 100k entity scans!)
-        let mut world_local_lights: Vec<LocalLightEntry> = self
-            .scene_cache
-            .cached_lights
-            .local_lights
-            .iter()
-            .map(|l| LocalLightEntry {
-                pos: l.pos,
-                radius: l.radius,
-                color: l.color,
-                intensity: l.intensity,
-                forward: l.forward,
-                light_type: l.light_type,
-                spot_rect: l.spot_rect,
-                cast_shadows: l.cast_shadows,
-            })
-            .collect();
-        let mut gi_points = self.scene_cache.cached_lights.gi_points.clone();
-        for vl in &self.vfx_dynamic_lights {
-            gi_points.push(vl.clone());
-            world_local_lights.push(LocalLightEntry {
-                pos: vl.position,
-                radius: vl.radius,
-                color: vl.color,
-                intensity: vl.intensity,
-                forward: glam::Vec3::NEG_Y,
-                light_type: 0.0,
-                spot_rect: [1.0, 0.0, 0.0, 0.0],
-                cast_shadows: false,
-            });
-        }
+        // Preserve the light upload buffers across frames, including VFX emissions.
+        use crate::area_lights::{CullLightInput, GpuLightRecord};
+        let cached_lights = &self.scene_cache.cached_lights;
+        self.light_cull_inputs.clear();
+        self.light_cull_inputs.extend(cached_lights.local_lights.iter().map(|light| CullLightInput {
+            record: GpuLightRecord {
+                pos_radius: [light.pos.x, light.pos.y, light.pos.z, light.radius],
+                color_intensity: [light.color[0], light.color[1], light.color[2], light.intensity],
+                dir_type: [light.forward.x, light.forward.y, light.forward.z, light.light_type],
+                shape_params: light.spot_rect,
+            },
+            layer_mask: u32::MAX,
+            cast_shadows: light.cast_shadows,
+        }));
+        self.gi.point_lights.clear();
+        self.gi.point_lights.extend_from_slice(&cached_lights.gi_points);
+        self.gi.point_lights.extend_from_slice(&self.vfx_dynamic_lights);
+        self.light_cull_inputs.extend(self.vfx_dynamic_lights.iter().map(|light| CullLightInput {
+            record: GpuLightRecord {
+                pos_radius: [light.position.x, light.position.y, light.position.z, light.radius],
+                color_intensity: [light.color[0], light.color[1], light.color[2], light.intensity],
+                dir_type: [0.0, -1.0, 0.0, 0.0],
+                shape_params: [1.0, 0.0, 0.0, 0.0],
+            },
+            layer_mask: u32::MAX,
+            cast_shadows: false,
+        }));
         let mut sun_cast_shadows = self.scene_cache.cached_lights.sun_cast_shadows;
         if self.scene_cache.cached_lights.found_active_directional {
             self.settings.sun_direction = self.scene_cache.cached_lights.sun_direction;
@@ -534,20 +518,22 @@ impl VulkanRenderer {
         } else if self.scene_cache.cached_lights.has_any_skylight {
             self.settings.gi_intensity = 0.0;
         }
-        self.gi.point_lights = gi_points;
 
         // Update Dynamic 6-Axis Global Illumination probes (amortized by GiQuality for low-end GPUs!)
-        self.gi.update_probes_with_world(
-            ctx,
-            camera.target,
-            self.settings.sun_direction,
-            glam::Vec3::from_array(self.settings.sun_color),
-            self.settings.sun_intensity,
-            glam::Vec3::from_array(self.settings.sky_color),
-            glam::Vec3::from_array(self.settings.ground_bounce_color),
-            self.settings.gi_bounce_strength,
-            self.settings.gi_quality,
-        );
+        {
+            let _scope = ctx.profiler.scope("vulkan.gi_probes", "Render");
+            self.gi.update_probes_with_world(
+                ctx,
+                camera.target,
+                self.settings.sun_direction,
+                glam::Vec3::from_array(self.settings.sun_color),
+                self.settings.sun_intensity,
+                glam::Vec3::from_array(self.settings.sky_color),
+                glam::Vec3::from_array(self.settings.ground_bounce_color),
+                self.settings.gi_bounce_strength,
+                self.settings.gi_quality,
+            );
+        }
 
         let cam_pos = camera.position;
 
@@ -591,6 +577,9 @@ impl VulkanRenderer {
             let mut fence_wait_ms = fence_t0.elapsed().as_secs_f64() * 1000.0;
             if let Some(readback) = self.frames[slot].screenshot.take() {
                 self.finish_screenshot(readback, Ok(()));
+            }
+            if !self.pending_skin_meshes.is_empty() {
+                self.shadow_cache.invalidate_all();
             }
             self.apply_skin_vertex_updates(slot)?;
             self.apply_skin_uniform(slot)?;
@@ -748,7 +737,7 @@ impl VulkanRenderer {
             };
             let mut local_shadow_count = 0usize;
 
-            let pl_count = if !world_local_lights.is_empty() {
+            let pl_count = if !self.light_cull_inputs.is_empty() {
                 // Mandato 22.01 Final Fase C: Frustum + distance + importance culling for up to 4,096 lights!
                 let frustum_planes_vec = extract_frustum_planes(view_proj);
                 let frustum_planes: [[f32; 4]; 6] = [
@@ -759,21 +748,8 @@ impl VulkanRenderer {
                     frustum_planes_vec[4].to_array(),
                     frustum_planes_vec[5].to_array(),
                 ];
-                let cull_inputs: Vec<crate::area_lights::CullLightInput> = world_local_lights
-                    .iter()
-                    .map(|lt| crate::area_lights::CullLightInput {
-                        record: crate::area_lights::GpuLightRecord {
-                            pos_radius: [lt.pos.x, lt.pos.y, lt.pos.z, lt.radius],
-                            color_intensity: [lt.color[0], lt.color[1], lt.color[2], lt.intensity],
-                            dir_type: [lt.forward.x, lt.forward.y, lt.forward.z, lt.light_type],
-                            shape_params: lt.spot_rect,
-                        },
-                        layer_mask: 0xFFFF_FFFF,
-                        cast_shadows: lt.cast_shadows,
-                    })
-                    .collect();
                 self.light_culler.config.max_shadow_lights = max_local_shadows;
-                self.light_culler.cull_and_prioritize(&cull_inputs, camera.position, &frustum_planes, 8);
+                self.light_culler.cull_and_prioritize(&self.light_cull_inputs, camera.position, &frustum_planes, 8);
 
                 let cnt = self.light_culler.gpu_records.len().min(8);
                 for (i, rec) in self.light_culler.gpu_records.iter().take(8).enumerate() {
@@ -1168,29 +1144,67 @@ impl VulkanRenderer {
             ];
             let active_tiles = 1 + local_shadow_count;
             let scene_caster_hash = self.scene_cache.shadow_caster_version;
-            let mut any_tile_dirty = self.prerendered_mode;
+            let initialize_atlas = !self.shadow_cache.initialized;
+            let mut dirty_tiles = [false; 4];
             for (idx, (_, _, tile_vp)) in atlas_tiles.iter().take(active_tiles).enumerate() {
-                if self.shadow_cache.needs_rebuild(idx, tile_vp, scene_caster_hash) {
-                    any_tile_dirty = true;
-                }
+                let changed = self.shadow_cache.needs_rebuild(idx, tile_vp, scene_caster_hash);
+                dirty_tiles[idx] = initialize_atlas || self.prerendered_mode || changed;
             }
-            if any_tile_dirty {
-                self.shadow_cache.invalidate_undrawn_tiles(active_tiles);
+            self.scene_cache.last_shadow_tiles_drawn = 0;
+            self.scene_cache.last_shadow_draw_calls = 0;
+            if dirty_tiles.iter().any(|&dirty| dirty) {
+                let mut render_area = vk::Rect2D::default().extent(vk::Extent2D {
+                    width: SHADOW_MAP_SIZE,
+                    height: SHADOW_MAP_SIZE,
+                });
+                if !initialize_atlas {
+                    let mut min = [SHADOW_MAP_SIZE as i32; 2];
+                    let mut max = [0; 2];
+                    for (&(x, y, _), dirty) in atlas_tiles.iter().zip(dirty_tiles) {
+                        if dirty {
+                            min = [min[0].min(x), min[1].min(y)];
+                            max = [max[0].max(x + half_sh as i32), max[1].max(y + half_sh as i32)];
+                        }
+                    }
+                    render_area.offset = vk::Offset2D { x: min[0], y: min[1] };
+                    render_area.extent = vk::Extent2D {
+                        width: (max[0] - min[0]) as u32,
+                        height: (max[1] - min[1]) as u32,
+                    };
+                }
                 let shadow_clear = [vk::ClearValue {
                     depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
                 }];
                 let shadow_rp_info = vk::RenderPassBeginInfo::default()
-                    .render_pass(self.shadow_render_pass)
-                    .framebuffer(self.shadow_framebuffer)
-                    .render_area(vk::Rect2D {
-                        offset: vk::Offset2D { x: 0, y: 0 },
-                        extent: vk::Extent2D { width: SHADOW_MAP_SIZE, height: SHADOW_MAP_SIZE },
+                    .render_pass(if initialize_atlas {
+                        self.shadow_render_pass
+                    } else {
+                        self.shadow_retained_render_pass
                     })
+                    .framebuffer(self.shadow_framebuffer)
+                    .render_area(render_area)
                     .clear_values(&shadow_clear);
                 self.device.cmd_begin_render_pass(cmd, &shadow_rp_info, vk::SubpassContents::INLINE);
                 let mut last_shadow_pipeline = vk::Pipeline::null();
                 let mut last_shadow_set = vk::DescriptorSet::null();
-                for (tx, ty, tile_vp) in atlas_tiles.iter().take(active_tiles) {
+                for ((tx, ty, tile_vp), dirty) in atlas_tiles.iter().zip(dirty_tiles) {
+                    if !dirty {
+                        continue;
+                    }
+                    self.scene_cache.last_shadow_tiles_drawn += 1;
+                    let tile_rect = vk::Rect2D {
+                        offset: vk::Offset2D { x: *tx, y: *ty },
+                        extent: vk::Extent2D { width: half_sh, height: half_sh },
+                    };
+                    if !initialize_atlas {
+                        self.device.cmd_clear_attachments(
+                            cmd,
+                            &[vk::ClearAttachment::default()
+                                .aspect_mask(vk::ImageAspectFlags::DEPTH)
+                                .clear_value(shadow_clear[0])],
+                            &[vk::ClearRect::default().rect(tile_rect).layer_count(1)],
+                        );
+                    }
                     self.device.cmd_set_viewport(
                         cmd,
                         0,
@@ -1206,10 +1220,7 @@ impl VulkanRenderer {
                     self.device.cmd_set_scissor(
                         cmd,
                         0,
-                        &[vk::Rect2D {
-                            offset: vk::Offset2D { x: *tx, y: *ty },
-                            extent: vk::Extent2D { width: half_sh, height: half_sh },
-                        }],
+                        &[tile_rect],
                     );
                     let shadow_planes = extract_frustum_planes(*tile_vp);
                     let mut last_shadow_vb: Option<vk::Buffer> = None;
@@ -1261,12 +1272,17 @@ impl VulkanRenderer {
                                 threshold: 0.0,
                             });
                             self.device.cmd_draw_indexed(cmd, sh_lod.index_count, 1, sh_lod.first_index, 0, 0);
+                            self.scene_cache.last_shadow_draw_calls += 1;
                         }
                     }
                 }
                 self.device.cmd_end_render_pass(cmd);
+                self.shadow_cache.initialized = true;
             }
             self.scene_cache.last_shadow_prep_ms = shadow_t0.elapsed().as_secs_f64() * 1000.0;
+            ctx.profiler.record_scope("vulkan.world_extract", "Render", self.scene_cache.last_world_extract_ms);
+            ctx.profiler.record_scope("vulkan.batch_update", "Render", self.scene_cache.last_batch_update_ms);
+            ctx.profiler.record_scope("vulkan.shadow_record", "Render", self.scene_cache.last_shadow_prep_ms);
 
             let clear_values = [
                 vk::ClearValue {
