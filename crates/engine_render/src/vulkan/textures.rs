@@ -835,6 +835,11 @@ impl VulkanRenderer {
                     index_type,
                     index_count: data.indices.len() as u32,
                     lod_ranges,
+                    clusters: if is_dynamic_skinned {
+                        Vec::new()
+                    } else {
+                        super::mesh_clusters::build(&data.vertices, &data.indices)
+                    },
                 },
             );
         }

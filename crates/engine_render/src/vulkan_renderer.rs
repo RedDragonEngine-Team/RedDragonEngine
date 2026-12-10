@@ -37,6 +37,8 @@ pub mod rtx_pipeline;
 pub mod rtx_production;
 #[path = "vulkan/scene_cache.rs"]
 pub mod scene_cache;
+#[path = "vulkan/mesh_clusters.rs"]
+mod mesh_clusters;
 #[path = "vulkan/material_sampler.rs"]
 mod material_sampler;
 #[path = "vulkan/textures.rs"]
@@ -151,6 +153,7 @@ struct GpuMesh {
     index_type: vk::IndexType,
     index_count: u32,
     lod_ranges: Vec<GpuLodRange>,
+    clusters: Vec<mesh_clusters::MeshCluster>,
 }
 
 struct SkinVertexUpdates {
