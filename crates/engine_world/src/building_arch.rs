@@ -94,6 +94,10 @@ pub struct FacadeFrame {
     /// Minimum vertical height above `base_y` that is occluded by an adjacent building (`0.0` = fully exposed!).
     pub occluded_up_to_y: f32,
     pub is_shared_wall: bool,
+    #[serde(default)]
+    pub bay_occlusion: Vec<f32>,
+    #[serde(default)]
+    pub aligned_openings: bool,
 }
 
 impl FacadeFrame {
@@ -108,7 +112,7 @@ impl FacadeFrame {
     pub fn rotation(&self) -> Quat {
         let tu = Vec3::from_array(self.tangent_u);
         let on = Vec3::from_array(self.outward_normal);
-        // Right-handed basis: X = tu, Y = Up, Z = tu x Up (which equals outward_normal for CCW footprint!)
+        // Right-handed basis: X = tu, Y = Up, Z = tu x Up (which equals outward_normal for our clockwise XZ footprint)
         let z_axis = tu.cross(Vec3::Y).normalize_or_zero();
         let aligned_z = if z_axis.dot(on) >= 0.0 { z_axis } else { -z_axis };
         let aligned_x = Vec3::Y.cross(aligned_z).normalize_or_zero();
@@ -309,6 +313,8 @@ pub fn build_arch_building(
             outward_normal: on.to_array(),
             occluded_up_to_y: 0.0,
             is_shared_wall: false,
+            bay_occlusion: Vec::new(),
+            aligned_openings: false,
         });
     }
 
@@ -397,6 +403,57 @@ pub fn detect_shared_walls(buildings: &mut [ArchBuilding]) -> usize {
     shared_count
 }
 
+/// Facade windows, balcony doors and the balcony slab occupy the same bay.
+pub(crate) fn opening_bays(width: f32) -> (usize, f32) {
+    let count = ((width - 1.4) / 3.4).floor().max(0.0) as usize;
+    (count, (width - 1.2) / count.max(1) as f32)
+}
+
+fn inside_footprint(poly: &[[f32;2]], p: Vec3) -> bool {
+    let mut inside = false;
+    for (a,b) in poly.iter().zip(poly.iter().cycle().skip(1)) {
+        if (a[1] > p.z) != (b[1] > p.z)
+            && p.x < a[0] + (p.z - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) { inside = !inside; }
+    }
+    inside
+}
+
+pub(crate) fn detect_bay_obstructions(buildings: &mut [ArchBuilding]) {
+    // Index every occupied grid cell so long and concave neighboring footprints
+    // are tested at each actual opening, including far from their centroids.
+    let mut grid: HashMap<(i32,i32),Vec<usize>> = HashMap::new();
+    let cell = |v: f32| (v / 24.).floor() as i32;
+    let footprints: Vec<_> = buildings.iter().map(|b| (b.footprint_xz.clone(), b.base_y + b.height_m)).collect();
+    for (id,(poly,_)) in footprints.iter().enumerate() {
+        let min = poly.iter().fold(Vec2::splat(f32::INFINITY), |v,p| v.min(Vec2::from_array(*p)));
+        let max = poly.iter().fold(Vec2::splat(f32::NEG_INFINITY), |v,p| v.max(Vec2::from_array(*p)));
+        for x in cell(min.x)..=cell(max.x) { for z in cell(min.y)..=cell(max.y) { grid.entry((x,z)).or_default().push(id); } }
+    }
+    for b in buildings.iter_mut() {
+        for f in &mut b.facades {
+            f.aligned_openings = true;
+            let (n,stride) = opening_bays(f.width_m);
+            let mut covered = Vec::with_capacity(n);
+            for bay in 0..n {
+                let u = 0.6 + (bay as f32 + 0.5) * stride;
+                let mut top = 0.0_f32;
+                for side in [-1.12,0.,1.12] { for normal in [0.12,0.86] {
+                    let p = f.local_to_world(u + side,0.,normal);
+                    for &other in grid.get(&(cell(p.x),cell(p.z))).into_iter().flatten() {
+                        if inside_footprint(&footprints[other].0,p) {
+                            top = top.max(footprints[other].1 - f.base_y);
+                        }
+                    }
+                }}
+                covered.push(top);
+            }
+            f.occluded_up_to_y = covered.iter().copied().reduce(f32::min).unwrap_or(0.);
+            f.is_shared_wall = f.occluded_up_to_y >= f.height_m - 0.15;
+            f.bay_occlusion = covered;
+        }
+    }
+}
+
 /// Generates constraint-validated architectural components (anchored balconies, corbels, railings, roof cornices)
 /// strictly in each exposed `FacadeFrame`'s local coordinate space!
 pub fn generate_building_components(building: &mut ArchBuilding, profile: &ArchitecturalStyleProfile) {
@@ -433,8 +490,13 @@ pub fn generate_building_components(building: &mut ArchBuilding, profile: &Archi
             continue;
         }
         let usable_w = f.width_m - profile.balcony_corner_margin_m * 2.0;
-        let bays = ((usable_w / (profile.balcony_width_m + 1.4)).floor() as usize).clamp(1, 5);
-        let bay_stride = usable_w / bays as f32;
+        let aligned = f.aligned_openings;
+        let (bays, bay_stride) = if aligned {
+            opening_bays(f.width_m)
+        } else {
+            let count = ((usable_w / (profile.balcony_width_m + 1.4)).floor() as usize).clamp(1, 5);
+            (count, usable_w / count as f32)
+        };
 
         for fl in 1..building.floor_count {
             let floor_y = profile.ground_floor_height_m + (fl - 1) as f32 * profile.floor_height_m;
@@ -443,12 +505,20 @@ pub fn generate_building_components(building: &mut ArchBuilding, profile: &Archi
                 continue;
             }
             for bay in 0..bays {
-                let salt = (f.facade_index as u64) * 997 + (fl as u64) * 31 + (bay as u64) * 7;
-                if seed_f32(building.seed, salt) > profile.balcony_frequency {
-                    continue;
+                if aligned && (floor_y < f.bay_occlusion[bay] + 0.2 || floor_y + 2.28 >= f.height_m) { continue; }
+                if aligned {
+                    // Align the stack vertically; other bays keep their sill-height windows.
+                    let period = if profile.balcony_kind == BalconyKind::Continuous { 2 } else { 3 };
+                    let phase = (building.seed ^ f.facade_index as u64) as usize % period.min(bays);
+                    if bay % period != phase { continue; }
+                } else {
+                    let salt = (f.facade_index as u64) * 997 + (fl as u64) * 31 + (bay as u64) * 7;
+                    if seed_f32(building.seed, salt) > profile.balcony_frequency { continue; }
                 }
-                let u_center = profile.balcony_corner_margin_m + (bay as f32 + 0.5) * bay_stride;
+                let margin = if aligned { 0.6 } else { profile.balcony_corner_margin_m };
+                let u_center = margin + (bay as f32 + 0.5) * bay_stride;
                 let bw = profile.balcony_width_m.min(bay_stride - 0.5).max(1.4);
+                if aligned && (u_center - bw * 0.5 < profile.balcony_corner_margin_m || f.width_m - u_center - bw * 0.5 < profile.balcony_corner_margin_m) { continue; }
                 let depth = profile.balcony_depth_m;
                 // Slab embeds 0.10m into wall and projects outward `depth` -> center at `(depth - 0.10) * 0.5`!
                 let slab_n = (depth - 0.10) * 0.5;
@@ -700,10 +770,23 @@ pub(crate) fn build_arch_mesh_with_railings(
                         push_arch_box(&mut v, &mut idx, corbel_p, Vec3::new(0.08, 0.13, (he.z * 0.65).max(0.14)), rot, profile.cornice_color);
                     }
 
-                    // Recessed French door + Sicilian shutters (persiane) flush against host facade
-                    if !lod_far {
-                        let door_p = pos + rot * Vec3::new(0.0, 1.08, -he.z + 0.03);
+                    // The threshold sits on the slab. The glass sits outside the wall plane.
+                    let aligned = f.aligned_openings;
+                    if aligned || !lod_far {
+                        let door_p = if aligned {
+                            f.local_to_world(c.anchor.local_u, c.anchor.local_v + he.y + 1.04, 0.055)
+                        } else { pos + rot * Vec3::new(0.0, 1.08, -he.z + 0.03) };
                         push_arch_box(&mut v, &mut idx, door_p, Vec3::new(0.52, 1.04, 0.04), rot, [0.16, 0.12, 0.11, 1.0]);
+                        if aligned {
+                            for x in [-0.23,0.23] {
+                                push_arch_box(&mut v, &mut idx, door_p + rot * Vec3::new(x,0.11,0.052),
+                                    Vec3::new(0.19,0.83,0.012),rot,[0.30,0.42,0.49,1.0]);
+                            }
+                            push_arch_box(&mut v, &mut idx, door_p + rot * Vec3::new(0.075,-0.05,0.083),
+                                Vec3::new(0.023,0.083,0.022),rot,[0.78,0.68,0.48,1.0]);
+                        }
+                    }
+                    if !lod_far {
                         let shutter_col = if b.seed % 2 == 0 { [0.11, 0.25, 0.16, 1.0] } else { [0.28, 0.18, 0.12, 1.0] };
                         for sx in [-1.0_f32, 1.0_f32] {
                             let sh_p = pos + rot * Vec3::new(sx * 0.70, 1.08, -he.z + 0.05);
@@ -870,6 +953,40 @@ pub fn build_hlod_block_mesh(block_name: impl Into<String>, buildings: &[HlodBlo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn balcony_doors_align_to_exposed_bays_above_their_own_floor() {
+        let profile = ArchitecturalStyleProfile {
+            ground_floor_height_m: 4.2, floor_height_m: 3.1, ..Default::default()
+        };
+        let build = |id,points: &[[f32;2]],height| build_arch_building(id,points,0.,height,&profile).unwrap().0;
+        let home = build("house", &[[0.,0.],[0.,16.],[22.,16.],[22.,0.]],16.);
+        let neighbor = build("shop", &[[1.,-5.],[1.,0.],[9.,0.],[9.,-5.]],5.);
+        let mut buildings = vec![home,neighbor];
+        detect_bay_obstructions(&mut buildings);
+        generate_building_components(&mut buildings[0],&profile);
+        let b = &buildings[0];
+        let street = b.facades.iter().find(|f| f.start_xz[1] == 0. && f.end_xz[1] == 0.).unwrap();
+        assert!(street.bay_occlusion.iter().any(|&h| h == 5.));
+        assert!(street.bay_occlusion.iter().any(|&h| h == 0.));
+        let slabs: Vec<_> = b.components.iter().filter(|c| c.kind == ArchComponentKind::BalconySlab).collect();
+        assert!(!slabs.is_empty());
+        for slab in slabs {
+            let a = &slab.anchor;
+            let f = &b.facades[a.facade_index];
+            let (n,stride) = opening_bays(f.width_m);
+            let bay = (0..n).find(|i| (a.local_u - (0.6 + (*i as f32 + 0.5) * stride)).abs() < 0.001).unwrap();
+            let floor = profile.ground_floor_height_m + (a.floor_index-1) as f32 * profile.floor_height_m;
+            assert_eq!(floor,a.local_v);
+            assert!(floor > f.bay_occlusion[bay]);
+            assert!(a.local_u - slab.half_extents[0] >= profile.balcony_corner_margin_m);
+            let wall = f.local_to_world(a.local_u, floor, 0.);
+            let normal = Vec3::from_array(f.outward_normal);
+            assert!(!inside_footprint(&b.footprint_xz, wall + normal * 0.1));
+            let threshold = f.local_to_world(a.local_u,floor + slab.half_extents[1],0.055);
+            assert!((threshold.y - (a.world_pos[1] + slab.half_extents[1])).abs() < 0.001);
+        }
+    }
 
     #[test]
     fn test_all_geometric_shapes_rotated_concave_and_adjacent_shared_walls() {

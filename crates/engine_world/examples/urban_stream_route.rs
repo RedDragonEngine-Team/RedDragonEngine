@@ -92,7 +92,11 @@ fn main() -> Result<()> {
         println!(
             "{}",
             serde_json::to_string_pretty(
-                &json!({"buildings": district.building_count, "surfaces": surfaces})
+                &json!({ "buildings": district.building_count, "surfaces": surfaces, "architecture": {
+                    "analyzed":district.arch_audit.buildings_analyzed, "components":district.arch_audit.components_analyzed,
+                    "floating":district.arch_audit.floating_objects_detected, "duplicate":district.arch_audit.duplicate_components_detected,
+                    "orphan":district.arch_audit.orphan_components_detected, "shared_walls":district.arch_audit.shared_walls_detected,
+                    "manual_review":district.arch_audit.manual_review_required}})
             )?
         );
         return Ok(());

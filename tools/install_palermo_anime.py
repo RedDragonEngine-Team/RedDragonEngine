@@ -18,6 +18,9 @@ SURFACES = {
     "urban_buildings_mat_facade_terracotta": "plaster",
     "urban_buildings_mat_facade_cream": "limestone",
     "mesh_urban_bench": "bench_wood",
+    "Remy_Body_p0": "eroe_pelle", "Remy_Eyes_p0": "eroe_iridi",
+    "Remy_Eyelashes_p0": "eroe_ciglia", "Remy_Hair_p0": "eroe_capelli",
+    "Remy_Tops_p0": "eroe_maglia", "Remy_Bottoms_p0": "eroe_pantaloni", "Remy_Shoes_p0": "eroe_scarpe",
 }
 LAYERS = {"entrance_atlas": "entrance_atlas", "sidewalk": "sidewalk_concrete", "curb": "sidewalk_curb", "railings": "balcony", "sign_atlas": "sign_atlas",
           "shutter_atlas": "shutter_atlas", "storefront_atlas": "storefront_atlas"}
@@ -42,6 +45,10 @@ def update_scene(data, namespace):
     counts = {}
     for entity_id, entity in scene["entities"].items():
         surface = SURFACES.get(entity.get("mesh"))
+        if entity["name"].startswith("Lampione_PiazzaNoce_") and entity.get("mesh") == "cube":
+            surface = "metal_iron"
+        if entity["name"] == "Prop_HeavyBat":
+            surface = "timber_walnut"
         if not surface:
             continue
         material = f"{namespace}_{surface}"
@@ -76,6 +83,9 @@ def install(project, dry_run):
                       name=name, base_color=[1.0] * 4, metallic=1.0, roughness=1.0,
                       blend_mode="Opaque", opacity=1.0, emissive=[0.0]*3, emissive_strength=0.0,
                       linear_color_factors=True, emissive_texture=None, parent_material=None)
+        for field in ("shading_model", "blend_mode", "alpha_cutoff", "double_sided"):
+            if field in entry:
+                preset[field] = entry[field]
         for field, role in (("albedo_texture", "basecolor"), ("normal_texture", "normal"),
                             ("metallic_roughness_texture", "mr")):
             filename = f"{sid}_{role}.png"
@@ -92,7 +102,18 @@ def install(project, dry_run):
     settings["surface_materials"] = {key: f"{namespace}_{sid}" for key, sid in LAYERS.items()}
     facades = ("cream", "rose", "sage", "ochre", "limestone", "brick", "travertine", "concrete")
     settings["surface_materials"]["facades"] = [f"{namespace}_facade_{style}" for style in facades]
-    settings["surface_materials"]["windows"] = [f"{namespace}_{name}" for name in ("window", "window_sage", "window_walnut", "window_blue")]
+    settings["surface_materials"]["windows"] = [f"{namespace}_{name}" for name in ("window", "window_sage", "window_walnut", "window_blue", "window_aluminium")]
+    finishes = {
+        "threshold_limestone": "limestone", "threshold_terrazzo": "stone_graniglia",
+        "threshold_dark_stone": "stone_billiemi", "threshold_ceramic": "ceramic_maiolica",
+        "road_setts": "road_basalt", "road_repair": "road_patched", "road_edge_lines": "road_lane",
+        "crossing_paint": "road_crossing", "crossing_tactile": "sidewalk_tactile", "gutter_drain": "sidewalk_drain",
+        "rendered_pilaster": "plaster", "roof_clay": "clay_coppi", "roof_zinc": "metal_zinc", "wood_shutter": "timber_persiana",
+    }
+    settings["surface_materials"]["finishes"] = {role: f"{namespace}_{sid}" for role, sid in finishes.items()}
+    gis_config = project / "Content/Data/gis_fusion_config.json"
+    if gis_config.is_file() and (elevation := load(gis_config).get("origin_elevation_m")) is not None:
+        settings["surface_materials"]["origin_elevation_m"] = elevation
     settings["surface_materials"].update(landmark_xz=[-26.79, -11.08], business_catalog="Saved/poi_businesses_catalog.json")
     available = {f"{namespace}_{item['id']}" for item in spec["materials"]}
     if f"{namespace}_traffic_signs" in available:
@@ -101,6 +122,7 @@ def install(project, dry_run):
         outputs[project / catalog] = PACK / "traffic_signage.json"
         settings["surface_materials"]["traffic_signage_catalog"] = catalog.as_posix()
     required = {f"{namespace}_{sid}" for sid in (*SURFACES.values(), *LAYERS.values())}
+    required.update(settings["surface_materials"]["finishes"].values())
     required.update(settings["surface_materials"]["windows"] + settings["surface_materials"]["facades"])
     if required - available:
         raise ValueError(f"Missing material definitions: {sorted(required - available)}")
