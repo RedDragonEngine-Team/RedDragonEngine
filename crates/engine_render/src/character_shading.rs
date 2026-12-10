@@ -404,6 +404,306 @@ fn shade_character_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 "#;
 
+// ============================================================================
+// MANDATO 31 WS07, WS12 & WS16 — DRAGONMATERIAL RENDERING SCIENCE,
+// HIGH-FIDELITY EYE/SKIN/HAIR/CLOTH & UNIFIED SURFACE DYNAMICS
+// ============================================================================
+
+/// Gameplay / weather / physics event modifying persistent `SurfaceDynamicsState` (`WS16`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum GameplaySurfaceEvent {
+    RainExposure { intensity: f32, dt_s: f32 },
+    Snowfall { rate: f32, normal_up_dot: f32, dt_s: f32 },
+    ThermalBurn { heat_01: f32 },
+    ImpactDamage { force_01: f32 },
+    MudSplash { amount_01: f32 },
+    DustDeposition { amount_01: f32 },
+}
+
+/// Persistent per-surface / per-region dynamic physical weathering state (`WS16`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct SurfaceDynamicsState {
+    pub wetness: f32,
+    pub puddle_depth: f32,
+    pub snow_accumulation: f32,
+    pub dust: f32,
+    pub mud: f32,
+    pub rust: f32,
+    pub burn_scorch: f32,
+    pub structural_cracks: f32,
+}
+
+/// Evaluates physically-plausible surface transformations from `SurfaceDynamicsState`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ResolvedSurfaceMaterial {
+    pub albedo: Vec3,
+    pub roughness: f32,
+    pub metallic: f32,
+    pub clear_coat: f32,
+    pub f0: Vec3,
+}
+
+impl SurfaceDynamicsState {
+    /// Advances drying, snow melt, and rust oxidation over `dt_s` at `ambient_temp_c` (`WS16`).
+    pub fn tick_drying_and_aging(&mut self, dt_s: f32, ambient_temp_c: f32, sun_exposure_01: f32) {
+        let dt = dt_s.max(0.0);
+        let evap_rate = (0.015 + 0.045 * sun_exposure_01.clamp(0.0, 1.0))
+            * ((ambient_temp_c + 10.0).max(0.0) / 30.0);
+        self.wetness = (self.wetness - evap_rate * dt).clamp(0.0, 1.0);
+        self.puddle_depth = (self.puddle_depth - evap_rate * 0.45 * dt).clamp(0.0, 1.0);
+        if ambient_temp_c > 1.5 {
+            let melt = ((ambient_temp_c - 1.5) * 0.012 * dt).min(self.snow_accumulation);
+            self.snow_accumulation = (self.snow_accumulation - melt).clamp(0.0, 1.0);
+            self.wetness = (self.wetness + melt * 0.85).clamp(0.0, 1.0);
+        }
+        if self.wetness > 0.35 {
+            self.rust = (self.rust + 0.0008 * self.wetness * dt).clamp(0.0, 1.0);
+        }
+    }
+
+    pub fn apply_event(&mut self, ev: GameplaySurfaceEvent) {
+        match ev {
+            GameplaySurfaceEvent::RainExposure { intensity, dt_s } => {
+                let i = intensity.clamp(0.0, 1.0);
+                let dt = dt_s.max(0.0);
+                self.wetness = (self.wetness + i * 0.35 * dt).clamp(0.0, 1.0);
+                if self.wetness > 0.55 {
+                    self.puddle_depth = (self.puddle_depth + i * 0.16 * dt).clamp(0.0, 1.0);
+                }
+                self.dust = (self.dust - i * 0.40 * dt).clamp(0.0, 1.0);
+            }
+            GameplaySurfaceEvent::Snowfall { rate, normal_up_dot, dt_s } => {
+                let up = normal_up_dot.clamp(0.0, 1.0);
+                self.snow_accumulation = (self.snow_accumulation + rate.clamp(0.0, 1.0) * up * 0.25 * dt_s.max(0.0))
+                    .clamp(0.0, 1.0);
+            }
+            GameplaySurfaceEvent::ThermalBurn { heat_01 } => {
+                let h = heat_01.clamp(0.0, 1.0);
+                self.burn_scorch = (self.burn_scorch + h).clamp(0.0, 1.0);
+                self.wetness = (self.wetness - h * 0.8).clamp(0.0, 1.0);
+                self.snow_accumulation = (self.snow_accumulation - h).clamp(0.0, 1.0);
+            }
+            GameplaySurfaceEvent::ImpactDamage { force_01 } => {
+                self.structural_cracks = (self.structural_cracks + force_01.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+            }
+            GameplaySurfaceEvent::MudSplash { amount_01 } => {
+                self.mud = (self.mud + amount_01.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+            }
+            GameplaySurfaceEvent::DustDeposition { amount_01 } => {
+                self.dust = (self.dust + amount_01.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+            }
+        }
+    }
+
+    /// Resolves physically-conserving material parameters after layered surface dynamics (`WS07`, `WS16`).
+    pub fn resolve_material(&self, base_albedo: Vec3, base_roughness: f32, base_metallic: f32) -> ResolvedSurfaceMaterial {
+        let mut albedo = base_albedo.clamp(Vec3::ZERO, Vec3::ONE);
+        let mut rough = base_roughness.clamp(0.045, 1.0);
+        let mut met = base_metallic.clamp(0.0, 1.0);
+
+        // 1. Rust oxidizes metal -> non-metallic iron-oxide orange-brown + high roughness
+        let r_ox = (self.rust * met).clamp(0.0, 1.0);
+        albedo = albedo.lerp(Vec3::new(0.36, 0.14, 0.06), r_ox * 0.85);
+        rough = rough.lerp(0.88, r_ox * 0.85);
+        met *= 1.0 - r_ox * 0.90;
+
+        // 2. Burn / scorch charcoals surface & roughens
+        let b = self.burn_scorch.clamp(0.0, 1.0);
+        albedo = albedo.lerp(Vec3::new(0.035, 0.032, 0.030), b * 0.92);
+        rough = rough.lerp(0.94, b * 0.75);
+        met *= 1.0 - b * 0.65;
+
+        // 3. Mud & dust layers
+        let mud = self.mud.clamp(0.0, 1.0);
+        albedo = albedo.lerp(Vec3::new(0.20, 0.14, 0.09), mud * 0.80);
+        rough = rough.lerp(0.38, mud * 0.70);
+        met *= 1.0 - mud * 0.85;
+
+        let dust = self.dust.clamp(0.0, 1.0);
+        albedo = albedo.lerp(Vec3::new(0.58, 0.54, 0.48), dust * 0.55);
+        rough = rough.lerp(0.92, dust * 0.65);
+
+        // 4. Porous wetness & standing puddle film (IOR 1.333 -> F0 = 0.02)
+        let wet = self.wetness.clamp(0.0, 1.0);
+        let puddle = self.puddle_depth.clamp(0.0, 1.0);
+        albedo *= 1.0 - 0.44 * wet * (1.0 - met);
+        rough = (rough * (1.0 - 0.74 * wet) + 0.05 * wet).lerp(0.025, puddle * 0.92);
+
+        // 5. Fresh snow accumulation on top (high diffuse albedo ~0.88, micro-sparkle roughness)
+        let snow = self.snow_accumulation.clamp(0.0, 1.0);
+        albedo = albedo.lerp(Vec3::new(0.88, 0.91, 0.95), snow * 0.95);
+        rough = rough.lerp(0.68, snow * 0.88);
+        met *= 1.0 - snow * 0.95;
+
+        let clear_coat = (wet * 0.82).max(puddle * 0.98).max(0.0) * (1.0 - snow * 0.9);
+        let f0 = Vec3::splat(0.04).lerp(albedo, met).lerp(Vec3::splat(0.02), puddle * (1.0 - snow));
+        ResolvedSurfaceMaterial {
+            albedo: albedo.clamp(Vec3::ZERO, Vec3::ONE),
+            roughness: rough.clamp(0.025, 1.0),
+            metallic: met.clamp(0.0, 1.0),
+            clear_coat: clear_coat.clamp(0.0, 1.0),
+            f0,
+        }
+    }
+}
+
+/// Mandato 31 WS12: Realistic Eye Cornea Refraction + Iris Depth Parallax + Limbus Ring + Wet Tear Film.
+pub fn evaluate_eye_cornea_iris_parallax(
+    uv_centered: [f32; 2],
+    normal: Vec3,
+    view_dir: Vec3,
+    light_dir: Vec3,
+    iris_color: Vec3,
+    anterior_chamber_depth: f32,
+) -> Vec3 {
+    let n = normal.normalize_or_zero();
+    let v = view_dir.normalize_or_zero();
+    let l = light_dir.normalize_or_zero();
+    let r = (uv_centered[0] * uv_centered[0] + uv_centered[1] * uv_centered[1]).sqrt();
+
+    // Cornea IOR = 1.376 anterior chamber parallax shift inside iris radius (r < 0.48)
+    let cos_v = n.dot(v).clamp(0.15, 1.0);
+    let refr_scale = anterior_chamber_depth.clamp(0.02, 0.35) / (1.376 * cos_v);
+    let shifted_u = uv_centered[0] - v.x * refr_scale;
+    let shifted_v = uv_centered[1] - v.y * refr_scale;
+    let iris_r = (shifted_u * shifted_u + shifted_v * shifted_v).sqrt();
+
+    let sclera = Vec3::new(0.92, 0.89, 0.87) * (0.45 + 0.55 * n.dot(l).max(0.0));
+    let pupil_mask = ((iris_r - 0.14) / 0.03).clamp(0.0, 1.0);
+    let limbus_dark = 1.0 - 0.62 * ((iris_r - 0.34) / 0.14).clamp(0.0, 1.0);
+    // Caustic focus on opposite side of iris concavities
+    let caustic = (1.0 + 0.55 * (-shifted_u * l.x - shifted_v * l.y).max(0.0)).min(1.65);
+    let iris_shaded = iris_color * pupil_mask * limbus_dark * caustic * (0.35 + 0.65 * n.dot(l).max(0.0));
+    let iris_blend = (1.0 - ((r - 0.44) / 0.04).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    let base = sclera.lerp(iris_shaded, iris_blend);
+
+    // Sharp wet tear-film / cornea specular highlight (F0 = 0.025, roughness = 0.025)
+    let h = (l + v).normalize_or_zero();
+    let ndh = n.dot(h).clamp(0.0, 1.0);
+    let tear_spec = ndh.powf(512.0) * 2.4;
+    base + Vec3::splat(tear_spec)
+}
+
+/// Mandato 31 WS12: Pre-Integrated Dual-Lobe Skin Subsurface Scattering (Penner / Jiménez curvature profile).
+pub fn evaluate_preintegrated_skin_sss(normal: Vec3, light_dir: Vec3, curvature_01: f32, skin_albedo: Vec3) -> Vec3 {
+    let ndl = normal.normalize_or_zero().dot(light_dir.normalize_or_zero());
+    let c = curvature_01.clamp(0.02, 1.0);
+    // Red scatters widest across the terminator, Green medium, Blue tightest (epidermal)
+    let widths = Vec3::new(0.48 * c + 0.12, 0.22 * c + 0.06, 0.10 * c + 0.03);
+    let r = ((ndl + widths.x) / (1.0 + widths.x)).clamp(0.0, 1.0);
+    let g = ((ndl + widths.y) / (1.0 + widths.y)).clamp(0.0, 1.0);
+    let b = ((ndl + widths.z) / (1.0 + widths.z)).clamp(0.0, 1.0);
+    skin_albedo * Vec3::new(r, g, b)
+}
+
+/// Mandato 31 WS12: Dual-Lobe Marschner-Inspired Hair Scattering (R cuticle + TRT colored internal bounce + self-shadow).
+pub fn evaluate_hair_scattering(
+    tangent: Vec3,
+    normal: Vec3,
+    view_dir: Vec3,
+    light_dir: Vec3,
+    hair_pigment: Vec3,
+    hair_depth_layers: f32,
+) -> Vec3 {
+    let t = tangent.normalize_or_zero();
+    let n = normal.normalize_or_zero();
+    let v = view_dir.normalize_or_zero();
+    let l = light_dir.normalize_or_zero();
+    let h = (l + v).normalize_or_zero();
+
+    // Cuticle primary white R lobe shifted toward root (-0.08) & colored secondary TRT lobe shifted toward tip (+0.14)
+    let t_r = (t - n * 0.08).normalize_or_zero();
+    let t_trt = (t + n * 0.14).normalize_or_zero();
+    let sin_r = (1.0 - t_r.dot(h).clamp(-1.0, 1.0).powi(2)).max(0.0).sqrt();
+    let sin_trt = (1.0 - t_trt.dot(h).clamp(-1.0, 1.0).powi(2)).max(0.0).sqrt();
+
+    let lobe_r = Vec3::splat(0.28 * sin_r.powf(72.0));
+    let lobe_trt = hair_pigment * (0.52 * sin_trt.powf(24.0));
+    let self_shadow = (-0.65 * hair_depth_layers.max(0.0)).exp();
+    let body = hair_pigment * (0.25 + 0.75 * n.dot(l).max(0.0));
+    (body + lobe_r + lobe_trt) * self_shadow
+}
+
+/// Mandato 31 WS07: WGSL Compute Kernel verifying Turquin Energy Conservation (`white furnace <= 1.0`),
+/// Anisotropic GGX, Charlie Velvet Sheen, and Airy Thin-Film Iridescence on real Vulkan hardware.
+pub const SURFACE_BRDF_SCIENCE_WGSL: &str = r#"
+const PI: f32 = 3.14159265359;
+
+struct BrdfCase {
+    // x = ndv, y = roughness, z = anisotropy, w = film_nm
+    params0: vec4<f32>,
+    // xyz = f0, w = sheen_roughness
+    f0_sheen: vec4<f32>,
+    // out: x = total_directional_albedo, y = aniso_ratio, z = charlie_grazing, w = iridescence_r_minus_b
+    out_metrics: vec4<f32>,
+};
+
+@group(0) @binding(0) var<storage, read_write> cases: array<BrdfCase>;
+
+fn approx_dir_albedo(ndv: f32, roughness: f32) -> vec2<f32> {
+    let r = clamp(roughness, 0.045, 1.0);
+    let c0 = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
+    let c1 = vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+    let r4 = r * c0 + c1;
+    let a004 = min(r4.x * r4.x, exp2(-9.28 * clamp(ndv, 0.001, 1.0))) * r4.x + r4.y;
+    return clamp(vec2<f32>(-1.04, 1.04) * a004 + r4.zw, vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+fn d_aniso(ndh: f32, tdh: f32, bdh: f32, roughness: f32, aniso: f32) -> f32 {
+    let r = clamp(roughness, 0.045, 1.0);
+    let a = r * r;
+    let aspect = sqrt(1.0 - 0.9 * clamp(aniso, -1.0, 1.0));
+    let ax = max(a / max(aspect, 0.1), 0.002);
+    let ay = max(a * aspect, 0.002);
+    let tx = tdh / ax;
+    let by = bdh / ay;
+    let denom = tx * tx + by * by + ndh * ndh;
+    return 1.0 / max(PI * ax * ay * denom * denom, 1e-6);
+}
+
+fn d_charlie(ndh: f32, sr: f32) -> f32 {
+    let r = clamp(sr, 0.07, 1.0);
+    let inv_r = 1.0 / r;
+    let sin2h = max(1.0 - clamp(ndh * ndh, 0.0, 1.0), 1e-4);
+    return (2.0 + inv_r) * pow(sin2h, inv_r * 0.5) / (2.0 * PI);
+}
+
+fn thin_film(cos_theta: f32, film_nm: f32) -> vec3<f32> {
+    let ior = 1.45;
+    let c = clamp(cos_theta, 0.0, 1.0);
+    let cos_t = sqrt(max(1.0 - (1.0 - c * c) / (ior * ior), 0.0));
+    let opd = 2.0 * ior * max(film_nm, 0.0) * cos_t;
+    let ph = vec3<f32>(opd / 650.0, opd / 532.0, opd / 460.0) * (2.0 * PI);
+    return clamp(vec3<f32>(0.5) + 0.5 * cos(ph + vec3<f32>(PI)), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+@compute @workgroup_size(64)
+fn brdf_science_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&cases)) { return; }
+    let c = cases[id.x];
+    let ndv = clamp(c.params0.x, 0.001, 1.0);
+    let rough = clamp(c.params0.y, 0.045, 1.0);
+    let f0 = clamp(c.f0_sheen.xyz, vec3<f32>(0.0), vec3<f32>(1.0));
+
+    // White-furnace directional albedo with Turquin energy compensation: E_total = E_ss * (1 + f0*(1 - E_ss)/E_ss)
+    let ab = approx_dir_albedo(ndv, rough);
+    let e_ss = clamp(f0 * ab.x + vec3<f32>(ab.y), vec3<f32>(0.02), vec3<f32>(1.0));
+    let mult = vec3<f32>(1.0) + f0 * ((vec3<f32>(1.0) - e_ss) / e_ss);
+    let e_tot = max((e_ss * mult).x, max((e_ss * mult).y, (e_ss * mult).z));
+
+    // Anisotropic stretch ratio along T vs B at half-angle tilt
+    let d_t = d_aniso(0.85, 0.526, 0.0, rough, c.params0.z);
+    let d_b = d_aniso(0.85, 0.0, 0.526, rough, c.params0.z);
+    let aniso_ratio = d_t / max(d_b, 1e-6);
+
+    // Charlie sheen peaks toward grazing (ndh -> 0) vs normal (ndh -> 1)
+    let charlie_grazing = d_charlie(0.15, c.f0_sheen.w) / max(d_charlie(0.95, c.f0_sheen.w), 1e-4);
+    let irid = thin_film(ndv, c.params0.w);
+
+    cases[id.x].out_metrics = vec4<f32>(e_tot, aniso_ratio, charlie_grazing, irid.x - irid.z);
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,5 +742,36 @@ mod tests {
             );
             assert!(out.is_finite() && out.min_element() >= 0.0);
         }
+    }
+
+    #[test]
+    fn mandato31_surface_dynamics_eye_skin_hair_and_brdf_wgsl_compile() {
+        let spv = compile_wgsl_to_spirv(
+            SURFACE_BRDF_SCIENCE_WGSL,
+            "brdf_science_main",
+            naga::ShaderStage::Compute,
+        )
+        .expect("SURFACE_BRDF_SCIENCE_WGSL must compile via naga");
+        assert!(!spv.is_empty());
+
+        let mut dyn_state = SurfaceDynamicsState::default();
+        let dry = dyn_state.resolve_material(Vec3::splat(0.6), 0.75, 0.0);
+        dyn_state.apply_event(GameplaySurfaceEvent::RainExposure { intensity: 1.0, dt_s: 3.0 });
+        let wet = dyn_state.resolve_material(Vec3::splat(0.6), 0.75, 0.0);
+        assert!(wet.albedo.x < dry.albedo.x && wet.roughness < dry.roughness && wet.clear_coat > 0.7);
+        dyn_state.tick_drying_and_aging(15.0, 28.0, 1.0);
+        assert!(dyn_state.wetness < 0.75, "sun exposure must progressively dry wet surfaces");
+
+        let eye = evaluate_eye_cornea_iris_parallax(
+            [0.12, 0.08],
+            Vec3::Z,
+            Vec3::new(0.2, 0.1, 0.97).normalize(),
+            Vec3::new(0.3, 0.4, 0.86).normalize(),
+            Vec3::new(0.22, 0.52, 0.78),
+            0.14,
+        );
+        let skin = evaluate_preintegrated_skin_sss(Vec3::Z, Vec3::X, 0.65, Vec3::new(0.85, 0.68, 0.58));
+        let hair = evaluate_hair_scattering(Vec3::Y, Vec3::Z, Vec3::Z, Vec3::new(0.0, 0.4, 0.91).normalize(), Vec3::new(0.35, 0.18, 0.08), 0.5);
+        assert!(eye.is_finite() && skin.x > skin.z && hair.is_finite());
     }
 }

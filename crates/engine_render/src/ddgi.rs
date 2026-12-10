@@ -331,6 +331,139 @@ fn ray_aabb_hit(ro: Vec3, rd: Vec3, bmin: Vec3, bmax: Vec3) -> Option<(f32, Vec3
     Some((tmin, n))
 }
 
+// ============================================================================
+// MANDATO 31 WS03 — CASCADED DDGI PROBE HIERARCHY (NEAR / MID / FAR),
+// WORLD-SPACE RADIANCE CACHE & REACTIVE DYNAMIC GI INVALIDATION
+// ============================================================================
+
+/// 3-Cascade Camera-Centered DDGI Hierarchy (`Near 1.5m`, `Mid 5.0m`, `Far 18.0m` spacing)
+/// with smooth distance blending and instant dynamic-change invalidation (`WS03`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CascadedDdgiHierarchy {
+    pub near: DdgiCascadeVolume,
+    pub mid: DdgiCascadeVolume,
+    pub far: DdgiCascadeVolume,
+    pub reactive_frames_remaining: u32,
+}
+
+impl CascadedDdgiHierarchy {
+    pub fn around_camera(cam_pos: Vec3) -> Self {
+        let mk = |spacing: f32, dims: [usize; 3]| {
+            let half = Vec3::new(
+                (dims[0] as f32 - 1.0) * 0.5 * spacing,
+                (dims[1] as f32 - 1.0) * 0.5 * spacing,
+                (dims[2] as f32 - 1.0) * 0.5 * spacing,
+            );
+            DdgiCascadeVolume::new(cam_pos - half, Vec3::splat(spacing), dims)
+        };
+        Self {
+            near: mk(1.5, [6, 4, 6]),
+            mid: mk(5.0, [6, 4, 6]),
+            far: mk(18.0, [6, 3, 6]),
+            reactive_frames_remaining: 0,
+        }
+    }
+
+    /// Triggered when lights, doors, or large occluders move: lowers hysteresis for 4 frames
+    /// so indirect lighting responds immediately without multi-second lag (`WS03`).
+    pub fn notify_dynamic_scene_change(&mut self) {
+        self.reactive_frames_remaining = 4;
+        for c in [&mut self.near, &mut self.mid, &mut self.far] {
+            c.hysteresis = 0.25;
+        }
+    }
+
+    pub fn update_all(&mut self, boxes: &[DdgiSceneBox], sun_dir: Vec3, sun_rad: Vec3, sky_rad: Vec3) {
+        for c in [&mut self.near, &mut self.mid, &mut self.far] {
+            c.relocate_probes(boxes);
+            c.update_multi_bounce(boxes, sun_dir, sun_rad, sky_rad);
+        }
+        if self.reactive_frames_remaining > 0 {
+            self.reactive_frames_remaining -= 1;
+            if self.reactive_frames_remaining == 0 {
+                for c in [&mut self.near, &mut self.mid, &mut self.far] {
+                    c.hysteresis = 0.85;
+                }
+            }
+        }
+    }
+
+    /// Samples blended multi-cascade irradiance at `world_pos` without cascade seam jumps.
+    pub fn sample_blended_irradiance(&self, world_pos: Vec3, normal: Vec3, cam_pos: Vec3) -> Vec3 {
+        let view_dir = (cam_pos - world_pos).normalize_or_zero();
+        let dist = world_pos.distance(cam_pos);
+        let near_r = self.near.spacing.x * (self.near.dims[0] as f32 * 0.45);
+        let mid_r = self.mid.spacing.x * (self.mid.dims[0] as f32 * 0.45);
+        if dist <= near_r * 0.75 {
+            self.near.sample_irradiance(world_pos, normal, view_dir)
+        } else if dist <= near_r {
+            let t = ((dist - near_r * 0.75) / (near_r * 0.25)).clamp(0.0, 1.0);
+            self.near
+                .sample_irradiance(world_pos, normal, view_dir)
+                .lerp(self.mid.sample_irradiance(world_pos, normal, view_dir), t)
+        } else if dist <= mid_r * 0.8 {
+            self.mid.sample_irradiance(world_pos, normal, view_dir)
+        } else {
+            let t = ((dist - mid_r * 0.8) / (mid_r * 0.2).max(0.1)).clamp(0.0, 1.0);
+            self.mid
+                .sample_irradiance(world_pos, normal, view_dir)
+                .lerp(self.far.sample_irradiance(world_pos, normal, view_dir), t)
+        }
+    }
+}
+
+/// World-Space Spatial Hash Radiance Cache (`WS03`) caching multi-bounce radiance keyed by quantized
+/// `(cell_x, cell_y, cell_z, normal_octant)` with exponential moving average & instant invalidation.
+#[derive(Debug, Clone, Default)]
+pub struct WorldSpaceRadianceCache {
+    pub cell_size_m: f32,
+    cells: std::collections::HashMap<(i32, i32, i32, u8), (Vec3, u32)>,
+}
+
+impl WorldSpaceRadianceCache {
+    pub fn new(cell_size_m: f32) -> Self {
+        Self {
+            cell_size_m: cell_size_m.max(0.25),
+            cells: std::collections::HashMap::new(),
+        }
+    }
+
+    #[inline]
+    fn key(&self, pos: Vec3, normal: Vec3) -> (i32, i32, i32, u8) {
+        let inv = 1.0 / self.cell_size_m;
+        let oct = ((normal.x >= 0.0) as u8) | (((normal.y >= 0.0) as u8) << 1) | (((normal.z >= 0.0) as u8) << 2);
+        (
+            (pos.x * inv).floor() as i32,
+            (pos.y * inv).floor() as i32,
+            (pos.z * inv).floor() as i32,
+            oct,
+        )
+    }
+
+    pub fn inject_sample(&mut self, pos: Vec3, normal: Vec3, radiance: Vec3) {
+        let k = self.key(pos, normal);
+        let entry = self.cells.entry(k).or_insert((radiance, 0));
+        entry.1 = (entry.1 + 1).min(32);
+        let alpha = 1.0 / entry.1 as f32;
+        entry.0 = entry.0.lerp(radiance, alpha);
+    }
+
+    pub fn query(&self, pos: Vec3, normal: Vec3) -> Option<Vec3> {
+        self.cells.get(&self.key(pos, normal)).map(|&(r, _)| r)
+    }
+
+    pub fn invalidate_aabb(&mut self, min: Vec3, max: Vec3) -> usize {
+        let inv = 1.0 / self.cell_size_m;
+        let cmin = ((min.x * inv).floor() as i32, (min.y * inv).floor() as i32, (min.z * inv).floor() as i32);
+        let cmax = ((max.x * inv).ceil() as i32, (max.y * inv).ceil() as i32, (max.z * inv).ceil() as i32);
+        let before = self.cells.len();
+        self.cells.retain(|&(x, y, z, _), _| {
+            x < cmin.0 || x > cmax.0 || y < cmin.1 || y > cmax.1 || z < cmin.2 || z > cmax.2
+        });
+        before - self.cells.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,5 +504,31 @@ mod tests {
         let b5 = ddgi.sample_irradiance(Vec3::new(0.0, 1.0, 0.0), Vec3::NEG_X, Vec3::Z);
         assert!(b1.x > b1.z * 2.0, "Emissive red wall must bleed red onto -X facing surfaces: {b1:?}");
         assert!(b5.length() >= b1.length() * 0.95 && b5.is_finite(), "Multi-bounce DDGI must converge stably: {b5:?}");
+    }
+
+    #[test]
+    fn mandato31_cascaded_ddgi_reactive_invalidation_and_radiance_cache() {
+        let mut hier = CascadedDdgiHierarchy::around_camera(Vec3::ZERO);
+        let mut boxes = vec![DdgiSceneBox {
+            center: Vec3::new(0.0, 2.0, -3.0),
+            half_extents: Vec3::new(4.0, 3.0, 0.4),
+            albedo: Vec3::new(0.1, 0.8, 0.2),
+            emissive: Vec3::new(0.0, 2.5, 0.2),
+        }];
+        hier.update_all(&boxes, Vec3::Y, Vec3::splat(2.0), Vec3::splat(0.3));
+        let before = hier.sample_blended_irradiance(Vec3::new(0.0, 1.0, -1.0), Vec3::NEG_Z, Vec3::ZERO);
+
+        // Dynamic light/emissive change -> notify reactive GI invalidation
+        boxes[0].emissive = Vec3::new(5.0, 0.1, 0.1);
+        hier.notify_dynamic_scene_change();
+        hier.update_all(&boxes, Vec3::Y, Vec3::splat(2.0), Vec3::splat(0.3));
+        let after = hier.sample_blended_irradiance(Vec3::new(0.0, 1.0, -1.0), Vec3::NEG_Z, Vec3::ZERO);
+        assert!(after.x > before.x * 2.5, "Reactive cascaded DDGI must immediately reflect dynamic scene change: {before:?} -> {after:?}");
+
+        let mut rc = WorldSpaceRadianceCache::new(1.0);
+        rc.inject_sample(Vec3::new(1.2, 0.5, -2.1), Vec3::Y, Vec3::new(2.0, 1.0, 0.5));
+        assert!(rc.query(Vec3::new(1.4, 0.7, -2.3), Vec3::Y).is_some());
+        assert_eq!(rc.invalidate_aabb(Vec3::new(0.5, 0.0, -3.0), Vec3::new(2.0, 1.0, -1.5)), 1);
+        assert!(rc.query(Vec3::new(1.4, 0.7, -2.3), Vec3::Y).is_none());
     }
 }

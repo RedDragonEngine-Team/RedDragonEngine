@@ -34,6 +34,52 @@ pub fn composite_wboit_layers(layers: &[(Vec3, f32, f32)], opaque_bg: Vec3) -> V
     avg_col * (1.0 - revealage) + opaque_bg * revealage
 }
 
+/// Mandato 31 WS17: Colored Glass Beer-Lambert Optical Transmission + Fresnel Energy Split +
+/// Rough Refraction Cone Radius + 4x4 Bayer Alpha-to-Coverage Dither Threshold.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GlassTransmissionSample {
+    pub reflected_weight: f32,
+    pub transmitted_tint: Vec3,
+    pub rough_refraction_cone_rad: f32,
+}
+
+pub fn evaluate_glass_beer_lambert_transmission(
+    cos_incident: f32,
+    ior: f32,
+    roughness: f32,
+    absorption_sigma_rgb: Vec3,
+    thickness_m: f32,
+) -> GlassTransmissionSample {
+    let eta = ior.clamp(1.0, 2.6);
+    let f0 = ((1.0 - eta) / (1.0 + eta)).powi(2);
+    let fresnel = (f0 + (1.0 - f0) * (1.0 - cos_incident.clamp(0.0, 1.0)).powi(5)).clamp(0.0, 1.0);
+    let d = thickness_m.max(0.0);
+    let beer = Vec3::new(
+        (-absorption_sigma_rgb.x.max(0.0) * d).exp(),
+        (-absorption_sigma_rgb.y.max(0.0) * d).exp(),
+        (-absorption_sigma_rgb.z.max(0.0) * d).exp(),
+    );
+    let cone = roughness.clamp(0.0, 1.0).powi(2) * (eta - 1.0) * 0.65;
+    GlassTransmissionSample {
+        reflected_weight: fresnel,
+        transmitted_tint: beer * (1.0 - fresnel),
+        rough_refraction_cone_rad: cone,
+    }
+}
+
+/// Deterministic 4x4 Bayer Alpha-to-Coverage threshold (`WS17`) preventing hard staircase cutout edges on foliage/hair.
+#[inline]
+pub fn alpha_to_coverage_bayer4x4(px: u32, py: u32, alpha: f32) -> bool {
+    const BAYER: [f32; 16] = [
+        0.0 / 16.0,  8.0 / 16.0,  2.0 / 16.0, 10.0 / 16.0,
+        12.0 / 16.0, 4.0 / 16.0, 14.0 / 16.0,  6.0 / 16.0,
+        3.0 / 16.0, 11.0 / 16.0,  1.0 / 16.0,  9.0 / 16.0,
+        15.0 / 16.0, 7.0 / 16.0, 13.0 / 16.0,  5.0 / 16.0,
+    ];
+    let t = BAYER[((py & 3) * 4 + (px & 3)) as usize] + 0.03125;
+    alpha >= t
+}
+
 /// WGSL compute shader for Weighted Blended OIT verification (validated via naga).
 pub const WBOIT_RESOLVE_WGSL: &str = r#"
 struct OitCase {

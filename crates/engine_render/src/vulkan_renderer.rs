@@ -1367,6 +1367,55 @@ impl VulkanRenderer {
         )
     }
 
+    /// Mandato 31 WS18 / WS20 / WS27: Executes 1 steady-state DragonTSR-Reconstructed Production RTX frame
+    /// (e.g. internal 1080p/1440p jittered ray tracing + temporal SVGF -> native 3840x2160 4K output >= 60 FPS),
+    /// reporting internal and reconstructed timings explicitly without conflating with native 4K.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_production_rtx_tsr_reconstructed_frame(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+        camera: &engine_core::camera::Camera,
+        output_width: u32,
+        output_height: u32,
+        internal_scale: f32,
+        sharpening: f32,
+        budget: rtx_production::RayBudgetPreset,
+        save_png_path: Option<&std::path::Path>,
+    ) -> Result<rtx_production::RtxTsrReconstructedFrameMetrics> {
+        anyhow::ensure!(
+            self.rt_hw_enabled,
+            "Hardware RTX ray queries are unavailable on this GPU ({})",
+            self.gpu_name
+        );
+        if self.prod_rtx.is_none() {
+            self.prod_rtx = Some(rtx_production::PersistentRtxEngine::new(
+                &self.device,
+                self.command_pool,
+                &mut self.mem_mgr,
+                self.pbr_albedo_view,
+            )?);
+        }
+        let eng = self.prod_rtx.as_mut().unwrap();
+        eng.render_frame_tsr_reconstructed(
+            &self.instance,
+            self.physical_device,
+            &self.device,
+            self.graphics_queue,
+            self.command_pool,
+            &mut self.mem_mgr,
+            self.timestamp_period_ns,
+            ctx,
+            camera,
+            &self.settings,
+            output_width,
+            output_height,
+            internal_scale,
+            sharpening,
+            budget,
+            save_png_path,
+        )
+    }
+
     /// Mandato 22.01 Final §6: Pre-tonemap linear HDR patch readback from the RTX FP16 buffer.
     pub fn readback_rtx_hdr_linear_patch(
         &mut self,

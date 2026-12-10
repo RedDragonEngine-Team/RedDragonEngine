@@ -224,6 +224,35 @@ pub fn pcss_penumbra_radius(receiver_depth: f32, avg_blocker_depth: f32, light_w
     ((d_rec - d_blk) / d_blk) * light_world_radius.max(0.0)
 }
 
+/// Mandato 31 WS06: Evaluates semi-transparent optical shadow transmittance for vegetation canopies,
+/// hair strands, and tinted alpha-masked surfaces (`0.0` = fully shadowed, `1.0` = unoccluded).
+#[inline]
+pub fn evaluate_foliage_hair_shadow_transmittance(alpha_coverage: f32, optical_density: f32, layer_count: f32) -> f32 {
+    let tau = alpha_coverage.clamp(0.0, 1.0) * optical_density.max(0.0) * layer_count.max(0.0);
+    (-tau).exp().clamp(0.0, 1.0)
+}
+
+/// Mandato 31 WS06: Temporal Shadow Stabilization with variance clamp & disocclusion reset,
+/// eliminating sub-texel PCSS / ray-traced shadow shimmer on distant vegetation and thin geometry.
+#[inline]
+pub fn stabilize_shadow_temporal(
+    current_vis: f32,
+    history_vis: f32,
+    neighborhood_min: f32,
+    neighborhood_max: f32,
+    disoccluded: bool,
+) -> f32 {
+    let cur = current_vis.clamp(0.0, 1.0);
+    if disoccluded {
+        return cur;
+    }
+    let clamped_hist = history_vis.clamp(
+        (neighborhood_min - 0.05).max(0.0),
+        (neighborhood_max + 0.05).min(1.0),
+    );
+    clamped_hist * 0.82 + cur * 0.18
+}
+
 /// Mandato 30 §5: WGSL Compute Shader for Virtual Shadow Map (VSM) GPU page-table lookup,
 /// page-fault feedback marking, and physical shadow atlas coordinate translation (validated via naga).
 pub const VSM_ATLAS_SAMPLE_WGSL: &str = r#"

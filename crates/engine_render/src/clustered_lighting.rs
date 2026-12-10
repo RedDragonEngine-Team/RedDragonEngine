@@ -119,6 +119,65 @@ impl LightReservoir {
             self.m_samples = max_m;
         }
     }
+
+    /// Mandato 31 WS03: Reservoir visibility validation — zeroes reused temporal/spatial reservoir
+    /// weight when a shadow ray between receiver and selected sample/light becomes occluded,
+    /// eliminating ReSTIR light leaking across thin walls and moving doors!
+    pub fn validate_visibility(&mut self, is_unoccluded: bool) {
+        if !is_unoccluded {
+            self.weight_sum = 0.0;
+            self.target_pdf = 0.0;
+        }
+    }
+}
+
+/// Mandato 31 WS03: ReSTIR GI Indirect Sample Reservoir storing hit position, normal, and outgoing radiance.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct GiIndirectReservoir {
+    pub sample_pos: Vec3,
+    pub sample_normal: Vec3,
+    pub sample_radiance: Vec3,
+    pub weight_sum: f32,
+    pub m_samples: u32,
+    pub target_pdf: f32,
+}
+
+impl GiIndirectReservoir {
+    pub fn update(&mut self, pos: Vec3, normal: Vec3, radiance: Vec3, receiver_pos: Vec3, receiver_n: Vec3, u: f32) {
+        self.m_samples += 1;
+        let wi = (pos - receiver_pos).normalize_or_zero();
+        let cos_r = receiver_n.normalize_or_zero().dot(wi).max(0.0);
+        let lum = 0.2126 * radiance.x + 0.7152 * radiance.y + 0.0722 * radiance.z;
+        let p_hat = lum * cos_r;
+        if p_hat <= 1e-6 {
+            return;
+        }
+        self.weight_sum += p_hat;
+        if u * self.weight_sum < p_hat {
+            self.sample_pos = pos;
+            self.sample_normal = normal;
+            self.sample_radiance = radiance;
+            self.target_pdf = p_hat;
+        }
+    }
+
+    pub fn validate_visibility(&mut self, visible: bool) {
+        if !visible {
+            self.weight_sum = 0.0;
+            self.target_pdf = 0.0;
+            self.sample_radiance = Vec3::ZERO;
+        }
+    }
+
+    pub fn evaluate_indirect_diffuse(&self, receiver_pos: Vec3, receiver_n: Vec3) -> Vec3 {
+        if self.m_samples == 0 || self.target_pdf <= 1e-6 {
+            return Vec3::ZERO;
+        }
+        let wi = (self.sample_pos - receiver_pos).normalize_or_zero();
+        let cos_r = receiver_n.normalize_or_zero().dot(wi).max(0.0);
+        let w = self.weight_sum / (self.m_samples as f32 * self.target_pdf);
+        self.sample_radiance * (cos_r * w / std::f32::consts::PI)
+    }
 }
 
 /// Evaluates bent-normal directional ambient occlusion specular/diffuse gating (§4).

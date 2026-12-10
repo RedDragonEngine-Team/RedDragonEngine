@@ -1113,3 +1113,87 @@ fn mandato30_decal_obb_project_on_vulkan() -> Result<()> {
     println!("Mandato 30 OBB Decal Projection GPU readback PASS: puddle={:?}, wall_reject={:?}", cases[0].out_uv_alpha_rough, cases[1].out_uv_alpha_rough);
     Ok(())
 }
+
+/// Mandato 31 WS07: Real Vulkan GPU compute readback verification of Turquin White-Furnace
+/// Directional Albedo Energy Conservation (`<= 1.001`), Anisotropic GGX stretch, Charlie Velvet Sheen,
+/// and Airy Thin-Film Iridescence on RTX 5060 Ti.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato31_brdf_energy_aniso_sheen_iridescence_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct BrdfCase {
+        params0: [f32; 4],
+        f0_sheen: [f32; 4],
+        out_metrics: [f32; 4],
+    }
+
+    let mut cases = [
+        // 0: Pure white F0=1.0 rough metal (rough=0.85, aniso=0.75, film=380nm, sheen=0.35)
+        BrdfCase {
+            params0: [0.45, 0.85, 0.75, 380.0],
+            f0_sheen: [1.0, 1.0, 1.0, 0.35],
+            out_metrics: [f32::NAN; 4],
+        },
+        // 1: Grazing dielectric F0=0.04 smooth coat (ndv=0.12, rough=0.10, aniso=-0.65, film=520nm)
+        BrdfCase {
+            params0: [0.12, 0.10, -0.65, 520.0],
+            f0_sheen: [0.04, 0.04, 0.04, 0.50],
+            out_metrics: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::character_shading::SURFACE_BRDF_SCIENCE_WGSL.replace("fn brdf_science_main", "fn main");
+    run_storage_compute(&wgsl, &mut cases)?;
+    // White furnace energy conservation: F0=1.0 total directional albedo == 1.0 (never > 1.001!)
+    assert!((cases[0].out_metrics[0] - 1.0).abs() < 1e-3, "Turquin white furnace must conserve energy at F0=1: {:?}", cases[0].out_metrics);
+    assert!(cases[1].out_metrics[0] <= 1.001 && cases[1].out_metrics[0] > 0.02);
+    // Positive vs negative anisotropy flips T/B stretch ratio (< 1 vs > 1)
+    assert!(cases[0].out_metrics[1] != 1.0 && (cases[0].out_metrics[1] > 1.0) != (cases[1].out_metrics[1] > 1.0));
+    // Charlie velvet sheen peaks strongly at grazing angles (> 3x normal incidence)
+    assert!(cases[0].out_metrics[2] > 3.0);
+    // Airy thin-film iridescence shifts R vs B differently at 380nm vs 520nm
+    assert!((cases[0].out_metrics[3] - cases[1].out_metrics[3]).abs() > 0.15);
+    println!("Mandato 31 BRDF Science GPU readback PASS: metal={:?}, dielectric={:?}", cases[0].out_metrics, cases[1].out_metrics);
+    Ok(())
+}
+
+/// Mandato 31 WS02: Real Vulkan GPU compute readback verification of Visibility-Buffer Material
+/// Classification & 16-bit Quantized Meshlet Vertex Decompression.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato31_visbuffer_decode_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct VisPixel {
+        packed_vis: [u32; 4],
+        aabb_min: [f32; 4],
+        aabb_max: [f32; 4],
+        out_pos_mat: [f32; 4],
+    }
+
+    let packed = crate::meshlets::pack_visibility_buffer_id(4, 1024, 55_000, 77);
+    let q = crate::meshlets::quantize_meshlet_vertex_16bit(
+        glam::Vec3::new(2.5, 6.0, -1.0),
+        glam::Vec3::new(0.0, 0.0, -4.0),
+        glam::Vec3::new(5.0, 12.0, 2.0),
+    );
+    let mut px = [VisPixel {
+        packed_vis: [
+            packed as u32,
+            (packed >> 32) as u32,
+            (q[0] as u32) | ((q[1] as u32) << 16),
+            q[2] as u32,
+        ],
+        aabb_min: [0.0, 0.0, -4.0, 0.0],
+        aabb_max: [5.0, 12.0, 2.0, 0.0],
+        out_pos_mat: [f32::NAN; 4],
+    }];
+    let wgsl = crate::meshlets::VISBUFFER_CLASSIFY_DECODE_WGSL.replace("fn visbuffer_decode_main", "fn main");
+    run_storage_compute(&wgsl, &mut px)?;
+    assert!((px[0].out_pos_mat[0] - 2.5).abs() < 1e-3);
+    assert!((px[0].out_pos_mat[1] - 6.0).abs() < 1e-3);
+    assert!((px[0].out_pos_mat[2] - (-1.0)).abs() < 1e-3);
+    assert_eq!(px[0].out_pos_mat[3] as u32, 4);
+    println!("Mandato 31 VisBuffer Decode GPU readback PASS: {:?}", px[0].out_pos_mat);
+    Ok(())
+}

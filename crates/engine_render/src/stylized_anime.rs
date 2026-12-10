@@ -238,6 +238,57 @@ fn anime_outline_sdf_main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 "#;
 
+/// Mandato 31 WS13: Evaluates Anime Interior Crease Ink Lines, Character-Specific 4-Stop Shadow Ramp,
+/// Dual-Angle Manga Cross-Hatching (`45°` + `135°`), and Brush-Edge Shadow Modulation.
+pub fn evaluate_anime_artistic_surface(
+    ndl: f32,
+    normal_laplacian: f32,
+    screen_uv: [f32; 2],
+    ramp_stops_rgb: [[f32; 3]; 4],
+    hatching_density: f32,
+    brush_grain_01: f32,
+) -> ([f32; 3], f32) {
+    let brush_shift = (brush_grain_01 - 0.5) * 0.12;
+    let lit = (ndl + brush_shift).clamp(0.0, 1.0);
+    let ramp_pos = lit * 3.0;
+    let idx = (ramp_pos.floor() as usize).min(2);
+    let frac = (ramp_pos - idx as f32).clamp(0.0, 1.0);
+    // Crisp artistic band transition within each ramp interval
+    let step_t = ((frac - 0.38) / 0.24).clamp(0.0, 1.0);
+    let smooth = step_t * step_t * (3.0 - 2.0 * step_t);
+    let c0 = ramp_stops_rgb[idx];
+    let c1 = ramp_stops_rgb[idx + 1];
+    let mut rgb = [
+        c0[0] + (c1[0] - c0[0]) * smooth,
+        c0[1] + (c1[1] - c0[1]) * smooth,
+        c0[2] + (c1[2] - c0[2]) * smooth,
+    ];
+
+    // Dual-angle Manga Cross-Hatching in deep/mid shadows
+    if hatching_density > 0.01 && lit < 0.55 {
+        let freq = 40.0 + hatching_density * 120.0;
+        let h1 = ((screen_uv[0] + screen_uv[1]) * freq).sin().abs();
+        let h2 = ((screen_uv[0] - screen_uv[1]) * freq).sin().abs();
+        let mut ink = 1.0f32;
+        if lit < 0.55 && h1 < 0.22 {
+            ink *= 0.62;
+        }
+        if lit < 0.25 && h2 < 0.24 {
+            ink *= 0.52;
+        }
+        for ch in &mut rgb {
+            *ch *= ink;
+        }
+    }
+
+    // Interior geometric normal-crease line mask (cloth folds, armor panel lines)
+    let interior_line = ((normal_laplacian - 0.22) / 0.28).clamp(0.0, 1.0);
+    for ch in &mut rgb {
+        *ch *= 1.0 - 0.82 * interior_line;
+    }
+    (rgb, interior_line)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
