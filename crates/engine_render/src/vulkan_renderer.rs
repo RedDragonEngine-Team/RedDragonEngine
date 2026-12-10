@@ -33,6 +33,8 @@ mod growable_buffer;
 mod resource_manager;
 #[path = "vulkan/rtx_accel.rs"]
 pub mod rtx_accel;
+#[path = "vulkan/rtx_hybrid_compose.rs"]
+pub mod rtx_hybrid_compose;
 #[path = "vulkan/rtx_pipeline.rs"]
 pub mod rtx_pipeline;
 #[path = "vulkan/rtx_production.rs"]
