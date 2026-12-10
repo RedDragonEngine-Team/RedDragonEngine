@@ -145,6 +145,13 @@ impl Aabb {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct MorphTargetDelta {
+    pub name: String,
+    pub position_deltas: Vec<[f32; 3]>,
+    pub normal_deltas: Vec<[f32; 3]>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MeshData {
     pub name: String,
@@ -153,6 +160,12 @@ pub struct MeshData {
     pub skin_weights: Vec<SkinWeight>,
     pub material_name: String,
     pub lod_meshes: Vec<(f32, Vec<u32>)>, // (distance_threshold, simplified_indices)
+    #[serde(default)]
+    pub tangents: Vec<[f32; 4]>,
+    #[serde(default)]
+    pub uv1: Vec<[f32; 2]>,
+    #[serde(default)]
+    pub morph_targets: Vec<MorphTargetDelta>,
     #[serde(default = "Aabb::empty", deserialize_with = "read_cached_bounds")]
     cached_aabb: Aabb,
 }
@@ -188,8 +201,73 @@ impl MeshData {
             skin_weights: Vec::new(),
             material_name: "default".into(),
             lod_meshes: Vec::new(),
+            tangents: Vec::new(),
+            uv1: Vec::new(),
+            morph_targets: Vec::new(),
             cached_aabb,
         }
+    }
+
+    /// Computes MikkTSpace-compatible per-vertex orthogonal tangents `[tx, ty, tz, handedness]`
+    /// preserving mirrored UV handedness (`w = +1.0` or `-1.0`) for artifact-free normal mapping (`WS04`).
+    pub fn compute_mikkt_tangents(&mut self) {
+        let n_verts = self.vertices.len();
+        if n_verts == 0 {
+            self.tangents.clear();
+            return;
+        }
+        let mut tan1 = vec![Vec3::ZERO; n_verts];
+        let mut tan2 = vec![Vec3::ZERO; n_verts];
+        for tri in self.indices.chunks_exact(3) {
+            let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+            if i0 >= n_verts || i1 >= n_verts || i2 >= n_verts {
+                continue;
+            }
+            let p0 = Vec3::from_array(self.vertices[i0].position);
+            let p1 = Vec3::from_array(self.vertices[i1].position);
+            let p2 = Vec3::from_array(self.vertices[i2].position);
+            let w0 = Vec2::from_array(self.vertices[i0].uv);
+            let w1 = Vec2::from_array(self.vertices[i1].uv);
+            let w2 = Vec2::from_array(self.vertices[i2].uv);
+
+            let e1 = p1 - p0;
+            let e2 = p2 - p0;
+            let du1 = w1.x - w0.x;
+            let dv1 = w1.y - w0.y;
+            let du2 = w2.x - w0.x;
+            let dv2 = w2.y - w0.y;
+            let denom = du1 * dv2 - du2 * dv1;
+            if denom.abs() < 1e-8 {
+                continue;
+            }
+            let r = 1.0 / denom;
+            let sdir = (e1 * dv2 - e2 * dv1) * r;
+            let tdir = (e2 * du1 - e1 * du2) * r;
+            tan1[i0] += sdir;
+            tan1[i1] += sdir;
+            tan1[i2] += sdir;
+            tan2[i0] += tdir;
+            tan2[i1] += tdir;
+            tan2[i2] += tdir;
+        }
+
+        let mut out = Vec::with_capacity(n_verts);
+        for i in 0..n_verts {
+            let n = Vec3::from_array(self.vertices[i].normal).normalize_or_zero();
+            let n = if n.length_squared() > 1e-6 { n } else { Vec3::Y };
+            let t = tan1[i];
+            // Gram-Schmidt orthogonalization
+            let ortho = (t - n * n.dot(t)).normalize_or_zero();
+            let tangent = if ortho.length_squared() > 1e-6 {
+                ortho
+            } else {
+                let up = if n.y.abs() < 0.99 { Vec3::Y } else { Vec3::X };
+                up.cross(n).normalize_or_zero()
+            };
+            let handedness = if n.cross(t).dot(tan2[i]) < 0.0 { -1.0 } else { 1.0 };
+            out.push([tangent.x, tangent.y, tangent.z, handedness]);
+        }
+        self.tangents = out;
     }
 
     /// Recomputes the cached AABB after in-place vertex edits (scaling, terrain sculpt, skinning).

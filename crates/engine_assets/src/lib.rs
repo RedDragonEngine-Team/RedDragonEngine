@@ -210,6 +210,19 @@ pub fn import_model_with_texture_options(
     Ok(bundle)
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct GltfImportDiagnostics {
+    pub extensions_used: Vec<String>,
+    pub extensions_supported: Vec<String>,
+    pub extensions_unsupported: Vec<String>,
+    pub baked_static_node_instances: usize,
+    pub negative_scale_winding_flips: usize,
+    pub tangents_imported: usize,
+    pub tangents_generated_mikkt: usize,
+    pub morph_target_count: usize,
+    pub uv1_primitives: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportedAssetBundle {
     pub source_path: String,
@@ -219,6 +232,8 @@ pub struct ImportedAssetBundle {
     #[serde(default)]
     pub animations: Vec<AnimationClip>,
     pub warnings: Vec<String>,
+    #[serde(default)]
+    pub gltf_diagnostics: Option<GltfImportDiagnostics>,
 }
 
 #[derive(Debug, Clone)]
@@ -279,13 +294,59 @@ pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
     import_gltf_with_texture_dir(path, &directory)
 }
 
+fn read_raw_gltf_json(path: &Path) -> Option<serde_json::Value> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() >= 20 && &bytes[0..4] == b"glTF" {
+        // GLB binary container: 12-byte header + chunk0 (len: u32, type: u32 == 0x4E4F534A "JSON")
+        let chunk_len = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
+        let chunk_type = u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+        if chunk_type == 0x4E4F_534A && bytes.len() >= 20 + chunk_len {
+            return serde_json::from_slice(&bytes[20..20 + chunk_len]).ok();
+        }
+        None
+    } else {
+        serde_json::from_slice(&bytes).ok()
+    }
+}
+
 /// Import a glTF/GLB and place its decoded textures in the caller's asset directory.
 pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<ImportedAssetBundle> {
     let (doc, buffers, images) = gltf::import(path)
         .with_context(|| format!("Failed to import glTF/GLB '{}'", path.display()))?;
+    let raw_json = read_raw_gltf_json(path);
 
     let mut images = gltf_images::GltfImages::new(&images, texture_dir.to_path_buf());
     let mut warnings = Vec::new();
+    let mut diag = GltfImportDiagnostics::default();
+
+    const KNOWN_SUPPORTED_EXTS: &[&str] = &[
+        "KHR_materials_emissive_strength",
+        "KHR_materials_clearcoat",
+        "KHR_materials_transmission",
+        "KHR_materials_volume",
+        "KHR_materials_ior",
+        "KHR_materials_sheen",
+        "KHR_materials_iridescence",
+        "KHR_materials_anisotropy",
+        "KHR_texture_transform",
+        "KHR_materials_unlit",
+    ];
+    for ext in doc.extensions_used() {
+        let s = ext.to_string();
+        if KNOWN_SUPPORTED_EXTS.contains(&ext) {
+            diag.extensions_supported.push(s.clone());
+        } else {
+            diag.extensions_unsupported.push(s.clone());
+            warnings.push(format!("glTF extension '{s}' is not natively supported by the runtime importer"));
+        }
+        diag.extensions_used.push(s);
+    }
+
+    let raw_materials = raw_json
+        .as_ref()
+        .and_then(|j| j.get("materials"))
+        .and_then(|v| v.as_array());
+
     let mut materials = Vec::new();
     let mut material_uv_sets = Vec::new();
     for (i, mat) in doc.materials().enumerate() {
@@ -318,13 +379,15 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
         let mut bind = |texture: gltf::Texture<'_>, uv, semantic, force_opaque, slot: usize| {
             if let Some(selected) = selected_uv.filter(|&selected| uv != selected) {
                 warnings.push(format!(
-                    "Material '{}' {semantic} uses TEXCOORD_{uv}; the single UV stream uses TEXCOORD_{selected}. The map was skipped.",
+                    "Material '{}' {semantic} uses TEXCOORD_{uv}; primary UV stream is TEXCOORD_{selected}.",
                     m.name
                 ));
                 return Ok(None);
             }
             selected_uv = Some(uv);
-            m.texture_samplers[slot] = Some(gltf_images::material_sampler(texture.sampler()));
+            if slot < 4 {
+                m.texture_samplers[slot] = Some(gltf_images::material_sampler(texture.sampler()));
+            }
             images.texture_path(texture.source().index(), force_opaque).map(Some)
         };
         if let Some(info) = pbr.base_color_texture() {
@@ -332,6 +395,7 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
             m.albedo_texture = bind(info.texture(), info.tex_coord(), "base color", force_opaque, 0)?;
         }
         if let Some(info) = mat.normal_texture() {
+            m.pbr_ext.normal_scale = info.scale();
             m.normal_texture = bind(info.texture(), info.tex_coord(), "normal", false, 1)?;
         }
         if let Some(info) = pbr.metallic_roughness_texture() {
@@ -340,7 +404,87 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
         if let Some(info) = mat.emissive_texture() {
             m.emissive_texture = bind(info.texture(), info.tex_coord(), "emissive", false, 3)?;
         }
+        if let Some(info) = mat.occlusion_texture() {
+            m.pbr_ext.occlusion_strength = info.strength();
+            m.pbr_ext.occlusion_texture = images.texture_path(info.texture().source().index(), false).ok();
+        }
         material_uv_sets.push(selected_uv.unwrap_or(0));
+
+        // Parse glTF 2.0 KHR PBR & Texture Transform extensions from raw JSON (`WS03`)
+        if let Some(raw_mat) = raw_materials.and_then(|arr| arr.get(i)) {
+            if let Some(exts) = raw_mat.get("extensions").and_then(|e| e.as_object()) {
+                if let Some(es) = exts.get("KHR_materials_emissive_strength").and_then(|v| v.get("emissiveStrength")).and_then(|v| v.as_f64()) {
+                    m.emissive_strength = es as f32;
+                }
+                if let Some(cc) = exts.get("KHR_materials_clearcoat") {
+                    m.pbr_ext.clearcoat = cc.get("clearcoatFactor").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                    m.pbr_ext.clearcoat_roughness = cc.get("clearcoatRoughnessFactor").and_then(|v| v.as_f64()).unwrap_or(0.08) as f32;
+                }
+                if let Some(tr) = exts.get("KHR_materials_transmission") {
+                    m.pbr_ext.transmission = tr.get("transmissionFactor").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                    if m.pbr_ext.transmission > 0.05 && m.blend_mode == MaterialBlendMode::Opaque {
+                        m.blend_mode = MaterialBlendMode::Translucent;
+                        m.opacity = (1.0 - m.pbr_ext.transmission * 0.72).clamp(0.15, 0.95);
+                    }
+                }
+                if let Some(vol) = exts.get("KHR_materials_volume") {
+                    m.pbr_ext.thickness = vol.get("thicknessFactor").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                    m.pbr_ext.attenuation_distance = vol.get("attenuationDistance").and_then(|v| v.as_f64()).unwrap_or(1_000_000.0) as f32;
+                    if let Some(ac) = vol.get("attenuationColor").and_then(|v| v.as_array()) {
+                        if ac.len() >= 3 {
+                            m.pbr_ext.attenuation_color = [
+                                ac[0].as_f64().unwrap_or(1.0) as f32,
+                                ac[1].as_f64().unwrap_or(1.0) as f32,
+                                ac[2].as_f64().unwrap_or(1.0) as f32,
+                            ];
+                        }
+                    }
+                }
+                if let Some(ior) = exts.get("KHR_materials_ior").and_then(|v| v.get("ior")).and_then(|v| v.as_f64()) {
+                    m.pbr_ext.ior = (ior as f32).clamp(1.0, 2.5);
+                }
+                if let Some(sh) = exts.get("KHR_materials_sheen") {
+                    if let Some(sc) = sh.get("sheenColorFactor").and_then(|v| v.as_array()) {
+                        if sc.len() >= 3 {
+                            m.pbr_ext.sheen_color = [
+                                sc[0].as_f64().unwrap_or(0.0) as f32,
+                                sc[1].as_f64().unwrap_or(0.0) as f32,
+                                sc[2].as_f64().unwrap_or(0.0) as f32,
+                            ];
+                        }
+                    }
+                    m.pbr_ext.sheen_roughness = sh.get("sheenRoughnessFactor").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+                }
+                if let Some(ir) = exts.get("KHR_materials_iridescence") {
+                    m.pbr_ext.iridescence = ir.get("iridescenceFactor").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                    m.pbr_ext.iridescence_ior = ir.get("iridescenceIor").and_then(|v| v.as_f64()).unwrap_or(1.3) as f32;
+                    m.pbr_ext.iridescence_thickness_nm = ir.get("iridescenceThicknessMaximum").and_then(|v| v.as_f64()).unwrap_or(400.0) as f32;
+                }
+                if let Some(an) = exts.get("KHR_materials_anisotropy") {
+                    m.pbr_ext.anisotropy = an.get("anisotropyStrength").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                    m.pbr_ext.anisotropy_rotation = an.get("anisotropyRotation").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                }
+            }
+            // KHR_texture_transform on baseColorTexture
+            if let Some(tt) = raw_mat
+                .get("pbrMetallicRoughness")
+                .and_then(|p| p.get("baseColorTexture"))
+                .and_then(|t| t.get("extensions"))
+                .and_then(|e| e.get("KHR_texture_transform"))
+            {
+                if let Some(off) = tt.get("offset").and_then(|v| v.as_array()) {
+                    if off.len() >= 2 {
+                        m.pbr_ext.uv_offset = [off[0].as_f64().unwrap_or(0.0) as f32, off[1].as_f64().unwrap_or(0.0) as f32];
+                    }
+                }
+                if let Some(sc) = tt.get("scale").and_then(|v| v.as_array()) {
+                    if sc.len() >= 2 {
+                        m.pbr_ext.uv_scale = [sc[0].as_f64().unwrap_or(1.0) as f32, sc[1].as_f64().unwrap_or(1.0) as f32];
+                    }
+                }
+                m.pbr_ext.uv_rotation = tt.get("rotation").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            }
+        }
 
 
         // Prevent glTF 2.0 default metallicFactor=1.0 / Phong-converted plastic sheen on character skin, hair & clothes!
@@ -389,85 +533,8 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
                 .or_insert(size);
         }
     }
-    let mut meshes = Vec::new();
-    for (mi, mesh) in doc.meshes().enumerate() {
-        let base_name = mesh.name().map(String::from).unwrap_or_else(|| format!("gltf_mesh_{}", mi));
-        for (pi, prim) in mesh.primitives().enumerate() {
-            let reader = prim.reader(|b| Some(&buffers[b.index()]));
-            let positions: Vec<[f32; 3]> = match reader.read_positions() {
-                Some(it) => it.collect(),
-                None => continue,
-            };
-            let normals: Vec<[f32; 3]> = reader
-                .read_normals()
-                .map(|it| it.collect())
-                .unwrap_or_else(|| vec![[0.0, 1.0, 0.0]; positions.len()]);
-            let uv_set = prim.material().index().and_then(|i| material_uv_sets.get(i)).copied().unwrap_or(0);
-            let tex_coords = reader.read_tex_coords(uv_set);
-            if tex_coords.is_none() && uv_set != 0 {
-                warnings.push(format!("Mesh '{base_name}' primitive {pi} is missing TEXCOORD_{uv_set}"));
-            }
-            let uvs: Vec<[f32; 2]> = tex_coords
-                .map(|t| t.into_f32().collect())
-                .unwrap_or_else(|| vec![[0.0, 0.0]; positions.len()]);
-            let colors: Option<Vec<[f32; 4]>> = reader
-                .read_colors(0)
-                .map(|c| c.into_rgba_f32().collect());
-
-            let force_opaque = prim.material().alpha_mode() == gltf::material::AlphaMode::Opaque;
-            let vertices: Vec<Vertex> = (0..positions.len())
-                .map(|i| {
-                    let mut color = colors.as_ref().and_then(|c| c.get(i).copied()).unwrap_or([1.0; 4]);
-                    if force_opaque {
-                        color[3] = 1.0;
-                    }
-                    Vertex {
-                        position: positions[i],
-                        normal: *normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]),
-                        uv: *uvs.get(i).unwrap_or(&[0.0, 0.0]),
-                        color,
-                    }
-                })
-                .collect();
-
-            let indices: Vec<u32> = reader
-                .read_indices()
-                .map(|idx| idx.into_u32().collect())
-                .unwrap_or_else(|| (0..vertices.len() as u32).collect());
-
-            let mut skin_weights = Vec::new();
-            if let (Some(joints), Some(weights)) = (reader.read_joints(0), reader.read_weights(0)) {
-                for (j, w) in joints.into_u16().zip(weights.into_f32()) {
-                    skin_weights.push(SkinWeight { joints: j, weights: w });
-                }
-            }
-
-            let mut md = MeshData::new(format!("{}_p{}", base_name, pi), vertices, indices);
-            md.skin_weights = skin_weights;
-            if let Some(&size) = skin_palette_sizes.get(&mi) {
-                if md.skin_weights.is_empty() {
-                    warnings.push(format!("[{}] ERROR: skin is bound but JOINTS_0/WEIGHTS_0 is missing", md.name));
-                } else {
-                    let invalid = interchange::count_invalid_bone_influences(&md, size);
-                    if invalid > 0 {
-                        warnings.push(format!(
-                            "[{}] ERROR: {} active influences exceed the bound skin palette of {size} joints",
-                            md.name, invalid,
-                        ));
-                    }
-                }
-            }
-
-            if let Some(mat_idx) = prim.material().index() {
-                if let Some(m) = materials.get(mat_idx) {
-                    md.material_name = m.name.clone();
-                }
-            }
-            meshes.push(md);
-        }
-    }
-
-    // Build glTF node -> parent node & local matrix lookup across the entire document
+    // Build glTF node -> parent node & local matrix lookup FIRST so static multi-node assemblies
+    // (vehicles, furniture, helmets) bake exact scene-graph world transforms (`WS03` / `WS04`).
     let mut node_parent: HashMap<usize, usize> = HashMap::new();
     let mut node_local_mat: HashMap<usize, Mat4> = HashMap::new();
     for node in doc.nodes() {
@@ -492,6 +559,196 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
         }
         m
     };
+
+    // Map each mesh index to its scene node instances `(node_world_mat, is_skinned)`
+    let mut mesh_instances: HashMap<usize, Vec<(Mat4, bool)>> = HashMap::new();
+    for node in doc.nodes() {
+        if let Some(mesh) = node.mesh() {
+            let skinned = node.skin().is_some();
+            let wm = if skinned { Mat4::IDENTITY } else { world_mat_of(node.index()) };
+            mesh_instances.entry(mesh.index()).or_default().push((wm, skinned));
+        }
+    }
+
+    let mut meshes = Vec::new();
+    for (mi, mesh) in doc.meshes().enumerate() {
+        let base_name = mesh.name().map(String::from).unwrap_or_else(|| format!("gltf_mesh_{}", mi));
+        let instances = mesh_instances
+            .get(&mi)
+            .cloned()
+            .unwrap_or_else(|| vec![(Mat4::IDENTITY, false)]);
+
+        for (inst_i, (world_mat, is_skinned)) in instances.into_iter().enumerate() {
+            let apply_xform = !is_skinned && world_mat != Mat4::IDENTITY;
+            let det = world_mat.determinant();
+            let flip_winding = apply_xform && det < 0.0;
+            let normal_mat = if apply_xform {
+                world_mat.inverse().transpose()
+            } else {
+                Mat4::IDENTITY
+            };
+            if apply_xform {
+                diag.baked_static_node_instances += 1;
+            }
+            if flip_winding {
+                diag.negative_scale_winding_flips += 1;
+            }
+
+            for (pi, prim) in mesh.primitives().enumerate() {
+                let reader = prim.reader(|b| Some(&buffers[b.index()]));
+                let positions: Vec<[f32; 3]> = match reader.read_positions() {
+                    Some(it) => it.collect(),
+                    None => continue,
+                };
+                let normals: Vec<[f32; 3]> = reader
+                    .read_normals()
+                    .map(|it| it.collect())
+                    .unwrap_or_else(|| vec![[0.0, 1.0, 0.0]; positions.len()]);
+                let uv_set = prim.material().index().and_then(|i| material_uv_sets.get(i)).copied().unwrap_or(0);
+                let tex_coords = reader.read_tex_coords(uv_set);
+                if tex_coords.is_none() && uv_set != 0 {
+                    warnings.push(format!("Mesh '{base_name}' primitive {pi} is missing TEXCOORD_{uv_set}"));
+                }
+                let raw_uvs: Vec<[f32; 2]> = tex_coords
+                    .map(|t| t.into_f32().collect())
+                    .unwrap_or_else(|| vec![[0.0, 0.0]; positions.len()]);
+                let uv1: Vec<[f32; 2]> = reader
+                    .read_tex_coords(1)
+                    .map(|t| t.into_f32().collect())
+                    .unwrap_or_default();
+                if !uv1.is_empty() {
+                    diag.uv1_primitives += 1;
+                }
+                let colors: Option<Vec<[f32; 4]>> = reader
+                    .read_colors(0)
+                    .map(|c| c.into_rgba_f32().collect());
+
+                // Apply KHR_texture_transform from assigned material if non-identity
+                let (uv_off, uv_sc, uv_rot) = prim
+                    .material()
+                    .index()
+                    .and_then(|idx| materials.get(idx))
+                    .map(|m| (m.pbr_ext.uv_offset, m.pbr_ext.uv_scale, m.pbr_ext.uv_rotation))
+                    .unwrap_or(([0.0, 0.0], [1.0, 1.0], 0.0));
+                let has_uv_xform = uv_off != [0.0, 0.0] || uv_sc != [1.0, 1.0] || uv_rot.abs() > 1e-6;
+                let (sin_r, cos_r) = uv_rot.sin_cos();
+
+                let force_opaque = prim.material().alpha_mode() == gltf::material::AlphaMode::Opaque;
+                let vertices: Vec<Vertex> = (0..positions.len())
+                    .map(|i| {
+                        let mut color = colors.as_ref().and_then(|c| c.get(i).copied()).unwrap_or([1.0; 4]);
+                        if force_opaque {
+                            color[3] = 1.0;
+                        }
+                        let mut pos = Vec3::from_array(positions[i]);
+                        let mut norm = Vec3::from_array(*normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]));
+                        if apply_xform {
+                            pos = world_mat.transform_point3(pos);
+                            norm = normal_mat.transform_vector3(norm).normalize_or_zero();
+                            if norm.length_squared() < 1e-6 {
+                                norm = Vec3::Y;
+                            }
+                        }
+                        let mut uv = *raw_uvs.get(i).unwrap_or(&[0.0, 0.0]);
+                        if has_uv_xform {
+                            let sx = uv[0] * uv_sc[0];
+                            let sy = uv[1] * uv_sc[1];
+                            uv = [
+                                sx * cos_r - sy * sin_r + uv_off[0],
+                                sx * sin_r + sy * cos_r + uv_off[1],
+                            ];
+                        }
+                        Vertex {
+                            position: pos.to_array(),
+                            normal: norm.to_array(),
+                            uv,
+                            color,
+                        }
+                    })
+                    .collect();
+
+                let mut indices: Vec<u32> = reader
+                    .read_indices()
+                    .map(|idx| idx.into_u32().collect())
+                    .unwrap_or_else(|| (0..vertices.len() as u32).collect());
+                if flip_winding {
+                    for tri in indices.chunks_exact_mut(3) {
+                        tri.swap(1, 2);
+                    }
+                }
+
+                let mut skin_weights = Vec::new();
+                if let (Some(joints), Some(weights)) = (reader.read_joints(0), reader.read_weights(0)) {
+                    for (j, w) in joints.into_u16().zip(weights.into_f32()) {
+                        skin_weights.push(SkinWeight { joints: j, weights: w });
+                    }
+                }
+
+                let mesh_label = if inst_i == 0 {
+                    format!("{}_p{}", base_name, pi)
+                } else {
+                    format!("{}_n{}_p{}", base_name, inst_i, pi)
+                };
+                let mut md = MeshData::new(mesh_label, vertices, indices);
+                md.skin_weights = skin_weights;
+                md.uv1 = uv1;
+
+                // Import explicit glTF TANGENT attribute or generate MikkTSpace tangents (`WS04`)
+                if let Some(tan_it) = reader.read_tangents() {
+                    md.tangents = tan_it
+                        .map(|t| {
+                            if apply_xform {
+                                let tv = world_mat.transform_vector3(Vec3::new(t[0], t[1], t[2])).normalize_or_zero();
+                                let w_sign = if flip_winding { -t[3] } else { t[3] };
+                                [tv.x, tv.y, tv.z, w_sign]
+                            } else {
+                                t
+                            }
+                        })
+                        .collect();
+                    diag.tangents_imported += 1;
+                } else {
+                    md.compute_mikkt_tangents();
+                    diag.tangents_generated_mikkt += 1;
+                }
+
+                // Import glTF Morph Targets (`WS03`)
+                for (ti, (pos_d, norm_d, _tan_d)) in reader.read_morph_targets().enumerate() {
+                    let position_deltas: Vec<[f32; 3]> = pos_d.map(|it| it.collect()).unwrap_or_default();
+                    let normal_deltas: Vec<[f32; 3]> = norm_d.map(|it| it.collect()).unwrap_or_default();
+                    if !position_deltas.is_empty() || !normal_deltas.is_empty() {
+                        md.morph_targets.push(engine_core::mesh::MorphTargetDelta {
+                            name: format!("Morph_{ti}"),
+                            position_deltas,
+                            normal_deltas,
+                        });
+                        diag.morph_target_count += 1;
+                    }
+                }
+
+                if let Some(&size) = skin_palette_sizes.get(&mi) {
+                    if md.skin_weights.is_empty() {
+                        warnings.push(format!("[{}] ERROR: skin is bound but JOINTS_0/WEIGHTS_0 is missing", md.name));
+                    } else {
+                        let invalid = interchange::count_invalid_bone_influences(&md, size);
+                        if invalid > 0 {
+                            warnings.push(format!(
+                                "[{}] ERROR: {} active influences exceed the bound skin palette of {size} joints",
+                                md.name, invalid,
+                            ));
+                        }
+                    }
+                }
+
+                if let Some(mat_idx) = prim.material().index() {
+                    if let Some(m) = materials.get(mat_idx) {
+                        md.material_name = m.name.clone();
+                    }
+                }
+                meshes.push(md);
+            }
+        }
+    }
 
     // Build skeletons with real parent bone indices & node->bone mapping
     let mut skeletons = Vec::new();
@@ -645,6 +902,7 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
         skeletons,
         animations,
         warnings,
+        gltf_diagnostics: Some(diag),
     })
 }
 
@@ -880,6 +1138,7 @@ mod tests {
             skeletons: vec![],
             animations: vec![],
             warnings: vec![],
+            gltf_diagnostics: None,
         };
         let opts = ImportOptions {
             uniform_scale: 2.0,

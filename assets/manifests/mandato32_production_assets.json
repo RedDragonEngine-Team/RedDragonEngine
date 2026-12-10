@@ -1,0 +1,1676 @@
+﻿{
+    "schema_version":  "1.0",
+    "mandato":  "MANDATO_32_WS02_PRODUCTION_ASSET_MANIFEST",
+    "generated_utc":  "2026-12-10T16:02:47Z",
+    "pack_root":  "Saved/ContentPacks/mandato32_cc0",
+    "total_assets":  91,
+    "assets":  [
+                   {
+                       "id":  "ph_model_Sofa_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Sofa_01/Sofa_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Sofa_01/Sofa_01.gltf",
+                       "size_bytes":  2636,
+                       "sha256":  "dc9d331a24fc8994606ae5a283826cb28feb3166782f59d006d0f10cc92cc830",
+                       "dependencies":  [
+                                            "textures/Sofa_01_diff_1k.jpg",
+                                            "textures/Sofa_01_nor_gl_1k.jpg",
+                                            "Sofa_01.bin",
+                                            "textures/Sofa_01_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_ArmChair_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ArmChair_01/ArmChair_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/ArmChair_01/ArmChair_01.gltf",
+                       "size_bytes":  2643,
+                       "sha256":  "91e39d5b35f36c8074b7b6432f6fd77f5f1a257c4d6af3924c0b263eb674286b",
+                       "dependencies":  [
+                                            "textures/Armchair_01_diff_1k.jpg",
+                                            "ArmChair_01.bin",
+                                            "textures/Armchair_01_nor_gl_1k.jpg",
+                                            "textures/Armchair_01_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_CoffeeTable_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/CoffeeTable_01/CoffeeTable_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/CoffeeTable_01/CoffeeTable_01.gltf",
+                       "size_bytes":  3182,
+                       "sha256":  "c0b7ce378fc13886c220236941b4d258389d252e337297dc89505b80e43617fb",
+                       "dependencies":  [
+                                            "textures/CoffeeTable_01_nor_gl_1k.jpg",
+                                            "textures/CoffeeTable_01_diff_1k.jpg",
+                                            "textures/CoffeeTable_01_arm_1k.jpg",
+                                            "CoffeeTable_01.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_ClassicConsole_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ClassicConsole_01/ClassicConsole_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/ClassicConsole_01/ClassicConsole_01.gltf",
+                       "size_bytes":  2729,
+                       "sha256":  "6c7f79026ad7c388c5d40c56a0988f2a28dc0fc6e489e110332d06792ecd5833",
+                       "dependencies":  [
+                                            "textures/ClassicConsole_01_nor_gl_1k.jpg",
+                                            "textures/ClassicConsole_01_arm_1k.jpg",
+                                            "ClassicConsole_01.bin",
+                                            "textures/ClassicConsole_01_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_ClassicNightstand_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ClassicNightstand_01/ClassicNightstand_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/ClassicNightstand_01/ClassicNightstand_01.gltf",
+                       "size_bytes":  2754,
+                       "sha256":  "e8218ceead6c07d2641a0bd54974a67b13dd7ebc110e07e9738e17c206c7b892",
+                       "dependencies":  [
+                                            "textures/ClassicNightstand_01_arm_1k.jpg",
+                                            "ClassicNightstand_01.bin",
+                                            "textures/ClassicNightstand_01_nor_gl_1k.jpg",
+                                            "textures/ClassicNightstand_01_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_Shelf_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Shelf_01/Shelf_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Shelf_01/Shelf_01.gltf",
+                       "size_bytes":  2617,
+                       "sha256":  "715bce6ff1886eccdd43d558f5cf9242a24396e0eb9e8ae391905186bb339e52",
+                       "dependencies":  [
+                                            "textures/Shelf_01_diff_1k.jpg",
+                                            "Shelf_01.bin",
+                                            "textures/Shelf_01_nor_gl_1k.jpg",
+                                            "textures/Shelf_01_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_WoodenTable_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/WoodenTable_01/WoodenTable_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/WoodenTable_01/WoodenTable_01.gltf",
+                       "size_bytes":  2688,
+                       "sha256":  "413804e054055c397b4cfbd0916027097d2a20853b165b533007a46d131e1d17",
+                       "dependencies":  [
+                                            "WoodenTable_01.bin",
+                                            "textures/WoodenTable_01_nor_gl_1k.jpg",
+                                            "textures/WoodenTable_01_diff_1k.jpg",
+                                            "textures/WoodenTable_01_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_WoodenChair_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/WoodenChair_01/WoodenChair_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/WoodenChair_01/WoodenChair_01.gltf",
+                       "size_bytes":  2705,
+                       "sha256":  "d7139c63be77bb91ceb25cb38733008156bf93d2299a6ca4673ea3c49f5fdec6",
+                       "dependencies":  [
+                                            "textures/WoodenChair_01_nor_gl_1k.jpg",
+                                            "textures/WoodenChair_01_arm_1k.jpg",
+                                            "WoodenChair_01.bin",
+                                            "textures/WoodenChair_01_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_Ottoman_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Ottoman_01/Ottoman_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Ottoman_01/Ottoman_01.gltf",
+                       "size_bytes":  2656,
+                       "sha256":  "cb515553924d7ca85b94807aba7d7d5110fafa0fedf7132573b105ac8b900584",
+                       "dependencies":  [
+                                            "textures/Ottoman_01_arm_1k.jpg",
+                                            "Ottoman_01.bin",
+                                            "textures/Ottoman_01_diff_1k.jpg",
+                                            "textures/Ottoman_01_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_GreenChair_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/GreenChair_01/GreenChair_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/GreenChair_01/GreenChair_01.gltf",
+                       "size_bytes":  2695,
+                       "sha256":  "d1e4946ac99ab9e64c82d802fe5cd49d962750e34b8d284762b3fe2b00ba8a45",
+                       "dependencies":  [
+                                            "textures/GreenChair_01_arm_1k.jpg",
+                                            "textures/GreenChair_01_nor_gl_1k.jpg",
+                                            "textures/GreenChair_01_diff_1k.jpg",
+                                            "GreenChair_01.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_GothicCabinet_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/GothicCabinet_01/GothicCabinet_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/GothicCabinet_01/GothicCabinet_01.gltf",
+                       "size_bytes":  8968,
+                       "sha256":  "1b3506f78e263c66e90d4a84b9efa883fe0bb02a13ff8ead2b3a265024e045ce",
+                       "dependencies":  [
+                                            "GothicCabinet_01.bin",
+                                            "textures/GothicCabinet_01_nor_gl_1k.jpg",
+                                            "textures/GothicCabinet_01_diff_1k.jpg",
+                                            "textures/GothicCabinet_01_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_GothicBed_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/GothicBed_01/GothicBed_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/GothicBed_01/GothicBed_01.gltf",
+                       "size_bytes":  2683,
+                       "sha256":  "67df189dd3a645936827f3cc123fb9e97ca9d2201d1e4090762bf477cab82fc0",
+                       "dependencies":  [
+                                            "textures/GothicBed_01_diff_1k.jpg",
+                                            "textures/GothicBed_01_nor_gl_1k.jpg",
+                                            "GothicBed_01.bin",
+                                            "textures/GothicBed_01_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_BarberShopChair_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/BarberShopChair_01/BarberShopChair_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/BarberShopChair_01/BarberShopChair_01.gltf",
+                       "size_bytes":  2706,
+                       "sha256":  "801bed991ab1d3f110ff8e7958fcfe8e60a96582cadb55dbada28e292a111f20",
+                       "dependencies":  [
+                                            "textures/BarberShopChair_01_arm_1k.jpg",
+                                            "BarberShopChair_01.bin",
+                                            "textures/BarberShopChair_01_nor_gl_1k.jpg",
+                                            "textures/BarberShopChair_01_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_Television_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Television_01/Television_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Television_01/Television_01.gltf",
+                       "size_bytes":  2933,
+                       "sha256":  "ef4376366ea956519c1a1d06146a8e8cc2bb0fcbd5c6b9f919a54ce31d05d530",
+                       "dependencies":  [
+                                            "Television_01.bin",
+                                            "textures/Television_01_arm_1k.jpg",
+                                            "textures/Television_01_diff_1k.jpg",
+                                            "textures/Television_01_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_Lantern_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Lantern_01/Lantern_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Lantern_01/Lantern_01.gltf",
+                       "size_bytes":  4866,
+                       "sha256":  "d3f8d7a7afec96d55d3b7f20c3e329c909d19d37047902a826bc157f77c27819",
+                       "dependencies":  [
+                                            "textures/Lantern_01_brass_arm_1k.jpg",
+                                            "Lantern_01.bin",
+                                            "textures/Lantern_01_brass_nor_gl_1k.jpg",
+                                            "textures/Lantern_01_brass_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_CoffeeCart_01",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/CoffeeCart_01/CoffeeCart_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/CoffeeCart_01/CoffeeCart_01.gltf",
+                       "size_bytes":  6637,
+                       "sha256":  "3f4e7e79e751662a767c22b21c34dfb6f7d414d56dda60a236ad7d621d211934",
+                       "dependencies":  [
+                                            "textures/CoffeeCart_01_cart_arm_1k.jpg",
+                                            "textures/CoffeeCart_01_props_arm_1k.jpg",
+                                            "CoffeeCart_01.bin",
+                                            "textures/CoffeeCart_01_props_nor_gl_1k.jpg",
+                                            "textures/CoffeeCart_01_cart_nor_gl_1k.jpg",
+                                            "textures/CoffeeCart_01_cart_diff_1k.jpg",
+                                            "textures/CoffeeCart_01_props_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_boulder_01",
+                       "category":  "nature_rock",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/boulder_01/boulder_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/boulder_01/boulder_01.gltf",
+                       "size_bytes":  2773,
+                       "sha256":  "51487934db898b4c24072780a451e34eca5c02e3ada24a62bbc600bbc4019e92",
+                       "dependencies":  [
+                                            "textures/boulder_01_arm_1k.jpg",
+                                            "textures/boulder_01_diff_1k.jpg",
+                                            "boulder_01.bin",
+                                            "textures/boulder_01_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_coast_rocks_01",
+                       "category":  "nature_rock",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coast_rocks_01/coast_rocks_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coast_rocks_01/coast_rocks_01.gltf",
+                       "size_bytes":  2810,
+                       "sha256":  "9d45b232fe8bfc8f9d84aaa900ba28f150764e4b40accf7d50fbb45a3de54c51",
+                       "dependencies":  [
+                                            "coast_rocks_01.bin",
+                                            "textures/coast_rocks_01_nor_gl_1k.jpg",
+                                            "textures/coast_rocks_01_arm_1k.jpg",
+                                            "textures/coast_rocks_01_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_coast_rocks_02",
+                       "category":  "nature_rock",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coast_rocks_02/coast_rocks_02_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coast_rocks_02/coast_rocks_02.gltf",
+                       "size_bytes":  2810,
+                       "sha256":  "493b65e80b120deb6634dd1315add9fafb656616f1e27502494b6878613855c0",
+                       "dependencies":  [
+                                            "textures/coast_rocks_02_diff_1k.jpg",
+                                            "coast_rocks_02.bin",
+                                            "textures/coast_rocks_02_arm_1k.jpg",
+                                            "textures/coast_rocks_02_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_coast_rocks_03",
+                       "category":  "nature_rock",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coast_rocks_03/coast_rocks_03_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coast_rocks_03/coast_rocks_03.gltf",
+                       "size_bytes":  2811,
+                       "sha256":  "50a6df79bc54a54019b818d2a3d831da40dad09519658259236e0ea1b191d8e5",
+                       "dependencies":  [
+                                            "textures/coast_rocks_03_nor_gl_1k.jpg",
+                                            "textures/coast_rocks_03_diff_1k.jpg",
+                                            "textures/coast_rocks_03_arm_1k.jpg",
+                                            "coast_rocks_03.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_coast_rocks_05",
+                       "category":  "nature_rock",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coast_rocks_05/coast_rocks_05_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coast_rocks_05/coast_rocks_05.gltf",
+                       "size_bytes":  2821,
+                       "sha256":  "4b5e97d42b4d9e1999ee5961922adc6b5d81f4aad34219915def7975bb2a8eb7",
+                       "dependencies":  [
+                                            "textures/coast_rocks_05_arm_1k.jpg",
+                                            "coast_rocks_05.bin",
+                                            "textures/coast_rocks_05_nor_gl_1k.jpg",
+                                            "textures/coast_rocks_05_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_coastal_cliff_01",
+                       "category":  "nature_rock",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coastal_cliff_01/coastal_cliff_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coastal_cliff_01/coastal_cliff_01.gltf",
+                       "size_bytes":  2825,
+                       "sha256":  "2e6bb1f77965b314208b309ac89b94b8148c6a08ee6c9808cd71455e5475602d",
+                       "dependencies":  [
+                                            "textures/coastal_cliff_01_diff_1k.jpg",
+                                            "coastal_cliff_01.bin",
+                                            "textures/coastal_cliff_01_arm_1k.jpg",
+                                            "textures/coastal_cliff_01_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_coastal_cliff_02",
+                       "category":  "nature_rock",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coastal_cliff_02/coastal_cliff_02_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coastal_cliff_02/coastal_cliff_02.gltf",
+                       "size_bytes":  3220,
+                       "sha256":  "022e2df3da198ad294be18d322f09881bc0ad90b108d88ff638fa4a3fafb033f",
+                       "dependencies":  [
+                                            "coastal_cliff_02.bin",
+                                            "textures/coastal_cliff_02_arm_1k.jpg",
+                                            "textures/coastal_cliff_02_nor_gl_1k.jpg",
+                                            "textures/coastal_cliff_02_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_coast_land_rocks_02",
+                       "category":  "nature_rock",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coast_land_rocks_02/coast_land_rocks_02_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coast_land_rocks_02/coast_land_rocks_02.gltf",
+                       "size_bytes":  2851,
+                       "sha256":  "f99e5073bf2df714da68e09d80d8546ded2aad0b73f50df8d48e732d4a452774",
+                       "dependencies":  [
+                                            "textures/coast_land_rocks_02_arm_1k.jpg",
+                                            "textures/coast_land_rocks_02_diff_1k.jpg",
+                                            "coast_land_rocks_02.bin",
+                                            "textures/coast_land_rocks_02_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_anthurium_botany_01",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/anthurium_botany_01/anthurium_botany_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/anthurium_botany_01/anthurium_botany_01.gltf",
+                       "size_bytes":  10675,
+                       "sha256":  "6b3f6b8eda6cc0edfefd6a58f6758ef6538c35b2ca2a76189383f23b246dd8c6",
+                       "dependencies":  [
+                                            "textures/anthurium_botany_01_nor_gl_1k.jpg",
+                                            "textures/anthurium_botany_01_arm_1k.jpg",
+                                            "anthurium_botany_01.bin",
+                                            "textures/anthurium_botany_01_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_calathea_orbifolia_01",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/calathea_orbifolia_01/calathea_orbifolia_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/calathea_orbifolia_01/calathea_orbifolia_01.gltf",
+                       "size_bytes":  9309,
+                       "sha256":  "399130c01bfff6b493f885652112c3c841c3814b024a3d3c87773e0c5ab4f156",
+                       "dependencies":  [
+                                            "textures/calathea_orbifolia_01_arm_1k.jpg",
+                                            "textures/calathea_orbifolia_01_diff_1k.jpg",
+                                            "calathea_orbifolia_01.bin",
+                                            "textures/calathea_orbifolia_01_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_celandine_01",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/celandine_01/celandine_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/celandine_01/celandine_01.gltf",
+                       "size_bytes":  8770,
+                       "sha256":  "ae54536f79b426e69c33449b75a89b86fb127f91342445c26cc4142c5f4220d5",
+                       "dependencies":  [
+                                            "textures/celandine_01_nor_gl_1k.jpg",
+                                            "textures/celandine_01_diff_1k.jpg",
+                                            "textures/celandine_01_arm_1k.jpg",
+                                            "celandine_01.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_dandelion_01",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dandelion_01/dandelion_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/dandelion_01/dandelion_01.gltf",
+                       "size_bytes":  8915,
+                       "sha256":  "68f804fe29f641f37b03c470cf9065d34aacd1b4f580ed6f35385626c2bb42b7",
+                       "dependencies":  [
+                                            "dandelion_01.bin",
+                                            "textures/dandelion_01_nor_gl_1k.jpg",
+                                            "textures/dandelion_01_diff_1k.jpg",
+                                            "textures/dandelion_01_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_crystalline_iceplant",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/crystalline_iceplant/crystalline_iceplant_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/crystalline_iceplant/crystalline_iceplant.gltf",
+                       "size_bytes":  13607,
+                       "sha256":  "46983341146dfacc96116e7468562b9e3b0a5be15d15940a98d9bab045c39910",
+                       "dependencies":  [
+                                            "textures/crystalline_iceplant_nor_gl_1k.jpg",
+                                            "textures/crystalline_iceplant_arm_1k.jpg",
+                                            "textures/crystalline_iceplant_diff_1k.jpg",
+                                            "crystalline_iceplant.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_dead_tree_trunk",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dead_tree_trunk/dead_tree_trunk_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/dead_tree_trunk/dead_tree_trunk.gltf",
+                       "size_bytes":  2812,
+                       "sha256":  "8baaf1ff66ba1f79acdceed0dc3797a882990a3abb10b18abe56762f34c26e39",
+                       "dependencies":  [
+                                            "textures/dead_tree_trunk_arm_1k.jpg",
+                                            "textures/dead_tree_trunk_nor_gl_1k.jpg",
+                                            "textures/dead_tree_trunk_diff_1k.jpg",
+                                            "dead_tree_trunk.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_dead_quiver_trunk",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dead_quiver_trunk/dead_quiver_trunk_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/dead_quiver_trunk/dead_quiver_trunk.gltf",
+                       "size_bytes":  2833,
+                       "sha256":  "c130bce552d608057143e7f131f36e9c4e06a9b780947c85d4e5eb1cacfedbaf",
+                       "dependencies":  [
+                                            "dead_quiver_trunk.bin",
+                                            "textures/dead_quiver_trunk_arm_1k.jpg",
+                                            "textures/dead_quiver_trunk_nor_gl_1k.jpg",
+                                            "textures/dead_quiver_trunk_diff_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_dead_quiver_branch_01",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dead_quiver_branch_01/dead_quiver_branch_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/dead_quiver_branch_01/dead_quiver_branch_01.gltf",
+                       "size_bytes":  2866,
+                       "sha256":  "120a9bae2f367b414852fce40d28935db0559e66634827d2e7dc045764fd4b47",
+                       "dependencies":  [
+                                            "textures/dead_quiver_branch_01_nor_gl_1k.jpg",
+                                            "textures/dead_quiver_branch_01_diff_1k.jpg",
+                                            "dead_quiver_branch_01.bin",
+                                            "textures/dead_quiver_branch_01_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_bark_debris_01",
+                       "category":  "vegetation",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/bark_debris_01/bark_debris_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/bark_debris_01/bark_debris_01.gltf",
+                       "size_bytes":  7646,
+                       "sha256":  "478d222823c79a48c3eb58c2bbb91c81073dd28ce5f307b0d5a1467bd2e4e28b",
+                       "dependencies":  [
+                                            "textures/bark_debris_01_arm_1k.jpg",
+                                            "bark_debris_01.bin",
+                                            "textures/bark_debris_01_diff_1k.jpg",
+                                            "textures/bark_debris_01_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_Barrel_01",
+                       "category":  "industrial_prop",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Barrel_01/Barrel_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Barrel_01/Barrel_01.gltf",
+                       "size_bytes":  2711,
+                       "sha256":  "e084945dedd6a3379c6f3e97842cac89df7169797707e123a5e5b42c135d6888",
+                       "dependencies":  [
+                                            "Barrel_01.bin",
+                                            "textures/Barrel_01_explosive_diff_1k.jpg",
+                                            "textures/Barrel_01_explosive_nor_gl_1k.jpg",
+                                            "textures/Barrel_01_explosive_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_Barrel_02",
+                       "category":  "industrial_prop",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Barrel_02/Barrel_02_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Barrel_02/Barrel_02.gltf",
+                       "size_bytes":  2639,
+                       "sha256":  "82204368af4d7211c440e7ebcd30979f48ba349d4439f3bf0212f86d4ba5d9d8",
+                       "dependencies":  [
+                                            "textures/Barrel_02_arm_1k.jpg",
+                                            "Barrel_02.bin",
+                                            "textures/Barrel_02_diff_1k.jpg",
+                                            "textures/Barrel_02_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_barrel_03",
+                       "category":  "industrial_prop",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/barrel_03/barrel_03_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/barrel_03/barrel_03.gltf",
+                       "size_bytes":  2638,
+                       "sha256":  "80e2faf48b7423bb522b573e459d99c5656a16763285ec8268e957fc7d41f9b8",
+                       "dependencies":  [
+                                            "textures/barrel_03_diff_1k.jpg",
+                                            "barrel_03.bin",
+                                            "textures/barrel_03_nor_gl_1k.jpg",
+                                            "textures/barrel_03_arm_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_WetFloorSign_01",
+                       "category":  "urban_prop",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/WetFloorSign_01/WetFloorSign_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/WetFloorSign_01/WetFloorSign_01.gltf",
+                       "size_bytes":  2688,
+                       "sha256":  "ba5b10d2de7bb60b77dc3e44a96446181a078e35597947a490a4b6de906059e4",
+                       "dependencies":  [
+                                            "textures/WetFloorSign_01_arm_1k.jpg",
+                                            "textures/WetFloorSign_01_nor_gl_1k.jpg",
+                                            "textures/WetFloorSign_01_diff_1k.jpg",
+                                            "WetFloorSign_01.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_Drill_01",
+                       "category":  "industrial_prop",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Drill_01/Drill_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/Drill_01/Drill_01.gltf",
+                       "size_bytes":  2637,
+                       "sha256":  "b162c83a8e35c869aef4f50e2cd80a750be248389e829f6cf9ced73ba094b9db",
+                       "dependencies":  [
+                                            "textures/Drill_01_diff_1k.jpg",
+                                            "textures/Drill_01_arm_1k.jpg",
+                                            "textures/Drill_01_nor_gl_1k.jpg",
+                                            "Drill_01.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_ammo_box",
+                       "category":  "industrial_prop",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/ammo_box/ammo_box_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/ammo_box/ammo_box.gltf",
+                       "size_bytes":  8802,
+                       "sha256":  "05dd0a1f2a09d170c1274e7d28d001177920d5c325de6c7460f10d4f314b5638",
+                       "dependencies":  [
+                                            "textures/ammo_box_nor_gl_1k.jpg",
+                                            "textures/ammo_box_diff_1k.jpg",
+                                            "textures/ammo_box_arm_1k.jpg",
+                                            "ammo_box.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_adjustable_wrench",
+                       "category":  "industrial_prop",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/adjustable_wrench/adjustable_wrench_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/adjustable_wrench/adjustable_wrench.gltf",
+                       "size_bytes":  5659,
+                       "sha256":  "1fc7df249bd4aa5f8cad48eb0b23381bad305b17a3095d06758d76ac1605fea1",
+                       "dependencies":  [
+                                            "textures/adjustable_wrench_nor_gl_1k.jpg",
+                                            "textures/adjustable_wrench_diff_1k.jpg",
+                                            "textures/adjustable_wrench_arm_1k.jpg",
+                                            "adjustable_wrench.bin"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_model_antique_katana_01",
+                       "category":  "accessory",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal); free commercial/non-commercial use without attribution required.",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/antique_katana_01/antique_katana_01_1k.gltf",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_models/antique_katana_01/antique_katana_01.gltf",
+                       "size_bytes":  2718,
+                       "sha256":  "e54b4d289b86c8f61b13bd5ea64da0d8ef9a5f6a8225726ea0777832a49ef881",
+                       "dependencies":  [
+                                            "antique_katana_01.bin",
+                                            "textures/antique_katana_01_diff_1k.jpg",
+                                            "textures/antique_katana_01_arm_1k.jpg",
+                                            "textures/antique_katana_01_nor_gl_1k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_wood_planks",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_planks/wood_planks_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/wood_planks/wood_planks_Diffuse_2k.jpg",
+                       "size_bytes":  2387732,
+                       "sha256":  "caa1e71809521050fe0753ee7c17aa2faf32055fe53aff013415bc459dd23ea7",
+                       "dependencies":  [
+                                            "wood_planks_nor_gl_2k.jpg",
+                                            "wood_planks_arm_2k.jpg",
+                                            "wood_planks_Rough_2k.jpg",
+                                            "wood_planks_AO_2k.jpg",
+                                            "wood_planks_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_wood_floor",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_floor/wood_floor_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/wood_floor/wood_floor_Diffuse_2k.jpg",
+                       "size_bytes":  2983667,
+                       "sha256":  "7c3ff1164c8dd0758ef2c048e9a266d28174120de01052ec40e6ca486177345c",
+                       "dependencies":  [
+                                            "wood_floor_nor_gl_2k.jpg",
+                                            "wood_floor_arm_2k.jpg",
+                                            "wood_floor_Rough_2k.jpg",
+                                            "wood_floor_AO_2k.jpg",
+                                            "wood_floor_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_marble_01",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_01/marble_01_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/marble_01/marble_01_Diffuse_2k.jpg",
+                       "size_bytes":  1269188,
+                       "sha256":  "d403786171716f86718bdd67eba923d4fb6125c0636bacef0e6a21dd5d623a48",
+                       "dependencies":  [
+                                            "marble_01_nor_gl_2k.jpg",
+                                            "marble_01_arm_2k.jpg",
+                                            "marble_01_Rough_2k.jpg",
+                                            "marble_01_AO_2k.jpg",
+                                            "marble_01_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_concrete_floor_02",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_floor_02/concrete_floor_02_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/concrete_floor_02/concrete_floor_02_Diffuse_2k.jpg",
+                       "size_bytes":  3310792,
+                       "sha256":  "b08a20dcb306d08ee7f4a05ec216b19b7fd37e95745998ec5f81ecedaac1f0e9",
+                       "dependencies":  [
+                                            "concrete_floor_02_nor_gl_2k.jpg",
+                                            "concrete_floor_02_arm_2k.jpg",
+                                            "concrete_floor_02_Rough_2k.jpg",
+                                            "concrete_floor_02_AO_2k.jpg",
+                                            "concrete_floor_02_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_cobblestone_floor_05",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_05/cobblestone_floor_05_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/cobblestone_floor_05/cobblestone_floor_05_Diffuse_2k.jpg",
+                       "size_bytes":  1902487,
+                       "sha256":  "1cad4662445b6c3699c96c0e4e61efd1f287b441b44ca7047989ae57b281f4d1",
+                       "dependencies":  [
+                                            "cobblestone_floor_05_nor_gl_2k.jpg",
+                                            "cobblestone_floor_05_arm_2k.jpg",
+                                            "cobblestone_floor_05_Rough_2k.jpg",
+                                            "cobblestone_floor_05_AO_2k.jpg",
+                                            "cobblestone_floor_05_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_red_brick",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_brick/red_brick_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/red_brick/red_brick_Diffuse_2k.jpg",
+                       "size_bytes":  3169072,
+                       "sha256":  "a1ae5ba7e63026971ceaf68ebbcf8982d9c2dadde1c99996c49b8ac1160af995",
+                       "dependencies":  [
+                                            "red_brick_nor_gl_2k.jpg",
+                                            "red_brick_arm_2k.jpg",
+                                            "red_brick_Rough_2k.jpg",
+                                            "red_brick_AO_2k.jpg",
+                                            "red_brick_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_plastered_wall",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/plastered_wall/plastered_wall_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/plastered_wall/plastered_wall_Diffuse_2k.jpg",
+                       "size_bytes":  2434531,
+                       "sha256":  "c9f3235d6b28b249dd3c7e6346483f1f6ae11e62b4a81d0397936ff756dfcb1f",
+                       "dependencies":  [
+                                            "plastered_wall_nor_gl_2k.jpg",
+                                            "plastered_wall_arm_2k.jpg",
+                                            "plastered_wall_Rough_2k.jpg",
+                                            "plastered_wall_AO_2k.jpg",
+                                            "plastered_wall_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_corrugated_iron",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/corrugated_iron/corrugated_iron_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/corrugated_iron/corrugated_iron_Diffuse_2k.jpg",
+                       "size_bytes":  2605861,
+                       "sha256":  "d904c2f294c0c8f0f198e115517fcdd6fc3a314d28c10e69881eac2890f028df",
+                       "dependencies":  [
+                                            "corrugated_iron_nor_gl_2k.jpg",
+                                            "corrugated_iron_arm_2k.jpg",
+                                            "corrugated_iron_Rough_2k.jpg",
+                                            "corrugated_iron_AO_2k.jpg",
+                                            "corrugated_iron_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_rusty_metal_02",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/rusty_metal_02/rusty_metal_02_Diffuse_2k.jpg",
+                       "size_bytes":  1952454,
+                       "sha256":  "4c887dd400ed8a5964377c65e20654262307d6888443eae85feb80cc6e72287a",
+                       "dependencies":  [
+                                            "rusty_metal_02_nor_gl_2k.jpg",
+                                            "rusty_metal_02_arm_2k.jpg",
+                                            "rusty_metal_02_Rough_2k.jpg",
+                                            "rusty_metal_02_AO_2k.jpg",
+                                            "rusty_metal_02_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_metal_plate",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/metal_plate/metal_plate_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/metal_plate/metal_plate_Diffuse_2k.jpg",
+                       "size_bytes":  2670774,
+                       "sha256":  "864c9a653acd1f5034c9bbe7f955b18cc9687a81bbdfa805e7a2319939676910",
+                       "dependencies":  [
+                                            "metal_plate_nor_gl_2k.jpg",
+                                            "metal_plate_arm_2k.jpg",
+                                            "metal_plate_Rough_2k.jpg",
+                                            "metal_plate_AO_2k.jpg",
+                                            "metal_plate_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_ceramic_roof_01",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ceramic_roof_01/ceramic_roof_01_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/ceramic_roof_01/ceramic_roof_01_Diffuse_2k.jpg",
+                       "size_bytes":  1718697,
+                       "sha256":  "c379cae4c7443b5d0b47a351e8b8ede8bf70ed986b7fbad8ac92ef3717605609",
+                       "dependencies":  [
+                                            "ceramic_roof_01_nor_gl_2k.jpg",
+                                            "ceramic_roof_01_arm_2k.jpg",
+                                            "ceramic_roof_01_Rough_2k.jpg",
+                                            "ceramic_roof_01_AO_2k.jpg",
+                                            "ceramic_roof_01_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_leather_red_02",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leather_red_02/leather_red_02_nor_gl_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/leather_red_02/leather_red_02_nor_gl_2k.jpg",
+                       "size_bytes":  4324549,
+                       "sha256":  "be8e0525fe6cc7d0215d4fc81f2761a2f8485f85baad3bcd4b9bcdeb843ea925",
+                       "dependencies":  [
+                                            "leather_red_02_arm_2k.jpg",
+                                            "leather_red_02_Rough_2k.jpg",
+                                            "leather_red_02_AO_2k.jpg",
+                                            "leather_red_02_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_fabric_pattern_07",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/fabric_pattern_07/fabric_pattern_07_nor_gl_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/fabric_pattern_07/fabric_pattern_07_nor_gl_2k.jpg",
+                       "size_bytes":  2572375,
+                       "sha256":  "84f15ee5f6b63e7e224051a22426c751cc1fe15a794efd001ebfdb5f84828602",
+                       "dependencies":  [
+                                            "fabric_pattern_07_arm_2k.jpg",
+                                            "fabric_pattern_07_Rough_2k.jpg",
+                                            "fabric_pattern_07_AO_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_asphalt_02",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/asphalt_02/asphalt_02_Diffuse_2k.jpg",
+                       "size_bytes":  3075676,
+                       "sha256":  "28f5ba8690553f192c0e5e1a5ff40f34765b4b93f4cc7059b1a3e9c795b6c28c",
+                       "dependencies":  [
+                                            "asphalt_02_nor_gl_2k.jpg",
+                                            "asphalt_02_arm_2k.jpg",
+                                            "asphalt_02_Rough_2k.jpg",
+                                            "asphalt_02_AO_2k.jpg",
+                                            "asphalt_02_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_snow_02",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/snow_02/snow_02_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/snow_02/snow_02_Diffuse_2k.jpg",
+                       "size_bytes":  1314409,
+                       "sha256":  "d185c2853c7e674161789db4eed1c5708d85e4f6e3dcb5698209568adf02aa98",
+                       "dependencies":  [
+                                            "snow_02_nor_gl_2k.jpg",
+                                            "snow_02_arm_2k.jpg",
+                                            "snow_02_Rough_2k.jpg",
+                                            "snow_02_AO_2k.jpg",
+                                            "snow_02_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_sand_01",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sand_01/sand_01_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/sand_01/sand_01_Diffuse_2k.jpg",
+                       "size_bytes":  1984816,
+                       "sha256":  "f311767ab68e132cb9de4160493a71ff17ec765c699d411facd5154d9a9a9c18",
+                       "dependencies":  [
+                                            "sand_01_nor_gl_2k.jpg",
+                                            "sand_01_arm_2k.jpg",
+                                            "sand_01_Rough_2k.jpg",
+                                            "sand_01_AO_2k.jpg",
+                                            "sand_01_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_coast_sand_rocks_02",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/coast_sand_rocks_02/coast_sand_rocks_02_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/coast_sand_rocks_02/coast_sand_rocks_02_Diffuse_2k.jpg",
+                       "size_bytes":  2905160,
+                       "sha256":  "98a8850f24cba18e4c99e46c56f5675f910809ee7f75df3e8587ec9e27088ed6",
+                       "dependencies":  [
+                                            "coast_sand_rocks_02_nor_gl_2k.jpg",
+                                            "coast_sand_rocks_02_arm_2k.jpg",
+                                            "coast_sand_rocks_02_Rough_2k.jpg",
+                                            "coast_sand_rocks_02_AO_2k.jpg",
+                                            "coast_sand_rocks_02_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_forest_ground_04",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_ground_04/forest_ground_04_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/forest_ground_04/forest_ground_04_Diffuse_2k.jpg",
+                       "size_bytes":  4529321,
+                       "sha256":  "24b8aaf4c8547305d80b0e029ec365219ab1b90748d4ca5651bdc9e75bfde5e6",
+                       "dependencies":  [
+                                            "forest_ground_04_nor_gl_2k.jpg",
+                                            "forest_ground_04_arm_2k.jpg",
+                                            "forest_ground_04_Rough_2k.jpg",
+                                            "forest_ground_04_AO_2k.jpg",
+                                            "forest_ground_04_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_bark_brown_02",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/bark_brown_02/bark_brown_02_Diffuse_2k.jpg",
+                       "size_bytes":  2356592,
+                       "sha256":  "285051e34826ace29f4ab438ad35cc1201b2aae0a6157a5f3c0bf6667bbc539e",
+                       "dependencies":  [
+                                            "bark_brown_02_nor_gl_2k.jpg",
+                                            "bark_brown_02_arm_2k.jpg",
+                                            "bark_brown_02_Rough_2k.jpg",
+                                            "bark_brown_02_AO_2k.jpg",
+                                            "bark_brown_02_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_rock_wall_02",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_wall_02/rock_wall_02_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/rock_wall_02/rock_wall_02_Diffuse_2k.jpg",
+                       "size_bytes":  1209071,
+                       "sha256":  "55aa5fd7f309501aeb343a9bbdff09a2643b9c012521452878e76ddc6dffe8ef",
+                       "dependencies":  [
+                                            "rock_wall_02_nor_gl_2k.jpg",
+                                            "rock_wall_02_arm_2k.jpg",
+                                            "rock_wall_02_Rough_2k.jpg",
+                                            "rock_wall_02_AO_2k.jpg",
+                                            "rock_wall_02_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_medieval_blocks_05",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_05/medieval_blocks_05_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/medieval_blocks_05/medieval_blocks_05_Diffuse_2k.jpg",
+                       "size_bytes":  2461352,
+                       "sha256":  "50e63a7fbf6fe0440a7707ea32b7c34528c235906a8e20060027bc24fb94d965",
+                       "dependencies":  [
+                                            "medieval_blocks_05_nor_gl_2k.jpg",
+                                            "medieval_blocks_05_arm_2k.jpg",
+                                            "medieval_blocks_05_Rough_2k.jpg",
+                                            "medieval_blocks_05_AO_2k.jpg",
+                                            "medieval_blocks_05_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_pbr_painted_plaster_wall",
+                       "category":  "pbr_texture_set",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/painted_plaster_wall/painted_plaster_wall_diff_2k.jpg",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_textures/painted_plaster_wall/painted_plaster_wall_Diffuse_2k.jpg",
+                       "size_bytes":  3132937,
+                       "sha256":  "6fd812ed8dd5be1873c29aeef38ce9bf1fb30a22c6d4b3a12db725e98c26a1be",
+                       "dependencies":  [
+                                            "painted_plaster_wall_nor_gl_2k.jpg",
+                                            "painted_plaster_wall_arm_2k.jpg",
+                                            "painted_plaster_wall_Rough_2k.jpg",
+                                            "painted_plaster_wall_AO_2k.jpg",
+                                            "painted_plaster_wall_Displacement_2k.jpg"
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_studio_small_09",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/studio_small_09_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr",
+                       "size_bytes":  6312947,
+                       "sha256":  "36724313c0fc66dab126ff90f081b85a0b1ef47be65eda1417bd20b033f0573f",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_brown_photostudio_02",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/brown_photostudio_02_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/brown_photostudio_02_2k.hdr",
+                       "size_bytes":  6492863,
+                       "sha256":  "153ca0cb899575c00f5b23065958d250a0f73e8789c8cf5957ccea313baf2bb6",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_modern_buildings_2",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/modern_buildings_2_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/modern_buildings_2_2k.hdr",
+                       "size_bytes":  6511587,
+                       "sha256":  "c2b47a5512dea864210a5a24bf1ee54e3bceb5ce89c69fcfd73a70d7ad6eb01d",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_kloofendal_48d_partly_cloudy_puresky",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+                       "size_bytes":  5451493,
+                       "sha256":  "5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_venice_sunset",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/venice_sunset_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/venice_sunset_2k.hdr",
+                       "size_bytes":  5723224,
+                       "sha256":  "cbfac020ee17ab36016ccc7fbe9020b828587b9864af6ecda0a93089914889a6",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_shanghai_bund",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/shanghai_bund_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/shanghai_bund_2k.hdr",
+                       "size_bytes":  6467753,
+                       "sha256":  "ed4be21489e86a915bc872072e7e6d83c163a2d2fbb1c260979f7b9224a3322b",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_industrial_workshop_foundry",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/industrial_workshop_foundry_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/industrial_workshop_foundry_2k.hdr",
+                       "size_bytes":  6636267,
+                       "sha256":  "e202851c21d46df24526d7641da4bea3db94cb2bf9b6cf09dcba4f80ea8e3c58",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_spruit_sunrise",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/spruit_sunrise_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/spruit_sunrise_2k.hdr",
+                       "size_bytes":  5934209,
+                       "sha256":  "be35af1e825dc7506df48bf86568f9c05f8a8552cf57edf36beb16e54534ec57",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_snowy_park_01",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/snowy_park_01_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/snowy_park_01_2k.hdr",
+                       "size_bytes":  4998322,
+                       "sha256":  "b390ca5fedcf1cb5e90eab7159605e061383c247a40331c8b880357c917fddb5",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_mud_road_puresky",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/mud_road_puresky_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/mud_road_puresky_2k.hdr",
+                       "size_bytes":  4302862,
+                       "sha256":  "d1e642ea61c8466533db6ec143994c31369cb78c9dd1a23cb2bb3098319aeb7a",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_kiara_1_dawn",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kiara_1_dawn_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/kiara_1_dawn_2k.hdr",
+                       "size_bytes":  6149550,
+                       "sha256":  "7261c613b35a9b760ed5c7846ec8182532b90d89f6a8385c42bb743883159a66",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "ph_hdri_rogland_clear_night",
+                       "category":  "hdri_environment",
+                       "style_class":  "photorealistic",
+                       "source":  "Poly Haven",
+                       "author":  "Poly Haven Contributors",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Public domain (CC0 1.0 Universal).",
+                       "source_url":  "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/rogland_clear_night_2k.hdr",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/rogland_clear_night_2k.hdr",
+                       "size_bytes":  6838156,
+                       "sha256":  "6f4f09d4385c5774a0d093882b053d97eb63fa331b3878c8e66707426eb031b9",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_ToyCar",
+                       "category":  "vehicle",
+                       "style_class":  "photorealistic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Eric Chadwick / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/ToyCar/glTF-Binary/ToyCar.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/ToyCar.glb",
+                       "size_bytes":  5422412,
+                       "sha256":  "01a60862de55cd4b9f3acfab0b0def86451800f9c42467fcd61052c16cb9838c",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_CesiumMilkTruck",
+                       "category":  "vehicle",
+                       "style_class":  "stylized",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Cesium / Analytical Graphics",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/CesiumMilkTruck.glb",
+                       "size_bytes":  369980,
+                       "sha256":  "09371b34608116de5842d23abe260bf11acf3e1554daf334a647eb566eee5c49",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_CesiumMan",
+                       "category":  "character_rigged_realistic",
+                       "style_class":  "photorealistic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Cesium / Analytical Graphics",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/CesiumMan.glb",
+                       "size_bytes":  438044,
+                       "sha256":  "b7001eaeea8254bd44773bcd247e78696d94169388fbb2a1800fc69434e777d9",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_RiggedFigure",
+                       "category":  "character_rigged_realistic",
+                       "style_class":  "technical",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Khronos Group",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/RiggedFigure/glTF-Binary/RiggedFigure.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/RiggedFigure.glb",
+                       "size_bytes":  50116,
+                       "sha256":  "d6be85417d3e256861ee733eea6916093a7af7c79c16366181fd8abcaeb38cf5",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_BrainStem",
+                       "category":  "character_rigged_stylized",
+                       "style_class":  "stylized",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Keith Hunter / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BrainStem/glTF-Binary/BrainStem.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/BrainStem.glb",
+                       "size_bytes":  3194848,
+                       "sha256":  "ddda3a53b5c9771f992463034a430340ba2bac571e5869c723f7cba4976e9174",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_Fox",
+                       "category":  "character_rigged_stylized",
+                       "style_class":  "stylized",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "PixelMannen / Tom Mignone",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/Fox.glb",
+                       "size_bytes":  162852,
+                       "sha256":  "d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_DamagedHelmet",
+                       "category":  "character_accessory",
+                       "style_class":  "photorealistic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "theblueturtle_ / Khronos",
+                       "license":  "CC-BY-NC-4.0-Sample",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/DamagedHelmet/glTF-Binary/DamagedHelmet.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/DamagedHelmet.glb",
+                       "size_bytes":  3773916,
+                       "sha256":  "a1e3b04de97b11de564ce6e53b95f02954a297f0008183ac63a4f5974f6b32d8",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_AntiqueCamera",
+                       "category":  "prop_hero",
+                       "style_class":  "photorealistic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Microsoft / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AntiqueCamera/glTF-Binary/AntiqueCamera.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/AntiqueCamera.glb",
+                       "size_bytes":  17540348,
+                       "sha256":  "ae89695479ad997f09ebea8060a5ad01312ad8fe7ffb92f73b4e895109feecd2",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_DragonAttenuation",
+                       "category":  "transparency_refraction",
+                       "style_class":  "diagnostic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Stanford / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/DragonAttenuation/glTF-Binary/DragonAttenuation.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/DragonAttenuation.glb",
+                       "size_bytes":  6401616,
+                       "sha256":  "ec97df715d4207c0e39b60c329db43032872794df60e1279b7652314cf0a999e",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_GlassHurricaneCandleHolder",
+                       "category":  "transparency_refraction",
+                       "style_class":  "photorealistic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Wayfair / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/GlassHurricaneCandleHolder/glTF-Binary/GlassHurricaneCandleHolder.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/GlassHurricaneCandleHolder.glb",
+                       "size_bytes":  2705400,
+                       "sha256":  "add23791ee6f5f550b94a21232a323720c92c20d280f4f7d19cf954234f0b7b8",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_MosquitoInAmber",
+                       "category":  "transparency_refraction",
+                       "style_class":  "diagnostic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Sketchfab / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/MosquitoInAmber/glTF-Binary/MosquitoInAmber.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/MosquitoInAmber.glb",
+                       "size_bytes":  24229904,
+                       "sha256":  "1c0b49000650e8a8c00d69bc8d64e46d33527871a47d74e4f2278887325cc35f",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_IridescenceLamp",
+                       "category":  "furniture",
+                       "style_class":  "diagnostic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Wayfair / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/IridescenceLamp/glTF-Binary/IridescenceLamp.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/IridescenceLamp.glb",
+                       "size_bytes":  4083912,
+                       "sha256":  "17cfdc79ec9e38fadb28db159734c5f9592ca423977b546e5057e350ba29ff13",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_SheenChair",
+                       "category":  "furniture",
+                       "style_class":  "photorealistic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Wayfair / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/SheenChair/glTF-Binary/SheenChair.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/SheenChair.glb",
+                       "size_bytes":  4125648,
+                       "sha256":  "f0af2a2b102d28d540236306ae19f8fb36842df76bd38cf76f063f9bd2853399",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_AnisotropyBarnLamp",
+                       "category":  "diagnostic_brdf",
+                       "style_class":  "diagnostic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Wayfair / Khronos",
+                       "license":  "CC-BY-4.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnisotropyBarnLamp/glTF-Binary/AnisotropyBarnLamp.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/AnisotropyBarnLamp.glb",
+                       "size_bytes":  7833440,
+                       "sha256":  "0e728826c30bd6f3a18a0911db9f5f9ddc2dafa8e20bf9c3312c9625d1e32a24",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_ClearCoatTest",
+                       "category":  "diagnostic_brdf",
+                       "style_class":  "diagnostic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Khronos Group",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/ClearCoatTest/glTF-Binary/ClearCoatTest.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/ClearCoatTest.glb",
+                       "size_bytes":  258048,
+                       "sha256":  "c3a1cbe318cd043b937130af4eb83ec2ea0b03613387b1b7d769dfab4ac15948",
+                       "dependencies":  [
+
+                                        ]
+                   },
+                   {
+                       "id":  "khronos_WaterBottle",
+                       "category":  "diagnostic_brdf",
+                       "style_class":  "photorealistic",
+                       "source":  "Khronos glTF-Sample-Assets",
+                       "author":  "Microsoft / Khronos",
+                       "license":  "CC0-1.0",
+                       "redistribution":  "Official Khronos glTF 2.0 sample repository; retain license attribution per asset.",
+                       "source_url":  "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/WaterBottle/glTF-Binary/WaterBottle.glb",
+                       "local_path":  "Saved/ContentPacks/mandato32_cc0/khronos_gltf/WaterBottle.glb",
+                       "size_bytes":  8966700,
+                       "sha256":  "b337e526fd6a162013c2984aeec163f5fbb4f717252724dfc3f3458bd51df94b",
+                       "dependencies":  [
+
+                                        ]
+                   }
+               ]
+}

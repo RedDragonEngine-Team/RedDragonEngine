@@ -7,8 +7,9 @@
 /projects/
 /Projects/
 
-# Engine Derived Data Cache, local backups & logs
+# Engine Derived Data Cache, local content packs, backups & logs
 **/Saved/DDC/
+**/Saved/ContentPacks/
 **/Saved/backups/
 /screenshots/
 *.log
