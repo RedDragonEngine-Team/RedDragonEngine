@@ -1,0 +1,46 @@
+{
+  "catalog_quality_audit": {
+    "dependency_cycles": 0,
+    "distinct_categories": 14,
+    "distinct_content_types": 23,
+    "family_counts": {
+      "anime_material_preset": 72,
+      "atmosphere_weather": 56,
+      "character_material": 48,
+      "color_grading_lut3d": 40,
+      "decal_preset": 72,
+      "lighting_scene_template": 36,
+      "material": 87,
+      "material_function": 44,
+      "material_graph": 72,
+      "pbr_material_ultra": 100,
+      "pbr_texture_set": 60,
+      "post_process_profile": 18,
+      "procedural_hdri": 36,
+      "procedural_surface": 50,
+      "skill": 30,
+      "texture": 261,
+      "vegetation_biome": 44,
+      "vfx": 192,
+      "vfx_material": 40,
+      "vfx_module": 24,
+      "vfx_ultra": 96,
+      "water_preset": 54,
+      "weather_front_preset": 32
+    },
+    "missing_license_or_provenance": 0,
+    "total_assets": 1564,
+    "unique_descriptions": 1564
+  },
+  "thumbnail_contact_sheet_audit": {
+    "contact_sheet_dimensions": [
+      720,
+      3480
+    ],
+    "contact_sheet_path": "docs/benchmarks/mandato31\\dragonvault_1564_contact_sheet.png",
+    "min_luma_stddev": 26.0490665435791,
+    "non_empty_count": 1564,
+    "total_thumbnails": 1564,
+    "unique_visual_signatures": 1564
+  }
+}
