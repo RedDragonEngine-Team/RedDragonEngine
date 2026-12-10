@@ -782,9 +782,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "egui",
+ "engine_assets",
  "engine_core",
  "engine_gameplay",
  "engine_render",
+ "engine_world",
  "glam",
  "image",
  "serde",
