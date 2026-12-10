@@ -41,12 +41,12 @@ public static class CaptureWindowPlacement {
 }
 '@
 }
-function Set-CaptureWindowPlacement($Process,[switch]$Minimize,[switch]$PassThru) {
-    $deadline=[DateTime]::UtcNow.AddSeconds(15)
+function Set-CaptureWindowPlacement($Process,[switch]$Minimize,[switch]$PassThru,[int]$WaitSeconds=15) {
+    $deadline=[DateTime]::UtcNow.AddSeconds($WaitSeconds)
     do {
         $Process.Refresh()
         $handle=$Process.MainWindowHandle
-        if ($handle -ne [IntPtr]::Zero -or $Process.HasExited) { break }
+        if ($handle -ne [IntPtr]::Zero -or $Process.HasExited -or $WaitSeconds -eq 0) { break }
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($handle -eq [IntPtr]::Zero) { return }

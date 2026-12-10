@@ -29,7 +29,8 @@ for ($run = 1; $run -le $Repetitions; $run++) {
     }
     $startUtc = [DateTime]::UtcNow
     $process = Start-Process -FilePath $executablePath -ArgumentList $arguments -WorkingDirectory $repository -WindowStyle Hidden -PassThru
-    Set-CaptureWindowPlacement $process
+    $null = $process.Handle
+    $placement = $null
     $peakWorkingSet = 0L
     $gpuPeak = @{}
     $systemSamples = @()
@@ -41,6 +42,9 @@ for ($run = 1; $run -le $Repetitions; $run++) {
         $process.Refresh()
         if (-not $process.HasExited) {
             $peakWorkingSet = [Math]::Max($peakWorkingSet, $process.PeakWorkingSet64)
+            if ($null -eq $placement) {
+                $placement = Set-CaptureWindowPlacement $process -WaitSeconds 0 -PassThru
+            }
             if ([DateTime]::UtcNow -ge $nextGpuSample) {
                 $nextGpuSample = [DateTime]::UtcNow.AddSeconds(1)
                 $samples = Get-Counter -Counter $gpuCounters -ErrorAction SilentlyContinue
@@ -80,6 +84,7 @@ for ($run = 1; $run -le $Repetitions; $run++) {
         executable_sha256 = $binaryHash
         windows_power_scheme = $powerScheme
         system_samples = $systemSamples
+        window_placement = $placement
         device_name = $report.gpu.device_name
         driver_version_raw = $report.gpu.driver_version_raw
         present_mode = $report.present_mode
