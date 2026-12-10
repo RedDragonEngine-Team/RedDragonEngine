@@ -2057,6 +2057,9 @@ impl PersistentRtxEngine {
         let mut sun_dir_world: Option<Vec3> = None;
         let mut sun_lin_col_world: Option<[f32; 3]> = None;
         let mut sun_int_world: Option<f32> = None;
+        let mut sky_world = None;
+        let mut has_directional = false;
+        let mut has_skylight = false;
         let mut area_pos_rad = [0.0f32, 3.9, 0.0, 14.0];
         let mut area_col_int = [1.0f32, 0.94, 0.84, 0.0];
         let mut area_size_on = [1.0f32, 1.0, 0.0, 0.0];
@@ -2070,8 +2073,12 @@ impl PersistentRtxEngine {
         {
             let w = ctx.world.read();
             for ent in w.entities.values() {
-                if !ent.active { continue; }
                 let Some(ref l) = ent.light else { continue };
+                has_directional |= l.kind == LightKind::Directional;
+                has_skylight |= l.kind == LightKind::SkyLight;
+                if !ent.active {
+                    continue;
+                }
                 let ev = crate::physical_lighting::evaluate_light_component(l);
                 let lc = ev.linear_color;
                 match l.kind {
@@ -2083,6 +2090,7 @@ impl PersistentRtxEngine {
                         sun_lin_col_world = Some(lc);
                         sun_int_world = Some(ev.intensity);
                     }
+                    LightKind::SkyLight => sky_world = Some((ev.srgb_color, ev.intensity)),
                     LightKind::Rect | LightKind::Disk | LightKind::Sphere | LightKind::Tube => {
                         let (hw, hh, shape_code) = match l.kind {
                             LightKind::Rect => (l.rect_width.max(0.2) * 0.5, l.rect_height.max(0.2) * 0.5, 1.0f32),
@@ -2120,7 +2128,6 @@ impl PersistentRtxEngine {
                             spot_cone_phys = [cos_inner, cos_outer, if ev.physical_mode { 1.0 } else { 0.0 }, ev.source_radius];
                         }
                     }
-                    _ => {}
                 }
             }
         }
@@ -2148,10 +2155,14 @@ impl PersistentRtxEngine {
             srgb_to_lin(settings.sun_color[1]),
             srgb_to_lin(settings.sun_color[2]),
         ]);
-        let sun_int = sun_int_world.unwrap_or(settings.sun_intensity);
+        let sun_int = sun_int_world.unwrap_or(if has_directional { 0.0 } else { settings.sun_intensity });
+        let (sky_color, gi_intensity) = sky_world.unwrap_or((
+            settings.sky_color,
+            if has_skylight { 0.0 } else { settings.gi_intensity },
+        ));
         let mut flags = 4u32; // Shadows
-        if settings.gi_intensity > 0.001 { flags |= 32; } // IBL only when sky/environment intensity > 0 (zero artificial dark-room floor!)
-        if settings.gi_enabled && settings.gi_intensity > 0.001 { flags |= 1; }
+        if gi_intensity > 0.001 { flags |= 32; } // IBL only when sky/environment intensity > 0
+        if settings.gi_enabled && gi_intensity > 0.001 { flags |= 1; }
         if settings.ssr_enabled || settings.rt_enabled { flags |= 2; }
         if settings.contact_shadows_enabled { flags |= 8; }
         if temporal_enabled { flags |= 16; }
@@ -2169,7 +2180,12 @@ impl PersistentRtxEngine {
             prev_view_proj: prev_vp.to_cols_array_2d(),
             sun_dir_int: [sun_dir.x, sun_dir.y, sun_dir.z, sun_int],
             sun_col_rad: [sun_lin[0], sun_lin[1], sun_lin[2], 0.026],
-            sky_col_gi: [srgb_to_lin(settings.sky_color[0]), srgb_to_lin(settings.sky_color[1]), srgb_to_lin(settings.sky_color[2]), settings.gi_intensity.max(0.0)],
+            sky_col_gi: [
+                srgb_to_lin(sky_color[0]),
+                srgb_to_lin(sky_color[1]),
+                srgb_to_lin(sky_color[2]),
+                gi_intensity.max(0.0),
+            ],
             ground_col_ao: [srgb_to_lin(settings.ground_bounce_color[0]), srgb_to_lin(settings.ground_bounce_color[1]), srgb_to_lin(settings.ground_bounce_color[2]), 0.82],
             area_pos_rad,
             area_col_int,
