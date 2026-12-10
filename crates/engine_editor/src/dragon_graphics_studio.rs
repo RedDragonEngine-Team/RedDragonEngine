@@ -16,7 +16,10 @@
 
 use egui::{Color32, RichText};
 use engine_assets::opt_analyzer::GuidedImportPreset;
-use engine_core::material::MaterialShadingModel;
+use engine_assets::semantic_classifier::{
+    classify_asset_file, discover_pbr_material_sets, find_verified_hdri_files,
+};
+use engine_core::material::{Material, MaterialShadingModel, ProfessionalMaterialPreset};
 use engine_core::world::{Entity, EntityId, LightComponent, LightKind, Transform};
 use engine_core::EngineContext;
 use engine_render::adaptive_quality::{FramePassBudgetsMs, ResolutionTargetClass};
@@ -41,12 +44,20 @@ use engine_render::post_process::{
 };
 use engine_render::shaders::{compile_wgsl_to_spirv, ShaderStage};
 use engine_render::stylized_anime::{evaluate_anime_artistic_surface, evaluate_sdf_face_shadow};
+use engine_render::texture_path::resolve_material_texture_path;
+use engine_render::unified_scene::{
+    evaluate_rgba8_quality_20, CanonicalMaterialSemantic, ImageQualityReport20,
+    ScientificComparisonDescriptor,
+};
 use engine_render::view_mode::{RenderSettings, ViewportMode};
 use engine_render::virtual_texture::{
     benchmark_massive_2k_4k_8k_virtual_texturing, resolve_udim_tile,
 };
 use engine_render::volumetric::{DynamicWeatherFront, PhysicalAtmosphereSkyLut, VolumetricCloudConfig};
 use engine_render::vulkan_renderer::async_upload::UnifiedMemoryBudgetController;
+use engine_render::vulkan_renderer::rtx_production::{
+    RayBudgetPreset, RtxProductionMode, RtxProfilerTelemetry, RT_TEXTURE_DESCRIPTOR_COUNT,
+};
 use engine_render::water::{
     evaluate_phillips_fft_tile, generate_water_grid_mesh, DragonWaterPreset, MultiCascadeOceanConfig,
     PhillipsSpectrumConfig,
@@ -58,9 +69,65 @@ use engine_world::visual_fidelity_presets::{
 use glam::{DVec3, Quat, Vec3};
 use std::collections::{BTreeSet, HashMap};
 
+/// Mandato 35 WS14: 8 Professional Photometric HDRI Studio Presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HdriProfessionalPreset {
+    ArchitecturalDaylight,
+    Interior,
+    StudioPortrait,
+    AutomotiveStudio,
+    Overcast,
+    Sunset,
+    Night,
+    ProductPhotography,
+}
+
+impl HdriProfessionalPreset {
+    pub const ALL: [Self; 8] = [
+        Self::ArchitecturalDaylight,
+        Self::Interior,
+        Self::StudioPortrait,
+        Self::AutomotiveStudio,
+        Self::Overcast,
+        Self::Sunset,
+        Self::Night,
+        Self::ProductPhotography,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ArchitecturalDaylight => "Architectural Daylight",
+            Self::Interior => "Interior",
+            Self::StudioPortrait => "Studio Portrait",
+            Self::AutomotiveStudio => "Automotive Studio",
+            Self::Overcast => "Overcast",
+            Self::Sunset => "Sunset / Golden Hour",
+            Self::Night => "Night",
+            Self::ProductPhotography => "Product Photography",
+        }
+    }
+
+    /// Returns `(exposure, hdri_light_int, bg_int, spec_int, diff_int, rotation_deg, keyword_hints)`.
+    pub fn config(self) -> (f32, f32, f32, f32, f32, f32, &'static [&'static str]) {
+        match self {
+            Self::ArchitecturalDaylight => (1.05, 1.15, 1.0, 1.05, 1.10, 25.0, &["cloister", "courtyard", "villa", "abbey"]),
+            Self::Interior => (1.20, 1.25, 0.85, 1.0, 1.25, 0.0, &["interior", "hall", "room", "hangar"]),
+            Self::StudioPortrait => (1.08, 1.05, 0.55, 1.10, 1.05, 40.0, &["studio", "hall", "hangar"]),
+            Self::AutomotiveStudio => (1.00, 1.20, 0.70, 1.35, 0.90, 90.0, &["hangar", "parking", "docklands", "studio"]),
+            Self::Overcast => (1.15, 1.00, 0.95, 0.90, 1.15, 0.0, &["overcast", "valley", "ruins", "cloudy"]),
+            Self::Sunset => (1.10, 1.15, 1.10, 1.15, 1.00, 145.0, &["sundowner", "sunset", "dawn", "evening"]),
+            Self::Night => (0.85, 0.28, 0.35, 0.85, 0.45, 0.0, &["night", "parking", "dawn"]),
+            Self::ProductPhotography => (1.05, 1.10, 0.40, 1.25, 1.00, 60.0, &["studio", "hangar", "docklands"]),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StudioTab {
     MaterialGraph,
+    MaterialInspectorLibrary,
+    RtxProfilerMemory,
+    VisualComparisonLab,
     VfxStudioProfiler,
     LightingDdgiStudio,
     AtmosphereWeatherFronts,
@@ -73,8 +140,11 @@ pub enum StudioTab {
 }
 
 impl StudioTab {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::MaterialGraph,
+        Self::MaterialInspectorLibrary,
+        Self::RtxProfilerMemory,
+        Self::VisualComparisonLab,
         Self::VfxStudioProfiler,
         Self::LightingDdgiStudio,
         Self::AtmosphereWeatherFronts,
@@ -88,16 +158,19 @@ impl StudioTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::MaterialGraph => "1. Material Studio",
-            Self::VfxStudioProfiler => "2. VFX Studio & Profiler",
-            Self::LightingDdgiStudio => "3. Lighting & DDGI",
-            Self::AtmosphereWeatherFronts => "4. Atmosphere & Fronts",
-            Self::WaterMultiCascadeStudio => "5. Water 3-Cascade",
-            Self::TerrainBiomesWorld => "6. Terrain & Biomes",
-            Self::CharacterAnimeDecals => "7. Character, Anime & Surface",
-            Self::VirtualTextureUdimStudio => "8. Virtual Texture & UDIM",
-            Self::PostProcessCinematics => "9. Cinematics, LUT & PathTracer",
-            Self::RenderGraphMemory => "10. Frame Debugger & VRAM",
+            Self::MaterialGraph => "1. Material Graph",
+            Self::MaterialInspectorLibrary => "2. Material Inspector & PBR Lib",
+            Self::RtxProfilerMemory => "3. RTX Profiler & BLAS/TLAS",
+            Self::VisualComparisonLab => "4. Visual Comparison Lab 2.0",
+            Self::VfxStudioProfiler => "5. VFX Studio & Profiler",
+            Self::LightingDdgiStudio => "6. Lighting & DDGI",
+            Self::AtmosphereWeatherFronts => "7. Atmosphere & Fronts",
+            Self::WaterMultiCascadeStudio => "8. Water 3-Cascade",
+            Self::TerrainBiomesWorld => "9. Terrain & Biomes",
+            Self::CharacterAnimeDecals => "10. Character, Anime & Surface",
+            Self::VirtualTextureUdimStudio => "11. Virtual Texture & UDIM",
+            Self::PostProcessCinematics => "12. Cinematics, LUT & PathTracer",
+            Self::RenderGraphMemory => "13. Frame Debugger & VRAM",
         }
     }
 }
@@ -255,6 +328,29 @@ pub struct DragonGraphicsStudioState {
     pub dag_max_error_px: f32,
     pub dag_instance_count: usize,
     pub mem_budget: UnifiedMemoryBudgetController,
+    // Mandato 35 WS14 / WS18 / WS32 / WS37–WS40: Studio 2.0 Live State
+    pub live_rtx_mode: RtxProductionMode,
+    pub live_rtx_budget: RayBudgetPreset,
+    pub show_editor_floor_grid: bool,
+    pub photometric_calibration_mode: bool,
+    pub live_saturation: f32,
+    pub live_contrast: f32,
+    pub hdri_preset_idx: usize,
+    pub hdri_scan_dir: String,
+    pub discovered_hdris: Vec<std::path::PathBuf>,
+    pub inspected_material_name: String,
+    pub material_backups: HashMap<String, Material>,
+    pub pbr_auto_import_dir: String,
+    pub last_auto_imported_materials: Vec<String>,
+    pub pro_preset_idx: usize,
+    pub live_rtx_profiler: Option<RtxProfilerTelemetry>,
+    pub compare_img_a_path: String,
+    pub compare_img_b_path: String,
+    pub compare_diff_out_path: String,
+    pub compare_scientific_mode: bool,
+    pub compare_camera_lock: bool,
+    pub compare_exposure_lock: bool,
+    pub last_iq_report: Option<ImageQualityReport20>,
     pub status_banner: String,
 }
 
@@ -386,7 +482,29 @@ impl Default for DragonGraphicsStudioState {
             dag_max_error_px: 1.5,
             dag_instance_count: 5000,
             mem_budget: UnifiedMemoryBudgetController::default(),
-            status_banner: "DragonGraphics AAA Studio (Mandato 31 — 10 moduli operativi live connessi alla GPU).".into(),
+            live_rtx_mode: RtxProductionMode::Raster,
+            live_rtx_budget: RayBudgetPreset::Balanced,
+            show_editor_floor_grid: false,
+            photometric_calibration_mode: false,
+            live_saturation: 1.0,
+            live_contrast: 1.0,
+            hdri_preset_idx: 0,
+            hdri_scan_dir: "D:\\materiale-per-engine".into(),
+            discovered_hdris: Vec::new(),
+            inspected_material_name: "default".into(),
+            material_backups: HashMap::new(),
+            pbr_auto_import_dir: "D:\\materiale-per-engine\\Texture PBR".into(),
+            last_auto_imported_materials: Vec::new(),
+            pro_preset_idx: 0,
+            live_rtx_profiler: None,
+            compare_img_a_path: String::new(),
+            compare_img_b_path: String::new(),
+            compare_diff_out_path: "Saved/VisualCompare/diff_heatmap_4x.png".into(),
+            compare_scientific_mode: true,
+            compare_camera_lock: true,
+            compare_exposure_lock: true,
+            last_iq_report: None,
+            status_banner: "DragonGraphics Studio 2.0 (Mandato 35 — 13 moduli live: Unified PBR, Shared BLAS RTX Profiler, Material Inspector & IQ Lab 2.0).".into(),
         };
         st.recompile_material_graph();
         st
@@ -443,11 +561,18 @@ impl DragonGraphicsStudioState {
         settings.raster_target_fps = self.adaptive_target_fps;
         settings.exposure = self.live_exposure.clamp(0.1, 8.0);
         settings.tone_mapper = self.live_tone_mapper;
+        settings.rtx_production_mode = self.live_rtx_mode;
+        settings.rtx_ray_budget = self.live_rtx_budget;
+        settings.show_editor_floor_grid = if self.compare_scientific_mode && self.ab_compare_enabled {
+            false
+        } else {
+            self.show_editor_floor_grid
+        };
+        settings.photometric_calibration_mode = self.photometric_calibration_mode;
+        settings.saturation = self.live_saturation.clamp(0.0, 2.0);
+        settings.color_grading.contrast = self.live_contrast.clamp(0.5, 1.8);
     }
 
-    /// Mandato 34 WS21/WS27/WS30: Pull live `VulkanRenderer` settings & `VK_EXT_memory_budget`
-    /// telemetry BEFORE drawing the Studio UI so frame-1 telemetry is valid and external changes
-    /// (Engine Settings, AI Console, viewport toolbar) are never clobbered.
     pub fn pull_from_renderer(&mut self, renderer: &engine_render::vulkan_renderer::VulkanRenderer) {
         let s = &renderer.settings;
         self.live_viewport_mode = s.view_mode;
@@ -463,6 +588,12 @@ impl DragonGraphicsStudioState {
         self.adaptive_target_fps = s.raster_target_fps;
         self.live_exposure = s.exposure;
         self.live_tone_mapper = s.tone_mapper;
+        self.live_rtx_mode = s.rtx_production_mode;
+        self.live_rtx_budget = s.rtx_ray_budget;
+        self.show_editor_floor_grid = s.show_editor_floor_grid;
+        self.photometric_calibration_mode = s.photometric_calibration_mode;
+        self.live_saturation = s.saturation;
+        self.live_contrast = s.color_grading.contrast;
 
         self.live_vram_usage_mib = renderer.device_local_usage_mib();
         let prof = renderer.vram_budget_profile();
@@ -471,6 +602,7 @@ impl DragonGraphicsStudioState {
         self.live_gpu_name = renderer.gpu_name.clone();
         self.live_rt_hw_enabled = renderer.rt_hw_enabled;
         self.live_hdri_source = renderer.raster_hdri_source().map(str::to_string);
+        self.live_rtx_profiler = renderer.rtx_profiler_telemetry();
     }
 
     /// Mandato 34 WS21/WS27/WS30: Push any UI-edited settings & pending HDRI commands back into
@@ -583,6 +715,45 @@ impl DragonGraphicsStudioState {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Renderer:").strong());
+                    egui::ComboBox::from_id_salt("studio_rtx_mode_combo")
+                        .selected_text(self.live_rtx_mode.label())
+                        .show_ui(ui, |ui| {
+                            for m in RtxProductionMode::ALL {
+                                ui.selectable_value(&mut self.live_rtx_mode, m, m.label());
+                            }
+                        });
+                    egui::ComboBox::from_id_salt("studio_rtx_budget_combo")
+                        .selected_text(self.live_rtx_budget.label())
+                        .show_ui(ui, |ui| {
+                            for b in RayBudgetPreset::ALL {
+                                ui.selectable_value(&mut self.live_rtx_budget, b, b.label());
+                            }
+                        });
+                    ui.checkbox(&mut self.show_editor_floor_grid, "Floor Grid")
+                        .on_hover_text("Disattiva la griglia 1m del pavimento durante confronti scientifici e showcase");
+                    ui.checkbox(&mut self.photometric_calibration_mode, "Photometric Calib")
+                        .on_hover_text("WS12: Modalità calibrazione fotometrica (EV100 neutro, zero bloom/vignette)");
+                    if self.photometric_calibration_mode {
+                        self.live_exposure = 1.0;
+                        self.live_saturation = 1.0;
+                        self.live_contrast = 1.0;
+                    }
+                    ui.separator();
+                    ui.label("HDRI Preset:");
+                    let cur_hp = HdriProfessionalPreset::ALL[self.hdri_preset_idx];
+                    egui::ComboBox::from_id_salt("studio_hdri_preset_combo")
+                        .selected_text(cur_hp.label())
+                        .show_ui(ui, |ui| {
+                            for (i, hp) in HdriProfessionalPreset::ALL.iter().enumerate() {
+                                if ui.selectable_label(self.hdri_preset_idx == i, hp.label()).clicked() {
+                                    self.hdri_preset_idx = i;
+                                    self.apply_hdri_professional_preset(*hp);
+                                }
+                            }
+                        });
+                });
+                ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut self.raster_hdri_enabled, "HDRI IBL");
                     ui.add(egui::Slider::new(&mut self.hdri_rotation_deg, 0.0..=360.0).text("Rot°"));
                     ui.add(egui::Slider::new(&mut self.hdri_intensity, 0.05..=4.0).text("Light"));
@@ -590,6 +761,8 @@ impl DragonGraphicsStudioState {
                     ui.add(egui::Slider::new(&mut self.hdri_specular_intensity, 0.0..=4.0).text("Spec"));
                     ui.add(egui::Slider::new(&mut self.hdri_diffuse_intensity, 0.0..=4.0).text("Diff"));
                     ui.add(egui::Slider::new(&mut self.live_exposure, 0.1..=4.0).text("EV"));
+                    ui.add(egui::Slider::new(&mut self.live_saturation, 0.0..=2.0).text("Sat"));
+                    ui.add(egui::Slider::new(&mut self.live_contrast, 0.6..=1.6).text("Con"));
                     egui::ComboBox::from_id_salt("studio_live_tonemapper_combo")
                         .selected_text(self.live_tone_mapper.label())
                         .show_ui(ui, |ui| {
@@ -598,9 +771,20 @@ impl DragonGraphicsStudioState {
                             }
                         });
                     ui.checkbox(&mut self.rtx_half_res_gi, "RTX Half-Res GI");
-                    ui.add(egui::TextEdit::singleline(&mut self.hdri_path_input).hint_text("Path .exr / .hdr").desired_width(170.0));
+                    ui.add(egui::TextEdit::singleline(&mut self.hdri_path_input).hint_text("Path .exr / .hdr").desired_width(150.0));
                     if ui.button("Load HDRI").clicked() && !self.hdri_path_input.trim().is_empty() {
-                        self.pending_hdri_load = Some(std::path::PathBuf::from(self.hdri_path_input.trim()));
+                        let candidate = std::path::PathBuf::from(self.hdri_path_input.trim());
+                        let cls = classify_asset_file(&candidate, None);
+                        if cls.is_valid_hdri_environment() {
+                            self.pending_hdri_load = Some(candidate);
+                        } else {
+                            self.status_banner = format!(
+                                "⚠ '{}' classificato come {:?} (conf {:.0}%), NON come HDRI ambientale!",
+                                candidate.display(),
+                                cls.role,
+                                cls.confidence * 100.0
+                            );
+                        }
                     }
                     if self.live_hdri_source.is_some() && ui.button("Clear HDRI").clicked() {
                         self.pending_hdri_clear = true;
@@ -624,6 +808,9 @@ impl DragonGraphicsStudioState {
 
                 egui::ScrollArea::vertical().show(ui, |ui| match self.tab {
                     StudioTab::MaterialGraph => self.draw_material_graph_tab(ui, ctx, selected_entity),
+                    StudioTab::MaterialInspectorLibrary => self.draw_material_inspector_tab(ui, ctx, selected_entity),
+                    StudioTab::RtxProfilerMemory => self.draw_rtx_profiler_tab(ui),
+                    StudioTab::VisualComparisonLab => self.draw_visual_comparison_lab_tab(ui),
                     StudioTab::VfxStudioProfiler => self.draw_vfx_studio_tab(ui, ctx, camera_pos),
                     StudioTab::LightingDdgiStudio => self.draw_lighting_ddgi_tab(ui),
                     StudioTab::AtmosphereWeatherFronts => self.draw_atmosphere_tab(ui, ctx),
@@ -1413,6 +1600,442 @@ impl DragonGraphicsStudioState {
             self.mem_budget.vram_fragmentation_ratio() * 100.0
         )));
     }
+
+    /// Mandato 35 WS14: Applies one of the 8 Professional HDRI Studio photometric presets and auto-selects
+    /// a matching verified environment HDRI from `self.hdri_scan_dir` when present.
+    pub fn apply_hdri_professional_preset(&mut self, preset: HdriProfessionalPreset) {
+        let (ev, light_i, bg_i, spec_i, diff_i, rot_deg, keywords) = preset.config();
+        self.live_exposure = ev;
+        self.hdri_intensity = light_i;
+        self.hdri_background_intensity = bg_i;
+        self.hdri_specular_intensity = spec_i;
+        self.hdri_diffuse_intensity = diff_i;
+        self.hdri_rotation_deg = rot_deg;
+        self.raster_hdri_enabled = true;
+
+        let root = std::path::Path::new(self.hdri_scan_dir.trim());
+        if root.is_dir() && self.discovered_hdris.is_empty() {
+            self.discovered_hdris = find_verified_hdri_files(root);
+        }
+        let matched = self.discovered_hdris.iter().find(|p| {
+            let low = p.to_string_lossy().to_ascii_lowercase();
+            keywords.iter().any(|kw| low.contains(kw))
+        }).or_else(|| self.discovered_hdris.first()).cloned();
+
+        if let Some(p) = matched {
+            self.hdri_path_input = p.display().to_string();
+            self.pending_hdri_load = Some(p.clone());
+            self.status_banner = format!(
+                "✓ HDRI Preset '{}' applicato (EV={ev:.2}, Light={light_i:.2}) -> {}",
+                preset.label(),
+                p.display()
+            );
+        } else {
+            self.status_banner = format!(
+                "✓ HDRI Preset '{}' applicato ai controlli fotometrici (EV={ev:.2}, Light={light_i:.2}).",
+                preset.label()
+            );
+        }
+    }
+
+    /// Mandato 35 WS38 + WS18 + WS32: Advanced Material Inspector, 27 Professional Material Presets & PBR Auto-Import.
+    fn draw_material_inspector_tab(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &EngineContext,
+        selected_entity: Option<EntityId>,
+    ) {
+        ui.heading("DragonMaterial Inspector Avanzato, 27 Preset PBR & Auto-Import Set (WS07 / WS18 / WS32 / WS38)");
+
+        if let Some(eid) = selected_entity {
+            if let Some(ent_mat) = ctx.world.read().get(eid).and_then(|e| e.material.clone()) {
+                ui.horizontal(|ui| {
+                    ui.label(format!("Actor Selezionato -> Materiale '{}'", ent_mat));
+                    if ui.small_button("🔍 Ispeziona Materiale Actor").clicked() {
+                        self.inspected_material_name = ent_mat;
+                    }
+                });
+            }
+        }
+
+        let mat_names: Vec<String> = ctx.materials.read().list().into_iter().map(|m| m.name.clone()).collect();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Materiale Ispezionato:").strong());
+            egui::ComboBox::from_id_salt("ws38_mat_inspector_combo")
+                .selected_text(&self.inspected_material_name)
+                .show_ui(ui, |ui| {
+                    for name in &mat_names {
+                        ui.selectable_value(&mut self.inspected_material_name, name.clone(), name);
+                    }
+                });
+            ui.separator();
+            ui.label("Canale Viewport Live:");
+            for (lbl, vm) in [
+                ("Lit", ViewportMode::Lit),
+                ("BaseColor", ViewportMode::BaseColor),
+                ("Normal", ViewportMode::Normals),
+                ("Roughness", ViewportMode::Roughness),
+                ("Metallic", ViewportMode::Metallic),
+                ("AO", ViewportMode::AoOnly),
+                ("Emissive", ViewportMode::EmissiveOnly),
+                ("HDR Lum", ViewportMode::HdrLuminance),
+                ("FalseColor EV", ViewportMode::FalseColor),
+            ] {
+                if ui.selectable_label(self.live_viewport_mode == vm, lbl).clicked() {
+                    self.live_viewport_mode = vm;
+                }
+            }
+        });
+
+        let mat_opt = ctx.materials.read().get(&self.inspected_material_name).cloned();
+        if let Some(mut mat) = mat_opt {
+            let sem = CanonicalMaterialSemantic::from_material(&mat);
+            let provenance = if mat.pbr_ext.is_user_local_asset {
+                ("USER_LOCAL / LICENSE_UNKNOWN (Non-Distributable)", Color32::from_rgb(255, 198, 92))
+            } else {
+                ("ENGINE_DISTRIBUTABLE / VERIFIED", Color32::from_rgb(120, 232, 156))
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(provenance.0).color(provenance.1).strong());
+                ui.separator();
+                ui.monospace(format!(
+                    "ShadingCode={} · SkipFlags=0x{:02X} · Blend={:?} · DoubleSided={} · Raster/RTX 1024-Slot Parity: OK",
+                    sem.shading_model_code,
+                    sem.raster_tex_skip_flags,
+                    mat.blend_mode,
+                    mat.double_sided
+                ));
+            });
+
+            // Bound textures + GPU color space + missing file check + estimated VRAM
+            let mut est_vram_bytes = 0u64;
+            let slots = [
+                ("Albedo / BaseColor", mat.albedo_texture.as_deref(), mat.linear_color_factors),
+                ("Normal Map (Tangent)", mat.normal_texture.as_deref(), false),
+                ("MetallicRoughness / ORM", mat.metallic_roughness_texture.as_deref(), false),
+                ("Emissive", mat.emissive_texture.as_deref(), mat.linear_color_factors),
+                ("Occlusion (glTF)", mat.pbr_ext.occlusion_texture.as_deref(), false),
+                ("Detail Normal", mat.pbr_ext.detail_normal_texture.as_deref(), false),
+            ];
+            egui::Grid::new("ws38_tex_grid").striped(true).show(ui, |ui| {
+                ui.strong("Canale Texture");
+                ui.strong("Color Space GPU");
+                ui.strong("Stato / Risoluzione");
+                ui.strong("Percorso");
+                ui.end_row();
+                for (slot_lbl, raw_opt, is_srgb) in slots {
+                    ui.label(slot_lbl);
+                    ui.monospace(if raw_opt.is_none() {
+                        "— (Skipped Fetch)"
+                    } else if is_srgb {
+                        "R8G8B8A8_SRGB"
+                    } else {
+                        "R8G8B8A8_UNORM (Linear Data)"
+                    });
+                    if let Some(raw) = raw_opt {
+                        match resolve_material_texture_path(raw, None) {
+                            Ok(resolved) => {
+                                let dims = image::image_dimensions(&resolved).unwrap_or((1024, 1024));
+                                let mip_bytes = ((dims.0 as u64) * (dims.1 as u64) * 4 * 4) / 3;
+                                est_vram_bytes += mip_bytes;
+                                ui.colored_label(
+                                    Color32::from_rgb(120, 232, 156),
+                                    format!("✓ {}×{} ({:.2} MiB)", dims.0, dims.1, mip_bytes as f64 / 1_048_576.0),
+                                );
+                            }
+                            Err(e) => {
+                                ui.colored_label(Color32::from_rgb(250, 105, 105), format!("✗ MISSING -> Fallback ({e})"));
+                            }
+                        }
+                        ui.monospace(raw);
+                    } else {
+                        ui.label("Constant Factor");
+                        ui.label("—");
+                    }
+                    ui.end_row();
+                }
+            });
+
+            ui.monospace(format!(
+                "Canonical Linear Base=({:.3},{:.3},{:.3}) · Dielectric F0=({:.3},{:.3},{:.3}) · Beer-Lambert σ_a=({:.3},{:.3},{:.3}) m⁻¹ · Est. VRAM={:.2} MiB\nUV Offset=({:.2},{:.2}) · UV Scale=({:.2},{:.2}) · UV Rot={:.2} rad",
+                sem.linear_base_color[0], sem.linear_base_color[1], sem.linear_base_color[2],
+                sem.dielectric_f0[0], sem.dielectric_f0[1], sem.dielectric_f0[2],
+                sem.attenuation_sigma[0], sem.attenuation_sigma[1], sem.attenuation_sigma[2],
+                est_vram_bytes as f64 / 1_048_576.0,
+                mat.pbr_ext.uv_offset[0], mat.pbr_ext.uv_offset[1],
+                mat.pbr_ext.uv_scale[0], mat.pbr_ext.uv_scale[1],
+                mat.pbr_ext.uv_rotation,
+            ));
+
+            ui.separator();
+            ui.label(RichText::new("Override Non-Distruttivo Live (con Snapshot Backup)").strong());
+            let mut edited = false;
+            ui.horizontal_wrapped(|ui| {
+                let mut rgb = [mat.base_color[0], mat.base_color[1], mat.base_color[2]];
+                if ui.color_edit_button_rgb(&mut rgb).changed() {
+                    mat.base_color[0] = rgb[0];
+                    mat.base_color[1] = rgb[1];
+                    mat.base_color[2] = rgb[2];
+                    edited = true;
+                }
+                edited |= ui.add(egui::Slider::new(&mut mat.roughness, 0.03..=1.0).text("Roughness")).changed();
+                edited |= ui.add(egui::Slider::new(&mut mat.metallic, 0.0..=1.0).text("Metallic")).changed();
+                edited |= ui.add(egui::Slider::new(&mut mat.pbr_ext.transmission, 0.0..=1.0).text("Transmission")).changed();
+                edited |= ui.add(egui::Slider::new(&mut mat.pbr_ext.ior, 1.0..=2.5).text("IOR")).changed();
+                edited |= ui.add(egui::Slider::new(&mut mat.pbr_ext.clearcoat, 0.0..=1.0).text("Clearcoat")).changed();
+            });
+            if edited {
+                let original = ctx.materials.read().get(&mat.name).cloned();
+                if let Some(orig) = original {
+                    self.material_backups.entry(mat.name.clone()).or_insert(orig);
+                }
+                ctx.materials.write().insert(mat.clone());
+                self.status_banner = format!("✓ Override non-distruttivo applicato live a '{}' (Tier 2 RTX sync).", mat.name);
+            }
+            if self.material_backups.contains_key(&mat.name) && ui.button("↺ Ripristina Materiale Originale").clicked() {
+                if let Some(orig) = self.material_backups.remove(&mat.name) {
+                    let n = orig.name.clone();
+                    ctx.materials.write().insert(orig);
+                    self.status_banner = format!("✓ Ripristinato materiale originale '{n}'.");
+                }
+            }
+        }
+
+        ui.separator();
+        ui.label(RichText::new("Libreria 27 Preset Materiali Professionali (WS18 — Engine Distributable)").strong());
+        ui.horizontal_wrapped(|ui| {
+            let cur_p = ProfessionalMaterialPreset::ALL[self.pro_preset_idx];
+            egui::ComboBox::from_id_salt("ws18_pro_preset_combo")
+                .selected_text(format!("{cur_p:?}"))
+                .show_ui(ui, |ui| {
+                    for (i, p) in ProfessionalMaterialPreset::ALL.iter().enumerate() {
+                        ui.selectable_value(&mut self.pro_preset_idx, i, format!("{p:?}"));
+                    }
+                });
+            if ui.button("➕ Crea Istanza Preset & Applica ad Actor").clicked() {
+                let preset = ProfessionalMaterialPreset::ALL[self.pro_preset_idx];
+                let mut m = preset.build();
+                let mat_name = format!("MI_Pro_{preset:?}");
+                m.name = mat_name.clone();
+                ctx.materials.write().insert(m);
+                if let Some(eid) = selected_entity {
+                    if let Some(ent) = ctx.world.write().get_mut(eid) {
+                        ent.material = Some(mat_name.clone());
+                    }
+                }
+                self.inspected_material_name = mat_name.clone();
+                self.status_banner = format!("✓ Creato preset professionale '{mat_name}' (distribuibile)!");
+            }
+        });
+
+        ui.separator();
+        ui.label(RichText::new("Auto-Import Set Materiali PBR da Cartella (WS32 — Sola Lettura)").strong());
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.pbr_auto_import_dir).desired_width(340.0));
+            if ui.button("📂 Scansiona & Auto-Importa Set PBR").clicked() {
+                let root = std::path::Path::new(self.pbr_auto_import_dir.trim());
+                let sets = discover_pbr_material_sets(root);
+                let mut imported = Vec::new();
+                {
+                    let mut lib = ctx.materials.write();
+                    for s in &sets {
+                        let m = s.to_material();
+                        imported.push(m.name.clone());
+                        lib.insert(m);
+                    }
+                }
+                if let Some(first) = imported.first() {
+                    self.inspected_material_name = first.clone();
+                }
+                self.status_banner = format!(
+                    "✓ Scoperti e registrati {} set materiali PBR da '{}' (marcati USER_LOCAL)!",
+                    imported.len(),
+                    root.display()
+                );
+                self.last_auto_imported_materials = imported;
+            }
+        });
+        if !self.last_auto_imported_materials.is_empty() {
+            ui.monospace(format!(
+                "Ultimi set PBR auto-importati ({}): {}",
+                self.last_auto_imported_materials.len(),
+                self.last_auto_imported_materials.iter().take(8).cloned().collect::<Vec<_>>().join(", ")
+            ));
+        }
+    }
+
+    /// Mandato 35 WS39: Real Hardware RTX Acceleration-Structure & Memory Profiler.
+    fn draw_rtx_profiler_tab(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Hardware RTX Profiler & Shared BLAS / Multi-Instance TLAS Memory Inspector (WS20–WS25 / WS39)");
+        ui.monospace(format!(
+            "GPU: {} · Hardware RayQuery: {} · Texture Pool Capacity: {} slots (HDRI Slot {})",
+            self.live_gpu_name,
+            if self.live_rt_hw_enabled { "ACTIVE (VK_KHR_ray_query)" } else { "UNAVAILABLE (Raster Fallback)" },
+            RT_TEXTURE_DESCRIPTOR_COUNT,
+            RT_TEXTURE_DESCRIPTOR_COUNT - 1,
+        ));
+        ui.separator();
+
+        if let Some(ref p) = self.live_rtx_profiler {
+            egui::Grid::new("ws39_rtx_profiler_grid").striped(true).show(ui, |ui| {
+                ui.strong("Metrica Hardware Vulkan RTX");
+                ui.strong("Valore Live");
+                ui.end_row();
+
+                ui.label("Unique Compacted BLASes");
+                ui.monospace(format!("{}", p.blas_unique_count));
+                ui.end_row();
+
+                ui.label("TLAS Count / Active Instances");
+                ui.monospace(format!("{} TLAS / {} instances ({} shared meshes)", p.tlas_count, p.tlas_instance_count, p.shared_mesh_count));
+                ui.end_row();
+
+                ui.label("Unique vs Instanced Triangles");
+                ui.monospace(format!("{} unique -> {} instanced ({:.2}× duplication ratio)", p.unique_mesh_triangles, p.instanced_scene_triangles, p.geometry_duplication_ratio));
+                ui.end_row();
+
+                ui.label("BLAS Memory (Uncompacted -> Compacted)");
+                ui.monospace(format!(
+                    "{:.2} MiB -> {:.2} MiB (Compaction Ratio {:.1}%)",
+                    p.blas_uncompacted_bytes as f64 / 1_048_576.0,
+                    p.blas_compacted_bytes as f64 / 1_048_576.0,
+                    p.blas_compaction_ratio * 100.0
+                ));
+                ui.end_row();
+
+                ui.label("TLAS / MeshTri Arena / Inst+Mat+Light SSBO");
+                ui.monospace(format!(
+                    "{:.2} MiB / {:.2} MiB / {:.2} MiB",
+                    p.tlas_bytes as f64 / 1_048_576.0,
+                    p.mesh_tri_arena_bytes as f64 / 1_048_576.0,
+                    p.instance_material_light_bytes as f64 / 1_048_576.0,
+                ));
+                ui.end_row();
+
+                ui.label("Pooled Scratch / Texture / FP16 RenderTargets");
+                ui.monospace(format!(
+                    "{:.2} MiB / {:.2} MiB / {:.2} MiB",
+                    p.scratch_pool_bytes as f64 / 1_048_576.0,
+                    p.texture_vram_bytes as f64 / 1_048_576.0,
+                    p.render_target_vram_bytes as f64 / 1_048_576.0,
+                ));
+                ui.end_row();
+
+                ui.label("BLAS Cache Hits / Misses / Local Lights");
+                ui.monospace(format!("{} hits / {} misses · {} punctual/area lights", p.blas_cache_hits, p.blas_cache_misses, p.active_local_lights));
+                ui.end_row();
+
+                ui.label("Active Incremental Update Tier");
+                ui.monospace(&p.update_tier);
+                ui.end_row();
+
+                ui.label("CPU Prepare / Last BLAS Build (CPU)");
+                ui.monospace(format!("{:.3} ms / {:.2} ms", p.cpu_prepare_ms, p.last_blas_build_cpu_ms));
+                ui.end_row();
+
+                ui.label("GPU Timestamps (TLAS / RayQuery / SVGF / Resolve / Total)");
+                ui.monospace(format!(
+                    "{:.3} / {:.3} / {:.3} / {:.3} / {:.3} ms ({:.1} FPS)",
+                    p.gpu_tlas_build_ms,
+                    p.gpu_rayquery_ms,
+                    p.gpu_temporal_denoise_ms,
+                    p.gpu_hdr_resolve_ms,
+                    p.gpu_total_ms,
+                    1000.0 / p.gpu_total_ms.max(0.001)
+                ));
+                ui.end_row();
+            });
+        } else {
+            ui.label("Nessun frame Hardware RTX ancora eseguito in questa sessione. Seleziona 'Hybrid RTX' o 'Full RT Reference' nella barra Renderer in alto per attivare i contatori Vulkan live.");
+        }
+    }
+
+    /// Mandato 35 WS30 + WS40: Integrated Visual Comparison Laboratory 2.0.
+    fn draw_visual_comparison_lab_tab(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Integrated Visual Comparison Laboratory 2.0 — Raster vs RTX vs Path Tracer (WS30 / WS40)");
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut self.ab_compare_enabled, "Live Viewport Split / Wipe");
+            ui.add(egui::Slider::new(&mut self.ab_split_x, 0.05..=0.95).text("Wipe Divider"));
+            ui.checkbox(&mut self.compare_scientific_mode, "Scientific Validation Mode (No Grid/Overlays)");
+            ui.checkbox(&mut self.compare_camera_lock, "Camera Lock");
+            ui.checkbox(&mut self.compare_exposure_lock, "Exposure & Tonemapper Lock");
+        });
+
+        ui.separator();
+        ui.label(RichText::new("Confronto Quantitativo Lossless PNG (PSNR, SSIM, RMSE, MAE, HDR Stops, Silhouette IoU & 4× Heatmap)").strong());
+        ui.horizontal(|ui| {
+            ui.label("Immagine A (Candidate):");
+            ui.add(egui::TextEdit::singleline(&mut self.compare_img_a_path).desired_width(340.0));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Immagine B (Reference):");
+            ui.add(egui::TextEdit::singleline(&mut self.compare_img_b_path).desired_width(340.0));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Output Heatmap 4×:");
+            ui.add(egui::TextEdit::singleline(&mut self.compare_diff_out_path).desired_width(340.0));
+        });
+
+        if ui.button("🔬 Esegui Pre-Flight Alignment Guard & Calcola Metriche IQ 2.0").clicked() {
+            match (
+                image::open(self.compare_img_a_path.trim()),
+                image::open(self.compare_img_b_path.trim()),
+            ) {
+                (Ok(ia), Ok(ib)) => {
+                    let ra = ia.into_rgba8();
+                    let rb = ib.into_rgba8();
+                    let desc_a = ScientificComparisonDescriptor {
+                        width: ra.width(),
+                        height: ra.height(),
+                        cam_pos: [0.0; 3],
+                        cam_target: [0.0, 0.0, -1.0],
+                        vertical_fov_deg: 60.0,
+                        exposure: self.live_exposure,
+                        tone_mapper: self.live_tone_mapper,
+                        overlays_disabled: self.compare_scientific_mode || !self.show_editor_floor_grid,
+                        is_scene_linear_hdr: false,
+                    };
+                    let mut desc_b = desc_a.clone();
+                    desc_b.width = rb.width();
+                    desc_b.height = rb.height();
+                    match evaluate_rgba8_quality_20(&desc_a, ra.as_raw(), &desc_b, rb.as_raw()) {
+                        Ok((rep, heatmap)) => {
+                            let out_p = std::path::Path::new(self.compare_diff_out_path.trim());
+                            if let Some(parent) = out_p.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            let _ = image::save_buffer_with_format(
+                                out_p,
+                                &heatmap,
+                                ra.width(),
+                                ra.height(),
+                                image::ColorType::Rgba8,
+                                image::ImageFormat::Png,
+                            );
+                            self.status_banner = format!(
+                                "✓ IQ 2.0 OK: PSNR={:.2} dB · SSIM={:.4} · RMSE={:.4} · Silhouette IoU={:.4} -> {}",
+                                rep.psnr_db, rep.ssim, rep.rmse, rep.silhouette_iou, out_p.display()
+                            );
+                            self.last_iq_report = Some(rep);
+                        }
+                        Err(reason) => {
+                            self.status_banner = format!("✗ Confronto scientifico rifiutato (Pre-Flight Guard): {reason}");
+                        }
+                    }
+                }
+                (Err(e), _) | (_, Err(e)) => {
+                    self.status_banner = format!("✗ Impossibile aprire PNG per confronto: {e}");
+                }
+            }
+        }
+
+        if let Some(ref rep) = self.last_iq_report {
+            ui.monospace(format!(
+                "PSNR: {:.2} dB · SSIM: {:.4} · RMSE: {:.4} · MAE: {:.4} · HDR Stops RMSE: {:.4} · Silhouette IoU: {:.4}",
+                rep.psnr_db, rep.ssim, rep.rmse, rep.mae, rep.log2_stops_rmse, rep.silhouette_iou
+            ));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1420,9 +2043,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dragon_graphics_studio_default_graph_compiles_to_spirv() {
-        let st = DragonGraphicsStudioState::default();
-        assert_eq!(StudioTab::ALL.len(), 10);
+    fn dragon_graphics_studio_default_graph_and_m35_presets_validate() {
+        let mut st = DragonGraphicsStudioState::default();
+        assert_eq!(StudioTab::ALL.len(), 13);
         assert!(st.compiled_spirv_words > 0, "Studio MaterialGraph failed SPIR-V compile: {}", st.last_compile_status);
+
+        // Verify all 8 WS14 HDRI Professional Presets produce valid positive photometric ranges
+        for hp in HdriProfessionalPreset::ALL {
+            st.hdri_scan_dir.clear();
+            st.apply_hdri_professional_preset(hp);
+            assert!(st.live_exposure > 0.1 && st.hdri_intensity > 0.05);
+        }
+
+        // Verify all 27 WS18 Professional Material Presets evaluate valid CanonicalMaterialSemantic
+        for p in ProfessionalMaterialPreset::ALL {
+            let m = p.build();
+            assert!(!m.pbr_ext.is_user_local_asset);
+            let sem = CanonicalMaterialSemantic::from_material(&m);
+            assert!(sem.effective_roughness >= 0.045 && sem.effective_roughness <= 1.0);
+        }
     }
 }

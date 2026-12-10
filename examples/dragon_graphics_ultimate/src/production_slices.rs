@@ -61,7 +61,7 @@ pub fn register_polyhaven_pbr_materials(ctx: &EngineContext) -> Vec<String> {
         ("ph_leather_red_02", "leather_red_02", PhysicalSurfaceType::Leather, 0.0, 0.46),
         ("ph_fabric_pattern_07", "fabric_pattern_07", PhysicalSurfaceType::Fabric, 0.0, 0.88),
         ("ph_asphalt_02", "asphalt_02", PhysicalSurfaceType::Asphalt, 0.0, 0.76),
-        ("ph_asphalt_wet", "asphalt_02", PhysicalSurfaceType::AsphaltWet, 0.0, 0.14),
+        ("ph_asphalt_wet", "asphalt_02", PhysicalSurfaceType::AsphaltWet, 0.0, 0.36),
         ("ph_snow_02", "snow_02", PhysicalSurfaceType::Snow, 0.0, 0.58),
         ("ph_sand_01", "sand_01", PhysicalSurfaceType::Sand, 0.0, 0.85),
         ("ph_coast_sand_rocks_02", "coast_sand_rocks_02", PhysicalSurfaceType::Rock, 0.0, 0.78),
@@ -115,8 +115,9 @@ pub fn register_polyhaven_pbr_materials(ctx: &EngineContext) -> Vec<String> {
         m.metallic = metallic;
         m.roughness = roughness;
         if mat_name == "ph_asphalt_wet" {
-            m.physical.wetness = 0.85;
-            m.base_color = [0.42, 0.44, 0.48, 1.0];
+            // Mandato 35 WS07/WS36 fix: avoid double-wetness mirror roughness (`0.05`) and 0.44 linear (~0.69 sRGB light-grey) albedo multiplier!
+            m.physical.wetness = 0.55;
+            m.base_color = [0.22, 0.23, 0.25, 1.0];
         }
         m.albedo_texture = Some(albedo.to_string_lossy().replace('\\', "/"));
         m.normal_texture = normal_path.map(|p| p.to_string_lossy().replace('\\', "/"));
