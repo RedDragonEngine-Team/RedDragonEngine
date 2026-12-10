@@ -907,9 +907,7 @@ impl ApplicationHandler for StandaloneGame {
                     }
                 }
             }
-            if !pbr_batch.is_empty() {
-                let _ = renderer.load_material_pbr_maps_batch(&pbr_batch);
-            }
+            renderer.queue_scene_material_maps(pbr_batch, Some(&self.base_dir));
 
             // Enable pre-rendered backgrounds and load the initial camera plate if present.
             #[cfg(feature = "plugin_prerendered_bg")]

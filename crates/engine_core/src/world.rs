@@ -182,7 +182,7 @@ fn default_all_layers() -> u32 {
 }
 
 /// Real UE5 Light Component attached to Light Actors in the World Outliner.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LightComponent {
     pub kind: LightKind,
     pub color: [f32; 3],
@@ -1651,11 +1651,23 @@ impl UndoHistory {
     }
 
     pub fn push_snapshot(&mut self, world: &World) {
+        let snap = CowWorldSnapshot::capture(world, self.undo_stack.last());
+        self.push(snap);
+    }
+
+    /// Record the scene before an Inspector mutation. The old entity must keep
+    /// its own revision so redo can distinguish it from the edited entity.
+    pub fn push_entity_edit(&mut self, world: &World, before: Entity, before_revision: u64) {
+        let mut snap = CowWorldSnapshot::capture(world, self.undo_stack.last());
+        snap.entities.insert(before.id, (before_revision, Arc::new(before)));
+        self.push(snap);
+    }
+
+    fn push(&mut self, snap: CowWorldSnapshot) {
         let max_d = self.max_depth.max(8);
         if self.undo_stack.len() >= max_d {
             self.undo_stack.remove(0);
         }
-        let snap = CowWorldSnapshot::capture(world, self.undo_stack.last());
         self.undo_stack.push(snap);
         self.redo_stack.clear();
     }

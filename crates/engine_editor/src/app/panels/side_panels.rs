@@ -12,6 +12,10 @@ use engine_world::terrain::TerrainBrush;
 use glam::{Quat, Vec3};
 use serde_json::json;
 
+#[cfg(test)]
+#[path = "side_panels_tests.rs"]
+mod tests;
+
 impl EditorApp {
     fn is_dock_panel_visible(&self, panel: DockPanelId) -> bool {
         match panel {
@@ -1318,6 +1322,7 @@ impl EditorApp {
         let mut deferred_spawn_ent: Option<engine_core::world::Entity> = None;
         let mut request_snap_floor = false;
         let pre_edit_ent = w.get(sel_id).cloned();
+        let pre_edit_revision = w.entity_revision(sel_id);
 
         if let Some(ent) = w.get_mut(sel_id) {
             // ─── 1. INTESTAZIONE CHIARA DELL'OGGETTO SELEZIONATO ───
@@ -2454,6 +2459,7 @@ impl EditorApp {
                 || (curr.transform.rotation.dot(prev.transform.rotation)).abs() < 0.999999
                 || (curr.transform.scale - prev.transform.scale).length_squared() > 1e-6;
             let prop_changed = tf_changed
+                || curr.light != prev.light
                 || curr.material != prev.material
                 || curr.mesh != prev.mesh
                 || curr.name != prev.name
@@ -2480,9 +2486,7 @@ impl EditorApp {
             if prop_changed {
                 let already_pushed = ui.ctx().data(|d| d.get_temp::<bool>(undo_drag_id).unwrap_or(false));
                 if !already_pushed {
-                    let mut snap = w.clone();
-                    snap.entities.insert(sel_id, prev);
-                    self.ctx.undo.write().push_snapshot(&snap);
+                    self.ctx.undo.write().push_entity_edit(&w, prev, pre_edit_revision);
                     if ui.input(|i| i.pointer.any_down()) {
                         ui.ctx().data_mut(|d| d.insert_temp(undo_drag_id, true));
                     }
