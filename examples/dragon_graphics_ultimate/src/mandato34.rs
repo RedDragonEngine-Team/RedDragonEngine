@@ -854,8 +854,7 @@ impl ShowcaseApp {
         let out = PathBuf::from(OUT_ROOT).join(tag);
         let thumbs = out.join("thumbs");
         std::fs::create_dir_all(&thumbs)?;
-        let mut files = list_user_files(&user, "exr");
-        files.extend(list_user_files(&user, "hdr"));
+        let files = engine_assets::semantic_classifier::find_verified_hdri_files(&user);
         let ddc = hdri_studio::default_ddc_dir();
         let mut rows = Vec::new();
         // 1. Import statistics + DDC cold/warm + thumbnails (CPU only).
@@ -979,7 +978,7 @@ impl ShowcaseApp {
         let user = self.m34_user_dir()?;
         let out = PathBuf::from(OUT_ROOT).join(tag);
         std::fs::create_dir_all(&out)?;
-        let hdris = list_user_files(&user, "exr");
+        let hdris = engine_assets::semantic_classifier::find_verified_hdri_files(&user);
         let validation = self.renderer.as_ref().map(|r| r.validation_layers_active).unwrap_or(false);
         let mut steps = Vec::new();
         type Builder = fn(&EngineContext, &Path, &mut Camera) -> SceneManifest;
@@ -1029,7 +1028,7 @@ impl ShowcaseApp {
         let user = self.m34_user_dir()?;
         let out = PathBuf::from(OUT_ROOT).join(tag);
         std::fs::create_dir_all(&out)?;
-        let hdris = list_user_files(&user, "exr");
+        let hdris = engine_assets::semantic_classifier::find_verified_hdri_files(&user);
         let target = std::time::Duration::from_secs_f64((minutes * 60.0).max(10.0));
         let t0 = Instant::now();
         type Builder = fn(&EngineContext, &Path, &mut Camera) -> SceneManifest;
@@ -1169,7 +1168,7 @@ impl ShowcaseApp {
             let mut cam = Camera::default();
             let mut hdri_file: Option<PathBuf> = None;
             let mut hdri_int = 1.0f32;
-            let mut hdri_rot = 0.0f32;
+            let hdri_rot = 0.0f32;
             let mut fog_density = 0.004f32;
             let mut tonemap = ToneMapperKind::AgX;
 

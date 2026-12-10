@@ -147,7 +147,11 @@ pub fn spawn_real_gltf_asset(
     let bundle = import_gltf_with_options(
         rel_path,
         &tex_cache,
-        GltfImportOptions { bake_skinned_rest_pose: true, preserve_instancing: true },
+        GltfImportOptions {
+            bake_skinned_rest_pose: true,
+            preserve_instancing: true,
+            ..Default::default()
+        },
     )?;
     let instanced: HashMap<String, Vec<glam::Mat4>> = {
         let mut m: HashMap<String, Vec<glam::Mat4>> = HashMap::new();
