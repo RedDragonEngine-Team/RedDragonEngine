@@ -127,6 +127,8 @@ pub struct RenderSceneCache {
     pub last_world_extract_ms: f64,
     pub last_batch_update_ms: f64,
     pub last_shadow_prep_ms: f64,
+    pub last_shadow_tiles_drawn: u32,
+    pub last_shadow_draw_calls: u32,
 }
 
 impl RenderSceneCache {

@@ -32,6 +32,7 @@ fn fnv_mix_mat4(mut hash: u64, m: &Mat4) -> u64 {
 #[derive(Default)]
 pub struct ShadowAtlasCache {
     tile_hashes: [u64; 4],
+    pub(crate) initialized: bool,
     pub hits: u64,
     pub rebuilds: u64,
 }
@@ -73,12 +74,6 @@ impl ShadowAtlasCache {
         self.tile_hashes = [0; 4];
     }
 
-    /// The atlas pass clears the entire image, including any unrendered tiles.
-    pub fn invalidate_undrawn_tiles(&mut self, drawn_tiles: usize) {
-        for tile in self.tile_hashes.iter_mut().skip(drawn_tiles) {
-            *tile = 0;
-        }
-    }
 }
 
 #[cfg(test)]
@@ -107,15 +102,14 @@ mod tests {
     }
 
     #[test]
-    fn cleared_inactive_tiles_rebuild_when_reenabled() {
+    fn changing_one_tile_keeps_the_other_tile_valid() {
         let mut cache = ShadowAtlasCache::default();
         let light_vp = Mat4::IDENTITY;
         assert!(cache.needs_rebuild(0, &light_vp, 1));
         assert!(cache.needs_rebuild(1, &light_vp, 1));
 
-        cache.invalidate_undrawn_tiles(1);
-
-        assert!(!cache.needs_rebuild(0, &light_vp, 1));
-        assert!(cache.needs_rebuild(1, &light_vp, 1));
+        let moved = Mat4::from_translation(Vec3::X);
+        assert!(cache.needs_rebuild(0, &moved, 1));
+        assert!(!cache.needs_rebuild(1, &light_vp, 1));
     }
 }

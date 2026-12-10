@@ -117,6 +117,7 @@ pub(crate) type ShadowResourceBundle = (
     vk::ImageView,
     vk::Sampler,
     vk::RenderPass,
+    vk::RenderPass,
     vk::Framebuffer,
     vk::PipelineLayout,
     vk::Pipeline,
@@ -943,13 +944,13 @@ pub(crate) unsafe fn create_shadow_resources(
             .src_subpass(vk::SUBPASS_EXTERNAL)
             .dst_subpass(0)
             .src_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
-            .dst_stage_mask(vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS)
+            .dst_stage_mask(vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS)
             .src_access_mask(vk::AccessFlags::SHADER_READ)
-            .dst_access_mask(vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE),
+            .dst_access_mask(vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE),
         vk::SubpassDependency::default()
             .src_subpass(0)
             .dst_subpass(vk::SUBPASS_EXTERNAL)
-            .src_stage_mask(vk::PipelineStageFlags::LATE_FRAGMENT_TESTS)
+            .src_stage_mask(vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS)
             .dst_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
             .src_access_mask(vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE)
             .dst_access_mask(vk::AccessFlags::SHADER_READ),
@@ -957,6 +958,17 @@ pub(crate) unsafe fn create_shadow_resources(
     let render_pass = device.create_render_pass(
         &vk::RenderPassCreateInfo::default()
             .attachments(&depth_att)
+            .subpasses(&subpass)
+            .dependencies(&deps),
+        None,
+    )?;
+    // Compatible with the initialization pass and its framebuffer and pipelines.
+    let retained_depth = [depth_att[0]
+        .load_op(vk::AttachmentLoadOp::LOAD)
+        .initial_layout(vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL)];
+    let retained_render_pass = device.create_render_pass(
+        &vk::RenderPassCreateInfo::default()
+            .attachments(&retained_depth)
             .subpasses(&subpass)
             .dependencies(&deps),
         None,
@@ -1073,6 +1085,6 @@ pub(crate) unsafe fn create_shadow_resources(
         }
         anyhow::anyhow!("Shadow pipeline creation failed: {error:?}")
     })?;
-    Ok((image, memory, view, sampler, render_pass, framebuffer, pipeline_layout, pipelines[0], pipelines[1]))
+    Ok((image, memory, view, sampler, render_pass, retained_render_pass, framebuffer, pipeline_layout, pipelines[0], pipelines[1]))
 }
 

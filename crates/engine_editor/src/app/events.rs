@@ -1198,16 +1198,26 @@ impl ApplicationHandler for EditorApp {
                 self.last_frame = now;
                 self.ctx.profiler.begin_frame();
                 self.ctx.profiler.set_sim_dt_ms(dt as f64 * 1000.0);
-                self.step_pie_and_simulation(dt);
+                let profiler = self.ctx.profiler.clone();
+                {
+                    let _scope = profiler.scope("editor.simulation", "Editor");
+                    self.step_pie_and_simulation(dt);
+                }
 
-                let full_out = self.build_editor_ui(w, h, ppp);
+                let full_out = {
+                    let _scope = profiler.scope("editor.egui_layout", "Editor");
+                    self.build_editor_ui(w, h, ppp)
+                };
                 if self.confirmed_exit {
                     self.ctx.profiler.end_frame();
                     self.plugins.unload_all(&self.ctx);
                     event_loop.exit();
                     return;
                 }
-                let prims = self.egui_ctx.tessellate(full_out.shapes, ppp);
+                let prims = {
+                    let _scope = profiler.scope("editor.egui_tessellate", "Editor");
+                    self.egui_ctx.tessellate(full_out.shapes, ppp)
+                };
 
                 let vp = self.viewport_rect_logical;
                 let phys_vp = [

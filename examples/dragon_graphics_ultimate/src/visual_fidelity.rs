@@ -3,6 +3,7 @@ use super::{
     material_pbr_batch, Camera, EngineContext, Entity, PathBuf, ShowcaseApp, Vec3, VulkanRenderer,
 };
 use anyhow::{ensure, Context, Result};
+use engine_core::profiler::FrameMetrics;
 use engine_render::lighting_library::LightingEnvironmentPreset;
 use engine_render::niagara::VfxController;
 use std::path::Path;
@@ -10,6 +11,8 @@ use winit::dpi::PhysicalSize;
 
 const WARMUP: usize = 180;
 const DT: f32 = 1.0 / 60.0;
+const FRAME_TAIL_MS: f64 = 9.92;
+const CAPTURED_TAIL_FRAMES: usize = 16;
 
 pub(super) struct Run {
     output: PathBuf,
@@ -120,6 +123,14 @@ impl Run {
         let mut cpu_ms = Vec::with_capacity(self.measured_frames);
         let mut gpu_ms = Vec::with_capacity(self.measured_frames);
         let mut max_device_local = 0;
+        let mut tail = Vec::<FrameMetrics>::with_capacity(CAPTURED_TAIL_FRAMES);
+        let mut anomalous_frames = 0;
+        let mut shadow_tiles = 0u64;
+        let mut shadow_draws = 0u64;
+        let mut draw_calls = 0u64;
+        let mut triangles = 0u64;
+        let mut waits = [0.0; 4];
+        let mut scope_totals = std::collections::BTreeMap::<String, f64>::new();
         if self.measured_frames > 0 {
             let position = app.camera.position;
             let target = app.camera.target;
@@ -137,6 +148,32 @@ impl Run {
                     gpu_ms.push(sample.gpu_frame_ms);
                     max_device_local =
                         max_device_local.max(renderer.vram_stats().device_local_bytes);
+                    draw_calls += u64::from(sample.draw_calls);
+                    triangles += sample.triangles;
+                    shadow_tiles += u64::from(renderer.scene_cache.last_shadow_tiles_drawn);
+                    shadow_draws += u64::from(renderer.scene_cache.last_shadow_draw_calls);
+                    waits[0] += sample.fence_wait_ms;
+                    waits[1] += sample.acquire_wait_ms;
+                    waits[2] += sample.present_wait_ms;
+                    waits[3] += sample.upload_wait_ms;
+                    for scope in &sample.scopes {
+                        if let Some(total) = scope_totals.get_mut(&scope.name) {
+                            *total += scope.duration_ms;
+                        } else {
+                            scope_totals.insert(scope.name.clone(), scope.duration_ms);
+                        }
+                    }
+                    if sample.total_frame_ms > FRAME_TAIL_MS {
+                        anomalous_frames += 1;
+                        let rank = tail
+                            .partition_point(|frame| frame.total_frame_ms >= sample.total_frame_ms);
+                        if rank < CAPTURED_TAIL_FRAMES {
+                            if tail.len() == CAPTURED_TAIL_FRAMES {
+                                tail.pop();
+                            }
+                            tail.insert(rank, sample);
+                        }
+                    }
                 }
             }
         }
@@ -148,6 +185,10 @@ impl Run {
             let percentile =
                 |fraction: f64| frames[(frames.len() as f64 * fraction).ceil() as usize - 1];
             let slowest = frames.len().div_ceil(100);
+            let count = frames.len() as f64;
+            for value in scope_totals.values_mut() {
+                *value /= count;
+            }
             Some(json!({
                 "scene": "palermo_showcase_street",
                 "camera_motion": true,
@@ -155,12 +196,27 @@ impl Run {
                 "measured_frames": frames.len(),
                 "avg_fps": 1000.0 / average(&frames),
                 "frame_avg_ms": average(&frames),
+                "frame_p50_ms": percentile(0.50),
                 "frame_p95_ms": percentile(0.95),
                 "frame_p99_ms": percentile(0.99),
                 "one_percent_low_fps": 1000.0 / average(&frames[frames.len() - slowest..]),
                 "cpu_active_avg_ms": average(&cpu_ms),
                 "gpu_timestamp_avg_ms": average(&gpu_ms),
-                "tracked_device_local_bytes_peak": max_device_local
+                "tracked_device_local_bytes_peak": max_device_local,
+                "draw_calls_avg": draw_calls as f64 / count,
+                "triangles_avg": triangles as f64 / count,
+                "shadow_tiles_drawn": shadow_tiles,
+                "shadow_draw_calls": shadow_draws,
+                "waits_avg_ms": {
+                    "fence": waits[0] / count,
+                    "acquire": waits[1] / count,
+                    "present": waits[2] / count,
+                    "upload": waits[3] / count
+                },
+                "cpu_scopes_avg_ms": scope_totals,
+                "anomaly_threshold_ms": FRAME_TAIL_MS,
+                "anomalous_frames": anomalous_frames,
+                "slowest_frames": tail
             }))
         };
         if self.motion {
@@ -259,7 +315,9 @@ impl Run {
             .filter(|mesh| !mesh.skin_weights.is_empty())
         {
             let key = format!("mandato23_zombie_{}", parts.len());
-            ctx.asset_registry.write().register_mesh(&key, mesh.clone(), true);
+            ctx.asset_registry
+                .write()
+                .register_mesh(&key, mesh.clone(), true);
             let mut actor = Entity::new(&key).with_mesh(&key, "pbr_pelle");
             actor.transform.position = Vec3::new(0.0, 0.0, 3.5);
             ctx.world.write().spawn(actor);
