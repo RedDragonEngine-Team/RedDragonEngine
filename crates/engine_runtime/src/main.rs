@@ -1338,8 +1338,9 @@ impl ApplicationHandler for StandaloneGame {
                                     // Mandato 11C §6: GPU vertex-shader skinning via binding 8; only fall back to CPU skinning on error (never both!)
                                     if r.upload_skin_matrices(&skin_mats, true).is_err() {
                                         for (mname, base_md) in &self.remy_parts {
-                                            let verts = engine_animation::apply_cpu_skinning_vertices(base_md, &skin_mats);
-                                            r.update_mesh_vertices_in_place(mname, &verts);
+                                            if let Some(output) = r.pending_skin_vertices(mname, base_md.vertices.len()) {
+                                                engine_animation::skin_vertices_into(base_md, &skin_mats, output);
+                                            }
                                         }
                                     }
                                 }
@@ -1369,8 +1370,9 @@ impl ApplicationHandler for StandaloneGame {
                                 let skin_mats = z.skel.compute_skin_matrices(&pose);
                                 if let Some(r) = self.renderer.as_mut() {
                                     for (mname, base_md) in &z.parts {
-                                        let verts = engine_animation::apply_cpu_skinning_vertices(base_md, &skin_mats);
-                                        r.update_mesh_vertices_in_place(mname, &verts);
+                                        if let Some(output) = r.pending_skin_vertices(mname, base_md.vertices.len()) {
+                                            engine_animation::skin_vertices_into(base_md, &skin_mats, output);
+                                        }
                                     }
                                 }
                             }
@@ -1426,8 +1428,9 @@ impl ApplicationHandler for StandaloneGame {
                             let skin_mats = z.skel.compute_skin_matrices(&pose);
                             if let Some(r) = self.renderer.as_mut() {
                                 for (mname, base_md) in &z.parts {
-                                    let verts = engine_animation::apply_cpu_skinning_vertices(base_md, &skin_mats);
-                                    r.update_mesh_vertices_in_place(mname, &verts);
+                                    if let Some(output) = r.pending_skin_vertices(mname, base_md.vertices.len()) {
+                                        engine_animation::skin_vertices_into(base_md, &skin_mats, output);
+                                    }
                                 }
                             }
                         }

@@ -113,19 +113,25 @@ impl VulkanRenderer {
 
     /// Queues the latest CPU skinning output for each frame slot's own mapped vertex buffer.
     pub fn update_mesh_vertices_in_place(&mut self, name: &str, vertices: &[engine_core::mesh::Vertex]) {
-        let Some(skin) = self.mesh_cache.get_mut(name).and_then(|mesh| mesh.skin.as_mut()) else {
-            return;
-        };
-        if vertices.len() != skin.vertex_count {
-            return;
+        if let Some(output) = self.pending_skin_vertices(name, vertices.len()) {
+            output.copy_from_slice(vertices);
         }
-        skin.latest.clear();
-        skin.latest.extend_from_slice(vertices);
+    }
+
+    /// The caller fills every vertex before recording the frame. Each in-flight slot
+    /// uploads this pose into its own mapped buffer after its submission fence signals.
+    pub fn pending_skin_vertices(&mut self, name: &str, count: usize) -> Option<&mut [engine_core::mesh::Vertex]> {
+        let skin = self.mesh_cache.get_mut(name)?.skin.as_mut()?;
+        if count != skin.vertex_count {
+            return None;
+        }
+        skin.latest.resize_with(count, <engine_core::mesh::Vertex as bytemuck::Zeroable>::zeroed);
         if skin.pending_slots == 0 {
             self.pending_skin_meshes.insert(name.to_owned());
         }
         skin.pending_slots = (1 << MAX_FRAMES_IN_FLIGHT) - 1;
         self.pending_skin_slots |= skin.pending_slots;
+        Some(&mut skin.latest)
     }
 
     /// The caller has waited for this frame slot's fence. Only commands from this slot

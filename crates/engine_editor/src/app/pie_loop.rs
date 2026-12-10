@@ -2955,7 +2955,7 @@ impl EditorApp {
                 }
             } else if !self.pie_active {
                 for z in &mut self.zombie_enemies {
-                    z.tick_editor_idle(&self.ctx, self.renderer.as_mut(), dt);
+                    z.tick_editor_idle(&self.ctx, self.renderer.as_mut(), self.camera.position, dt);
                 }
             }
 
@@ -3573,15 +3573,23 @@ impl EditorApp {
             let mut min_skinned_y = f32::INFINITY;
             if let Some(r) = self.renderer.as_mut() {
                 for (mesh_key, base_mesh, _) in &self.player_rig_parts {
-                    let verts = engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
-                    if mesh_key.to_lowercase().contains("shoe") || self.player_rig_parts.len() == 1 {
-                        for v in &verts {
-                            if v.position[1] < min_skinned_y {
-                                min_skinned_y = v.position[1];
-                            }
+                    let track_sole = mesh_key.to_lowercase().contains("shoe") || self.player_rig_parts.len() == 1;
+                    let first_pose;
+                    let verts = if let Some(output) = r.pending_skin_vertices(mesh_key, base_mesh.vertices.len()) {
+                        engine_animation::skin_vertices_into(base_mesh, &skin_mats, output);
+                        &*output
+                    } else if track_sole {
+                        // Foot placement also runs on the first frame, before the renderer uploads the mesh.
+                        first_pose = engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
+                        &first_pose
+                    } else {
+                        continue;
+                    };
+                    if track_sole {
+                        for v in verts {
+                            min_skinned_y = min_skinned_y.min(v.position[1]);
                         }
                     }
-                    r.update_mesh_vertices_in_place(mesh_key, &verts);
                 }
             }
             // Damped ground-contact sole alignment (disabled when FootPlacementIkSolver owns ground height
@@ -3613,12 +3621,17 @@ impl EditorApp {
                         .is_some_and(|cam| cam.interior_view);
                 let mut world = self.ctx.world.write();
                 if let Some(root_id) = resolve_player_entity(&world).map(|e| e.id) {
-                    for part in world.entities.values_mut().filter(|entity| {
-                        entity.parent == Some(root_id)
-                            && (entity.tags.contains("CharacterVisual") || entity.tags.contains("PlayerPart"))
-                    }) {
-                        part.transform.position.y = foot_alignment;
-                        part.active = !hide_player_cockpit;
+                    for child_id in world.child_ids(root_id) {
+                        let needs_update = world.get(child_id).is_some_and(|part|
+                            (part.tags.contains("CharacterVisual") || part.tags.contains("PlayerPart"))
+                                && (part.transform.position.y != foot_alignment || part.active == hide_player_cockpit)
+                        );
+                        if needs_update {
+                            if let Some(part) = world.get_mut(child_id) {
+                                part.transform.position.y = foot_alignment;
+                                part.active = !hide_player_cockpit;
+                            }
+                        }
                     }
                 }
             }

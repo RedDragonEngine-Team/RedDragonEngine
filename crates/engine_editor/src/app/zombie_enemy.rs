@@ -503,20 +503,21 @@ impl ZombieEnemyRig {
                 }
             }
         }
-        let skin_mats = self.skel.compute_skin_matrices(&poses);
+        self.anim_lod_cache.cached_skin_matrices = self.skel.compute_skin_matrices(&poses);
         self.anim_lod_cache.curr_pose = poses;
-        self.anim_lod_cache.cached_skin_matrices = skin_mats.clone();
+        let skin_mats = &self.anim_lod_cache.cached_skin_matrices;
         if let Some(r) = renderer.as_mut() {
             // Mandato 11C §6: Multi-character CPU vertex fallback — disable global GPU skin UBO so vertices are NEVER double-skinned!
             let _ = r.upload_skin_matrices(&[], false);
             for (mesh_key, base_mesh, _) in &self.parts {
-                let verts = engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
-                r.update_mesh_vertices_in_place(mesh_key, &verts);
+                if let Some(output) = r.pending_skin_vertices(mesh_key, base_mesh.vertices.len()) {
+                    engine_animation::skin_vertices_into(base_mesh, skin_mats, output);
+                }
             }
         } else {
             let mut reg = ctx.asset_registry.write();
             for (mesh_key, base_mesh, _) in &self.parts {
-                let skinned = apply_cpu_skinning(base_mesh, &skin_mats);
+                let skinned = apply_cpu_skinning(base_mesh, skin_mats);
                 reg.register_mutable_mesh(mesh_key.clone(), skinned);
             }
         }
@@ -774,8 +775,16 @@ impl ZombieEnemyRig {
     }
 
     /// Lightweight idle animation preview in Editor mode (outside PIE) without moving or running AI.
-    pub(crate) fn tick_editor_idle(&mut self, ctx: &EngineContext, renderer: Option<&mut VulkanRenderer>, dt: f32) {
+    pub(crate) fn tick_editor_idle(&mut self, ctx: &EngineContext, renderer: Option<&mut VulkanRenderer>, camera: Vec3, dt: f32) {
         if self.alive {
+            {
+                let world = ctx.world.read();
+                if !world.get(self.entity_id).is_some_and(|entity| entity.active) {
+                    return;
+                }
+                let position = world.world_matrix(self.entity_id).transform_point3(Vec3::ZERO);
+                self.last_distance_m = position.distance(camera);
+            }
             self.sm.set_param("Speed", 0.0);
             self.apply_pose_to_meshes(ctx, renderer, dt);
         }
