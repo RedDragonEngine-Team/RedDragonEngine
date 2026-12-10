@@ -488,7 +488,7 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
 }
 
 @fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
     let mode = u32(scene.mode_snap.x + 0.5);
     let normal_scale = max(max(abs(in.world_normal.x), abs(in.world_normal.y)), abs(in.world_normal.z));
     var n_geom = vec3<f32>(0.0, 1.0, 0.0);
@@ -539,12 +539,23 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     let linear_factors = alpha_params.z > 0.5;
+    // Mandato 35 WS11: Decode compact per-material texture presence/skip mask from `alpha_params.w`
+    // (`bit0=sample_albedo, bit1=skip_normal, bit2=skip_mr, bit3=skip_emissive, bit4=packed_orm_ao`).
+    let tex_flags = u32(max(alpha_params.w, 0.0) + 0.5);
+    let sample_albedo = !linear_factors || ((tex_flags & 1u) != 0u);
+    let skip_normal_tex = (tex_flags & 2u) != 0u;
+    let skip_mr_tex = (tex_flags & 4u) != 0u;
+    let skip_emissive_tex = (tex_flags & 8u) != 0u;
+    let has_packed_orm_ao = (tex_flags & 16u) != 0u;
+
     let dp1 = dpdx(in.world_pos);
     let dp2 = dpdy(in.world_pos);
     let duv1 = dpdx(in.uv);
     let duv2 = dpdy(in.uv);
-    let bound_albedo = textureSampleBias(albedo_tex, albedo_sampler, in.uv, scene.ground_environment.w);
-    let tex_sample = select(bound_albedo, vec4<f32>(1.0), linear_factors && alpha_params.w < 0.5);
+    var tex_sample = vec4<f32>(1.0);
+    if (sample_albedo) {
+        tex_sample = textureSampleBias(albedo_tex, albedo_sampler, in.uv, scene.ground_environment.w);
+    }
     let raw_albedo = obj_base_color.rgb * in.color.rgb * tex_sample.rgb;
     let surface_alpha = material_surface_alpha(obj_base_color.a, in.color.a, tex_sample.a);
     if (surface_alpha < select(0.02, alpha_params.x, masked)) {
@@ -559,25 +570,31 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let enable_environment_reflections = (ablation_mask & 4u) != 0u;
     let enable_gi_bounce = (ablation_mask & 8u) != 0u;
     let enable_anti_tiling = (ablation_mask & 32u) != 0u;
+    let enable_editor_floor_grid = (ablation_mask & 64u) != 0u;
     let ab_split_x = scene.grading_gamma_ab.w;
     let is_ab_legacy_left = ab_split_x >= 0.0 && in.clip_pos.x < ab_split_x;
 
-    // Tangent-space Normal Map perturbation (supports BOTH RGBA8 RGB and BC5 2-channel XY normal maps!)
+    // Tangent-space Normal Map perturbation (skipped completely when material has no normal map!)
     let gi_quality = scene.gi_px.w;
     var n = n_geom;
-    if enable_normal_maps && !is_ab_legacy_left {
+    if (enable_normal_maps && !skip_normal_tex && !is_ab_legacy_left) {
         let mip_scale = exp2(scene.ground_environment.w);
-        let texel = textureSampleGrad(normal_tex, normal_sampler, in.uv, duv1*mip_scale, duv2*mip_scale).rgb;
+        let texel = textureSampleGrad(normal_tex, normal_sampler, in.uv, duv1 * mip_scale, duv2 * mip_scale).rgb;
         let map_normal = decode_material_normal(texel);
-        // The flat RGBA8 fallback may round 0.5 to either 127 or 128.
-        if any(abs(map_normal.xy) > vec2<f32>(0.004)) {
+        if (any(abs(map_normal.xy) > vec2<f32>(0.004))) {
             n = perturb_material_normal(n_geom, map_normal, dp1, dp2, duv1, duv2);
         }
     }
 
-    // Metallic-Roughness Map (glTF 2.0: G=Roughness, B=Metallic) & Emissive Map
-    let mr_sample = textureSampleBias(mr_tex, mr_sampler, in.uv, scene.ground_environment.w);
-    let emissive_sample = textureSampleBias(emissive_tex, emissive_sampler, in.uv, scene.ground_environment.w).rgb;
+    // Metallic-Roughness Map (glTF 2.0: R=ORM AO, G=Roughness, B=Metallic) & Emissive Map (skipped when absent!)
+    var mr_sample = vec4<f32>(1.0);
+    if (!skip_mr_tex) {
+        mr_sample = textureSampleBias(mr_tex, mr_sampler, in.uv, scene.ground_environment.w);
+    }
+    var emissive_sample = vec3<f32>(1.0);
+    if (!skip_emissive_tex) {
+        emissive_sample = textureSampleBias(emissive_tex, emissive_sampler, in.uv, scene.ground_environment.w).rgb;
+    }
 
     // Convert sRGB albedo to true Linear light space for photorealistic PBR contrast!
     let albedo = material_albedo(obj_base_color.rgb, in.color.rgb, tex_sample.rgb, linear_factors);
@@ -766,8 +783,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // Lit (0), LightingOnly (3), GiOnly (6), AoOnly (7), BaseColor (8), Metallic (9), Roughness (10), DirectLighting (11), LightComplexity (12)
     let base_albedo = select(albedo, vec3<f32>(0.48, 0.48, 0.48), mode == 3u);
     let metallic = clamp(obj_pbr_params.x * mr_sample.b, 0.0, 1.0);
-    let roughness = clamp(obj_pbr_params.y * mr_sample.g, 0.06, 1.0);
-    let mat_ao = clamp(obj_pbr_params.w, 0.1, 1.0);
+    let roughness = clamp(obj_pbr_params.y * mr_sample.g, 0.045, 1.0);
+    let orm_ao = select(1.0, clamp(mr_sample.r, 0.08, 1.0), has_packed_orm_ao);
+    let mat_ao = clamp(obj_pbr_params.w * orm_ao, 0.08, 1.0);
 
     // Diagnostic Buffer Views (UE5 Buffer Visualization!)
     if (mode == 8u) {
@@ -813,22 +831,42 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let spec_aa_var = min(0.25 * (dot(dndu, dndu) + dot(dndv, dndv)), 0.16);
     let eff_roughness = clamp(sqrt(base_rough * base_rough + spec_aa_var), 0.045, 1.0);
     let base_f0 = select(mix(vec3<f32>(0.04), base_albedo, metallic), vec3<f32>(0.028), is_skin);
-    // Mandato 34 WS07: Airy thin-film iridescence modulates specular F0 live in Raster (shading_model 9/12).
-    let irid_tint = eval_thin_film_iridescence(ndv, 420.0, 1.38);
-    let f0 = select(base_f0, mix(base_f0, irid_tint, 0.55), is_iridescent);
-    let f_sun = f_schlick(hdv, f0);
-    // Mandato 34 WS07: Anisotropic GGX NDF (Burley / Disney) live in Raster (shading_model 7).
-    var d_term = d_ggx(ndh, eff_roughness);
-    if (is_aniso) {
-        let up_t = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(n.y) > 0.95);
-        let t_vec = normalize(cross(up_t, n));
-        let b_vec = cross(n, t_vec);
-        d_term = d_ggx_aniso(ndh, dot(t_vec, h), dot(b_vec, h), eff_roughness, 0.72);
+    // Mandato 35 WS08/WS11: Evaluate thin-film iridescence with `hdv` ONLY on iridescent materials (`sm = 9/12`).
+    var f0 = base_f0;
+    if (is_iridescent) {
+        let irid_tint = eval_thin_film_iridescence(hdv, 420.0, 1.38);
+        f0 = mix(base_f0, irid_tint, 0.55);
     }
-    let g_term = g_smith(ndv, max(ndl, 0.001), eff_roughness);
-    // Mandato 31 WS07: Turquin / Karis analytical multi-scattering energy conservation (`E_ss + E_ms <= 1.0`)
-    let ms_comp = turquin_multiscatter_comp(ndv, eff_roughness, f0);
-    var spec_sun = ((d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001)) * ms_comp;
+    let f_sun = f_schlick(hdv, f0);
+    let split_ab = approx_ggx_directional_albedo(ndv, eff_roughness);
+    let ms_comp = turquin_multiscatter_from_ab(split_ab, f0);
+    var spec_sun: vec3<f32>;
+    if (is_aniso) {
+        // Mandato 35 WS08/WS10: Continuous UV-derived tangent frame + height-correlated anisotropic Smith visibility.
+        let dp2perp = cross(dp2, n);
+        let dp1perp = cross(n, dp1);
+        let raw_t = dp2perp * duv1.x + dp1perp * duv2.x;
+        var t_vec: vec3<f32>;
+        if (dot(raw_t, raw_t) > 1e-10) {
+            t_vec = normalize(raw_t - n * dot(n, raw_t));
+        } else {
+            // Frisvad/Duff continuous orthonormal basis fallback (zero seam!)
+            let sgn = select(-1.0, 1.0, n.z >= 0.0);
+            let a_ob = -1.0 / (sgn + n.z);
+            let b_ob = n.x * n.y * a_ob;
+            t_vec = normalize(vec3<f32>(1.0 + sgn * n.x * n.x * a_ob, sgn * b_ob, -sgn * n.x));
+        }
+        let b_vec = cross(n, t_vec);
+        let d_aniso = d_ggx_aniso(ndh, dot(t_vec, h), dot(b_vec, h), eff_roughness, 0.72);
+        let v_aniso = v_smith_ggx_aniso(
+            ndv, max(ndl, 0.001), dot(t_vec, v), dot(b_vec, v), dot(t_vec, l), dot(b_vec, l), eff_roughness, 0.72
+        );
+        spec_sun = (d_aniso * v_aniso * f_sun) * ms_comp;
+    } else {
+        let d_term = d_ggx(ndh, eff_roughness);
+        let g_term = g_smith(ndv, max(ndl, 0.001), eff_roughness);
+        spec_sun = ((d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001)) * ms_comp;
+    }
     // Mandato 34 WS07: Estevez & Kulla Charlie sheen lobe live in Raster for velvet/cloth (shading_model 8).
     var sheen_atten = 1.0;
     if (is_sheen) {
@@ -1113,54 +1151,76 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let colored_ao = gtao_multi_bounce(scalar_ao, base_albedo);
     let spec_occ = compute_specular_occlusion(ndv, scalar_ao, roughness);
 
-    // 6-axis probe irradiance plus split-sum environment reflection.
+    // 6-axis probe irradiance plus split-sum environment reflection (Mandato 35 WS11: true uniform branches
+    // eliminate eager `OpSelect` evaluation of both HDRI texture/SH9 and analytic `12x pow` sky on every pixel!).
     let f_ibl = f_schlick_roughness(ndv, f0, eff_roughness);
     let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
-    let gi_irrad_probe = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * (1.0 / PI) * 1.15;
-    // Mandato 34 WS21: HDRI SH9 irradiance (Lambert: radiance = albedo * E / pi) when an HDRI is bound.
     let env_on = env_enabled();
-    let gi_irrad = select(
-        gi_irrad_probe,
-        env_sh_irradiance(n) * (1.0 / PI) * scene.env_params.y * scene.env_params2.z,
-        env_on,
-    );
-    let trans_diff_scale = select(1.0, 0.15, is_transmissive);
-    let ambient_gi = select(vec3<f32>(0.0), kd_ibl * base_albedo * gi_irrad * colored_ao * trans_diff_scale, enable_gi_bounce && !is_ab_legacy_left);
-
-    let refl = reflect(-v, n);
-    let hdr_env_analytic = evaluate_hdr_ibl_env(
-        refl,
-        eff_roughness,
-        l,
-        srgb_to_linear(scene.sun_color_sh.xyz),
-        scene.sun_dir_int.w,
-        srgb_to_linear(scene.sky_environment.xyz),
-        srgb_to_linear(scene.ground_environment.xyz),
-    );
-    let probe_env = srgb_to_linear(sample_ambient_cube(refl));
-    // Rougher surfaces blend more of the directional probe bounce (analytic path only); with an HDRI the
-    // GGX-prefiltered pyramid already integrates the lobe for the given roughness.
-    let ibl_env = select(
-        mix(hdr_env_analytic, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55)),
-        env_specular(refl, eff_roughness) * scene.env_params.y * scene.env_params2.y,
-        env_on,
-    );
-    let env_brdf = env_brdf_approx(f0, eff_roughness, ndv);
-    let rt_refl_mult = select(max(scene.rt_and_viewport.z, 0.5), 1.0, env_on);
-    let ibl_scale = select(clamp(scene.sky_gi.w, 0.0, 2.0), 1.0, env_on);
-    let ibl_spec_raw = ibl_env * env_brdf * ibl_scale * spec_occ * rt_refl_mult;
-    // Mandato 34 WS07/WS14: Refractive transmission IBL fallback in Raster (Snell refract into bound HDRI/env).
-    var trans_ibl = vec3<f32>(0.0);
-    if (is_transmissive && enable_environment_reflections && !is_ab_legacy_left) {
-        let refr_dir = refract(-v, n, 1.0 / 1.50);
-        let refr_env = select(
-            evaluate_hdr_ibl_env(refr_dir, eff_roughness * 0.35, l, srgb_to_linear(scene.sun_color_sh.xyz), scene.sun_dir_int.w, srgb_to_linear(scene.sky_environment.xyz), srgb_to_linear(scene.ground_environment.xyz)),
-            env_specular(refr_dir, eff_roughness * 0.35) * scene.env_params.y * scene.env_params2.y,
-            env_on,
-        );
-        trans_ibl = refr_env * mix(vec3<f32>(1.0), base_albedo, 0.35) * (vec3<f32>(1.0) - f_ibl);
+    var gi_irrad: vec3<f32>;
+    if (env_on) {
+        gi_irrad = env_sh_irradiance(n) * (1.0 / PI) * scene.env_params.y * scene.env_params2.z;
+    } else {
+        gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * (1.0 / PI) * 1.15;
     }
-    let ibl_spec = select(vec3<f32>(0.0), ibl_spec_raw + trans_ibl, enable_environment_reflections && !is_ab_legacy_left);
+    let trans_diff_scale = select(1.0, 0.12, is_transmissive);
+    var ambient_gi = vec3<f32>(0.0);
+    if (enable_gi_bounce && !is_ab_legacy_left) {
+        ambient_gi = kd_ibl * base_albedo * gi_irrad * colored_ao * trans_diff_scale;
+    }
+
+    var ibl_spec = vec3<f32>(0.0);
+    if (enable_environment_reflections && !is_ab_legacy_left) {
+        let refl = reflect(-v, n);
+        var ibl_env: vec3<f32>;
+        if (env_on) {
+            ibl_env = env_specular(refl, eff_roughness) * scene.env_params.y * scene.env_params2.y;
+        } else {
+            let hdr_env_analytic = evaluate_hdr_ibl_env(
+                refl,
+                eff_roughness,
+                l,
+                srgb_to_linear(scene.sun_color_sh.xyz),
+                scene.sun_dir_int.w,
+                srgb_to_linear(scene.sky_environment.xyz),
+                srgb_to_linear(scene.ground_environment.xyz),
+            );
+            let probe_env = srgb_to_linear(sample_ambient_cube(refl));
+            ibl_env = mix(hdr_env_analytic, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
+        }
+        let env_brdf = f0 * split_ab.x + vec3<f32>(split_ab.y);
+        let rt_refl_mult = select(max(scene.rt_and_viewport.z, 0.5), 1.0, env_on);
+        let ibl_scale = select(clamp(scene.sky_gi.w, 0.0, 2.0), 1.0, env_on);
+        let ibl_spec_raw = ibl_env * env_brdf * ibl_scale * spec_occ * rt_refl_mult;
+
+        // Mandato 35 WS16/WS17: Physically plausible Snell refraction with front/backface orientation,
+        // exact dielectric Fresnel + Total Internal Reflection guard & Beer-Lambert tint attenuation.
+        var trans_ibl = vec3<f32>(0.0);
+        if (is_transmissive) {
+            let n_refr = select(-n, n, front_facing);
+            let eta = select(1.50, 1.0 / 1.50, front_facing);
+            let cos_i = clamp(dot(v, n_refr), 0.0, 1.0);
+            let f_diel = f_dielectric_exact(cos_i, eta);
+            let raw_refr = refract(-v, n_refr, eta);
+            let refr_dir = select(raw_refr, reflect(-v, n_refr), dot(raw_refr, raw_refr) < 1e-6);
+            var refr_env: vec3<f32>;
+            if (env_on) {
+                refr_env = env_specular(refr_dir, eff_roughness * 0.45) * scene.env_params.y * scene.env_params2.y;
+            } else {
+                refr_env = evaluate_hdr_ibl_env(
+                    refr_dir,
+                    eff_roughness * 0.45,
+                    l,
+                    srgb_to_linear(scene.sun_color_sh.xyz),
+                    scene.sun_dir_int.w,
+                    srgb_to_linear(scene.sky_environment.xyz),
+                    srgb_to_linear(scene.ground_environment.xyz),
+                );
+            }
+            let beer_tint = pow(clamp(base_albedo, vec3<f32>(0.04), vec3<f32>(1.0)), vec3<f32>(0.65));
+            trans_ibl = refr_env * beer_tint * (1.0 - f_diel);
+        }
+        ibl_spec = ibl_spec_raw + trans_ibl;
+    }
 
     // Subtle World-Space Stochastic Anti-Tiling micro-variation on large textured surfaces
     var anti_tile_mod = 1.0;
@@ -1255,9 +1315,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         );
         return vec4<f32>(fc, 1.0);
     }
-    // Draw subtle 1m reference grid ONLY on untextured white-fallback editor ground planes (never over textured game roads/piazzas!)
+    // Draw subtle 1m reference grid ONLY when `enable_editor_floor_grid` is active (disabled in scientific comparisons & showcases!)
     let is_untextured_fallback = dot(abs(tex_sample.rgb - vec3<f32>(1.0)), vec3<f32>(1.0)) < 0.005;
-    if (is_untextured_fallback && abs(in.world_pos.y) < 0.08 && n_geom.y > 0.85 && mode == 0u) {
+    if (enable_editor_floor_grid && is_untextured_fallback && abs(in.world_pos.y) < 0.08 && n_geom.y > 0.85 && mode == 0u) {
         let gx = abs(fract(in.world_pos.x + 0.5) - 0.5);
         let gz = abs(fract(in.world_pos.z + 0.5) - 0.5);
         let line = 1.0 - smoothstep(0.015, 0.035, min(gx, gz));

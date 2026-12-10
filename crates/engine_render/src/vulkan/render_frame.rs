@@ -391,56 +391,28 @@ impl VulkanRenderer {
                             }
                             let (color, pbr_params, emissive_flags, alpha_params, translucent) = match mat {
                                 Some(m) => {
-                                    let sm = match m.shading_model {
-                                        engine_core::material::MaterialShadingModel::DefaultLit => {
-                                            let has_sheen = m.pbr_ext.sheen_color[0]
-                                                .max(m.pbr_ext.sheen_color[1])
-                                                .max(m.pbr_ext.sheen_color[2])
-                                                > 0.05;
-                                            if m.pbr_ext.transmission > 0.05 {
-                                                10.0 // Refractive dielectric / glass
-                                            } else if m.pbr_ext.clearcoat > 0.05 && m.pbr_ext.iridescence > 0.05 {
-                                                12.0 // Multilayer automotive pearl clearcoat + iridescence
-                                            } else if m.pbr_ext.clearcoat > 0.05 {
-                                                2.0 // ClearCoat
-                                            } else if m.pbr_ext.iridescence > 0.05 {
-                                                9.0 // Thin-film iridescence
-                                            } else if m.pbr_ext.anisotropy.abs() > 0.05 {
-                                                7.0 // Anisotropic brushed metal / hair
-                                            } else if has_sheen {
-                                                8.0 // Charlie velvet/cloth sheen
-                                            } else {
-                                                0.0
-                                            }
-                                        }
-                                        engine_core::material::MaterialShadingModel::Unlit => 1.0,
-                                        engine_core::material::MaterialShadingModel::ClearCoat => {
-                                            if m.pbr_ext.iridescence > 0.05 { 12.0 } else { 2.0 }
-                                        }
-                                        engine_core::material::MaterialShadingModel::Subsurface => 3.0,
-                                        engine_core::material::MaterialShadingModel::TwoSidedFoliage => 11.0,
-                                        engine_core::material::MaterialShadingModel::StylizedAnime => 4.0,
-                                        engine_core::material::MaterialShadingModel::SkyDome => 5.0,
-                                    };
+                                    let sem = crate::unified_scene::CanonicalMaterialSemantic::from_material(m);
+                                    let sm = sem.shading_model_code as f32;
                                     let col = [m.base_color[0], m.base_color[1], m.base_color[2], m.opacity];
                                     let masked = m.blend_mode == MaterialBlendMode::Masked;
                                     let trans = !masked && (m.opacity < 0.98
+                                        || sem.transmission > 0.05
                                         || matches!(m.blend_mode, MaterialBlendMode::Translucent | MaterialBlendMode::Additive));
                                     let alpha_params = [
                                         m.alpha_cutoff.clamp(0.0, 1.0),
                                         u32::from(masked) as f32,
                                         u32::from(m.linear_color_factors) as f32,
-                                        u32::from(!m.linear_color_factors || m.albedo_texture.is_some()) as f32,
+                                        sem.raster_tex_skip_flags as f32,
                                     ];
                                     (
                                         col,
-                                        [m.metallic, m.effective_roughness(), m.emissive_strength, m.ambient_occlusion],
+                                        [m.metallic, sem.effective_roughness, m.emissive_strength, m.ambient_occlusion],
                                         [m.emissive[0], m.emissive[1], m.emissive[2], sm],
                                         alpha_params,
                                         trans,
                                     )
                                 }
-                                None => ([0.75, 0.75, 0.75, 1.0], [0.0, 0.5, 0.0, 1.0], [0.0; 4], [0.0; 4], false),
+                                None => ([0.75, 0.75, 0.75, 1.0], [0.0, 0.5, 0.0, 1.0], [0.0; 4], [0.0, 0.0, 0.0, 14.0], false),
                             };
                             let model = world.world_matrix(ent.id);
                             let world_center = model.transform_point3(bounds.0);
@@ -1362,9 +1334,10 @@ impl VulkanRenderer {
                                     last_shadow_set = set;
                                 }
                             }
+                            let sample_albedo_bit = ((item.alpha_params[3].max(0.0) as u32) & 1) as f32;
                             let push = ShadowPush {
                                 light_mvp: (*tile_vp * item.model).to_cols_array_2d(),
-                                alpha_params: [item.color[3], item.alpha_params[0], item.alpha_params[3], 0.0],
+                                alpha_params: [item.color[3], item.alpha_params[0], sample_albedo_bit, 0.0],
                             };
                             self.device.cmd_push_constants(
                                 cmd,
