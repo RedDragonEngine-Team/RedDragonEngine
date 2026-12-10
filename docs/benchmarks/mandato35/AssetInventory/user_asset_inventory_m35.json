@@ -1,0 +1,4807 @@
+{
+  "root": "D:\\materiale-per-engine",
+  "read_only_verified": true,
+  "total_files": 280,
+  "total_bytes": 6325322758,
+  "total_gib": 5.891,
+  "extension_counts": {
+    ".glb": 18,
+    ".exr": 30,
+    ".blend": 25,
+    ".jpg": 124,
+    ".png": 25,
+    ".mtlx": 19,
+    ".tres": 19,
+    ".usdc": 19,
+    ".zip": 1
+  },
+  "semantic_class_counts": {
+    "3D_Character_Rigged": 3,
+    "3D_Industrial_Scan": 12,
+    "3D_Architecture_Interior": 1,
+    "3D_Prop_Weapon": 1,
+    "3D_Architecture_Exterior_Instanced": 1,
+    "HDRI_Environment_Equirectangular": 18,
+    "DCC_Blender_Source": 25,
+    "PBR_Texture_BaseColor_sRGB": 25,
+    "PBR_Texture_Displacement_Linear": 25,
+    "PBR_Texture_EXR_RGB_Normal_GL": 6,
+    "PBR_Texture_EXR_SingleChannel_Roughness": 5,
+    "PBR_Texture_EXR_RGB_ColorOrData": 1,
+    "Material_Preview_Thumbnail": 19,
+    "MaterialX_Definition": 19,
+    "Godot_Resource_Companion": 19,
+    "USD_Material_Companion": 19,
+    "PBR_Texture_AO_Linear": 12,
+    "PBR_Texture_NormalDX_Linear": 19,
+    "PBR_Texture_NormalGL_Linear": 19,
+    "PBR_Texture_Roughness_Linear": 19,
+    "PBR_Texture_Metallic_Linear": 8,
+    "Archive_ZIP": 1,
+    "PBR_Texture_Emissive_sRGB": 2,
+    "PBR_Texture_Opacity_Linear": 1
+  },
+  "discovered_pbr_material_sets_count": 25,
+  "discovered_pbr_material_sets": [
+    {
+      "name": "Bricks104",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Bricks104_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Bricks104_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Bricks104_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Bricks104_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Bricks104_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Bricks104_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "ChristmasTreeOrnament018",
+      "directory": "Texture PBR",
+      "channels": {
+        "base_color": "Texture PBR/ChristmasTreeOrnament018_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/ChristmasTreeOrnament018_4K-JPG_Displacement.jpg",
+        "metallic": "Texture PBR/ChristmasTreeOrnament018_4K-JPG_Metalness.jpg",
+        "normal_dx": "Texture PBR/ChristmasTreeOrnament018_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/ChristmasTreeOrnament018_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/ChristmasTreeOrnament018_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "ChristmasTreeOrnament021",
+      "directory": "Texture PBR",
+      "channels": {
+        "base_color": "Texture PBR/ChristmasTreeOrnament021_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/ChristmasTreeOrnament021_4K-JPG_Displacement.jpg",
+        "metallic": "Texture PBR/ChristmasTreeOrnament021_4K-JPG_Metalness.jpg",
+        "normal_dx": "Texture PBR/ChristmasTreeOrnament021_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/ChristmasTreeOrnament021_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/ChristmasTreeOrnament021_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Facade022B",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Facade022B_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Facade022B_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Facade022B_4K-JPG_Displacement.jpg",
+        "emissive": "Texture PBR/Facade022B_4K-JPG_Emission.jpg",
+        "metallic": "Texture PBR/Facade022B_4K-JPG_Metalness.jpg",
+        "normal_dx": "Texture PBR/Facade022B_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Facade022B_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Facade022B_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Facade024C",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Facade024C_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Facade024C_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Facade024C_4K-JPG_Displacement.jpg",
+        "emissive": "Texture PBR/Facade024C_4K-JPG_Emission.jpg",
+        "metallic": "Texture PBR/Facade024C_4K-JPG_Metalness.jpg",
+        "normal_dx": "Texture PBR/Facade024C_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Facade024C_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Facade024C_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Foil002",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Foil002_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Foil002_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Foil002_4K-JPG_Displacement.jpg",
+        "metallic": "Texture PBR/Foil002_4K-JPG_Metalness.jpg",
+        "normal_dx": "Texture PBR/Foil002_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Foil002_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Foil002_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Ground054",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Ground054_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Ground054_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Ground054_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Ground054_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Ground054_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Ground054_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Ground093C",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Ground093C_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Ground093C_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Ground093C_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Ground093C_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Ground093C_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Ground093C_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "ManholeCover011",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/ManholeCover011_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/ManholeCover011_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/ManholeCover011_4K-JPG_Displacement.jpg",
+        "metallic": "Texture PBR/ManholeCover011_4K-JPG_Metalness.jpg",
+        "normal_dx": "Texture PBR/ManholeCover011_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/ManholeCover011_4K-JPG_NormalGL.jpg",
+        "opacity": "Texture PBR/ManholeCover011_4K-JPG_Opacity.jpg",
+        "roughness": "Texture PBR/ManholeCover011_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Marble012",
+      "directory": "Texture PBR",
+      "channels": {
+        "base_color": "Texture PBR/Marble012_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Marble012_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Marble012_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Marble012_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Marble012_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Metal063",
+      "directory": "Texture PBR",
+      "channels": {
+        "base_color": "Texture PBR/Metal063_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Metal063_4K-JPG_Displacement.jpg",
+        "metallic": "Texture PBR/Metal063_4K-JPG_Metalness.jpg",
+        "normal_dx": "Texture PBR/Metal063_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Metal063_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Metal063_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Metal064",
+      "directory": "Texture PBR",
+      "channels": {
+        "base_color": "Texture PBR/Metal064_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Metal064_4K-JPG_Displacement.jpg",
+        "metallic": "Texture PBR/Metal064_4K-JPG_Metalness.jpg",
+        "normal_dx": "Texture PBR/Metal064_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Metal064_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Metal064_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Moss002",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Moss002_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Moss002_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Moss002_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Moss002_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Moss002_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Moss002_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Road009C",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Road009C_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Road009C_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Road009C_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Road009C_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Road009C_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Road009C_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Rock030",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Rock030_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Rock030_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Rock030_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Rock030_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Rock030_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Rock030_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Rock064",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Rock064_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Rock064_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Rock064_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Rock064_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Rock064_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Rock064_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Snow015",
+      "directory": "Texture PBR",
+      "channels": {
+        "ao": "Texture PBR/Snow015_4K-JPG_AmbientOcclusion.jpg",
+        "base_color": "Texture PBR/Snow015_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Snow015_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Snow015_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Snow015_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Snow015_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Wood066",
+      "directory": "Texture PBR",
+      "channels": {
+        "base_color": "Texture PBR/Wood066_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Wood066_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Wood066_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Wood066_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Wood066_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "Wood099",
+      "directory": "Texture PBR",
+      "channels": {
+        "base_color": "Texture PBR/Wood099_4K-JPG_Color.jpg",
+        "displacement": "Texture PBR/Wood099_4K-JPG_Displacement.jpg",
+        "normal_dx": "Texture PBR/Wood099_4K-JPG_NormalDX.jpg",
+        "normal_gl": "Texture PBR/Wood099_4K-JPG_NormalGL.jpg",
+        "roughness": "Texture PBR/Wood099_4K-JPG_Roughness.jpg"
+      },
+      "formats": [
+        ".jpg"
+      ]
+    },
+    {
+      "name": "checkered_pavement_tiles",
+      "directory": "Texture/Brick & Block/textures",
+      "channels": {
+        "base_color": "Texture/Brick & Block/textures/checkered_pavement_tiles_diff_4k.jpg",
+        "displacement": "Texture/Brick & Block/textures/checkered_pavement_tiles_disp_4k.png",
+        "normal_gl": "Texture/Brick & Block/textures/checkered_pavement_tiles_nor_gl_4k.exr",
+        "roughness": "Texture/Brick & Block/textures/checkered_pavement_tiles_rough_4k.exr"
+      },
+      "formats": [
+        ".exr",
+        ".jpg",
+        ".png"
+      ]
+    },
+    {
+      "name": "herringbone_concrete_tile_03",
+      "directory": "Texture/Brick & Block/textures",
+      "channels": {
+        "base_color": "Texture/Brick & Block/textures/herringbone_concrete_tile_03_diff_4k.jpg",
+        "displacement": "Texture/Brick & Block/textures/herringbone_concrete_tile_03_disp_4k.png",
+        "normal_gl": "Texture/Brick & Block/textures/herringbone_concrete_tile_03_nor_gl_4k.exr",
+        "roughness": "Texture/Brick & Block/textures/herringbone_concrete_tile_03_rough_4k.exr"
+      },
+      "formats": [
+        ".exr",
+        ".jpg",
+        ".png"
+      ]
+    },
+    {
+      "name": "japanese_stone_wall",
+      "directory": "Texture/Brick & Block/textures",
+      "channels": {
+        "base_color": "Texture/Brick & Block/textures/japanese_stone_wall_diff_4k.jpg",
+        "displacement": "Texture/Brick & Block/textures/japanese_stone_wall_disp_4k.png",
+        "normal_gl": "Texture/Brick & Block/textures/japanese_stone_wall_nor_gl_4k.exr",
+        "roughness": "Texture/Brick & Block/textures/japanese_stone_wall_rough_4k.exr"
+      },
+      "formats": [
+        ".exr",
+        ".jpg",
+        ".png"
+      ]
+    },
+    {
+      "name": "mixed_brick_wall",
+      "directory": "Texture/Brick & Block/textures",
+      "channels": {
+        "base_color": "Texture/Brick & Block/textures/mixed_brick_wall_diff_4k.jpg",
+        "displacement": "Texture/Brick & Block/textures/mixed_brick_wall_disp_4k.png",
+        "normal_gl": "Texture/Brick & Block/textures/mixed_brick_wall_nor_gl_4k.exr",
+        "roughness": "Texture/Brick & Block/textures/mixed_brick_wall_rough_4k.exr"
+      },
+      "formats": [
+        ".exr",
+        ".jpg",
+        ".png"
+      ]
+    },
+    {
+      "name": "red_brick_floor",
+      "directory": "Texture/Brick & Block/textures",
+      "channels": {
+        "base_color": "Texture/Brick & Block/textures/red_brick_floor_diff_4k.jpg",
+        "displacement": "Texture/Brick & Block/textures/red_brick_floor_disp_4k.png",
+        "normal_gl": "Texture/Brick & Block/textures/red_brick_floor_nor_gl_4k.exr",
+        "roughness": "Texture/Brick & Block/textures/red_brick_floor_rough_4k.exr"
+      },
+      "formats": [
+        ".exr",
+        ".jpg",
+        ".png"
+      ]
+    },
+    {
+      "name": "stacked_brick_wall",
+      "directory": "Texture/Brick & Block/textures",
+      "channels": {
+        "base_color": "Texture/Brick & Block/textures/stacked_brick_wall_diff_4k.jpg",
+        "displacement": "Texture/Brick & Block/textures/stacked_brick_wall_disp_4k.png",
+        "normal_gl": "Texture/Brick & Block/textures/stacked_brick_wall_nor_gl_4k.exr",
+        "roughness": "Texture/Brick & Block/textures/stacked_brick_wall_rough_4k.exr"
+      },
+      "formats": [
+        ".exr",
+        ".jpg",
+        ".png"
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "3d\\Modelli 3d\\base_mesh.glb",
+      "ext": ".glb",
+      "bytes": 105978740,
+      "sha256": "8767f58475863abd4ba5c32b100d7c92d998a1b5d39a0ff6ebb108f4e57eb717",
+      "semantic_class": "3D_Character_Rigged",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 216,
+        "meshes_unique": 27,
+        "node_mesh_instances": 27,
+        "primitives": 27,
+        "unique_triangles": 79060,
+        "instanced_triangles": 79060,
+        "materials": 4,
+        "material_features": {
+          "normalTexture": 4,
+          "doubleSided": 4
+        },
+        "textures": 12,
+        "images_count": 12,
+        "max_texture_dim": 4096,
+        "tangents_primitives": 27,
+        "vertex_color_primitives": 0,
+        "skins": 27,
+        "joints_total": 465,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\fsb_operator.glb",
+      "ext": ".glb",
+      "bytes": 87345500,
+      "sha256": "822ed8793e635672a896a91e74fccafb8cf1eb3808a8cd89f247b977ca45d4ad",
+      "semantic_class": "3D_Character_Rigged",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [
+          "KHR_materials_transmission",
+          "KHR_materials_specular"
+        ],
+        "extensionsRequired": [],
+        "nodes": 151,
+        "meshes_unique": 41,
+        "node_mesh_instances": 41,
+        "primitives": 41,
+        "unique_triangles": 114266,
+        "instanced_triangles": 114266,
+        "materials": 13,
+        "material_features": {
+          "normalTexture": 11,
+          "KHR_materials_specular": 4,
+          "KHR_materials_transmission": 1,
+          "alpha_BLEND": 1,
+          "doubleSided": 5
+        },
+        "textures": 34,
+        "images_count": 34,
+        "max_texture_dim": 4096,
+        "tangents_primitives": 39,
+        "vertex_color_primitives": 0,
+        "skins": 27,
+        "joints_total": 165,
+        "animations": [
+          "Animation"
+        ],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0",
+          "TEXCOORD_1"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_balustrade_panel_concrete_weathered_wlpncaf_raw.glb",
+      "ext": ".glb",
+      "bytes": 200704200,
+      "sha256": "70c40cf94bb46451c1032d32396453add56a0a5a85b81d9e0f42a59869214661",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 1000116,
+        "instanced_triangles": 1000116,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_military_crate_wood_old_03_wlkice0_raw.glb",
+      "ext": ".glb",
+      "bytes": 156392352,
+      "sha256": "4c4447fe5ad9903dc10bdd48f0fc6c9aac602d5ac45e6180c55f2464c1be62b7",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 1000160,
+        "instanced_triangles": 1000160,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_04_wcwibf1_raw.glb",
+      "ext": ".glb",
+      "bytes": 165130552,
+      "sha256": "9a354138d4723af7fb6cb52683f88f7ab8fe955e756f1a2a8d9e14e2d32a3681",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 999996,
+        "instanced_triangles": 999996,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_09_wcrmba0_raw.glb",
+      "ext": ".glb",
+      "bytes": 156310240,
+      "sha256": "d285306983095d94ba47fc5599ccd3d76c50ebc04c6b0ba875e1bc574a19061f",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 999996,
+        "instanced_triangles": 999996,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_35_vixvac3_raw.glb",
+      "ext": ".glb",
+      "bytes": 201390676,
+      "sha256": "a04561e72384baf7a03acda033b69c130ba00a5f943054b271dd4b1e1d5ce3e9",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 1000000,
+        "instanced_triangles": 1000000,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_36_vjcudit_raw.glb",
+      "ext": ".glb",
+      "bytes": 140621448,
+      "sha256": "cc940c54c5f5bdc101483cd5b83014b86f85e6eb81a3765eade014e464a70d29",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 1000606,
+        "instanced_triangles": 1000606,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_37_wmhhaaa_raw.glb",
+      "ext": ".glb",
+      "bytes": 164181344,
+      "sha256": "eebf5333491a136fa35f4760f8fb02d80820d5fac7dae871f5cced4056931b16",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 999996,
+        "instanced_triangles": 999996,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_roof_tile_concrete_weathered_27_vkqueio_raw.glb",
+      "ext": ".glb",
+      "bytes": 127110348,
+      "sha256": "ca533b8c27641597cfe4137fb8185fbd51052984cddfca24197d7c6ea7fa88f4",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 1004646,
+        "instanced_triangles": 1004646,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_miscellaneous_scrap_block_concrete_weathered_03_vlrqfhs_raw.glb",
+      "ext": ".glb",
+      "bytes": 159442288,
+      "sha256": "a5c6226efff853551d30c3f0238fb91d8483684e148da01823ca1c4d628b349e",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 999994,
+        "instanced_triangles": 999994,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_railway_station_electrical_metal_small_01_xmviaiw_raw.glb",
+      "ext": ".glb",
+      "bytes": 159053488,
+      "sha256": "46fc68ab62c44609804247f123f79e69481e2d813df551cc33c367cfa7dd1dcb",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 6,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 1000008,
+        "instanced_triangles": 1000008,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_sawmill_control_panel_metal_rusty_ybkidhl_raw.glb",
+      "ext": ".glb",
+      "bytes": 173275232,
+      "sha256": "3ee8c1c0b4d11240ae3a98d8439a63b47c822bf2b340291556d089fa8b0e4feb",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 999999,
+        "instanced_triangles": 999999,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\industrial_sawmill_water_tank_plastic_weathered_ybvqciw_raw.glb",
+      "ext": ".glb",
+      "bytes": 204086164,
+      "sha256": "42cd20ee2d57b57769e43cf46bb13a0620e6067b19aeac32e4292e97abb4bedd",
+      "semantic_class": "3D_Industrial_Scan",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 1000000,
+        "instanced_triangles": 1000000,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 8192,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\mac10.glb",
+      "ext": ".glb",
+      "bytes": 827476,
+      "sha256": "454c9ef2059ea7259324021284f7ba30d3e18f3e665aa4b0c52ae05c9841068a",
+      "semantic_class": "3D_Character_Rigged",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 23,
+        "meshes_unique": 5,
+        "node_mesh_instances": 5,
+        "primitives": 5,
+        "unique_triangles": 12791,
+        "instanced_triangles": 12791,
+        "materials": 5,
+        "material_features": {
+          "doubleSided": 5
+        },
+        "textures": 0,
+        "images_count": 0,
+        "max_texture_dim": 0,
+        "tangents_primitives": 0,
+        "vertex_color_primitives": 0,
+        "skins": 5,
+        "joints_total": 12,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\modernlivingroom.glb",
+      "ext": ".glb",
+      "bytes": 253006100,
+      "sha256": "34b5b202a534d37ce449aea6180d43b03e4a9ee2d72f31b4743dec53f2317f4e",
+      "semantic_class": "3D_Architecture_Interior",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "Unreal Engine 5.8.2",
+        "extensionsUsed": [
+          "KHR_materials_specular",
+          "KHR_materials_unlit",
+          "KHR_materials_ior",
+          "KHR_texture_transform",
+          "KHR_materials_clearcoat",
+          "KHR_lights_punctual"
+        ],
+        "extensionsRequired": [],
+        "nodes": 1684,
+        "meshes_unique": 1540,
+        "node_mesh_instances": 1575,
+        "primitives": 1566,
+        "unique_triangles": 2051890,
+        "instanced_triangles": 2439918,
+        "materials": 156,
+        "material_features": {
+          "KHR_materials_specular": 67,
+          "emissiveTexture": 3,
+          "KHR_materials_unlit": 1,
+          "doubleSided": 117,
+          "KHR_materials_ior": 18,
+          "normalTexture": 16,
+          "alpha_BLEND": 18,
+          "KHR_materials_clearcoat": 4
+        },
+        "textures": 106,
+        "images_count": 83,
+        "max_texture_dim": 4096,
+        "tangents_primitives": 1566,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0",
+          "TEXCOORD_1",
+          "TEXCOORD_2"
+        ],
+        "lights_punctual_defs": 1,
+        "lights_punctual_nodes": 1,
+        "anomalies": [
+          "8 UE fallback magenta materials",
+          "34 negative-scale mirrored nodes"
+        ]
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\sword_08.glb",
+      "ext": ".glb",
+      "bytes": 4752336,
+      "sha256": "18fc768f891a885038139adb4a57e1b9c32830d26f41590363c03a450a478795",
+      "semantic_class": "3D_Prop_Weapon",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes_unique": 1,
+        "node_mesh_instances": 1,
+        "primitives": 1,
+        "unique_triangles": 3044,
+        "instanced_triangles": 3044,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images_count": 3,
+        "max_texture_dim": 4096,
+        "tangents_primitives": 1,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "lights_punctual_defs": 0,
+        "lights_punctual_nodes": 0,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\Cozy Stone Village House GLB\\Cozy Stone Village House.glb",
+      "ext": ".glb",
+      "bytes": 405415244,
+      "sha256": "e864b38dae5eb0c550ec1ce098c81696407fdddfa0c2c15f16e23c051b91cd6a",
+      "semantic_class": "3D_Architecture_Exterior_Instanced",
+      "compatibility": "Supported (Native glTF 2.0)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "Unreal Engine 5.2.1",
+        "extensionsUsed": [
+          "KHR_lights_punctual"
+        ],
+        "extensionsRequired": [],
+        "nodes": 503,
+        "meshes_unique": 58,
+        "node_mesh_instances": 475,
+        "primitives": 59,
+        "unique_triangles": 405599,
+        "instanced_triangles": 14270408,
+        "materials": 54,
+        "material_features": {
+          "normalTexture": 53,
+          "occlusionTexture": 6,
+          "doubleSided": 10,
+          "alpha_BLEND": 1
+        },
+        "textures": 161,
+        "images_count": 161,
+        "max_texture_dim": 4096,
+        "tangents_primitives": 59,
+        "vertex_color_primitives": 0,
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0",
+          "TEXCOORD_1"
+        ],
+        "lights_punctual_defs": 14,
+        "lights_punctual_nodes": 14,
+        "anomalies": []
+      }
+    },
+    {
+      "path": "HDRIs\\Abandoned & Ruins\\bellapais_abbey_cloister_4k.exr",
+      "ext": ".exr",
+      "bytes": 81276205,
+      "sha256": "a17d8a8ec5e2c977ab63cfdaadaf396c659049c34c196261d51aba434cb17c8e",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Abandoned & Ruins\\bellapais_abbey_ruins_4k.exr",
+      "ext": ".exr",
+      "bytes": 85477464,
+      "sha256": "83b8ff19f5dd342e41a313802ce44ab4e713a6086807601d1c6c50fdc0827bd4",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Coast & Water\\docklands_02_4k.exr",
+      "ext": ".exr",
+      "bytes": 83642416,
+      "sha256": "a1ef6e8b3eabc993ef0fd37bbe59b425660c96ce0cfd60ae83c48d7fcf55a8b3",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Coast & Water\\sundowner_overlook_4k.exr",
+      "ext": ".exr",
+      "bytes": 87158022,
+      "sha256": "4fca097d70e4aed92f9faa9afb2a5515588f18e43d8590e88f22f384b5bafe83",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Desert & Arid\\aarfontein_dawn_4k.exr",
+      "ext": ".exr",
+      "bytes": 96539521,
+      "sha256": "e214298e4b94efee61ade8c53c75839efa33738e9216f28930e442d3ac155b91",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "ZIP",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Desert & Arid\\valley_of_desolation_4k.exr",
+      "ext": ".exr",
+      "bytes": 82670215,
+      "sha256": "add015370503f4927f08ae128e9f50bf1ef28a3b2be4370d5032d5fb9b2ace05",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Industrial\\future_parking_4k.exr",
+      "ext": ".exr",
+      "bytes": 22760525,
+      "sha256": "dba5d555454c5c6efdb2d33090bab55275312f06e9e1f1504f9fcfe47b5bc749",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Industrial\\hangar_interior_4k.exr",
+      "ext": ".exr",
+      "bytes": 96912068,
+      "sha256": "bb66038157c0896148ccc595e52c340e7492cabd32cdf391e4cf30aae8c837a2",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "ZIP",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Industrial\\small_hangar_01_4k.exr",
+      "ext": ".exr",
+      "bytes": 24563594,
+      "sha256": "316138bd022543fd79d341068ede770c70ea5c0525e2c3f05ddbc5ee1b087a62",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Interiors\\cowboy_town_saloon_4k.exr",
+      "ext": ".exr",
+      "bytes": 96893963,
+      "sha256": "8528b2e83e53f573159839acdadddd3c498de919eedfbad81bd9fb0e6898698a",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "ZIP",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Interiors\\glasshouse_interior_4k.exr",
+      "ext": ".exr",
+      "bytes": 84045970,
+      "sha256": "cc5646ada83c13dcb53329f3fed40a2a55af3a24e2d3275b67048224e02a108c",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Interiors\\metro_noord_4k.exr",
+      "ext": ".exr",
+      "bytes": 97075287,
+      "sha256": "6673bd1c8ec23d0f9b0e40d27fa3da3316f78d0f11ce81a50c3918c44d2ccff6",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "ZIP",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Interiors\\relax_inn_seaview_suite_4k.exr",
+      "ext": ".exr",
+      "bytes": 82422618,
+      "sha256": "69dd89107bcb7ad4f98452d6232009ca35fbc98ef9819c5c74733fce2f5ab476",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Streets & Town\\cobblestone_parish_road_4k.exr",
+      "ext": ".exr",
+      "bytes": 25328779,
+      "sha256": "a87a79fc226997e9a9fc0da72b2e6062d07f60466b5be818b7dd69f7efe1ed42",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Streets & Town\\german_town_street_4k.exr",
+      "ext": ".exr",
+      "bytes": 96832098,
+      "sha256": "764b4f5a026e5c137f94b509f47968bb803a0d928d4c050aef6097bff4808047",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "ZIP",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Streets & Town\\little_paris_eiffel_tower_4k.exr",
+      "ext": ".exr",
+      "bytes": 97657542,
+      "sha256": "4c08a683c29575a8ac1b15a32c046b460cca3ac3f25eafac7f72635ac6917436",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "ZIP",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Streets & Town\\modern_evening_street_4k.exr",
+      "ext": ".exr",
+      "bytes": 85533520,
+      "sha256": "93df6809d26df1106640ba7e6d6f4b57f0117b85a90c5870a0cc60be5106324a",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Streets & Town\\pergola_walkway_4k.exr",
+      "ext": ".exr",
+      "bytes": 87534261,
+      "sha256": "b02cdf70f3b1d6048df2ca166d520e4bd8122d8924208679b7d65374aa10b9da",
+      "semantic_class": "HDRI_Environment_Equirectangular",
+      "compatibility": "Supported (Native HDRI Studio EXR)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\checkered_pavement_tiles_4k.blend",
+      "ext": ".blend",
+      "bytes": 216443,
+      "sha256": "1169e0c19b0b082eb79390df5787a68fea2a06e62c1db460732780883ec4f8a6",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture\\Brick & Block\\herringbone_concrete_tile_03_4k.blend",
+      "ext": ".blend",
+      "bytes": 212061,
+      "sha256": "212b3e0acb2e5b9f1ce6999dd0cc06f8a88ccf788e241cb02dff01b7378dbb1f",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture\\Brick & Block\\japanese_stone_wall_4k.blend",
+      "ext": ".blend",
+      "bytes": 228792,
+      "sha256": "a533eba5ad39fbb0f98679f31933d92cc3eb87d2190f42184edb6d26bee2f406",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture\\Brick & Block\\mixed_brick_wall_4k.blend",
+      "ext": ".blend",
+      "bytes": 214395,
+      "sha256": "019a4fd7a5708dff03953a914cebcea86033c4de84ca08358555d41ce36331c1",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture\\Brick & Block\\red_brick_floor_4k.blend",
+      "ext": ".blend",
+      "bytes": 212900,
+      "sha256": "f30a5686558f8807c4a7e43c450d62398fb2218479c7c8fd5c0eaf96d26c2e98",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture\\Brick & Block\\stacked_brick_wall_4k.blend",
+      "ext": ".blend",
+      "bytes": 212969,
+      "sha256": "df05eeb0f1cee5f92c7b9ffa928a3e8c10ea8a9b274caea6bf7f0c61a5ec1e89",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\checkered_pavement_tiles_diff_4k.jpg",
+      "ext": ".jpg",
+      "bytes": 12413337,
+      "sha256": "c1fee256978ae088656acce419f58f141afb94e12a099c7424031499777d761b",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\checkered_pavement_tiles_disp_4k.png",
+      "ext": ".png",
+      "bytes": 23802909,
+      "sha256": "122d3f5c95e2aefbc7c1f53fcabcc4ffaa8b1f66d3432071d48067fbedff5444",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\checkered_pavement_tiles_nor_gl_4k.exr",
+      "ext": ".exr",
+      "bytes": 27479753,
+      "sha256": "e9e57a07a685609f0b13b58de9c0f15feabb634fb38fd0a2a4d676446bdcf64e",
+      "semantic_class": "PBR_Texture_EXR_RGB_Normal_GL",
+      "compatibility": "Supported (EXR Linear Normal Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "B:HALF",
+          "G:HALF",
+          "R:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\checkered_pavement_tiles_rough_4k.exr",
+      "ext": ".exr",
+      "bytes": 17863182,
+      "sha256": "be5028bf361031b4e157049a234f77a7371ab717c630ecf72ba298faf6053de6",
+      "semantic_class": "PBR_Texture_EXR_SingleChannel_Roughness",
+      "compatibility": "Supported (EXR Data Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "ZIP",
+        "channels": [
+          "Y:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\herringbone_concrete_tile_03_diff_4k.jpg",
+      "ext": ".jpg",
+      "bytes": 12109747,
+      "sha256": "7dcb9c0b2421c18e9827e22a8b7117b4d2bb85379e87026d73037cd4cf8da727",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\herringbone_concrete_tile_03_disp_4k.png",
+      "ext": ".png",
+      "bytes": 21073998,
+      "sha256": "2e6223d9dc099cdb77e35cc63e90707101741530e94421be4f97ee046d2c083f",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\herringbone_concrete_tile_03_nor_gl_4k.exr",
+      "ext": ".exr",
+      "bytes": 25589335,
+      "sha256": "ff9f8ffb855af23e228fc7f2fdc9f57f5ab9d8ed96ea04d0273414913d95f679",
+      "semantic_class": "PBR_Texture_EXR_RGB_Normal_GL",
+      "compatibility": "Supported (EXR Linear Normal Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "B:HALF",
+          "G:HALF",
+          "R:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\herringbone_concrete_tile_03_rough_4k.exr",
+      "ext": ".exr",
+      "bytes": 4706334,
+      "sha256": "5789bef24c29784b834e1772c1d606adc2cedcda2c005fe8fe33d3243df1afe9",
+      "semantic_class": "PBR_Texture_EXR_SingleChannel_Roughness",
+      "compatibility": "Supported (EXR Data Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "Y:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\japanese_stone_wall_diff_4k.jpg",
+      "ext": ".jpg",
+      "bytes": 19632248,
+      "sha256": "ab524f59f08c3e14b5aa3f563733e66d18eff450647e348fabcf4876c2254a83",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\japanese_stone_wall_disp_4k.png",
+      "ext": ".png",
+      "bytes": 21913988,
+      "sha256": "c7eedfb56dc7daeeb368431ecca01d38abbec16c4a15e2178548c92b91e2addd",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\japanese_stone_wall_nor_gl_4k.exr",
+      "ext": ".exr",
+      "bytes": 30364433,
+      "sha256": "f1ac36e38ccd9532dd49933bd79d67ddabc6934af5c71a966cc5434500ec0807",
+      "semantic_class": "PBR_Texture_EXR_RGB_Normal_GL",
+      "compatibility": "Supported (EXR Linear Normal Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "A:HALF",
+          "B:HALF",
+          "G:HALF",
+          "R:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\japanese_stone_wall_rough_4k.exr",
+      "ext": ".exr",
+      "bytes": 10408086,
+      "sha256": "8a1aa8e10e63b499220789671f65e7787f6ae19394bbf58f50382261c79a425e",
+      "semantic_class": "PBR_Texture_EXR_RGB_ColorOrData",
+      "compatibility": "Supported (EXR 1:1 Texture - Non-HDRI)",
+      "confidence": 0.88,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "A:HALF",
+          "B:HALF",
+          "G:HALF",
+          "R:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\mixed_brick_wall_diff_4k.jpg",
+      "ext": ".jpg",
+      "bytes": 13628522,
+      "sha256": "a8bd23f6a51bbed359a3f501cf7ba4484b84fd3bef1cf64f07b42e657b96e98a",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\mixed_brick_wall_disp_4k.png",
+      "ext": ".png",
+      "bytes": 21897295,
+      "sha256": "75dec0ce3c2786f51692a784e2bc9686ebe80221c5e97e65b9913dec9d71bffa",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\mixed_brick_wall_nor_gl_4k.exr",
+      "ext": ".exr",
+      "bytes": 36321131,
+      "sha256": "7494c805840fdc645ca9d9693905b629b40b338ade9ef9c7b71827b7f6937554",
+      "semantic_class": "PBR_Texture_EXR_RGB_Normal_GL",
+      "compatibility": "Supported (EXR Linear Normal Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "B:HALF",
+          "G:HALF",
+          "R:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\mixed_brick_wall_rough_4k.exr",
+      "ext": ".exr",
+      "bytes": 3271973,
+      "sha256": "a117cda43b46cee2d9912e22528dafd19f90a43c2ec3a6a2edfff4aa9c8a444c",
+      "semantic_class": "PBR_Texture_EXR_SingleChannel_Roughness",
+      "compatibility": "Supported (EXR Data Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "Y:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\red_brick_floor_diff_4k.jpg",
+      "ext": ".jpg",
+      "bytes": 9835990,
+      "sha256": "970862b95bc700dbd298c58e78205667a0e829652c7e7b71caa65cea984ae605",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\red_brick_floor_disp_4k.png",
+      "ext": ".png",
+      "bytes": 24739675,
+      "sha256": "75ffe49fe9365922fda762daa642ea602e5f188003a5648d49fa49d3c28f9b24",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\red_brick_floor_nor_gl_4k.exr",
+      "ext": ".exr",
+      "bytes": 23287553,
+      "sha256": "7135b79d3fda12b93bf7bf94fcd7d8de31d145520480d71b66bf22e4d4bf423b",
+      "semantic_class": "PBR_Texture_EXR_RGB_Normal_GL",
+      "compatibility": "Supported (EXR Linear Normal Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "B:HALF",
+          "G:HALF",
+          "R:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\red_brick_floor_rough_4k.exr",
+      "ext": ".exr",
+      "bytes": 8326702,
+      "sha256": "0c9bd02f33da51118f86f205e69195dc6b51ed6e463e7c5840b0c8bf602086dd",
+      "semantic_class": "PBR_Texture_EXR_SingleChannel_Roughness",
+      "compatibility": "Supported (EXR Data Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "Y:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\stacked_brick_wall_diff_4k.jpg",
+      "ext": ".jpg",
+      "bytes": 10943819,
+      "sha256": "4368688ce418244518268e60ed856fb739e18e222d6a0d1dab1ced0377748148",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\stacked_brick_wall_disp_4k.png",
+      "ext": ".png",
+      "bytes": 19643514,
+      "sha256": "18a0037fc1faad0b5db9a952491c593e33cf89cf481f99a8109aa0d788550029",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\stacked_brick_wall_nor_gl_4k.exr",
+      "ext": ".exr",
+      "bytes": 34341112,
+      "sha256": "25c28a9bbfdb28e58834869d5aec44c677f19d615b8890b5a2c4a3147e7495e4",
+      "semantic_class": "PBR_Texture_EXR_RGB_Normal_GL",
+      "compatibility": "Supported (EXR Linear Normal Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "B:HALF",
+          "G:HALF",
+          "R:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture\\Brick & Block\\textures\\stacked_brick_wall_rough_4k.exr",
+      "ext": ".exr",
+      "bytes": 1642814,
+      "sha256": "701a7aad3fcb591da0a7ac50f74a0f4fa9871dc2ab02bceb84f37ac7fc693319",
+      "semantic_class": "PBR_Texture_EXR_SingleChannel_Roughness",
+      "compatibility": "Supported (EXR Data Map - Non-HDRI)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 4096,
+        "compression": "DWAA",
+        "channels": [
+          "Y:HALF"
+        ]
+      }
+    },
+    {
+      "path": "Texture PBR\\Bricks104.png",
+      "ext": ".png",
+      "bytes": 362860,
+      "sha256": "b1a6e7409335ce05f9cb9a97cfd1aa70adc19e4e0ad117beb4cbec0d5025a328",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1110884,
+      "sha256": "b84a61db4284ccdcc6269a3efe1257c8458b7477e411e3d7a0bdc8ceda95f817",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2272,
+      "sha256": "03308f5f1215c3045b4dfa49860acaa6e84ba950425be3718cd985b409845817",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1020,
+      "sha256": "fd7e2efc723430348a539de50d4bc3df1cb5fece65d4d7f4e1b8a0172702364c",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3101,
+      "sha256": "b9fcf255424c938a4ba4f2fdabeb03592202317eeb25f35555366247650cbf48",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 4107855,
+      "sha256": "3512bb527e4dc908deb07a64e6a5208dbff9fcbb1cbbb120d613e85978624c57",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 9624968,
+      "sha256": "7056580e42f52d5b4f1ad50eebdb558362a01d707308e87c5162139add6a3a35",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 2171529,
+      "sha256": "dae837a47c37f10ff7d27e7f868a4abc0ed1693f9a833eee103e6b55514fa2c5",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 13755050,
+      "sha256": "d43540202c1d016a7edf8da824ab88f1066698d57feec38c6f2350b5a27f4487",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 13715213,
+      "sha256": "45cae4db7be42fc8ec443238f782d7beb68e560103830364c24a4f661cc31c9e",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Bricks104_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 3839131,
+      "sha256": "0686dfc46253f3e547a55e630c0728ea0df076ceda2814e82f5c83d2d0a815fb",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018.png",
+      "ext": ".png",
+      "bytes": 288622,
+      "sha256": "bc8f79c8917919b9a032207b6aad0e51a922aabc18396a17e78632977a5691a5",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1110628,
+      "sha256": "7f8c70ecad2d30f975e106f7afb13b2a25e83d28939f47b347ee47e4c368f626",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2883,
+      "sha256": "89f3dbf709b7a55b52954bd875f8a32861d9565d849026d31ae14994828d086a",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1083,
+      "sha256": "a78e9bac6a402d2da8fed1bdfd3e1a2655bf0f3b23bcf24143968394c249b19c",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3066,
+      "sha256": "d7503c705e1c7f490f6b857e6150ee6f838160dac39bea65b239607f9e41b658",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 2030495,
+      "sha256": "f58127af8b2aef1a66fa4d774fbc67bc3208ba79812960eb3c6c7cf2816f643e",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 1925963,
+      "sha256": "5cdb82627d64cc79b0ae99e91548fd3237c4eff8e16f5b97a8b93d2a6052b40b",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG_Metalness.jpg",
+      "ext": ".jpg",
+      "bytes": 66669,
+      "sha256": "b123207a00eeb3f31dc8afc68bb31fadacb90ce42ad9a5cce310f134dd0e18b0",
+      "semantic_class": "PBR_Texture_Metallic_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 4747519,
+      "sha256": "698f67a3fbb6a0cbc9d2d1ad3c5f7c3890d7f55848fbff14d228e4761b48ae98",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 4958703,
+      "sha256": "153c79389bc1bc1e6b11596078d9bf3936aad4cc48528868133b494f14d240a9",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament018_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 2078256,
+      "sha256": "571080e021972302805d16165aec233aeeb34863f54935cb7c5e69d9f41aa818",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021.png",
+      "ext": ".png",
+      "bytes": 261168,
+      "sha256": "5a83ef7ae942d0f583a88ecfd03f1c0f35b5a81ca76fb659a45f0006ac34a039",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1110212,
+      "sha256": "eb8bb97f56c6d9f655ca952cd5c048b2911036e0a8dbaace7e334377af4c31cc",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2883,
+      "sha256": "2428408d97cca3fef450cb75cc1f669b55a17fbba2c02c82f6bce507c3f0df4c",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1083,
+      "sha256": "bc88b0cf294a34774af528e2a2240d1b689f3ac8e72da427fab57cd596d29963",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3039,
+      "sha256": "2256ecc8a3df03f0a1fcab6ddaae0b7d07aaf9fbdd56fe7ac1ad0febe9948a52",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 1467787,
+      "sha256": "e22cca8752504d8a5f2c90a797ca49ef5e91ea8643941be95b0076dee8dee3ca",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 1863751,
+      "sha256": "bb4426b0491dc636ffc15f6c14998091af74160e51f071763175d320132b3953",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG_Metalness.jpg",
+      "ext": ".jpg",
+      "bytes": 66669,
+      "sha256": "b123207a00eeb3f31dc8afc68bb31fadacb90ce42ad9a5cce310f134dd0e18b0",
+      "semantic_class": "PBR_Texture_Metallic_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 2979590,
+      "sha256": "5245b69cf7b0587bf6bcd0053619959f21c62422a68ec732d67bed3d927c29ab",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 2976313,
+      "sha256": "df081675b80b1846f4b7d6bf359aaae75bd39bac368e052d4e0eda534115d70d",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ChristmasTreeOrnament021_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 1383345,
+      "sha256": "6bdf94a0c92f4ef0573259bdc0080223a30efda474285d5fa3cb076375b2f487",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B.png",
+      "ext": ".png",
+      "bytes": 381882,
+      "sha256": "4f7ab911417cfd881ed641586a58fcc449a32cb77ac4d5fb72ed415a1f21bb80",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1370481,
+      "sha256": "e274ab0e8f4c39ecc9696325e02b86a67e7b06aa1220c0298b90d417e7ccb094",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 3036,
+      "sha256": "a7812786b259c871276e1dc0179f21fee0d64d84b87fed5121185d228e57fa2d",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1404,
+      "sha256": "c959411772deb5781f45021014007c57cd444103a5609a40215b9750eff311b5",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3225,
+      "sha256": "5cd1cc49e14a2e5a011391d21ee2ae92a9cf5793749e2e70484acc12ea3978d3",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG.zip",
+      "ext": ".zip",
+      "bytes": 59846225,
+      "sha256": "590112e7a3c8cb791df396b8b8f3f63676be95ae9ca27e69ca250c4f13072e0a",
+      "semantic_class": "Archive_ZIP",
+      "compatibility": "Archive (Duplicate zip of extracted PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "zip_entries": [
+        "Facade022B_4K-JPG.usdc",
+        "Facade022B_4K-JPG_AmbientOcclusion.jpg",
+        "Facade022B_4K-JPG_Color.jpg",
+        "Facade022B_4K-JPG_Displacement.jpg",
+        "Facade022B_4K-JPG_Emission.jpg",
+        "Facade022B_4K-JPG_Metalness.jpg",
+        "Facade022B_4K-JPG_NormalDX.jpg",
+        "Facade022B_4K-JPG_NormalGL.jpg",
+        "Facade022B_4K-JPG_Roughness.jpg",
+        "Facade022B_4K-JPG.blend",
+        "Facade022B_4K-JPG.mtlx",
+        "Facade022B_4K-JPG.tres",
+        "Facade022B.png"
+      ]
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 6068587,
+      "sha256": "434c1965cb2283aedb46191bdae94638a531b096266d3374150bced354604c9d",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 11625016,
+      "sha256": "7aed210c41f08953e199be022741f0f5ee3248895ded8bfde9d521a261f6ffa8",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 2227917,
+      "sha256": "fcbf2eeabc0f81fd64992cded23e1d19292f87fbe4e8f97dcbc37714f9772871",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG_Emission.jpg",
+      "ext": ".jpg",
+      "bytes": 2970923,
+      "sha256": "d758ad27e6a114ce3ad5ea20408740d71868fd9e1e1bcc2df47b2afbcdee3d0b",
+      "semantic_class": "PBR_Texture_Emissive_sRGB",
+      "compatibility": "Supported (sRGB Emissive Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG_Metalness.jpg",
+      "ext": ".jpg",
+      "bytes": 921596,
+      "sha256": "38826092fa44df689d3f338094012001d397b93053745f5b84589c55dc24b22b",
+      "semantic_class": "PBR_Texture_Metallic_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 13977193,
+      "sha256": "e38c259c1fca85e27cfc4dc3ea1e7e82a2dc0cbabf8bf9cef67e3e7c0355c050",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 13969029,
+      "sha256": "1a509624dae18b9106417ad9ce3c64fb6e2b23ea80568f53612df3c4a99c6533",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade022B_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 6323432,
+      "sha256": "29706b418a9897029621fe2de8c48de717158d53659a3e1c77f4374f98ac0f91",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C.png",
+      "ext": ".png",
+      "bytes": 239682,
+      "sha256": "5cc4ddbf4a5072cf3596307e69034754c19e481e0fadd63f528b3169e2ed49d0",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1370257,
+      "sha256": "18604e165087e483c6f4ba655deb19b62ba555b1b2ab8913bdd971e8f62e0a4a",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 3036,
+      "sha256": "b5217307f8ada2df8f5d54d8b79c7158976d72fdc5cd84a44a07e2238be2b45f",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1404,
+      "sha256": "54fdd2555b3a24badf1423fd409d8d993a73f3265d116d7879aa09195cb60099",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3211,
+      "sha256": "d4dd785e1604f559c109ed7c4e5557039d060f3f5df5f0b797e4d1e37966b203",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 3588662,
+      "sha256": "c25d3e241cbe4603b6195978b105a5f550bb05ee7bf8641d84a58479a09a4866",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 6381510,
+      "sha256": "6c58b8ee1a4e2b7257198482db3e507906493fb7b0acd5cf9893280f4e9902e4",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 1230333,
+      "sha256": "393c3bf27124f4dab9f1ba1f6c61b6530baa11498bad6f640f335658ae3af3d3",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG_Emission.jpg",
+      "ext": ".jpg",
+      "bytes": 739386,
+      "sha256": "263eddc9311132d69376373e7176c2a9bc4d9908ca61722a222eae42f2756617",
+      "semantic_class": "PBR_Texture_Emissive_sRGB",
+      "compatibility": "Supported (sRGB Emissive Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG_Metalness.jpg",
+      "ext": ".jpg",
+      "bytes": 1063256,
+      "sha256": "55c7f1b3cbe51f2ccd00bcf458bdb0333d050b707e26d5322bbf2c32211ca292",
+      "semantic_class": "PBR_Texture_Metallic_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 9248890,
+      "sha256": "5b5c4eeb26ed278213ba5bb8ca963f5f8b6887425787b34d54ecae016fc9563e",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 9222760,
+      "sha256": "def27ad6d7a48eaa704ba869dfb7860fafc4febb52eb4e01297d139924a816dd",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Facade024C_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 4521329,
+      "sha256": "ae70047c63eed3ed6a21cffb147ccda02d8e8b1c88eed267738d682097e6fbdd",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Foil002.png",
+      "ext": ".png",
+      "bytes": 445820,
+      "sha256": "bb2885b1bb81f4f92f4de5c563a7c3f4dc068032af88c79f3230b41ee593eb4f",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1119396,
+      "sha256": "5558d1a8a96b97a6dccf5464d33c658dea0808af8ef981e032d19c24fb2de0d5",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2577,
+      "sha256": "3c4c19c9146ef3b3a32d82b499e8879191e0d14fb06209fea6ab73b4d7787177",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1208,
+      "sha256": "159f2390738ef2db69ed3d88dd91b5a4559f9f727290ac905882baf1c05ef0d3",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3063,
+      "sha256": "817975ec13ca600c93db2b214c1a19222171f197f13def5b62dc61f1ecced05f",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 4629903,
+      "sha256": "97da7128e622b04473c40940511c50b6f78c698516303333549aba097c67f6ad",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 11200970,
+      "sha256": "393e6e0506073861e5be0584242fb7103a2f1543380b6053c6929d69fd52e735",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 3347044,
+      "sha256": "01145da9dd8862d986fe81c8f51c05df68c9f247994950c4b36ac6af63f1714c",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG_Metalness.jpg",
+      "ext": ".jpg",
+      "bytes": 66669,
+      "sha256": "b123207a00eeb3f31dc8afc68bb31fadacb90ce42ad9a5cce310f134dd0e18b0",
+      "semantic_class": "PBR_Texture_Metallic_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 24179048,
+      "sha256": "50d9e7cfcf868a7946a51d1b68fd4b74e8a2b6dd7b152374672c6eda6933eaa9",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 24120812,
+      "sha256": "3d0a6ea15902185291af4e45ee3ca0efec106af885bdc04da337b8b8ef355c88",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Foil002_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 7873180,
+      "sha256": "df1db0bd3411c65585e218a0af276a4ca180a78119b1fbe2c261f91da8cae414",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground054.png",
+      "ext": ".png",
+      "bytes": 418224,
+      "sha256": "52fa91fccd0353ff9410b0cf3348a78837f10e9bff18959d849f2f890f0882f1",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1109428,
+      "sha256": "ef586e5d1531bb05d57da58abc645eed1155178526104e7e4e7204aca157ee62",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2272,
+      "sha256": "f94bfaf2153834ef2b072a4099851f29846624057bcf88638762bf2a532309fa",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1020,
+      "sha256": "f51fe620b2340a5b7c3f407595307e6ed7ccf9d2ec6475e3b657376ec446cff5",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 2997,
+      "sha256": "32800dffdc54ee1b4c7ae7f61f1a784923b9d03dde24707f74de1561e216d5e0",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 10060338,
+      "sha256": "35ec21dfb4af326a85d1d778d81fe31c72f11807b33ac3b88c26515d87e5d6df",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 27518492,
+      "sha256": "0598da49e344044ac635abe098148a2b035f29392adff6a7b273e00560f73569",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 4407372,
+      "sha256": "022afdf41a6b33303e375ac4a9ed0d9a1ed5e244f6642a7ff91bdeefe6df33e8",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 39313730,
+      "sha256": "79369d616075db7e81a079b89cbf114f1e2e59a013c249cffd192a64c96be035",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 39368378,
+      "sha256": "4d44e86b22ff1ec891fbb8505a5569fec91058aa0c514fdabd25acad4ce8469d",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground054_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 12078589,
+      "sha256": "1bbd8f4a4940aacfce17d1222450594a6d0c2d3da2b618b1247cbb0f9635a538",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground093C.png",
+      "ext": ".png",
+      "bytes": 241936,
+      "sha256": "9ff1f58e837b9e6da197305d64d6624b32ba207cd8ac332c3c2a9eedfee5ab8d",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1112756,
+      "sha256": "c45d60ac2b431eaf79cbcd84eb933bf0e3191b6dd5ad6aab241821fc923796d9",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2287,
+      "sha256": "d93945c3f734d9c79291abba5da4482d5eb1df61a4081bdd815577b379459d05",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1025,
+      "sha256": "a1ee5cd3fe685ecf0d089ad3cf6aa8b70caf2534c1639513878f702a3dda8f78",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3235,
+      "sha256": "c995049031ded9b5c18c372e8d4f78822788e580bc4f7efda617ace9ecb076d2",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 4507313,
+      "sha256": "f0c35d125b2188f33f9417183f1a0a780eecb15ae9b8e4e36e9a924d75f983d2",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 17177065,
+      "sha256": "2cd66d8babc24211046d0e9cb6e426256fd8cce3f08ac836316218ceab366e51",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 3165956,
+      "sha256": "3aaa577289342053c4e29a1b9306a669efd19513c76066f5b1faa09f56319225",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 25106527,
+      "sha256": "d09ecfc66949e9041156e796ff2e4d6402b3ac2d4198407dd6b2e6bc60c975b9",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 25049073,
+      "sha256": "3183dd9d9fcbbe059d44c8ff6781dac4f489fdd85cb1c10299ad1656f564687a",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Ground093C_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 12803321,
+      "sha256": "331a2650c76e1fe993f545ffabdbdecde98790e6cd3e48d4a2e7ca15fd1add7c",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011.png",
+      "ext": ".png",
+      "bytes": 456555,
+      "sha256": "e4cf717549b06af46a9720d741abcfeafebbf67c7e8f12d42d651a153093a1a5",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1345665,
+      "sha256": "c86f58b9b7af396f0c45ac0c64b4ac1105a6e9056420c1615c6e59bf8f180101",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 3075,
+      "sha256": "7b617e0a5da78160329c8dff48f321b389671836562e3824e34d84c2b19c0aea",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1256,
+      "sha256": "add6977f0b557a1dbd95d71ccef12524b09d259e37a2455dda3e4bb408dc194e",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3349,
+      "sha256": "c1b27f12736664a0f8aa41999deb3c62756b6f62decaea483ce7b9367ee6c997",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 8177294,
+      "sha256": "b80694748ddcfd87505cdffb6629fa52c41342d4e763d31ee0d8f8df45b78fa8",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 17501927,
+      "sha256": "e8e6ab85bd2984c1e158a477c7b6211487546fa999a1fcda65e74dbbceca7812",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 3736100,
+      "sha256": "e0a94f37dab6dcb218f3ead24aede707b3c4c4b27f6739a483cbaf4f065ce862",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG_Metalness.jpg",
+      "ext": ".jpg",
+      "bytes": 1980274,
+      "sha256": "09819321e721a905e9d5ef750759c2ae82c6b55ae7ac87234107b8e5ff634c2e",
+      "semantic_class": "PBR_Texture_Metallic_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 21191016,
+      "sha256": "7ed07291ef286b1750a014af7a57d9d79b8a7af00dddaaf98a9c5d9806535372",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 21163933,
+      "sha256": "97e360d3339d97034f85cf546fd894b7cc361fb6f8ef825c57db0da7ff677b04",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG_Opacity.jpg",
+      "ext": ".jpg",
+      "bytes": 287567,
+      "sha256": "ff90cadbf09cca34b93fabb2ca628edbffea4784d8dd000fa2b44fbbe62b5fb4",
+      "semantic_class": "PBR_Texture_Opacity_Linear",
+      "compatibility": "Supported (Linear Alpha/Mask Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\ManholeCover011_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 9008413,
+      "sha256": "56194ad3747b75c30cc319cd90fbff1eae7ad1597a31421b7707826baa252730",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Marble012.png",
+      "ext": ".png",
+      "bytes": 332034,
+      "sha256": "1786e5bf4904c009001d8f58627e3463b14c6bdf63b8e924c03259207d702bd2",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1099204,
+      "sha256": "44c8fd56f29289b4493ce059530cecc7ed3ffda3a2921155ad0477ee01f18b4c",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2272,
+      "sha256": "78d443963012c3b383da1b0becd01f6bbceebb82a2d92b8c9cd00304d60dca76",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 808,
+      "sha256": "4e1afd99e2720c7807e671822737e4177cae11550e053ed5359793b9d2afbd3f",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 2901,
+      "sha256": "0ece0b404b98ab96a28609288a04f79e33ef2657eac5ada68265761890f3c112",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 21486048,
+      "sha256": "c529c3d930a56961608f7d2e2470fb13f74d22a372a347bfcd14a1960adaf10b",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 12749278,
+      "sha256": "ae4cb6f64f99baa6096bb75d3008e5118eee96c06f1a25413e92e018ad71f8dc",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 7542163,
+      "sha256": "e2add64b69b8b8cc782389f304c562dfdcc799dcddf5e067033ac66ed31c3908",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 7528457,
+      "sha256": "21eb712cc7c40ff12cf1916d9dd151c411c7b3f2a369b860a4da3f0918785470",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Marble012_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 8635836,
+      "sha256": "c008d5fe135920b038cdf43b02dbf02d4dedeea25fb8664beab95c739d810b84",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal063.png",
+      "ext": ".png",
+      "bytes": 314455,
+      "sha256": "d4e10ef89d3a75510f95b4d42417017f161910fe4ee2759e88e6f811967bb986",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1111876,
+      "sha256": "031f7360fa078b921a61ccc7f68992ced426575436d3d8fee9ecb39e1601a4dc",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2595,
+      "sha256": "07f26b0f8c89177fa75eabc7b1c3fb2db14e4136ad848d07a3b22478cf93764b",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1003,
+      "sha256": "961e8996919dd3a857af476f7308b4b513ff65b57726d399798098639b119d4a",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3150,
+      "sha256": "5f6d08e24610635021002c9f933848fad7ea051f9d10542b7b557ece52b8d1f9",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 19779152,
+      "sha256": "d9230e071fce550b3e14fa78f1cabcccd72d465176c93888edce9dca2e141148",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 12812713,
+      "sha256": "ba4ff4a8d18235a75d2d1191541c410eecd47985a78694c9d699c11e1e301541",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG_Metalness.jpg",
+      "ext": ".jpg",
+      "bytes": 7706168,
+      "sha256": "ab918a77f47b4f9d8bd7226072b903ec2ce4e368edec7a9d3932a328f9a728fe",
+      "semantic_class": "PBR_Texture_Metallic_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 5858748,
+      "sha256": "0fd07cd03ceb0a5a0d38bddfc0538b929ce4e68320f9d3506d78fed0ca70f284",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 5882143,
+      "sha256": "6073f20419671d848b3cbb509a8d6851f8571dee5a9fb01dc8c6e1e555401a47",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal063_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 12423815,
+      "sha256": "ee2c5e78b52cbccf434090cbb629fbe84f5a503d803a02e4595bd4e530daacb5",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal064.png",
+      "ext": ".png",
+      "bytes": 375095,
+      "sha256": "6c2f19505cdfec5be80a9c43bd66dbed047b7e024e354b868548996e1af8c795",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1349441,
+      "sha256": "e651492b8d91f68439caccfba44d99584bbe69f3ffa7615e63d2955bf37d65d8",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2595,
+      "sha256": "f131b2133578963d38673f2e4b189fff60a7109da7c7d6caa9060b46b8e374ea",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1003,
+      "sha256": "f47602bb6a049f45efb1b24a54aea2ba324c1497d9d435a65f217a2130fc1cde",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 2997,
+      "sha256": "d7c92248909c094835080e37cd233f0e47a23131aa26e8c29fb3562d33ea53cb",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 21882700,
+      "sha256": "6fb88faad2656baea626426ddfeb5efc813b2a981153905b2c738480baa87113",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 13162658,
+      "sha256": "3646fc01d8cedd85ea967761f9cd053771cb7fa77736227161f77d0a20618485",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG_Metalness.jpg",
+      "ext": ".jpg",
+      "bytes": 10386494,
+      "sha256": "e592d46f8cf997160231c866eb30cfdbc2991109e7c2cfd1f8e06cd4865fd105",
+      "semantic_class": "PBR_Texture_Metallic_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 19094462,
+      "sha256": "00bbe5a7804d5d0f6e15a646776030d8e0a5f4a5d90bd77162dffab7036a5bd6",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 19011278,
+      "sha256": "01bb6b0af3b78442527b39e35179518ca53fef8e3a51cddd55ce7bad1d4c9e47",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Metal064_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 13469405,
+      "sha256": "6e7eca107e36c2f5a2172ad9937c20a1e593918035a4150225853e4cbc7b77b5",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Moss002.png",
+      "ext": ".png",
+      "bytes": 389250,
+      "sha256": "a41fea76c0021e5f23f35f18b18feff67f2b65c09edaf7d8c96027afe6e4ea16",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1109012,
+      "sha256": "30633e1f83b1f6e573a7413cd4d2311ae377b7afea451c9703a88d782c1b6b68",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2242,
+      "sha256": "f71fb13cefa8650f43f4e6f2bbe243bd75df841d2970a50a6a843718b0566a25",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1010,
+      "sha256": "e5131775b3ff1e8b13735b7977cfbf8407b98525617428960735ceb9f92febd3",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 2967,
+      "sha256": "cdfd2fb007eec17ac7d77206b08430c3ba935a3638ae2e10ff4f3405ec5cdfcb",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 16254817,
+      "sha256": "40c58864897b286fe82bca78101e23c68e96732d97523d30329bf3b28aa73a54",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 28662885,
+      "sha256": "b3bc5ae6f24457094ce8f9cfbde0d27d052c181d4e356e49a9fb69fcbeae86d3",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 9021454,
+      "sha256": "29e519e3365a69f96533eb7aece7acd8f413963a686d2a963f3b04a788d65af2",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 45226165,
+      "sha256": "48e80e8778ffad32f3d58cd29520f8361429d40332fa4b70d177afd7dc568081",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 45267633,
+      "sha256": "f61062ee68c838dcef3d64adba98f77c495520af41aa9050d401e1fc85ba069a",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Moss002_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 11289850,
+      "sha256": "47fb0660be11d271146e4a65963b359fa45b61db2dcfbe0b18148eba09649f13",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Road009C.png",
+      "ext": ".png",
+      "bytes": 306260,
+      "sha256": "d1b84196d70649faef49a9c70de56c767d45e31b013723e809cc11603d0ba64a",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1112340,
+      "sha256": "7870d49386254975ca7ce9dc6cb525fdba964630c57c1a7056beeff810f9ed02",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2257,
+      "sha256": "4e4b7e112a02ad1f7813fe016179950319212cff2c00573a8998db5af74603f3",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1015,
+      "sha256": "080ceacb6b14d0053853d86c6b025dcc8e2bec0838a07b46eb6f537e6875b960",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3196,
+      "sha256": "e8724649f7f5d75d429c895f5255e1b27b61327d8f8c46ebb7f492632885ad8e",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 12126328,
+      "sha256": "a252c06217057e3fe31214e88b47ccd83ec813256cbd36b423a39c4b5ce4f275",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 17428671,
+      "sha256": "5e2de6d4b8a68418e04a99a4752363b25682204ee9b49a6c2d903e872e341553",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 6993226,
+      "sha256": "a06c9f6cf7a95ee1e5f4bf9a4e7a9cb2755383d2025aa7c65538b504e8f72e5c",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 35284189,
+      "sha256": "67451033efc6800a52611e453748fe3dbadda028b2df735db5415e043770057f",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 35301777,
+      "sha256": "894402f5611f225c3934ed1fd485b2999612ddca930c595ef71188ced4580fec",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Road009C_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 12327647,
+      "sha256": "c774762c4c4b24171d77aca2881c2b44bbf525baed2ea37bfa33913ebe01f03e",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock030.png",
+      "ext": ".png",
+      "bytes": 434696,
+      "sha256": "5cac6fdef756efaeeab5bccb41f7bad9779a9c186cfe5ee2cd3237191e3e2341",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1109428,
+      "sha256": "9c5297e0a24ceca0801a0c181401c7c7ea5761c9fc0ace2b96530d869acc395e",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2242,
+      "sha256": "74d6ce143a1bd323ba4babd153c45f76972e389ed5152913b3e0c4b81e46ee7f",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1010,
+      "sha256": "d8c737fce8bf5cfd1361c32de9ba5790ddebb01095fc4d3aa95c23f218b8420a",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 2996,
+      "sha256": "a4a074a470539905a375abcfe19f68783cff2d0cd64cf54d4ebb7d64d03d0075",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 6832816,
+      "sha256": "a925847fcd42dfaf2de057c70fcb2524bda75f7b801a5fafc4358b32513ea09e",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 22355379,
+      "sha256": "4f73f1f81f817d0ce4c85014c6d4aac8c42448d0e2070ef48ea61f4715eb2100",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 2480704,
+      "sha256": "61e910848e6f6997902f09bed4b5c9fa8016788a270852402969df29f6b73fcf",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 41375652,
+      "sha256": "d70381f7c467ca7129aec4d586ce33e1e8a2c2d0eea6faf7aaa58240102cec0d",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 41433254,
+      "sha256": "ff256a066a8613907c78e97b06622ac45e538f4f02e08e99efc7ab357fd631d2",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock030_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 9073027,
+      "sha256": "d3121b97cb02dcea7ca5ae210d8575427d2bcb1082fffb86d244c5c084e957d5",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock064.png",
+      "ext": ".png",
+      "bytes": 443673,
+      "sha256": "7e85740fde40cf4380689f88682effc3428465a217fc3c005bc39201f8283cea",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1111092,
+      "sha256": "61af45ba77077f85620159c47dc74899e68502b956131aa425c0c02b5e7aff9d",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2242,
+      "sha256": "5accc82c938eb7479b761a443cb75fc4130a8fc8dd1727f9bb168854c1ca6731",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1010,
+      "sha256": "678c8347dda50b7f63ed04e049be9efcbc6e08d343bac84f38a4c189abd948be",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3126,
+      "sha256": "578ee4ce61f012a8287ed62116d9970a4e2d8b2cf559aeb268896024433f56f7",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 8341402,
+      "sha256": "dfe517db174e79cc76bc322784703e3349f7af74701b02c59ad55a8f6e3721a8",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 26513638,
+      "sha256": "7db4d46d31845fc83b80722e2539035cea14ddacea97d8c399e4c7acf03ea6bc",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 2614766,
+      "sha256": "3ee85088b791b49c3cf39004068f7695aa83cf6bc53a17e968d59be8b91b0a35",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 28783361,
+      "sha256": "20d9f8429130900f26a02270d0acaecfcd11938d0a88616cb75467d8f185139a",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 28615530,
+      "sha256": "6a62930bd3d5e1821e9968d34b8ed567fb586917777eb7a8a4d84db0fcaa84d4",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Rock064_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 10964744,
+      "sha256": "0bc48f39a7480e3145ce166780bff6b5bc954f428d3d830e1f962068b7469670",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Snow015.png",
+      "ext": ".png",
+      "bytes": 531817,
+      "sha256": "00b36ab01f32694a0ce47151488d40c0b8fae1facc6ba3f2ba6662b0848e641f",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1111924,
+      "sha256": "e312fd50d44321582524067bf62aed0196c65f19b93183e27b1d36851b5f3dfb",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2242,
+      "sha256": "b3a97090de2ae117a3548e74cb0c6ebaff25c5e46e5f361cecf9c6126151e782",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 1010,
+      "sha256": "448333ca2f83ebb9b530c7ab946602c2fb4e75cc706bc380c50a2e32c1120add",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 3169,
+      "sha256": "8d94fae80687408ee34c2a930cb967019ce66714d6c8978c22e7b119fed7d91a",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG_AmbientOcclusion.jpg",
+      "ext": ".jpg",
+      "bytes": 14276912,
+      "sha256": "826ad55d1cbe70bf433fd81132e12ae240b9cd870dc787abb7798f55621ec5cb",
+      "semantic_class": "PBR_Texture_AO_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 22020831,
+      "sha256": "4df57d231bfc0cb1387683f47800f06ce91e156b0ffb2a070c25fd93bd1aa278",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 6374208,
+      "sha256": "62bb7503c888c256f0ac932b437209568c6066a3e26fe839ebcb43df447fdd44",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 36164283,
+      "sha256": "c61b70c55a0722427f14ef771ab7127536016779a8fcae9edd227c8637845bcd",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 36200953,
+      "sha256": "14c0b85be8a9aaa031bde5df2ed27e7f41e5bb7cb5ec36ea1f8703c17600e19b",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Snow015_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 12145192,
+      "sha256": "e1f65140cc931ef666bd00fcbaf22c7d4f4ac138b3972eb78e91a2d994f25e05",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood066.png",
+      "ext": ".png",
+      "bytes": 398561,
+      "sha256": "f3720af7c187a80d67ce5e491e3a0f001668ac49e3d0fb44cae2ccc105d5d9f5",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1098788,
+      "sha256": "40c9ccf125095ab0631777465c0f98ea2742802f716786d1ee78d9ad7bd6370b",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2242,
+      "sha256": "98a2c18a3a3cd0de5889dedfa187ebc834d73ee9650b728cb122580b9f0b9460",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 800,
+      "sha256": "8ed420411009b956a334cb7bfc37fa80a97113682ad5c771a5d444248c87eef4",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 2874,
+      "sha256": "1672346075aafd1fb739046e79f6f77a2330e0d3d48275d7b4b26310a5aab3d5",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 25186215,
+      "sha256": "3b9f712d68fe746ec51412426dd65eeee890469f3dea266acb98159b1228b0f4",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 9755594,
+      "sha256": "f05e6ca2c8afba3c3ffe7d6980649c568884b6b79224273ef450ab08b11b6e0f",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 23420008,
+      "sha256": "7176459f8f51d1bfff839f1421e09dc5ebb558ad03ce2f61637388fb94675d0c",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 23318204,
+      "sha256": "f5391ad9bd1870254a54268bfd1de38c80890d89daf68781bae72a2e3990411f",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood066_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 5876051,
+      "sha256": "8c39414ac7270d16068c8eac80dd3ded6128638bec7da22eb25b5c136593e167",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 4096
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood099.png",
+      "ext": ".png",
+      "bytes": 268684,
+      "sha256": "f186d1ea695375cab4227d9852b39f4e9866b110b961778b7b442741270d1730",
+      "semantic_class": "Material_Preview_Thumbnail",
+      "compatibility": "Supported (Preview PNG)",
+      "confidence": 0.95,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG.blend",
+      "ext": ".blend",
+      "bytes": 1338497,
+      "sha256": "5ac3b95272974e47b3da573a6ad2ec48b33ced1c1c3c8c18ebe1694dff3a0359",
+      "semantic_class": "DCC_Blender_Source",
+      "compatibility": "External Conversion Only (Blender companion file)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG.mtlx",
+      "ext": ".mtlx",
+      "bytes": 2242,
+      "sha256": "2a88cbfdc63c6018fe1badc1abc30df3d8a9eb8e0a28f8bdd29ee4e059519486",
+      "semantic_class": "MaterialX_Definition",
+      "compatibility": "Companion XML Metadata (PBR textures alongside are supported)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG.tres",
+      "ext": ".tres",
+      "bytes": 800,
+      "sha256": "95f0919839d4c96af9d8393ff0fb685515ee770dd97750f75ae816a98c156cfd",
+      "semantic_class": "Godot_Resource_Companion",
+      "compatibility": "Ignored Foreign Engine Metadata",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG.usdc",
+      "ext": ".usdc",
+      "bytes": 2886,
+      "sha256": "8ba7ddfabc917b07544527ac2cd093d8e913ab1672c686598c11ee8602a47fd1",
+      "semantic_class": "USD_Material_Companion",
+      "compatibility": "Unsupported Native Runtime (Companion metadata for JPG PBR set)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN"
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG_Color.jpg",
+      "ext": ".jpg",
+      "bytes": 7063856,
+      "sha256": "fb411c42defdffb48566897454f84a3d897e67c00e39ccb43c9004df074bfe43",
+      "semantic_class": "PBR_Texture_BaseColor_sRGB",
+      "compatibility": "Supported (sRGB Color Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG_Displacement.jpg",
+      "ext": ".jpg",
+      "bytes": 4807105,
+      "sha256": "4cb7f263225b614681af7ace8851e88ef7e35f00e9092eae295f1f09ba44f6cb",
+      "semantic_class": "PBR_Texture_Displacement_Linear",
+      "compatibility": "Supported (Linear Height/Disp Map)",
+      "confidence": 0.98,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG_NormalDX.jpg",
+      "ext": ".jpg",
+      "bytes": 9464605,
+      "sha256": "8958b9e4a6564531f12073f87c5278cc32fe6ea37d86929603be801420a2c151",
+      "semantic_class": "PBR_Texture_NormalDX_Linear",
+      "compatibility": "Supported (Linear DirectX Normal Map - Y flip needed)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG_NormalGL.jpg",
+      "ext": ".jpg",
+      "bytes": 9400808,
+      "sha256": "f4adeb5541a19b75765722a062ec8642fa43be1dad7901cba0927eb4dd6e1dd1",
+      "semantic_class": "PBR_Texture_NormalGL_Linear",
+      "compatibility": "Supported (Linear OpenGL Normal Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    },
+    {
+      "path": "Texture PBR\\Wood099_4K-JPG_Roughness.jpg",
+      "ext": ".jpg",
+      "bytes": 3950945,
+      "sha256": "891c846326b721c80c9d369070d3cf0b6de7f2a9d79b612fe6bd732f9aad9fce",
+      "semantic_class": "PBR_Texture_Roughness_Linear",
+      "compatibility": "Supported (Linear Data Map)",
+      "confidence": 0.99,
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "img": {
+        "width": 4096,
+        "height": 2048
+      }
+    }
+  ]
+}

@@ -15,7 +15,11 @@
 **/Saved/Tools/
 **/Saved/Cooked/
 docs/benchmarks/mandato34/**/*.png
+docs/benchmarks/mandato34/**/*.zip
 docs/benchmarks/mandato34/*.log
+docs/benchmarks/mandato35/**/*.png
+docs/benchmarks/mandato35/**/*.zip
+docs/benchmarks/mandato35/*.log
 /screenshots/
 *.log
 
