@@ -51,3 +51,15 @@ Il commit locale `b8a8d6c` introduce la diagnostica. Il flight recorder della bu
 | Play In Editor | 68 | 71,33 ms | 38,90 ms | 31,62 ms | 2.496.059 |
 
 Le ombre occupano il 68% del frame GPU in idle. Il numero di triangoli della tabella si riferisce ai disegni di scena e non comprende le ripetizioni per luce. [Cattura idle](benchmarks/mandato25/palermo-before/idle.json) · [Camera](benchmarks/mandato25/palermo-before/camera.json) · [Play In Editor](benchmarks/mandato25/palermo-before/pie.json) · [Immagine](benchmarks/mandato25/palermo-before/pie.png)
+
+### Culling dei triangoli nelle ombre su Palermo
+
+Cinque coppie di esecuzioni Release su Iris Xe, per un totale di 30 catture. Ogni valore è la mediana delle cinque esecuzioni nella stessa modalità. Gli FPS di ogni esecuzione derivano dal tempo medio di frame.
+
+| Modalità | FPS prima → dopo | P99 frame (ms) | GPU (ms) | Ombre (ms) | Geometria (ms) |
+|---|---:|---:|---:|---:|---:|
+| Editor idle | 14,46 → 27,81 | 155,72 → 104,29 | 62,08 → 31,62 | 41,88 → 10,54 | 19,83 → 20,70 |
+| Camera in movimento | 14,54 → 27,92 | 155,99 → 72,81 | 64,68 → 33,67 | 43,05 → 11,17 | 21,42 → 22,25 |
+| Play In Editor | 13,52 → 27,10 | 94,98 → 45,55 | 69,99 → 36,40 | 43,17 → 11,19 | 24,91 → 24,41 |
+
+Il commit `a12a12d` suddivide le mesh statiche grandi in gruppi di 512 triangoli e scarta i gruppi esterni al frustum di ciascuna luce. In PIE il tempo delle ombre è sceso del 74%. La geometria visibile resta il pass più costoso. In idle il contatore di scena passa da 2.658.727 a 2.658.301 triangoli con 48 draw call in entrambe le versioni. Il picco mediano del working set del processo passa da 1.026 a 1.028 MiB. Il rilevatore registra il picco sull'intera esecuzione. Il target di 30 FPS resta aperto in tutte e tre le modalità. [Dati delle cinque coppie](benchmarks/mandato25/palermo-clusters/comparison.json) · [PIE prima](benchmarks/mandato25/palermo-clusters/before-pie.png) · [PIE dopo](benchmarks/mandato25/palermo-clusters/after-pie.png)
