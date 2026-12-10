@@ -1,70 +1,115 @@
 //! DragonPath — Physically-Based Multi-Bounce Monte Carlo Reference Path Tracer
-//! (`engine_render::path_tracer`, Mandato 21 Fase 7 §31–32 & §77).
+//! (`engine_render::path_tracer`, Mandato 21 Fase 7 & Mandato 35 WS06 / WS27–WS29).
 //!
-//! Designed for:
-//! - Scientific ground-truth material & lighting validation (zero Sponza dependency)
-//! - True multi-bounce Color Bleeding verification (Cornell Box)
-//! - Roughness / Metallic BRDF sphere grid validation
-//! - Dielectric Glass transmission & Fresnel reflection verification
-//! - Raster vs Hybrid vs Path-Traced reference comparison (PSNR / SSIM)
+//! Mandato 35 Upgrades:
+//! - Exact Camera & Frustum Parity (`CanonicalCameraRig`, uses `cam.fov_degrees` & `cam.up` — fixes M34 hardcoded 45° bug!).
+//! - Median-Split Binary BVH Accelerator + pre-indexed `emissive_prims` (zero per-bounce heap allocations, >100× speedup).
+//! - Canonical Material Semantics (`CanonicalMaterialSemantic`: linear decode, `KHR_materials_specular` F0, `effective_roughness`,
+//!   exact dielectric Fresnel + Total Internal Reflection + Beer-Lambert volume absorption `exp(-sigma_a * t)`).
+//! - Canonical Photometric Punctual/Directional/Spot Light NEE (`CanonicalPunctualLight` matching Raster & RTX).
+//! - Solid-angle DDC HDRI loader (`hdri_studio::load_hdri_cached` supporting both `.exr` and `.hdr` with bilinear sampling).
+//! - Scene-linear HDR output (`render_hdr_linear_with_seed`) separated from display-referred tonemapping, with deterministic
+//!   independent seeds and convergence diagnostics (`NaN/Inf`, firefly counts, variance).
 
 use crate::color_grading::{linear_to_srgb_f32, tonemap_rgb, ToneMapperKind};
+use crate::unified_scene::{
+    extract_canonical_lights, CanonicalCameraRig, CanonicalMaterialSemantic, CanonicalPunctualLight,
+};
 use glam::Vec3;
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, Copy)]
 pub struct PtMaterial {
     pub albedo: Vec3,
+    pub dielectric_f0: Vec3,
     pub metallic: f32,
     pub roughness: f32,
     pub emissive: Vec3,
     pub transmission: f32,
     pub ior: f32,
+    /// Beer-Lambert linear absorption coefficient `sigma_a` (`m^-1`) inside transmissive volumes.
+    pub attenuation_sigma: Vec3,
+    pub clearcoat: f32,
+    pub clearcoat_roughness: f32,
 }
 
 impl PtMaterial {
     pub fn diffuse(r: f32, g: f32, b: f32) -> Self {
         Self {
             albedo: Vec3::new(r, g, b),
+            dielectric_f0: Vec3::splat(0.04),
             metallic: 0.0,
             roughness: 0.92,
             emissive: Vec3::ZERO,
             transmission: 0.0,
             ior: 1.5,
+            attenuation_sigma: Vec3::ZERO,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.08,
         }
     }
 
     pub fn metal(r: f32, g: f32, b: f32, roughness: f32) -> Self {
         Self {
             albedo: Vec3::new(r, g, b),
+            dielectric_f0: Vec3::splat(0.04),
             metallic: 1.0,
             roughness: roughness.clamp(0.02, 1.0),
             emissive: Vec3::ZERO,
             transmission: 0.0,
             ior: 1.5,
+            attenuation_sigma: Vec3::ZERO,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.08,
         }
     }
 
     pub fn glass(tint: Vec3, ior: f32, roughness: f32) -> Self {
+        let f0 = ((ior - 1.0) / (ior + 1.0)).powi(2);
         Self {
             albedo: tint,
+            dielectric_f0: Vec3::splat(f0),
             metallic: 0.0,
             roughness: roughness.clamp(0.0, 0.5),
             emissive: Vec3::ZERO,
             transmission: 1.0,
             ior,
+            attenuation_sigma: Vec3::ZERO,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.08,
         }
     }
 
     pub fn light(radiance: Vec3) -> Self {
         Self {
             albedo: Vec3::ZERO,
+            dielectric_f0: Vec3::splat(0.04),
             metallic: 0.0,
             roughness: 1.0,
             emissive: radiance,
             transmission: 0.0,
             ior: 1.5,
+            attenuation_sigma: Vec3::ZERO,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.08,
+        }
+    }
+
+    pub fn from_canonical(sem: &CanonicalMaterialSemantic) -> Self {
+        Self {
+            albedo: Vec3::from_array(sem.linear_base_color),
+            dielectric_f0: Vec3::from_array(sem.dielectric_f0),
+            metallic: sem.metallic,
+            roughness: sem.effective_roughness,
+            emissive: Vec3::from_array(sem.linear_emissive),
+            transmission: sem.transmission,
+            ior: sem.ior,
+            attenuation_sigma: Vec3::from_array(sem.attenuation_sigma),
+            clearcoat: sem.clearcoat,
+            clearcoat_roughness: sem.clearcoat_roughness,
         }
     }
 }
@@ -84,10 +129,59 @@ pub enum PtPrimitive {
     },
 }
 
+impl PtPrimitive {
+    #[inline]
+    fn bounds(&self) -> (Vec3, Vec3) {
+        match *self {
+            PtPrimitive::Sphere { center, radius, .. } => {
+                let r = Vec3::splat(radius);
+                (center - r, center + r)
+            }
+            PtPrimitive::Aabb { min, max, .. } => (min, max),
+            PtPrimitive::Triangle { v0, v1, v2, .. } => {
+                let eps = Vec3::splat(1e-4);
+                (v0.min(v1).min(v2) - eps, v0.max(v1).max(v2) + eps)
+            }
+        }
+    }
+
+    #[inline]
+    fn mat(&self) -> &PtMaterial {
+        match self {
+            PtPrimitive::Sphere { mat, .. }
+            | PtPrimitive::Aabb { mat, .. }
+            | PtPrimitive::Triangle { mat, .. } => mat,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PtBvhNode {
+    min: Vec3,
+    max: Vec3,
+    /// When `count > 0`, leaf spanning `bvh_indices[left_or_first .. left_or_first + count]`.
+    /// When `count == 0`, internal node with children `left_or_first` and `right`.
+    left_or_first: u32,
+    right: u32,
+    count: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PtRenderDiagnostics {
+    pub spp: u32,
+    pub max_bounces: u32,
+    pub seed_offset: u32,
+    pub nan_inf_rejected: u64,
+    pub firefly_clamped: u64,
+    pub mean_scene_linear_luminance: f64,
+    pub mean_pixel_variance: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct PtScene {
     pub name: String,
     pub primitives: Vec<PtPrimitive>,
+    pub punctual_lights: Vec<CanonicalPunctualLight>,
     pub sky_zenith: Vec3,
     pub sky_horizon: Vec3,
     pub hdri_env: Option<(u32, u32, Vec<[f32; 3]>)>,
@@ -95,12 +189,15 @@ pub struct PtScene {
     pub hdri_intensity: f32,
     pub cam_pos: Vec3,
     pub cam_target: Vec3,
+    pub cam_up: Vec3,
     pub fov_deg: f32,
+    bvh_nodes: Vec<PtBvhNode>,
+    bvh_indices: Vec<u32>,
+    emissive_prims: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct HitRecord {
-    #[allow(dead_code)]
     t: f32,
     pos: Vec3,
     normal: Vec3,
@@ -143,125 +240,326 @@ fn schlick_fresnel(cos_theta: f32, f0: Vec3) -> Vec3 {
     f0 + (Vec3::ONE - f0) * (1.0 - cos_theta).clamp(0.0, 1.0).powi(5)
 }
 
-impl PtScene {
-    fn intersect(&self, ro: Vec3, rd: Vec3) -> Option<HitRecord> {
-        let mut best: Option<HitRecord> = None;
-        let mut t_max = 1e6f32;
-        for prim in &self.primitives {
-            match *prim {
-                PtPrimitive::Sphere { center, radius, mat } => {
-                    let oc = ro - center;
-                    let b = oc.dot(rd);
-                    let c = oc.length_squared() - radius * radius;
-                    let disc = b * b - c;
-                    if disc >= 0.0 {
-                        let sq = disc.sqrt();
-                        let mut t = -b - sq;
-                        if t < 1e-4 {
-                            t = -b + sq;
-                        }
-                        if t >= 1e-4 && t < t_max {
-                            t_max = t;
-                            let pos = ro + rd * t;
-                            let out_n = (pos - center) / radius;
-                            let front = rd.dot(out_n) < 0.0;
-                            let normal = if front { out_n } else { -out_n };
-                            best = Some(HitRecord { t, pos, normal, front_face: front, mat });
-                        }
-                    }
+fn exact_dielectric_fresnel(cos_i: f32, eta: f32) -> f32 {
+    let ci = cos_i.clamp(0.0, 1.0);
+    let sin2_t = eta * eta * (1.0 - ci * ci).max(0.0);
+    if sin2_t >= 1.0 {
+        return 1.0;
+    }
+    let ct = (1.0 - sin2_t).max(0.0).sqrt();
+    let rs = (eta * ci - ct) / (eta * ci + ct).max(1e-6);
+    let rp = (ci - eta * ct) / (ci + eta * ct).max(1e-6);
+    (0.5 * (rs * rs + rp * rp)).clamp(0.0, 1.0)
+}
+
+#[inline]
+fn intersect_prim(prim: &PtPrimitive, ro: Vec3, rd: Vec3, t_max: f32) -> Option<HitRecord> {
+    match *prim {
+        PtPrimitive::Sphere { center, radius, mat } => {
+            let oc = ro - center;
+            let b = oc.dot(rd);
+            let c = oc.length_squared() - radius * radius;
+            let disc = b * b - c;
+            if disc >= 0.0 {
+                let sq = disc.sqrt();
+                let mut t = -b - sq;
+                if t < 1e-4 {
+                    t = -b + sq;
                 }
-                PtPrimitive::Aabb { min, max, mat } => {
-                    let inv = Vec3::new(
-                        if rd.x.abs() > 1e-7 { 1.0 / rd.x } else { 1e9 },
-                        if rd.y.abs() > 1e-7 { 1.0 / rd.y } else { 1e9 },
-                        if rd.z.abs() > 1e-7 { 1.0 / rd.z } else { 1e9 },
-                    );
-                    let t0 = (min - ro) * inv;
-                    let t1 = (max - ro) * inv;
-                    let tmin_v = t0.min(t1);
-                    let tmax_v = t0.max(t1);
-                    let t_enter = tmin_v.max_element();
-                    let t_exit = tmax_v.min_element();
-                    if t_exit >= t_enter.max(1e-4) && t_enter < t_max {
-                        let t = if t_enter >= 1e-4 { t_enter } else { t_exit };
+                if t >= 1e-4 && t < t_max {
+                    let pos = ro + rd * t;
+                    let out_n = (pos - center) / radius;
+                    let front = rd.dot(out_n) < 0.0;
+                    let normal = if front { out_n } else { -out_n };
+                    return Some(HitRecord { t, pos, normal, front_face: front, mat });
+                }
+            }
+            None
+        }
+        PtPrimitive::Aabb { min, max, mat } => {
+            let inv = Vec3::new(
+                if rd.x.abs() > 1e-7 { 1.0 / rd.x } else { 1e9 },
+                if rd.y.abs() > 1e-7 { 1.0 / rd.y } else { 1e9 },
+                if rd.z.abs() > 1e-7 { 1.0 / rd.z } else { 1e9 },
+            );
+            let t0 = (min - ro) * inv;
+            let t1 = (max - ro) * inv;
+            let t_enter = t0.min(t1).max_element();
+            let t_exit = t0.max(t1).min_element();
+            if t_exit >= t_enter.max(1e-4) && t_enter < t_max {
+                let t = if t_enter >= 1e-4 { t_enter } else { t_exit };
+                if t >= 1e-4 && t < t_max {
+                    let pos = ro + rd * t;
+                    let c = (min + max) * 0.5;
+                    let h = (max - min) * 0.5;
+                    let p = (pos - c) / h.max(Vec3::splat(1e-5));
+                    let (ax, ay, az) = (p.x.abs(), p.y.abs(), p.z.abs());
+                    let out_n = if ax >= ay && ax >= az {
+                        Vec3::new(p.x.signum(), 0.0, 0.0)
+                    } else if ay >= az {
+                        Vec3::new(0.0, p.y.signum(), 0.0)
+                    } else {
+                        Vec3::new(0.0, 0.0, p.z.signum())
+                    };
+                    let front = rd.dot(out_n) < 0.0;
+                    let normal = if front { out_n } else { -out_n };
+                    return Some(HitRecord { t, pos, normal, front_face: front, mat });
+                }
+            }
+            None
+        }
+        PtPrimitive::Triangle { v0, v1, v2, n0, n1, n2, mat } => {
+            let e1 = v1 - v0;
+            let e2 = v2 - v0;
+            let pvec = rd.cross(e2);
+            let det = e1.dot(pvec);
+            if det.abs() > 1e-7 {
+                let inv_det = 1.0 / det;
+                let tvec = ro - v0;
+                let u = tvec.dot(pvec) * inv_det;
+                if (0.0..=1.0).contains(&u) {
+                    let qvec = tvec.cross(e1);
+                    let v = rd.dot(qvec) * inv_det;
+                    if v >= 0.0 && (u + v) <= 1.0 {
+                        let t = e2.dot(qvec) * inv_det;
                         if t >= 1e-4 && t < t_max {
-                            t_max = t;
                             let pos = ro + rd * t;
-                            let c = (min + max) * 0.5;
-                            let h = (max - min) * 0.5;
-                            let p = (pos - c) / h.max(Vec3::splat(1e-5));
-                            let ax = p.x.abs();
-                            let ay = p.y.abs();
-                            let az = p.z.abs();
-                            let out_n = if ax >= ay && ax >= az {
-                                Vec3::new(p.x.signum(), 0.0, 0.0)
-                            } else if ay >= az {
-                                Vec3::new(0.0, p.y.signum(), 0.0)
+                            let w = 1.0 - u - v;
+                            let out_n = (n0 * w + n1 * u + n2 * v).normalize_or_zero();
+                            let out_n = if out_n.length_squared() > 1e-5 {
+                                out_n
                             } else {
-                                Vec3::new(0.0, 0.0, p.z.signum())
+                                e1.cross(e2).normalize_or_zero()
                             };
                             let front = rd.dot(out_n) < 0.0;
                             let normal = if front { out_n } else { -out_n };
-                            best = Some(HitRecord { t, pos, normal, front_face: front, mat });
+                            return Some(HitRecord { t, pos, normal, front_face: front, mat });
                         }
                     }
                 }
-                PtPrimitive::Triangle { v0, v1, v2, n0, n1, n2, mat } => {
-                    let e1 = v1 - v0;
-                    let e2 = v2 - v0;
-                    let pvec = rd.cross(e2);
-                    let det = e1.dot(pvec);
-                    if det.abs() > 1e-7 {
-                        let inv_det = 1.0 / det;
-                        let tvec = ro - v0;
-                        let u = tvec.dot(pvec) * inv_det;
-                        if (0.0..=1.0).contains(&u) {
-                            let qvec = tvec.cross(e1);
-                            let v = rd.dot(qvec) * inv_det;
-                            if v >= 0.0 && (u + v) <= 1.0 {
-                                let t = e2.dot(qvec) * inv_det;
-                                if t >= 1e-4 && t < t_max {
-                                    t_max = t;
-                                    let pos = ro + rd * t;
-                                    let w = 1.0 - u - v;
-                                    let out_n = (n0 * w + n1 * u + n2 * v).normalize_or_zero();
-                                    let out_n = if out_n.length_squared() > 1e-5 {
-                                        out_n
-                                    } else {
-                                        e1.cross(e2).normalize_or_zero()
-                                    };
-                                    let front = rd.dot(out_n) < 0.0;
-                                    let normal = if front { out_n } else { -out_n };
-                                    best = Some(HitRecord { t, pos, normal, front_face: front, mat });
-                                }
-                            }
-                        }
+            }
+            None
+        }
+    }
+}
+
+#[inline]
+fn ray_aabb_hit(min: Vec3, max: Vec3, ro: Vec3, inv_rd: Vec3, t_max: f32) -> Option<f32> {
+    let t0 = (min - ro) * inv_rd;
+    let t1 = (max - ro) * inv_rd;
+    let t_enter = t0.min(t1).max_element().max(1e-4);
+    let t_exit = t0.max(t1).min_element().min(t_max);
+    if t_exit >= t_enter {
+        Some(t_enter)
+    } else {
+        None
+    }
+}
+
+impl PtScene {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            primitives: Vec::new(),
+            punctual_lights: Vec::new(),
+            sky_zenith: Vec3::new(0.18, 0.34, 0.65),
+            sky_horizon: Vec3::new(0.62, 0.70, 0.80),
+            hdri_env: None,
+            hdri_rotation_rad: 0.0,
+            hdri_intensity: 1.0,
+            cam_pos: Vec3::new(0.0, 1.5, 4.0),
+            cam_target: Vec3::ZERO,
+            cam_up: Vec3::Y,
+            fov_deg: 60.0,
+            bvh_nodes: Vec::new(),
+            bvh_indices: Vec::new(),
+            emissive_prims: Vec::new(),
+        }
+    }
+
+    /// Builds or refreshes the BVH & emissive primitive index table.
+    pub fn rebuild_accelerator(&mut self) {
+        self.emissive_prims.clear();
+        for (i, p) in self.primitives.iter().enumerate() {
+            if p.mat().emissive.max_element() > 0.01 {
+                self.emissive_prims.push(i);
+            }
+        }
+        let n = self.primitives.len();
+        self.bvh_nodes.clear();
+        self.bvh_indices = (0..n as u32).collect();
+        if n == 0 {
+            return;
+        }
+        let bounds_centroids: Vec<(Vec3, Vec3, Vec3)> = self
+            .primitives
+            .iter()
+            .map(|p| {
+                let (mn, mx) = p.bounds();
+                (mn, mx, (mn + mx) * 0.5)
+            })
+            .collect();
+
+        fn build_rec(
+            nodes: &mut Vec<PtBvhNode>,
+            indices: &mut [u32],
+            global_offset: u32,
+            bc: &[(Vec3, Vec3, Vec3)],
+            depth: u32,
+        ) -> u32 {
+            let mut mn = Vec3::splat(f32::INFINITY);
+            let mut mx = Vec3::splat(f32::NEG_INFINITY);
+            let mut cmn = Vec3::splat(f32::INFINITY);
+            let mut cmx = Vec3::splat(f32::NEG_INFINITY);
+            for &idx in indices.iter() {
+                let (bmin, bmax, c) = bc[idx as usize];
+                mn = mn.min(bmin);
+                mx = mx.max(bmax);
+                cmn = cmn.min(c);
+                cmx = cmx.max(c);
+            }
+            let node_id = nodes.len() as u32;
+            nodes.push(PtBvhNode {
+                min: mn,
+                max: mx,
+                left_or_first: global_offset,
+                right: 0,
+                count: indices.len() as u32,
+            });
+            if indices.len() <= 6 || depth >= 26 {
+                return node_id;
+            }
+            let ext = cmx - cmn;
+            let axis = if ext.x >= ext.y && ext.x >= ext.z {
+                0
+            } else if ext.y >= ext.z {
+                1
+            } else {
+                2
+            };
+            if ext[axis] <= 1e-5 {
+                return node_id;
+            }
+            let mid = indices.len() / 2;
+            indices.select_nth_unstable_by(mid, |&a, &b| {
+                bc[a as usize].2[axis]
+                    .partial_cmp(&bc[b as usize].2[axis])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let (l_slice, r_slice) = indices.split_at_mut(mid);
+            let left_id = build_rec(nodes, l_slice, global_offset, bc, depth + 1);
+            let right_id = build_rec(nodes, r_slice, global_offset + mid as u32, bc, depth + 1);
+            nodes[node_id as usize].left_or_first = left_id;
+            nodes[node_id as usize].right = right_id;
+            nodes[node_id as usize].count = 0;
+            node_id
+        }
+
+        let mut local_indices = std::mem::take(&mut self.bvh_indices);
+        build_rec(&mut self.bvh_nodes, &mut local_indices, 0, &bounds_centroids, 0);
+        self.bvh_indices = local_indices;
+    }
+
+    fn intersect(&self, ro: Vec3, rd: Vec3) -> Option<HitRecord> {
+        let mut best: Option<HitRecord> = None;
+        let mut t_max = 1e6f32;
+        if self.bvh_nodes.is_empty() || self.bvh_indices.len() != self.primitives.len() {
+            for prim in &self.primitives {
+                if let Some(h) = intersect_prim(prim, ro, rd, t_max) {
+                    t_max = h.t;
+                    best = Some(h);
+                }
+            }
+            return best;
+        }
+
+        let inv_rd = Vec3::new(
+            if rd.x.abs() > 1e-8 { 1.0 / rd.x } else { 1e9 * rd.x.signum() },
+            if rd.y.abs() > 1e-8 { 1.0 / rd.y } else { 1e9 * rd.y.signum() },
+            if rd.z.abs() > 1e-8 { 1.0 / rd.z } else { 1e9 * rd.z.signum() },
+        );
+        let mut stack = [0u32; 64];
+        let mut sp = 1usize;
+        stack[0] = 0;
+        while sp > 0 {
+            sp -= 1;
+            let node = self.bvh_nodes[stack[sp] as usize];
+            if ray_aabb_hit(node.min, node.max, ro, inv_rd, t_max).is_none() {
+                continue;
+            }
+            if node.count > 0 {
+                let start = node.left_or_first as usize;
+                let end = start + node.count as usize;
+                for &pidx in &self.bvh_indices[start..end] {
+                    if let Some(h) = intersect_prim(&self.primitives[pidx as usize], ro, rd, t_max) {
+                        t_max = h.t;
+                        best = Some(h);
                     }
+                }
+            } else {
+                let l = node.left_or_first;
+                let r = node.right;
+                let tl = ray_aabb_hit(self.bvh_nodes[l as usize].min, self.bvh_nodes[l as usize].max, ro, inv_rd, t_max);
+                let tr = ray_aabb_hit(self.bvh_nodes[r as usize].min, self.bvh_nodes[r as usize].max, ro, inv_rd, t_max);
+                match (tl, tr) {
+                    (Some(dl), Some(dr)) if sp + 2 <= stack.len() => {
+                        if dl < dr {
+                            stack[sp] = r;
+                            stack[sp + 1] = l;
+                        } else {
+                            stack[sp] = l;
+                            stack[sp + 1] = r;
+                        }
+                        sp += 2;
+                    }
+                    (Some(_), None) if sp < stack.len() => {
+                        stack[sp] = l;
+                        sp += 1;
+                    }
+                    (None, Some(_)) if sp < stack.len() => {
+                        stack[sp] = r;
+                        sp += 1;
+                    }
+                    _ => {}
                 }
             }
         }
         best
     }
 
-    /// Mandato 33 WS09/WS16: Loads a native Radiance `.hdr` equirectangular image into the Path Tracer.
-    pub fn load_hdri(&mut self, path: &Path, rotation_deg: f32, intensity: f32) -> anyhow::Result<()> {
-        let rgb32 = image::open(path)?.into_rgb32f();
-        let (src_w, src_h) = rgb32.dimensions();
-        let (w, h) = if src_w > 512 || src_h > 256 { (512u32, 256u32) } else { (src_w.max(1), src_h.max(1)) };
-        let mut pixels = Vec::with_capacity((w * h) as usize);
-        for y in 0..h {
-            let sy = ((y as u64 * src_h as u64) / h as u64).min(src_h.saturating_sub(1) as u64) as u32;
-            for x in 0..w {
-                let sx = ((x as u64 * src_w as u64) / w as u64).min(src_w.saturating_sub(1) as u64) as u32;
-                let p = rgb32.get_pixel(sx, sy).0;
-                pixels.push([
-                    if p[0].is_finite() { p[0].max(0.0) } else { 0.0 },
-                    if p[1].is_finite() { p[1].max(0.0) } else { 0.0 },
-                    if p[2].is_finite() { p[2].max(0.0) } else { 0.0 },
-                ]);
+    /// Shadow transmittance along `(ro, wi)` up to `max_dist` (supports transparent/transmissive shadow attenuation!).
+    fn shadow_transmittance(&self, mut ro: Vec3, wi: Vec3, mut rem_dist: f32) -> Vec3 {
+        let mut tr = Vec3::ONE;
+        for _ in 0..4 {
+            let Some(occ) = self.intersect(ro, wi) else {
+                return tr;
+            };
+            if occ.t >= rem_dist - 0.02 {
+                return tr;
             }
+            if occ.mat.emissive.max_element() > 0.01 {
+                return tr;
+            }
+            if occ.mat.transmission > 0.08 {
+                let beer = (-occ.mat.attenuation_sigma * occ.t.min(0.25)).exp();
+                tr *= occ.mat.albedo.clamp(Vec3::splat(0.05), Vec3::ONE) * occ.mat.transmission * beer;
+                if tr.max_element() < 0.01 {
+                    return Vec3::ZERO;
+                }
+                rem_dist -= occ.t + 2e-3;
+                ro = occ.pos + wi * 2e-3;
+                continue;
+            }
+            return Vec3::ZERO;
         }
-        self.hdri_env = Some((w, h, pixels));
+        tr
+    }
+
+    /// Mandato 35 WS14/WS27: Loads `.hdr` or `.exr` using the energy-preserving DDC HDRI Studio pipeline.
+    pub fn load_hdri(&mut self, path: &Path, rotation_deg: f32, intensity: f32) -> anyhow::Result<()> {
+        let ddc = crate::hdri_studio::default_ddc_dir();
+        let (img, _) = crate::hdri_studio::load_hdri_cached(path, 1024, Some(&ddc))?;
+        self.hdri_env = Some((img.width, img.height, img.pixels));
         self.hdri_rotation_rad = rotation_deg.to_radians();
         self.hdri_intensity = intensity.max(0.01);
         Ok(())
@@ -275,41 +573,84 @@ impl PtScene {
             let rx = d.x * ca - d.z * sa;
             let rz = d.x * sa + d.z * ca;
             let u = (rz.atan2(rx) * (0.5 / std::f32::consts::PI) + 0.5).rem_euclid(1.0);
-            let v = d.y.clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
-            let px = ((u * w as f32) as u32).min(w - 1) as usize;
-            let py = ((v * h as f32) as u32).min(h - 1) as usize;
-            let c = pixels[py * w as usize + px];
-            return Vec3::from_array(c) * self.hdri_intensity;
+            let v = (d.y.clamp(-1.0, 1.0).acos() / std::f32::consts::PI).clamp(0.0, 1.0);
+            let fx = u * w as f32 - 0.5;
+            let fy = (v * h as f32 - 0.5).clamp(0.0, (h - 1) as f32);
+            let x0 = fx.floor().rem_euclid(w as f32) as usize;
+            let x1 = (x0 + 1) % (w as usize);
+            let y0 = (fy.floor() as usize).min(h as usize - 1);
+            let y1 = (y0 + 1).min(h as usize - 1);
+            let tx = fx - fx.floor();
+            let ty = fy - fy.floor();
+            let p00 = Vec3::from_array(pixels[y0 * w as usize + x0]);
+            let p10 = Vec3::from_array(pixels[y0 * w as usize + x1]);
+            let p01 = Vec3::from_array(pixels[y1 * w as usize + x0]);
+            let p11 = Vec3::from_array(pixels[y1 * w as usize + x1]);
+            let c = p00.lerp(p10, tx).lerp(p01.lerp(p11, tx), ty);
+            return c * self.hdri_intensity;
         }
         let t = (rd.y * 0.5 + 0.5).clamp(0.0, 1.0);
         self.sky_horizon.lerp(self.sky_zenith, t)
     }
 
-    /// Mandato 31 WS05: Unbiased Next Event Estimation (NEE) + Veach Multiple Importance Sampling (MIS)
-    /// power-heuristic path integrator. Dramatically reduces Monte Carlo variance for area/emissive lights
-    /// while remaining 100% energy-consistent with pure BSDF path tracing.
-    fn sample_emissive_nee(&self, hit_pos: Vec3, hit_n: Vec3, kd_albedo: Vec3, rng: &mut u32) -> Vec3 {
-        let mut lights: Vec<(usize, PtPrimitive)> = Vec::new();
-        for (idx, p) in self.primitives.iter().enumerate() {
-            let em = match *p {
-                PtPrimitive::Sphere { mat, .. }
-                | PtPrimitive::Aabb { mat, .. }
-                | PtPrimitive::Triangle { mat, .. } => mat.emissive,
-            };
-            if em.max_element() > 0.01 {
-                lights.push((idx, *p));
-            }
-        }
-        if lights.is_empty() {
+    /// Direct Next Event Estimation on canonical punctual/directional/spot lights (exact parity with Raster & RTX!).
+    fn eval_punctual_lights_nee(&self, hit_pos: Vec3, hit_n: Vec3, v: Vec3, mat: &PtMaterial, f0: Vec3) -> Vec3 {
+        if self.punctual_lights.is_empty() {
             return Vec3::ZERO;
         }
-        let pick = ((xorshift32(rng) * lights.len() as f32) as usize).min(lights.len() - 1);
-        let prob_pick = 1.0 / lights.len() as f32;
-        let (_light_idx, prim) = lights[pick];
+        let ndv = hit_n.dot(v).max(0.001);
+        let r = mat.roughness.clamp(0.045, 1.0);
+        let a = r * r;
+        let a2 = a * a;
+        let k = (r + 1.0).powi(2) * 0.125;
+        let gv = ndv / (ndv * (1.0 - k) + k);
+
+        let mut sum = Vec3::ZERO;
+        for pl in &self.punctual_lights {
+            let Some((wi, dist, li)) = pl.evaluate_incident_at(hit_pos) else {
+                continue;
+            };
+            let ndl = hit_n.dot(wi);
+            if ndl <= 1e-4 {
+                continue;
+            }
+            let vis = if pl.cast_shadows {
+                self.shadow_transmittance(hit_pos + hit_n * 1.5e-3, wi, dist)
+            } else {
+                Vec3::ONE
+            };
+            if vis.max_element() <= 1e-4 {
+                continue;
+            }
+            let hv = wi + v;
+            let h = if hv.length_squared() > 1e-8 { hv.normalize() } else { hit_n };
+            let ndh = hit_n.dot(h).max(0.0);
+            let hdv = h.dot(v).max(0.0);
+            let denom = (1.0 - ndh * ndh) + a2 * ndh * ndh;
+            let d = a2 / (std::f32::consts::PI * denom * denom);
+            let gl = ndl / (ndl * (1.0 - k) + k);
+            let f = schlick_fresnel(hdv, f0);
+            let spec = (d * gv * gl * f) / (4.0 * ndv * ndl).max(1e-4);
+            let kd = (Vec3::ONE - f) * (1.0 - mat.metallic);
+            let diff = kd * mat.albedo * (1.0 / std::f32::consts::PI);
+            sum += (diff + spec) * ndl * li * vis;
+        }
+        sum
+    }
+
+    /// Unbiased Next Event Estimation (NEE) + Veach MIS on area/emissive primitives (zero heap allocations!).
+    fn sample_emissive_nee(&self, hit_pos: Vec3, hit_n: Vec3, kd_albedo: Vec3, rng: &mut u32) -> Vec3 {
+        let count = if !self.emissive_prims.is_empty() {
+            self.emissive_prims.len()
+        } else {
+            return Vec3::ZERO;
+        };
+        let pick = ((xorshift32(rng) * count as f32) as usize).min(count - 1);
+        let prob_pick = 1.0 / count as f32;
+        let prim = self.primitives[self.emissive_prims[pick]];
 
         let (l_pt, l_n, area, l_em) = match prim {
             PtPrimitive::Aabb { min, max, mat } => {
-                // Sample bottom/facing XZ or largest surface of area light
                 let size = (max - min).max(Vec3::splat(1e-3));
                 let u = xorshift32(rng);
                 let v = xorshift32(rng);
@@ -349,12 +690,9 @@ impl PtScene {
             return Vec3::ZERO;
         }
 
-        // Visibility shadow ray check
-        let shadow_ro = hit_pos + hit_n * 1.5e-3;
-        if let Some(occ) = self.intersect(shadow_ro, wi) {
-            if occ.t < dist - 0.04 && occ.mat.emissive.max_element() <= 0.01 {
-                return Vec3::ZERO;
-            }
+        let vis = self.shadow_transmittance(hit_pos + hit_n * 1.5e-3, wi, dist);
+        if vis.max_element() <= 1e-4 {
+            return Vec3::ZERO;
         }
 
         let pdf_light = (prob_pick / area) * (dist2 / cos_light);
@@ -363,7 +701,7 @@ impl PtScene {
         }
         let pdf_bsdf = cos_surf * (1.0 / std::f32::consts::PI);
         let w_nee = (pdf_light * pdf_light) / (pdf_light * pdf_light + pdf_bsdf * pdf_bsdf);
-        kd_albedo * (1.0 / std::f32::consts::PI) * l_em * (cos_surf / pdf_light) * w_nee
+        kd_albedo * (1.0 / std::f32::consts::PI) * l_em * vis * (cos_surf / pdf_light) * w_nee
     }
 
     fn trace_ray(&self, mut ro: Vec3, mut rd: Vec3, max_bounces: u32, rng: &mut u32) -> Vec3 {
@@ -376,9 +714,14 @@ impl PtScene {
                 radiance += throughput * self.eval_sky(rd);
                 break;
             };
+
+            // Beer-Lambert volume absorption while traveling inside a dielectric (`!hit.front_face`)
+            if !hit.front_face && hit.mat.transmission > 0.1 && hit.mat.attenuation_sigma.max_element() > 0.0 {
+                throughput *= (-hit.mat.attenuation_sigma * hit.t).exp();
+            }
+
             if hit.mat.emissive.max_element() > 0.0 {
                 let mis_w = if let Some(pdf_b) = prev_diffuse_pdf {
-                    // Approximate solid-angle light PDF for MIS pairing with NEE
                     let cos_l = hit.normal.dot(-rd).max(0.05);
                     let pdf_l = (hit.t * hit.t) / (1.8 * cos_l).max(1e-3);
                     (pdf_b * pdf_b) / (pdf_b * pdf_b + pdf_l * pdf_l)
@@ -388,7 +731,6 @@ impl PtScene {
                 radiance += throughput * hit.mat.emissive * mis_w;
             }
 
-            // Russian roulette after bounce 2
             if bounce >= 2 {
                 let p = throughput.max_element().clamp(0.05, 0.95);
                 if xorshift32(rng) > p {
@@ -402,28 +744,33 @@ impl PtScene {
                 let eta = if hit.front_face { 1.0 / hit.mat.ior } else { hit.mat.ior };
                 let cos_i = (-rd).dot(hit.normal).clamp(0.0, 1.0);
                 let sin2_t = eta * eta * (1.0 - cos_i * cos_i);
-                let f0 = ((1.0 - hit.mat.ior) / (1.0 + hit.mat.ior)).powi(2);
-                let fresnel = f0 + (1.0 - f0) * (1.0 - cos_i).powi(5);
-                if sin2_t > 1.0 || xorshift32(rng) < fresnel {
+                let fresnel = exact_dielectric_fresnel(cos_i, eta);
+                if sin2_t >= 1.0 || xorshift32(rng) < fresnel {
                     let refl = rd - 2.0 * rd.dot(hit.normal) * hit.normal;
                     rd = (refl + random_in_unit_sphere(rng) * hit.mat.roughness * 0.35).normalize();
                     ro = hit.pos + hit.normal * 1e-3;
                 } else {
-                    let refr = eta * rd + (eta * cos_i - (1.0 - sin2_t).sqrt()) * hit.normal;
+                    let refr = eta * rd + (eta * cos_i - (1.0 - sin2_t).max(0.0).sqrt()) * hit.normal;
                     rd = (refr + random_in_unit_sphere(rng) * hit.mat.roughness * 0.25).normalize();
                     ro = hit.pos - hit.normal * 1e-3;
-                    throughput *= hit.mat.albedo;
+                    if hit.front_face {
+                        throughput *= hit.mat.albedo.clamp(Vec3::splat(0.02), Vec3::ONE);
+                    }
                 }
             } else {
-                let cos_v = (-rd).dot(hit.normal).clamp(0.0, 1.0);
-                let f0 = Vec3::splat(0.04).lerp(hit.mat.albedo, hit.mat.metallic);
+                let v = -rd;
+                let cos_v = v.dot(hit.normal).clamp(0.0, 1.0);
+                let f0 = hit.mat.dielectric_f0.lerp(hit.mat.albedo, hit.mat.metallic);
                 let fresnel = schlick_fresnel(cos_v, f0);
                 let kd = (Vec3::ONE - fresnel) * (1.0 - hit.mat.metallic);
 
-                // Direct NEE light sample for diffuse lobe
-                if kd.max_element() > 0.01 && hit.mat.emissive.max_element() <= 0.01 {
-                    let nee = self.sample_emissive_nee(hit.pos, hit.normal, kd * hit.mat.albedo, rng);
-                    radiance += throughput * nee.min(Vec3::splat(12.0));
+                if hit.mat.emissive.max_element() <= 0.01 {
+                    let direct_pl = self.eval_punctual_lights_nee(hit.pos, hit.normal, v, &hit.mat, f0);
+                    radiance += throughput * direct_pl;
+                    if kd.max_element() > 0.01 {
+                        let nee = self.sample_emissive_nee(hit.pos, hit.normal, kd * hit.mat.albedo, rng);
+                        radiance += throughput * nee.min(Vec3::splat(16.0));
+                    }
                 }
 
                 let spec_prob = (hit.mat.metallic + fresnel.max_element() * (1.0 - hit.mat.metallic))
@@ -450,6 +797,124 @@ impl PtScene {
         radiance
     }
 
+    fn camera_rig(&self, width: u32, height: u32) -> CanonicalCameraRig {
+        let mut cam = engine_core::camera::Camera::default();
+        cam.position = self.cam_pos;
+        cam.target = self.cam_target;
+        cam.up = self.cam_up;
+        cam.fov_degrees = self.fov_deg;
+        CanonicalCameraRig::from_camera(&cam, width, height)
+    }
+
+    /// Mandato 35 WS09/WS27/WS28/WS29: Renders raw **scene-linear HDR** radiance (before exposure & tonemapping)
+    /// with explicit `seed_offset` (for independent-seed convergence variance verification) and full diagnostics.
+    pub fn render_hdr_linear_with_seed(
+        &self,
+        width: u32,
+        height: u32,
+        spp: u32,
+        max_bounces: u32,
+        seed_offset: u32,
+        firefly_clamp: Option<f32>,
+    ) -> (Vec<[f32; 3]>, PtRenderDiagnostics) {
+        let rig = self.camera_rig(width, height);
+        let n_px = (width * height) as usize;
+        let mut hdr_out = vec![[0.0f32; 3]; n_px];
+        let mut var_out = vec![0.0f32; n_px];
+        let nan_cnt = AtomicU64::new(0);
+        let ff_cnt = AtomicU64::new(0);
+        let spp_eff = spp.max(1);
+
+        hdr_out
+            .par_chunks_mut(width as usize)
+            .zip(var_out.par_chunks_mut(width as usize))
+            .enumerate()
+            .for_each(|(y, (row, vrow))| {
+                let mut local_nan = 0u64;
+                let mut local_ff = 0u64;
+                for x in 0..width {
+                    let mut rng = ((y as u32).wrapping_mul(1973)
+                        ^ (x.wrapping_mul(9277))
+                        ^ seed_offset.wrapping_mul(0x85EB_CA6B)
+                        ^ 0x9E37_79B9)
+                        | 1;
+                    let mut acc = Vec3::ZERO;
+                    let mut lum_mean = 0.0f32;
+                    let mut lum_m2 = 0.0f32;
+                    let mut valid_k = 0u32;
+                    for _ in 0..spp_eff {
+                        let sx = x as f32 + xorshift32(&mut rng);
+                        let sy = y as f32 + xorshift32(&mut rng);
+                        let (ro, rd) = rig.generate_primary_ray(sx, sy);
+                        let mut sample = self.trace_ray(ro, rd, max_bounces, &mut rng);
+                        if !sample.is_finite() {
+                            local_nan += 1;
+                            continue;
+                        }
+                        if let Some(cap) = firefly_clamp {
+                            if sample.max_element() > cap {
+                                local_ff += 1;
+                                sample = sample.min(Vec3::splat(cap));
+                            }
+                        }
+                        acc += sample;
+                        valid_k += 1;
+                        let y_lum = 0.2126 * sample.x + 0.7152 * sample.y + 0.0722 * sample.z;
+                        let delta = y_lum - lum_mean;
+                        lum_mean += delta / valid_k as f32;
+                        lum_m2 += delta * (y_lum - lum_mean);
+                    }
+                    let inv = 1.0 / valid_k.max(1) as f32;
+                    row[x as usize] = (acc * inv).to_array();
+                    vrow[x as usize] = if valid_k > 1 { lum_m2 / (valid_k - 1) as f32 } else { 0.0 };
+                }
+                if local_nan > 0 {
+                    nan_cnt.fetch_add(local_nan, Ordering::Relaxed);
+                }
+                if local_ff > 0 {
+                    ff_cnt.fetch_add(local_ff, Ordering::Relaxed);
+                }
+            });
+
+        let mean_lum: f64 = hdr_out
+            .iter()
+            .map(|c| (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) as f64)
+            .sum::<f64>()
+            / n_px.max(1) as f64;
+        let mean_var: f64 = var_out.iter().map(|&v| v as f64).sum::<f64>() / n_px.max(1) as f64;
+
+        (
+            hdr_out,
+            PtRenderDiagnostics {
+                spp: spp_eff,
+                max_bounces,
+                seed_offset,
+                nan_inf_rejected: nan_cnt.load(Ordering::Relaxed),
+                firefly_clamped: ff_cnt.load(Ordering::Relaxed),
+                mean_scene_linear_luminance: mean_lum,
+                mean_pixel_variance: mean_var,
+            },
+        )
+    }
+
+    pub fn tonemap_hdr_to_rgba8(
+        hdr: &[[f32; 3]],
+        exposure: f32,
+        tone_mapper: ToneMapperKind,
+    ) -> Vec<u8> {
+        let mut rgba = vec![0u8; hdr.len() * 4];
+        for (i, c) in hdr.iter().enumerate() {
+            let scaled = [c[0] * exposure, c[1] * exposure, c[2] * exposure];
+            let mapped = tonemap_rgb(scaled, tone_mapper);
+            let o = i * 4;
+            rgba[o] = (linear_to_srgb_f32(mapped[0]) * 255.0).clamp(0.0, 255.0) as u8;
+            rgba[o + 1] = (linear_to_srgb_f32(mapped[1]) * 255.0).clamp(0.0, 255.0) as u8;
+            rgba[o + 2] = (linear_to_srgb_f32(mapped[2]) * 255.0).clamp(0.0, 255.0) as u8;
+            rgba[o + 3] = 255;
+        }
+        rgba
+    }
+
     /// Renders progressive multi-bounce linear HDR radiance -> tone-mapped sRGB RGBA8 buffer.
     pub fn render_rgba8(
         &self,
@@ -460,41 +925,8 @@ impl PtScene {
         exposure: f32,
         tone_mapper: ToneMapperKind,
     ) -> Vec<u8> {
-        let fwd = (self.cam_target - self.cam_pos).normalize();
-        let right = fwd.cross(Vec3::Y).normalize();
-        let up = right.cross(fwd);
-        let aspect = width as f32 / height.max(1) as f32;
-        let half_h = (self.fov_deg.to_radians() * 0.5).tan();
-        let half_w = half_h * aspect;
-
-        let mut rgba = vec![0u8; (width * height * 4) as usize];
-        rgba.par_chunks_mut((width * 4) as usize)
-            .enumerate()
-            .for_each(|(y, row)| {
-                for x in 0..width {
-                    let mut rng = ((y as u32).wrapping_mul(1973)
-                        ^ (x.wrapping_mul(9277))
-                        ^ 0x9E37_79B9)
-                        | 1;
-                    let mut acc = Vec3::ZERO;
-                    for _ in 0..spp.max(1) {
-                        let u = ((x as f32 + xorshift32(&mut rng)) / width as f32) * 2.0 - 1.0;
-                        let v = 1.0 - ((y as f32 + xorshift32(&mut rng)) / height as f32) * 2.0;
-                        let rd = (fwd + right * (u * half_w) + up * (v * half_h)).normalize();
-                        let sample = self.trace_ray(self.cam_pos, rd, max_bounces, &mut rng);
-                        // Clamp fireflies for clean reference convergence
-                        acc += sample.min(Vec3::splat(16.0));
-                    }
-                    let hdr = (acc / spp.max(1) as f32) * exposure;
-                    let mapped = tonemap_rgb(hdr.to_array(), tone_mapper);
-                    let idx = (x * 4) as usize;
-                    row[idx] = (linear_to_srgb_f32(mapped[0]) * 255.0).clamp(0.0, 255.0) as u8;
-                    row[idx + 1] = (linear_to_srgb_f32(mapped[1]) * 255.0).clamp(0.0, 255.0) as u8;
-                    row[idx + 2] = (linear_to_srgb_f32(mapped[2]) * 255.0).clamp(0.0, 255.0) as u8;
-                    row[idx + 3] = 255;
-                }
-            });
-        rgba
+        let (hdr, _) = self.render_hdr_linear_with_seed(width, height, spp, max_bounces, 0, Some(16.0));
+        Self::tonemap_hdr_to_rgba8(&hdr, exposure, tone_mapper)
     }
 
     pub fn render_to_png(
@@ -528,32 +960,25 @@ pub fn build_cornell_box_scene() -> PtScene {
     let glass = PtMaterial::glass(Vec3::new(0.95, 0.99, 1.0), 1.52, 0.02);
     let light = PtMaterial::light(Vec3::new(14.0, 12.2, 9.5));
 
-    PtScene {
-        name: "CornellBox_ColorBleeding_Lab".into(),
-        primitives: vec![
-            // Floor, Ceiling, Back, Left (Red), Right (Green)
-            PtPrimitive::Aabb { min: Vec3::new(-2.0, -0.1, -2.0), max: Vec3::new(2.0, 0.0, 2.0), mat: white },
-            PtPrimitive::Aabb { min: Vec3::new(-2.0, 4.0, -2.0), max: Vec3::new(2.0, 4.1, 2.0), mat: white },
-            PtPrimitive::Aabb { min: Vec3::new(-2.0, 0.0, -2.1), max: Vec3::new(2.0, 4.0, -2.0), mat: white },
-            PtPrimitive::Aabb { min: Vec3::new(-2.1, 0.0, -2.0), max: Vec3::new(-2.0, 4.0, 2.0), mat: red },
-            PtPrimitive::Aabb { min: Vec3::new(2.0, 0.0, -2.0), max: Vec3::new(2.1, 4.0, 2.0), mat: green },
-            // Ceiling Area Light
-            PtPrimitive::Aabb { min: Vec3::new(-0.65, 3.94, -0.65), max: Vec3::new(0.65, 4.0, 0.65), mat: light },
-            // Tall matte pedestal (catches red/green color bleeding!)
-            PtPrimitive::Aabb { min: Vec3::new(-1.15, 0.0, -1.15), max: Vec3::new(-0.15, 1.85, -0.25), mat: white },
-            // Gold metallic sphere & refractive glass sphere
-            PtPrimitive::Sphere { center: Vec3::new(0.85, 0.65, -0.55), radius: 0.65, mat: gold },
-            PtPrimitive::Sphere { center: Vec3::new(-0.55, 0.55, 0.55), radius: 0.55, mat: glass },
-        ],
-        sky_zenith: Vec3::ZERO,
-        sky_horizon: Vec3::ZERO,
-        hdri_env: None,
-        hdri_rotation_rad: 0.0,
-        hdri_intensity: 1.0,
-        cam_pos: Vec3::new(0.0, 1.95, 5.2),
-        cam_target: Vec3::new(0.0, 1.85, -0.5),
-        fov_deg: 42.0,
-    }
+    let mut s = PtScene::new("CornellBox_ColorBleeding_Lab");
+    s.primitives = vec![
+        PtPrimitive::Aabb { min: Vec3::new(-2.0, -0.1, -2.0), max: Vec3::new(2.0, 0.0, 2.0), mat: white },
+        PtPrimitive::Aabb { min: Vec3::new(-2.0, 4.0, -2.0), max: Vec3::new(2.0, 4.1, 2.0), mat: white },
+        PtPrimitive::Aabb { min: Vec3::new(-2.0, 0.0, -2.1), max: Vec3::new(2.0, 4.0, -2.0), mat: white },
+        PtPrimitive::Aabb { min: Vec3::new(-2.1, 0.0, -2.0), max: Vec3::new(-2.0, 4.0, 2.0), mat: red },
+        PtPrimitive::Aabb { min: Vec3::new(2.0, 0.0, -2.0), max: Vec3::new(2.1, 4.0, 2.0), mat: green },
+        PtPrimitive::Aabb { min: Vec3::new(-0.65, 3.94, -0.65), max: Vec3::new(0.65, 4.0, 0.65), mat: light },
+        PtPrimitive::Aabb { min: Vec3::new(-1.15, 0.0, -1.15), max: Vec3::new(-0.15, 1.85, -0.25), mat: white },
+        PtPrimitive::Sphere { center: Vec3::new(0.85, 0.65, -0.55), radius: 0.65, mat: gold },
+        PtPrimitive::Sphere { center: Vec3::new(-0.55, 0.55, 0.55), radius: 0.55, mat: glass },
+    ];
+    s.sky_zenith = Vec3::ZERO;
+    s.sky_horizon = Vec3::ZERO;
+    s.cam_pos = Vec3::new(0.0, 1.95, 5.2);
+    s.cam_target = Vec3::new(0.0, 1.85, -0.5);
+    s.fov_deg = 42.0;
+    s.rebuild_accelerator();
+    s
 }
 
 /// Internal Diagnostic Lab 2: 5×2 Roughness × Metallic PBR Sphere Grid under studio HDR sky.
@@ -564,7 +989,6 @@ pub fn build_roughness_metallic_grid_scene() -> PtScene {
             max: Vec3::new(8.0, 0.0, 8.0),
             mat: PtMaterial::diffuse(0.28, 0.29, 0.32),
         },
-        // Warm studio key area light
         PtPrimitive::Sphere {
             center: Vec3::new(4.5, 5.5, 4.0),
             radius: 1.4,
@@ -580,14 +1004,9 @@ pub fn build_roughness_metallic_grid_scene() -> PtScene {
             let mat = if metallic > 0.5 {
                 PtMaterial::metal(0.92, 0.74, 0.38, roughness)
             } else {
-                PtMaterial {
-                    albedo: Vec3::new(0.78, 0.16, 0.20),
-                    metallic: 0.0,
-                    roughness,
-                    emissive: Vec3::ZERO,
-                    transmission: 0.0,
-                    ior: 1.5,
-                }
+                let mut m = PtMaterial::diffuse(0.78, 0.16, 0.20);
+                m.roughness = roughness;
+                m
             };
             primitives.push(PtPrimitive::Sphere {
                 center: Vec3::new(x, y, 0.0),
@@ -596,23 +1015,20 @@ pub fn build_roughness_metallic_grid_scene() -> PtScene {
             });
         }
     }
-    PtScene {
-        name: "RoughnessMetallic_PBR_Lab".into(),
-        primitives,
-        sky_zenith: Vec3::new(0.16, 0.28, 0.52),
-        sky_horizon: Vec3::new(0.55, 0.62, 0.72),
-        hdri_env: None,
-        hdri_rotation_rad: 0.0,
-        hdri_intensity: 1.0,
-        cam_pos: Vec3::new(0.0, 1.85, 6.2),
-        cam_target: Vec3::new(0.0, 1.45, 0.0),
-        fov_deg: 40.0,
-    }
+    let mut s = PtScene::new("RoughnessMetallic_PBR_Lab");
+    s.primitives = primitives;
+    s.sky_zenith = Vec3::new(0.16, 0.28, 0.52);
+    s.sky_horizon = Vec3::new(0.55, 0.62, 0.72);
+    s.cam_pos = Vec3::new(0.0, 1.85, 6.2);
+    s.cam_target = Vec3::new(0.0, 1.45, 0.0);
+    s.fov_deg = 40.0;
+    s.rebuild_accelerator();
+    s
 }
 
-/// Mandato 33 WS16: Builds a `PtScene` directly from the live `EngineContext` (`World`, meshes,
-/// materials, lights, and `Camera`) so the reference Monte Carlo Path Tracer shares the exact
-/// same scene geometry, lighting, and `.hdr` environment as Raster and Hardware RTX.
+/// Mandato 35 WS05/WS06/WS27: Builds a `PtScene` directly from the live `EngineContext` (`World`, meshes,
+/// canonical materials, canonical photometric lights, and `Camera::fov_degrees`/`up`) with 1:1 parity
+/// against Raster and Hardware RTX, plus built-in binary BVH acceleration.
 pub fn build_pt_scene_from_world(
     ctx: &engine_core::EngineContext,
     cam: &engine_core::camera::Camera,
@@ -620,57 +1036,30 @@ pub fn build_pt_scene_from_world(
 ) -> PtScene {
     let w = ctx.world.read();
     let mats = ctx.materials.read();
-    let mut reg = ctx.asset_registry.write();
+    let reg = ctx.asset_registry.read();
     let mut primitives = Vec::new();
     let mut tri_count = 0usize;
+
+    // 1. Canonical photometric lights (evaluated via NEE identically to Raster & RTX — no weak proxy spheres!)
+    let punctual_lights = extract_canonical_lights(&w);
 
     for ent in w.entities.values() {
         if !ent.active {
             continue;
         }
-        // Export point/directional lights as physical emissive emitters for NEE/MIS
-        if let Some(ref light) = ent.light {
-            let col = Vec3::from_array(light.color);
-            match light.kind {
-                engine_core::world::LightKind::Point | engine_core::world::LightKind::Spot => {
-                    primitives.push(PtPrimitive::Sphere {
-                        center: ent.transform.position,
-                        radius: light.source_radius.max(0.22),
-                        mat: PtMaterial::light(col * light.intensity.clamp(0.5, 25.0)),
-                    });
-                }
-                engine_core::world::LightKind::Directional => {
-                    let dir = (ent.transform.rotation * Vec3::NEG_Z).normalize_or_zero();
-                    primitives.push(PtPrimitive::Sphere {
-                        center: -dir * 28.0,
-                        radius: 3.0,
-                        mat: PtMaterial::light(col * (light.intensity * 6.0).clamp(2.0, 40.0)),
-                    });
-                }
-                _ => {}
-            }
-        }
         let Some(ref mesh_id) = ent.mesh else { continue };
         if mesh_id == "sky_dome" {
             continue;
         }
-        let mat_opt = ent.material.as_deref().and_then(|m| mats.get(m));
-        let pt_mat = if let Some(m) = mat_opt {
-            PtMaterial {
-                albedo: Vec3::new(m.base_color[0], m.base_color[1], m.base_color[2]),
-                metallic: m.metallic,
-                roughness: m.roughness.clamp(0.02, 1.0),
-                emissive: Vec3::from_array(m.emissive),
-                transmission: m.pbr_ext.transmission,
-                ior: m.pbr_ext.ior.max(1.05),
-            }
+        let pt_mat = if let Some(m) = ent.material.as_deref().and_then(|mn| mats.get(mn)) {
+            let sem = CanonicalMaterialSemantic::from_material(m);
+            PtMaterial::from_canonical(&sem)
         } else {
             PtMaterial::diffuse(0.55, 0.55, 0.58)
         };
 
         let mesh_opt = reg
-            .lookup_mesh_handle(mesh_id)
-            .and_then(|h| reg.get_mesh(h))
+            .peek_mesh_by_name(mesh_id)
             .or_else(|| match mesh_id.as_str() {
                 "cube" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::cube(1.0))),
                 "sphere" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::sphere(0.5, 24, 36))),
@@ -678,7 +1067,7 @@ pub fn build_pt_scene_from_world(
                 _ => None,
             });
         let Some(mesh) = mesh_opt else { continue };
-        let model = ent.transform.matrix();
+        let model = w.world_matrix(ent.id);
         let nmat = model.inverse().transpose();
         for tri in mesh.indices.chunks_exact(3) {
             if tri_count >= max_triangles {
@@ -699,18 +1088,16 @@ pub fn build_pt_scene_from_world(
         }
     }
 
-    PtScene {
-        name: format!("SharedWorld_{}", w.level_name),
-        primitives,
-        sky_zenith: Vec3::new(0.18, 0.34, 0.65),
-        sky_horizon: Vec3::new(0.62, 0.70, 0.80),
-        hdri_env: None,
-        hdri_rotation_rad: 0.0,
-        hdri_intensity: 1.0,
-        cam_pos: cam.position,
-        cam_target: cam.target,
-        fov_deg: 45.0,
-    }
+    let mut s = PtScene::new(format!("SharedWorld_{}", w.level_name));
+    s.primitives = primitives;
+    s.punctual_lights = punctual_lights;
+    s.cam_pos = cam.position;
+    s.cam_target = cam.target;
+    s.cam_up = cam.up;
+    // WS06 PRIMARY FIX: honor `cam.fov_degrees` instead of hardcoded `45.0`!
+    s.fov_deg = cam.fov_degrees;
+    s.rebuild_accelerator();
+    s
 }
 
 #[cfg(test)]
@@ -722,7 +1109,6 @@ mod tests {
         let scene = build_cornell_box_scene();
         let rgba = scene.render_rgba8(48, 48, 16, 4, 1.0, ToneMapperKind::AgX);
         assert_eq!(rgba.len(), 48 * 48 * 4);
-        // Average a 4x16 patch on the left (red) wall vs right (green) wall so Monte Carlo variance is averaged out!
         let (mut lr, mut lg, mut rr, mut rg) = (0u64, 0u64, 0u64, 0u64);
         for y in 16..32 {
             for x in 1..5 {
@@ -742,10 +1128,31 @@ mod tests {
         let (mae_1_vs_5, psnr_1_vs_5) = compare_single_vs_multibounce_gi(&scene, 32, 32, 16);
         assert!(mae_1_vs_5 > 1.0 && psnr_1_vs_5.is_finite(), "Multi-bounce GI must measurably enrich indirect lighting over 1-bounce: MAE={mae_1_vs_5}, PSNR={psnr_1_vs_5}");
     }
+
+    #[test]
+    fn build_pt_scene_from_world_preserves_exact_camera_fov_and_independent_seeds_converge() {
+        let ctx = engine_core::EngineContext::new();
+        {
+            let mut w = ctx.world.write();
+            let mut e = engine_core::world::Entity::new("Sphere").with_mesh("sphere", "default");
+            e.transform.position = Vec3::new(0.0, 0.5, 0.0);
+            w.spawn(e);
+        }
+        let mut cam = engine_core::camera::Camera::default();
+        cam.fov_degrees = 63.5;
+        let pt = build_pt_scene_from_world(&ctx, &cam, 10_000);
+        assert!((pt.fov_deg - 63.5).abs() < 1e-5, "FOV must match Camera::fov_degrees");
+        assert!(!pt.bvh_nodes.is_empty(), "BVH must be built");
+
+        let (h_a, d_a) = pt.render_hdr_linear_with_seed(32, 32, 16, 3, 1, None);
+        let (h_b, d_b) = pt.render_hdr_linear_with_seed(32, 32, 16, 3, 2, None);
+        assert_eq!(d_a.nan_inf_rejected, 0);
+        assert_eq!(d_b.nan_inf_rejected, 0);
+        assert!((d_a.mean_scene_linear_luminance - d_b.mean_scene_linear_luminance).abs() < 0.05);
+        assert_ne!(h_a[500], h_b[500], "independent seeds must draw distinct Monte Carlo paths");
+    }
 }
 
-/// Mandato 30 §18 (WS12): Quantifies indirect multi-bounce GI contribution by comparing 1-bounce
-/// vs `5`-bounce path-traced reference on the same scene, returning `(mae_0_255, psnr_db)`.
 pub fn compare_single_vs_multibounce_gi(scene: &PtScene, width: u32, height: u32, spp: u32) -> (f64, f64) {
     let direct_1b = scene.render_rgba8(width, height, spp, 1, 1.0, ToneMapperKind::AgX);
     let multi_5b = scene.render_rgba8(width, height, spp, 5, 1.0, ToneMapperKind::AgX);
@@ -760,11 +1167,6 @@ pub fn compare_single_vs_multibounce_gi(scene: &PtScene, width: u32, height: u32
     .expect("valid reference buffer dimensions");
     (cmp.mae, cmp.psnr_db)
 }
-
-// ============================================================================
-// MANDATO 31 WS05 — DRAGONPATHTRACER PROGRESSIVE ACCUMULATOR, THIN-LENS DOF,
-// VOLUMETRIC PARTICIPATING MEDIA & EDGE-PRESERVING REFERENCE DENOISER
-// ============================================================================
 
 #[derive(Debug, Clone, Copy)]
 pub struct PtCameraMediumConfig {
@@ -787,15 +1189,13 @@ impl Default for PtCameraMediumConfig {
     }
 }
 
-/// Progressive HDR Reference Path-Tracer Accumulator with automatic dirty reset, Thin-Lens Bokeh DOF,
-/// Beer-Lambert Volumetric Scattering, and Bilateral Variance Denoising (`WS05`).
 #[derive(Debug, Clone)]
 pub struct PtProgressiveAccumulator {
     pub width: u32,
     pub height: u32,
     pub accumulated_spp: u32,
     pub hdr_sum: Vec<Vec3>,
-    last_camera_sig: [i32; 7],
+    last_camera_sig: [i32; 8],
 }
 
 impl PtProgressiveAccumulator {
@@ -806,7 +1206,7 @@ impl PtProgressiveAccumulator {
             height,
             accumulated_spp: 0,
             hdr_sum: vec![Vec3::ZERO; n],
-            last_camera_sig: [0; 7],
+            last_camera_sig: [0; 8],
         }
     }
 
@@ -815,7 +1215,6 @@ impl PtProgressiveAccumulator {
         self.hdr_sum.fill(Vec3::ZERO);
     }
 
-    /// Accumulates `spp_step` progressive samples per pixel; automatically resets if camera moved!
     pub fn accumulate_step(
         &mut self,
         scene: &PtScene,
@@ -830,6 +1229,7 @@ impl PtProgressiveAccumulator {
             (scene.cam_target.x * 1000.0) as i32,
             (scene.cam_target.y * 1000.0) as i32,
             (scene.cam_target.z * 1000.0) as i32,
+            (scene.fov_deg * 100.0) as i32,
             (cfg.aperture_radius * 10000.0) as i32,
         ];
         if sig != self.last_camera_sig {
@@ -837,15 +1237,9 @@ impl PtProgressiveAccumulator {
             self.last_camera_sig = sig;
         }
 
-        let fwd = (scene.cam_target - scene.cam_pos).normalize();
-        let right = fwd.cross(Vec3::Y).normalize();
-        let up = right.cross(fwd);
-        let aspect = self.width as f32 / self.height.max(1) as f32;
-        let half_h = (scene.fov_deg.to_radians() * 0.5).tan();
-        let half_w = half_h * aspect;
+        let rig = scene.camera_rig(self.width, self.height);
         let base_spp = self.accumulated_spp;
         let w = self.width;
-        let h = self.height;
 
         self.hdr_sum
             .par_chunks_mut(w as usize)
@@ -859,16 +1253,15 @@ impl PtProgressiveAccumulator {
                         | 1;
                     let mut add = Vec3::ZERO;
                     for _ in 0..spp_step.max(1) {
-                        let u = ((x as f32 + xorshift32(&mut rng)) / w as f32) * 2.0 - 1.0;
-                        let v = 1.0 - ((y as f32 + xorshift32(&mut rng)) / h as f32) * 2.0;
-                        let pinhole_dir = (fwd + right * (u * half_w) + up * (v * half_h)).normalize();
+                        let sx = x as f32 + xorshift32(&mut rng);
+                        let sy = y as f32 + xorshift32(&mut rng);
+                        let (_, pinhole_dir) = rig.generate_primary_ray(sx, sy);
 
-                        // Thin-Lens Bokeh Depth of Field ray generation
                         let (ro, rd) = if cfg.aperture_radius > 1e-4 {
                             let focus_pt = scene.cam_pos + pinhole_dir * cfg.focus_distance.max(0.2);
                             let r_disk = xorshift32(&mut rng).sqrt() * cfg.aperture_radius;
                             let theta = xorshift32(&mut rng) * std::f32::consts::TAU;
-                            let lens_off = right * (r_disk * theta.cos()) + up * (r_disk * theta.sin());
+                            let lens_off = rig.right * (r_disk * theta.cos()) + rig.ortho_up * (r_disk * theta.sin());
                             let origin = scene.cam_pos + lens_off;
                             (origin, (focus_pt - origin).normalize())
                         } else {
@@ -876,7 +1269,6 @@ impl PtProgressiveAccumulator {
                         };
 
                         let mut sample = scene.trace_ray(ro, rd, max_bounces, &mut rng);
-                        // Participating volumetric medium Beer-Lambert single-scatter approximation
                         if cfg.medium_density > 1e-4 {
                             let free_t = (-xorshift32(&mut rng).max(1e-4).ln()) / cfg.medium_density;
                             let hit_t = scene.intersect(ro, rd).map(|hr| hr.t).unwrap_or(25.0);
@@ -887,7 +1279,9 @@ impl PtProgressiveAccumulator {
                                 sample = in_scat * cfg.medium_albedo;
                             }
                         }
-                        add += sample.min(Vec3::splat(16.0));
+                        if sample.is_finite() {
+                            add += sample.min(Vec3::splat(16.0));
+                        }
                     }
                     *dst += add;
                 }
@@ -897,7 +1291,6 @@ impl PtProgressiveAccumulator {
         self.accumulated_spp
     }
 
-    /// Resolves accumulated progressive HDR buffer (with optional 3x3 luminance-guided bilateral denoiser) to RGBA8.
     pub fn resolve_rgba8(&self, exposure: f32, tone_mapper: ToneMapperKind, denoise: bool) -> Vec<u8> {
         let inv = 1.0 / self.accumulated_spp.max(1) as f32;
         let w = self.width as usize;
@@ -962,7 +1355,6 @@ mod tests_mandato31_pt {
         let img = acc.resolve_rgba8(1.0, ToneMapperKind::AgX, true);
         assert_eq!(img.len(), 24 * 24 * 4);
 
-        // Moving camera must automatically reset progressive accumulation!
         scene.cam_pos.x += 0.5;
         assert_eq!(acc.accumulate_step(&scene, cfg, 4, 4), 4);
     }

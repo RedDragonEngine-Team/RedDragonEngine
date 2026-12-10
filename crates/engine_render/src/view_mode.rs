@@ -191,6 +191,13 @@ pub struct RenderSettings {
     /// Mandato 34 WS21: HDRI diffuse irradiance contribution multiplier.
     #[serde(default = "default_one")]
     pub hdri_diffuse_intensity: f32,
+    /// Mandato 35 WS06: Show 1 m editor reference grid on untextured `y = 0` ground planes.
+    /// Must be disabled (`false`) during scientific Raster/RTX/PathTracer parity comparisons and showcases.
+    #[serde(default = "default_true")]
+    pub show_editor_floor_grid: bool,
+    /// Mandato 35 WS12: Photometric calibration mode (locks EV100 neutral exposure & disables artistic bloom/vignette).
+    #[serde(default)]
+    pub photometric_calibration_mode: bool,
 }
 
 impl Default for RenderSettings {
@@ -243,6 +250,8 @@ impl Default for RenderSettings {
             hdri_background_intensity: 1.0,
             hdri_specular_intensity: 1.0,
             hdri_diffuse_intensity: 1.0,
+            show_editor_floor_grid: true,
+            photometric_calibration_mode: false,
         }
     }
 }
@@ -283,6 +292,7 @@ impl RenderSettings {
         if self.gi_enabled { mask |= 1 << 3; }
         if self.rt_enabled { mask |= 1 << 4; }
         if self.anti_tiling_enabled { mask |= 1 << 5; }
+        if self.show_editor_floor_grid && !self.photometric_calibration_mode { mask |= 1 << 6; }
         mask
     }
     pub fn apply_video_effects(&mut self, effects: &VideoEffects) {

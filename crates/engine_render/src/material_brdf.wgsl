@@ -110,3 +110,43 @@ fn turquin_multiscatter_comp(ndv: f32, roughness: f32, f0: vec3<f32>) -> vec3<f3
     let e_ss = clamp(f0 * ab.x + vec3<f32>(ab.y), vec3<f32>(0.02), vec3<f32>(1.0));
     return vec3<f32>(1.0) + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * ((vec3<f32>(1.0) - e_ss) / e_ss);
 }
+
+// Mandato 35 WS08/WS11: Deduplicated Turquin multiscatter from precomputed split-sum `(ab.x, ab.y)`.
+fn turquin_multiscatter_from_ab(ab: vec2<f32>, f0: vec3<f32>) -> vec3<f32> {
+    let e_ss = clamp(f0 * ab.x + vec3<f32>(ab.y), vec3<f32>(0.02), vec3<f32>(1.0));
+    return vec3<f32>(1.0) + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * ((vec3<f32>(1.0) - e_ss) / e_ss);
+}
+
+// Mandato 35 WS08: Height-correlated anisotropic Smith GGX visibility `V = G / (4 * ndv * ndl)`.
+fn v_smith_ggx_aniso(
+    ndv: f32,
+    ndl: f32,
+    tdv: f32,
+    bdv: f32,
+    tdl: f32,
+    bdl: f32,
+    roughness: f32,
+    anisotropy: f32,
+) -> f32 {
+    let r = clamp(roughness, 0.045, 1.0);
+    let a = r * r;
+    let aspect = sqrt(1.0 - 0.9 * clamp(anisotropy, -1.0, 1.0));
+    let ax = max(a / max(aspect, 0.1), 0.002);
+    let ay = max(a * aspect, 0.002);
+    let lv = ndl * length(vec3<f32>(ax * tdv, ay * bdv, ndv));
+    let ll = ndv * length(vec3<f32>(ax * tdl, ay * bdl, ndl));
+    return 0.5 / max(lv + ll, 1e-4);
+}
+
+// Mandato 35 WS08/WS17: Exact unpolarized dielectric Fresnel reflectance with Total Internal Reflection (`1.0`).
+fn f_dielectric_exact(cos_theta_i: f32, eta_i_over_t: f32) -> f32 {
+    let ci = clamp(cos_theta_i, 0.0, 1.0);
+    let sin2_t = eta_i_over_t * eta_i_over_t * max(1.0 - ci * ci, 0.0);
+    if (sin2_t >= 1.0) {
+        return 1.0;
+    }
+    let ct = sqrt(max(1.0 - sin2_t, 0.0));
+    let rs = (eta_i_over_t * ci - ct) / max(eta_i_over_t * ci + ct, 1e-5);
+    let rp = (ci - eta_i_over_t * ct) / max(ci + eta_i_over_t * ct, 1e-5);
+    return clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
+}
