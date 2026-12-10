@@ -1224,8 +1224,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(vec3<f32>(shadow_vis), 1.0);
     }
 
-    // Emissive RGB contribution (modulated by optional emissive_tex)
+    // Emissive RGB contribution (modulated by optional emissive_tex) — NEVER attenuated by AO (§42)!
     let emissive = material_emissive(obj_emissive_flags.xyz, emissive_sample, obj_pbr_params.z, linear_factors);
+
+    // Mode 16 = Emissive Only Debug View (§70)
+    if (mode == 16u) {
+        return vec4<f32>(linear_to_srgb(apply_tonemap(emissive, tm_id)), 1.0);
+    }
 
     // Combine direct GGX + Multi-Bounce 6-Axis GI + Occluded Specular IBL + Emissive
     let legacy_amb = base_albedo * 0.14;
@@ -1236,14 +1241,44 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     );
     var color = combined_lin * pc_exp_or_default(scene.cam_pos_exp.w) + emissive;
 
-    // Atmospheric Aerial Perspective & Sun In-Scattering Haze (High/Ultra)
+    // Mandato 22.01 Final Fase I (§43–§46): Physical Beer-Lambert Transmittance + Dual-Lobe Henyey-Greenstein Volumetric Scattering!
     let fog_d = scene.gi_nx.w;
-    if (gi_quality >= 1.5 && fog_d > 0.0002 && mode == 0u) {
-        let cam_dist = length(scene.cam_pos_exp.xyz - in.world_pos);
-        let fog_f = clamp(1.0 - exp(-cam_dist * fog_d), 0.0, 0.55);
-        let sun_scatter = pow(max(dot(-v, l), 0.0), 6.0) * 0.32 * clamp(scene.sun_dir_int.w * 0.35, 0.0, 1.0);
-        let fog_col = srgb_to_linear(scene.sky_gi.xyz) * 0.55 + srgb_to_linear(scene.sun_color_sh.xyz) * sun_scatter;
-        color = mix(color, fog_col, fog_f);
+    var vol_scatter_vis = vec3<f32>(0.0);
+    if (gi_quality >= 1.5 && fog_d > 0.0002 && (mode == 0u || mode == 17u)) {
+        let cam_dist = min(length(scene.cam_pos_exp.xyz - in.world_pos), 140.0);
+        let avg_y = max((scene.cam_pos_exp.y + in.world_pos.y) * 0.5, 0.0);
+        let eff_ext = fog_d * exp(-0.045 * avg_y);
+        let transmittance = clamp(exp(-cam_dist * eff_ext), 0.35, 1.0);
+        let cos_th = dot(-v, l);
+        let g = 0.62;
+        let g2 = g * g;
+        let hg_fwd = (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * cos_th, 0.001), 1.5));
+        let g_b = -0.18;
+        let gb2 = g_b * g_b;
+        let hg_back = (1.0 - gb2) / (4.0 * PI * pow(max(1.0 + gb2 - 2.0 * g_b * cos_th, 0.001), 1.5));
+        let phase = 0.72 * hg_fwd + 0.28 * hg_back;
+        let sun_vol = srgb_to_linear(scene.sun_color_sh.xyz) * scene.sun_dir_int.w * phase * mix(0.25, 1.0, shadow_vis) * 0.85;
+        let sky_vol = srgb_to_linear(scene.sky_gi.xyz) * 0.48;
+        vol_scatter_vis = (sky_vol + sun_vol) * (1.0 - transmittance);
+        color = color * transmittance + vol_scatter_vis;
+    }
+    if (mode == 17u) {
+        return vec4<f32>(linear_to_srgb(apply_tonemap(vol_scatter_vis * 2.5, tm_id)), 1.0);
+    }
+    // Mode 18 = HDR Luminance | Mode 19 = False Color / Exposure Heatmap (§70)
+    if (mode == 18u) {
+        let h_lum = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+        return vec4<f32>(vec3<f32>(clamp(h_lum / 4.0, 0.0, 1.0)), 1.0);
+    }
+    if (mode == 19u) {
+        let h_lum = max(dot(color, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0001);
+        let ev = clamp((log2(h_lum / 0.18) + 4.0) / 8.0, 0.0, 1.0);
+        let fc = select(
+            mix(vec3<f32>(0.05, 0.18, 0.85), vec3<f32>(0.15, 0.82, 0.28), ev * 2.0),
+            mix(vec3<f32>(0.15, 0.82, 0.28), vec3<f32>(0.98, 0.16, 0.08), (ev - 0.5) * 2.0),
+            ev > 0.5
+        );
+        return vec4<f32>(fc, 1.0);
     }
     // Draw subtle 1m reference grid ONLY on untextured white-fallback editor ground planes (never over textured game roads/piazzas!)
     let is_untextured_fallback = dot(abs(tex_sample.rgb - vec3<f32>(1.0)), vec3<f32>(1.0)) < 0.005;
