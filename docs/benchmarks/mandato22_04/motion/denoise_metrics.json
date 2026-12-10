@@ -1,0 +1,361 @@
+{
+  "camera_cut_frame": 33,
+  "enabled_temporal_dispatch_timed": true,
+  "extent": [
+    320,
+    180
+  ],
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "initial_frame_index": 0,
+  "measurement_limits": "RGB8 differences include camera motion and sampling noise. No reference image or PSNR; differences and GPU timings do not measure history reuse or ghosting.",
+  "raw": [
+    {
+      "camera_position": [
+        0.0,
+        1.9500000476837158,
+        5.0
+      ],
+      "camera_target": [
+        0.0,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 1,
+      "frame_index": 0,
+      "gpu_temporal_denoise_ms": 0.174784,
+      "gpu_total_ms": 14.369536,
+      "mean_abs_rgb8": null,
+      "png": "raw_01.png",
+      "previous_capture_frame": null
+    },
+    {
+      "camera_position": [
+        0.014999999664723873,
+        1.9500000476837158,
+        4.980000019073486
+      ],
+      "camera_target": [
+        0.02500000037252903,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 2,
+      "frame_index": 1,
+      "gpu_temporal_denoise_ms": 0.190464,
+      "gpu_total_ms": 13.533312,
+      "mean_abs_rgb8": 19.453078703703703,
+      "png": "raw_02.png",
+      "previous_capture_frame": 1
+    },
+    {
+      "camera_position": [
+        0.044999998062849045,
+        1.9500000476837158,
+        4.940000057220459
+      ],
+      "camera_target": [
+        0.07500000298023224,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 4,
+      "frame_index": 3,
+      "gpu_temporal_denoise_ms": 0.198656,
+      "gpu_total_ms": 12.084736,
+      "mean_abs_rgb8": 19.750243055555554,
+      "png": "raw_04.png",
+      "previous_capture_frame": 2
+    },
+    {
+      "camera_position": [
+        0.10499999672174454,
+        1.9500000476837158,
+        4.860000133514404
+      ],
+      "camera_target": [
+        0.17499999701976776,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 8,
+      "frame_index": 7,
+      "gpu_temporal_denoise_ms": 0.192672,
+      "gpu_total_ms": 15.606656,
+      "mean_abs_rgb8": 24.04129050925926,
+      "png": "raw_08.png",
+      "previous_capture_frame": 4
+    },
+    {
+      "camera_position": [
+        0.22499999403953552,
+        1.9500000476837158,
+        4.699999809265137
+      ],
+      "camera_target": [
+        0.375,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 16,
+      "frame_index": 15,
+      "gpu_temporal_denoise_ms": 0.201152,
+      "gpu_total_ms": 15.837952,
+      "mean_abs_rgb8": 30.440798611111113,
+      "png": "raw_16.png",
+      "previous_capture_frame": 8
+    },
+    {
+      "camera_position": [
+        0.4650000035762787,
+        1.9500000476837158,
+        4.380000114440918
+      ],
+      "camera_target": [
+        0.7750000357627869,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 32,
+      "frame_index": 31,
+      "gpu_temporal_denoise_ms": 0.082944,
+      "gpu_total_ms": 5.689024,
+      "mean_abs_rgb8": 33.07402199074074,
+      "png": "raw_32.png",
+      "previous_capture_frame": 16
+    },
+    {
+      "camera_position": [
+        -1.2000000476837158,
+        2.299999952316284,
+        4.650000095367432
+      ],
+      "camera_target": [
+        0.4000000059604645,
+        1.5499999523162842,
+        -0.5
+      ],
+      "frame": 33,
+      "frame_index": 0,
+      "gpu_temporal_denoise_ms": 0.086016,
+      "gpu_total_ms": 4.47584,
+      "mean_abs_rgb8": 44.04550925925926,
+      "png": "raw_33.png",
+      "previous_capture_frame": 32
+    },
+    {
+      "camera_position": [
+        -1.2000000476837158,
+        2.299999952316284,
+        4.650000095367432
+      ],
+      "camera_target": [
+        0.4000000059604645,
+        1.5499999523162842,
+        -0.5
+      ],
+      "frame": 34,
+      "frame_index": 1,
+      "gpu_temporal_denoise_ms": 0.098624,
+      "gpu_total_ms": 4.48592,
+      "mean_abs_rgb8": 17.03042824074074,
+      "png": "raw_34.png",
+      "previous_capture_frame": 33
+    },
+    {
+      "camera_position": [
+        -1.2000000476837158,
+        2.299999952316284,
+        4.650000095367432
+      ],
+      "camera_target": [
+        0.4000000059604645,
+        1.5499999523162842,
+        -0.5
+      ],
+      "frame": 64,
+      "frame_index": 31,
+      "gpu_temporal_denoise_ms": 0.083904,
+      "gpu_total_ms": 5.395552,
+      "mean_abs_rgb8": 16.22905671296296,
+      "png": "raw_64.png",
+      "previous_capture_frame": 34
+    }
+  ],
+  "ray_budget": "1-SPP Performance (60 FPS Target)",
+  "residual": "Mean absolute RGB8 difference (0-255) from the previous capture in the same run",
+  "scene": "Cornell Box",
+  "temporal": [
+    {
+      "camera_position": [
+        0.0,
+        1.9500000476837158,
+        5.0
+      ],
+      "camera_target": [
+        0.0,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 1,
+      "frame_index": 0,
+      "gpu_temporal_denoise_ms": 0.088064,
+      "gpu_total_ms": 4.510496,
+      "mean_abs_rgb8": null,
+      "png": "temporal_01.png",
+      "previous_capture_frame": null
+    },
+    {
+      "camera_position": [
+        0.014999999664723873,
+        1.9500000476837158,
+        4.980000019073486
+      ],
+      "camera_target": [
+        0.02500000037252903,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 2,
+      "frame_index": 1,
+      "gpu_temporal_denoise_ms": 0.146432,
+      "gpu_total_ms": 4.59456,
+      "mean_abs_rgb8": 7.825931712962963,
+      "png": "temporal_02.png",
+      "previous_capture_frame": 1
+    },
+    {
+      "camera_position": [
+        0.044999998062849045,
+        1.9500000476837158,
+        4.940000057220459
+      ],
+      "camera_target": [
+        0.07500000298023224,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 4,
+      "frame_index": 3,
+      "gpu_temporal_denoise_ms": 0.148096,
+      "gpu_total_ms": 5.460192,
+      "mean_abs_rgb8": 8.045815972222222,
+      "png": "temporal_04.png",
+      "previous_capture_frame": 2
+    },
+    {
+      "camera_position": [
+        0.10499999672174454,
+        1.9500000476837158,
+        4.860000133514404
+      ],
+      "camera_target": [
+        0.17499999701976776,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 8,
+      "frame_index": 7,
+      "gpu_temporal_denoise_ms": 0.149504,
+      "gpu_total_ms": 4.838336,
+      "mean_abs_rgb8": 10.75605324074074,
+      "png": "temporal_08.png",
+      "previous_capture_frame": 4
+    },
+    {
+      "camera_position": [
+        0.22499999403953552,
+        1.9500000476837158,
+        4.699999809265137
+      ],
+      "camera_target": [
+        0.375,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 16,
+      "frame_index": 15,
+      "gpu_temporal_denoise_ms": 0.154208,
+      "gpu_total_ms": 5.775008,
+      "mean_abs_rgb8": 18.26392361111111,
+      "png": "temporal_16.png",
+      "previous_capture_frame": 8
+    },
+    {
+      "camera_position": [
+        0.4650000035762787,
+        1.9500000476837158,
+        4.380000114440918
+      ],
+      "camera_target": [
+        0.7750000357627869,
+        1.850000023841858,
+        -0.5
+      ],
+      "frame": 32,
+      "frame_index": 31,
+      "gpu_temporal_denoise_ms": 0.153216,
+      "gpu_total_ms": 5.056128,
+      "mean_abs_rgb8": 22.45228587962963,
+      "png": "temporal_32.png",
+      "previous_capture_frame": 16
+    },
+    {
+      "camera_position": [
+        -1.2000000476837158,
+        2.299999952316284,
+        4.650000095367432
+      ],
+      "camera_target": [
+        0.4000000059604645,
+        1.5499999523162842,
+        -0.5
+      ],
+      "frame": 33,
+      "frame_index": 0,
+      "gpu_temporal_denoise_ms": 0.087456,
+      "gpu_total_ms": 4.493536,
+      "mean_abs_rgb8": 36.96738425925926,
+      "png": "temporal_33.png",
+      "previous_capture_frame": 32
+    },
+    {
+      "camera_position": [
+        -1.2000000476837158,
+        2.299999952316284,
+        4.650000095367432
+      ],
+      "camera_target": [
+        0.4000000059604645,
+        1.5499999523162842,
+        -0.5
+      ],
+      "frame": 34,
+      "frame_index": 1,
+      "gpu_temporal_denoise_ms": 0.765984,
+      "gpu_total_ms": 5.17024,
+      "mean_abs_rgb8": 4.296064814814815,
+      "png": "temporal_34.png",
+      "previous_capture_frame": 33
+    },
+    {
+      "camera_position": [
+        -1.2000000476837158,
+        2.299999952316284,
+        4.650000095367432
+      ],
+      "camera_target": [
+        0.4000000059604645,
+        1.5499999523162842,
+        -0.5
+      ],
+      "frame": 64,
+      "frame_index": 31,
+      "gpu_temporal_denoise_ms": 0.146432,
+      "gpu_total_ms": 5.28256,
+      "mean_abs_rgb8": 3.7884837962962963,
+      "png": "temporal_64.png",
+      "previous_capture_frame": 34
+    }
+  ],
+  "trajectory": "Static Cornell pose on frame 1, incremental pan/dolly through frame 32, then a hard cut with explicit temporal reset and a fixed post-cut pose."
+}

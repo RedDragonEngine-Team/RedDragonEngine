@@ -248,7 +248,10 @@ struct ProdParamsGpu {
     dims_flags: [u32; 4],      // x=w, y=h, z=frame_idx, w=flags (bit0=GI, bit1=Refl, bit2=Sh, bit3=AO, bit4=Temporal, bit5=IBL)
     geometry_bases: [u32; 4],
     budget_cfg: [u32; 4],      // x=gi_spp, y=sh_spp, z=ao_spp, w=refl_rough_max_x1000
+    prev_cam_pos: [f32; 4],
 }
+
+const _: () = assert!(std::mem::size_of::<ProdParamsGpu>() == 480);
 
 const PROD_RT_WGSL: &str = concat!(r#"
 enable wgpu_ray_query;
@@ -298,6 +301,7 @@ struct ProdParams {
     dims_flags: vec4<u32>,
     geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
+    prev_cam_pos: vec4<f32>,
 };
 
 @group(0) @binding(0) var tlas: acceleration_structure;
@@ -983,6 +987,7 @@ struct ProdParams {
     dims_flags: vec4<u32>,
     geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
+    prev_cam_pos: vec4<f32>,
 };
 
 @group(0) @binding(0) var<storage, read> params: ProdParams;
@@ -1016,7 +1021,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     let frame_idx = params.dims_flags.z;
     let enable_temporal = (params.dims_flags.w & 16u) != 0u;
 
-    if (!enable_temporal || curr_g.w < 0.0) {
+    if (!enable_temporal || !svgf_valid_range(curr_g.w)) {
         let pk = pack_hdr16_w(curr_c, 1.0);
         history_out[idx] = pk;
         denoised_out[idx] = pk;
@@ -1085,7 +1090,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (frame_idx > 0u) {
         let hit_pos = pos_id_curr[idx].xyz;
         let prev_clip = params.prev_view_proj * vec4<f32>(hit_pos, 1.0);
-        if (prev_clip.w > 0.001) {
+        if (svgf_valid_range(prev_clip.w) && prev_clip.w > 0.001) {
             let prev_pixel = svgf_ndc_to_pixel(prev_clip.xy / prev_clip.w, vec2<u32>(w, h));
             let prev_u = prev_pixel.x;
             let prev_v = prev_pixel.y;
@@ -1093,8 +1098,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let pidx = u32(prev_v) * w + u32(prev_u);
                 let pg = gbuf_prev[pidx];
                 let normal_ok = dot(cn, pg.xyz) > 0.88;
-                let depth_ok = pg.w > 0.0 && abs(cd - pg.w) < max(cd * 0.08, 0.07);
-                if (normal_ok && depth_ok) {
+                if (normal_ok && svgf_history_depth_matches(hit_pos, params.prev_cam_pos.xyz, pg.w)) {
                     let prev_hw = unpack_hdr16_w(history_in[pidx]);
                     let prev_c = prev_hw.xyz;
                     hist_len = min(max(prev_hw.w, 1.0) + 1.0, 48.0);
@@ -1144,6 +1148,7 @@ struct ProdParams {
     dims_flags: vec4<u32>,
     geometry_bases: vec4<u32>,
     budget_cfg: vec4<u32>,
+    prev_cam_pos: vec4<f32>,
 };
 
 @group(0) @binding(0) var<storage, read> params: ProdParams;
@@ -1393,6 +1398,7 @@ pub struct PersistentRtxEngine {
     targets: Option<PersistentFrameTargets>,
     frame_index: u32,
     prev_view_proj: Mat4,
+    prev_cam_pos: Vec3,
     pub last_metrics: RtxProductionFrameMetrics,
 }
 
@@ -1500,6 +1506,7 @@ impl PersistentRtxEngine {
             targets: None,
             frame_index: 0,
             prev_view_proj: Mat4::IDENTITY,
+            prev_cam_pos: Vec3::ZERO,
             last_metrics: RtxProductionFrameMetrics::default(),
         })
     }
@@ -2135,7 +2142,11 @@ impl PersistentRtxEngine {
         let view = Mat4::look_at_rh(camera.position, camera.target, Vec3::Y);
         let proj = Mat4::perspective_rh(camera.fov_degrees.to_radians(), aspect, 0.05, 500.0);
         let curr_vp = proj * view;
-        let prev_vp = if self.frame_index == 0 { curr_vp } else { self.prev_view_proj };
+        let (prev_vp, prev_eye) = if self.frame_index == 0 {
+            (curr_vp, camera.position)
+        } else {
+            (self.prev_view_proj, self.prev_cam_pos)
+        };
 
         let (gi_spp, sh_spp, ao_spp, refl_rough_max) = budget.sample_counts();
         let wb = settings.color_grading.white_balance_rgb();
@@ -2185,6 +2196,7 @@ impl PersistentRtxEngine {
             dims_flags: [width, height, self.frame_index, flags],
             geometry_bases: [0, accel.opaque_tri_count, 0, 0],
             budget_cfg: [gi_spp, sh_spp, ao_spp, (refl_rough_max * 1000.0) as u32],
+            prev_cam_pos: prev_eye.extend(0.0).to_array(),
         };
         self.params_buf.write_mapped(bytemuck::bytes_of(&params));
         self.ray_counter_buf.write_mapped(&[0u8; 16]);
@@ -2423,6 +2435,7 @@ impl PersistentRtxEngine {
             scene_parity: accel.parity.clone(),
         };
         self.prev_view_proj = curr_vp;
+        self.prev_cam_pos = camera.position;
         self.frame_index = self.frame_index.wrapping_add(1);
         self.last_metrics = metrics.clone();
         Ok(metrics)
@@ -2692,6 +2705,58 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                 "{name}: {px} px, expected {expected_px} px"
             );
             assert_eq!(moving, expected_moving, "{name}: classification at {px} px");
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires a Vulkan 1.1+ compute device"]
+    fn svgf_reprojection_depth_on_vulkan() -> anyhow::Result<()> {
+        let source = concat!(include_str!("svgf_reprojection.wgsl"), r#"
+struct Sample {
+    hit_and_history_range: vec4<f32>,
+    prev_eye_and_result: vec4<f32>,
+}
+@group(0) @binding(0) var<storage, read_write> samples: array<Sample>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if id.x < arrayLength(&samples) {
+        let test_case = samples[id.x];
+        let hit = test_case.hit_and_history_range;
+        let accepted = svgf_history_depth_matches(hit.xyz, test_case.prev_eye_and_result.xyz, hit.w);
+        samples[id.x].prev_eye_and_result.w = select(0.0, 1.0, accepted);
+    }
+}
+"#);
+        let prev_eye = Vec3::ZERO;
+        let curr_eye = Vec3::new(3.0, 0.0, 0.0);
+        let hit = Vec3::new(3.0, 0.0, -4.0);
+        let unrelated_hit = prev_eye.lerp(hit, 0.8);
+        let curr_range = curr_eye.distance(hit);
+        let prev_range = prev_eye.distance(hit);
+        let unrelated_range = prev_eye.distance(unrelated_hit);
+        // The unrelated hit projects to the same previous pixel and matches the old range test.
+        let old_tolerance = (curr_range * 0.08).max(0.07);
+        assert!((curr_range - unrelated_range).abs() < old_tolerance);
+        assert!((curr_range - prev_range).abs() > old_tolerance);
+
+        let cases = [
+            ("translated eye, same hit", hit, prev_eye, prev_range, 1.0),
+            ("translated eye, unrelated hit", hit, prev_eye, unrelated_range, 0.0),
+            ("static eye, same hit", hit, curr_eye, curr_range, 1.0),
+            ("history miss", hit, prev_eye, -1.0, 0.0),
+            ("zero history range", hit, prev_eye, 0.0, 0.0),
+            ("NaN history range", hit, prev_eye, f32::NAN, 0.0),
+            ("infinite history range", hit, prev_eye, f32::INFINITY, 0.0),
+            ("non-finite previous eye", hit, Vec3::splat(f32::INFINITY), prev_range, 0.0),
+            ("hit at previous eye", prev_eye, prev_eye, 0.01, 0.0),
+        ];
+        let mut samples = cases.map(|(_, hit, eye, range, _)| {
+            [hit.extend(range).to_array(), eye.extend(-1.0).to_array()]
+        });
+        crate::shader_vulkan_tests::run_storage_compute(source, &mut samples)?;
+        for ((name, _, _, _, expected), [_, [_, _, _, accepted]]) in cases.into_iter().zip(samples) {
+            assert_eq!(accepted, expected, "{name}");
         }
         Ok(())
     }
