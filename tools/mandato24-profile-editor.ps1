@@ -1,9 +1,14 @@
 param(
     [Parameter(Mandatory = $true)][string]$Executable,
     [Parameter(Mandatory = $true)][string]$Project,
-    [Parameter(Mandatory = $true)][string]$Output
+    [Parameter(Mandatory = $true)][string]$Output,
+    [string]$CameraViews,
+    [switch]$CheckMinimized,
+    [switch]$CompareDaylight,
+    [switch]$ExercisePlayer
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'capture-window.ps1')
 if (Get-Process -Name 'engine-editor','baseline-editor' -ErrorAction SilentlyContinue) {
     throw 'Close the active test editor before capturing.'
 }
@@ -21,7 +26,8 @@ function Invoke-EditorTool($tool, $arguments) {
 }
 $process = Start-Process -FilePath $binary -ArgumentList "--project `"$manifest`"" -WorkingDirectory $workingDirectory -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
 try {
-    $end = [DateTime]::UtcNow.AddSeconds(35)
+    Set-CaptureWindowPlacement $process
+    $end = [DateTime]::UtcNow.AddSeconds(120)
     while (-not (Select-String -Quiet -Pattern 'Initialized Vulkan' -LiteralPath $stderr)) {
         if ($process.HasExited -or [DateTime]::UtcNow -gt $end) { throw 'Editor Vulkan initialization timed out.' }
         Start-Sleep -Milliseconds 250
@@ -29,6 +35,8 @@ try {
     $health = Invoke-RestMethod -Uri "$bridge/health" -TimeoutSec 5
     if ($health.level -ne 'Palermo_LaNoce_VerticalSlice') { throw 'Unexpected level. This capture requires Palermo La Noce.' }
     $snapshot = Invoke-EditorTool 'engine.get_scene_snapshot' @{}
+    $bindings = @($snapshot.actors | Where-Object { $_.mesh } | Select-Object name,mesh,material | Sort-Object name,mesh)
+    [System.IO.File]::WriteAllText((Join-Path $out 'scene-materials.json'), (ConvertTo-Json -InputObject $bindings -Depth 4))
     $environmentLights = @($snapshot.lights | Where-Object { $_.kind -in 'Directional','SkyLight' } | Sort-Object name)
     [System.IO.File]::WriteAllText((Join-Path $out 'environment-lights.json'), (ConvertTo-Json -InputObject $environmentLights -Depth 5))
     Start-Sleep -Seconds 4
@@ -73,6 +81,11 @@ try {
         $profiled = @($frames | Where-Object { $_.raster_pass_ms.Count -eq 5 })
         if ($profiled.Count -gt 0) {
             $names = 'setup_culling','shadows','sky','geometry','particles'
+            if ($null -ne $profiled[0].raster_resolve_ms) {
+                $result.mean_resolve_ms = ($profiled.raster_resolve_ms | Measure-Object -Average).Average
+                $result.mean_shadow_triangles = ($profiled.shadow_triangles | Measure-Object -Average).Average
+                $result.mean_shadow_draw_calls = ($profiled.shadow_draw_calls | Measure-Object -Average).Average
+            }
             $result.raster_pass_sample_count = $profiled.Count
             $result.raster_pass_avg_ms = @{}
             for ($i = 0; $i -lt $names.Count; $i++) {
@@ -88,6 +101,85 @@ try {
         Start-Sleep -Milliseconds 250
     }
     Invoke-EditorTool 'engine.pie_control' @{pie_active=$false;playing=$true} | Out-Null
+    if ($CameraViews) {
+        if ($CheckMinimized) { Set-CaptureWindowPlacement $process -Minimize }
+        Start-Sleep -Seconds 1
+        foreach ($view in (Get-Content -Raw -LiteralPath $CameraViews | ConvertFrom-Json)) {
+            Invoke-EditorTool 'engine.set_camera' @{position=$view.position;target=$view.target;fov=$view.fov} | Out-Null
+            Start-Sleep -Seconds 2
+            $viewPath = Join-Path $out ($view.name + '.png')
+            Invoke-EditorTool 'engine.capture_screenshot' @{path=$viewPath} | Out-Null
+            $end = [DateTime]::UtcNow.AddSeconds(12)
+            while (-not (Test-Path -LiteralPath $viewPath) -and [DateTime]::UtcNow -lt $end) {
+                Start-Sleep -Milliseconds 100
+            }
+            if (-not (Test-Path -LiteralPath $viewPath)) { throw "Missing capture $viewPath" }
+        }
+        $process.Refresh()
+        $hashes=@(foreach($view in (Get-Content -Raw -LiteralPath $CameraViews | ConvertFrom-Json)) {
+            (Get-FileHash -LiteralPath (Join-Path $out ($view.name+'.png'))).Hash
+        })
+        [ordered]@{
+            minimized=[CaptureWindowPlacement]::IsIconic($process.MainWindowHandle)
+            monitor=[Windows.Forms.Screen]::FromHandle($process.MainWindowHandle).DeviceName
+            executable_sha256=(Get-FileHash -LiteralPath $binary).Hash
+            different_images=@($hashes | Select-Object -Unique).Count
+        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'window-state.json')
+        if ($CompareDaylight) {
+            $view = (Get-Content -Raw -LiteralPath $CameraViews | ConvertFrom-Json) | Where-Object name -eq 'bar-luna' | Select-Object -First 1
+            if (-not $view) { throw 'Daylight comparison requires a bar-luna camera view.' }
+            Invoke-EditorTool 'engine.set_camera' @{position=$view.position;target=$view.target;fov=$view.fov} | Out-Null
+            $sun = @{name='Capture_DaySun';kind='Directional';color=@(1.0,0.89,0.75);intensity=3.0;rotation_deg=@(55,-50,0);cast_shadows=$true}
+            $sky = @{name='Capture_DaySky';kind='Sky';color=@(0.65,0.78,1.0);intensity=0.85;cast_shadows=$false}
+            $gi = @{exposure=1.05;bounce_intensity=1.05;ao_strength=0.70}
+            $projectScene = Get-Content -Raw -LiteralPath (Join-Path (Split-Path $manifest -Parent) 'Saved/main.scene.json') | ConvertFrom-Json
+            $lights = @($projectScene.entities.PSObject.Properties.Value | Where-Object { $_.active -and $_.light })
+            $createdLights = @()
+            try {
+                foreach ($light in $lights) { Invoke-EditorTool 'engine.modify_entity' @{name=$light.name;active=$false} | Out-Null }
+                foreach ($lamp in @($sun,$sky)) {
+                    Invoke-EditorTool 'engine.spawn_light' $lamp | Out-Null
+                    $createdLights += $lamp.name
+                }
+                Invoke-EditorTool 'engine.set_gi_settings' $gi | Out-Null
+                Start-Sleep -Seconds 3
+                $shot = Join-Path $out 'bar-luna-daylight.png'
+                Invoke-EditorTool 'engine.capture_screenshot' @{path=$shot} | Out-Null
+                $deadline = [DateTime]::UtcNow.AddSeconds(12)
+                while (-not (Test-Path -LiteralPath $shot) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+                if (-not (Test-Path -LiteralPath $shot)) { throw 'Missing daylight comparison capture.' }
+                [ordered]@{camera=$view;night='bar-luna.png';day='bar-luna-daylight.png';sun=$sun;sky=$sky;gi=$gi;disabled_for_day=@($lights.name)} |
+                    ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $out 'lighting.json')
+            } finally {
+                foreach ($name in $createdLights) { Invoke-EditorTool 'engine.delete_entity' @{name=$name} | Out-Null }
+                foreach ($light in $lights) { Invoke-EditorTool 'engine.modify_entity' @{name=$light.name;active=$true} | Out-Null }
+            }
+        }
+    }
+    if ($ExercisePlayer) {
+        Invoke-EditorTool 'engine.pie_control' @{pie_active=$true;playing=$true} | Out-Null
+        Start-Sleep -Seconds 2
+        $player = { (Invoke-EditorTool 'engine.get_scene_snapshot' @{}).actors | Where-Object name -eq 'Remy_Player' | Select-Object -First 1 }
+        $startPlayer = & $player
+        $process.Refresh()
+        $hwnd = $process.MainWindowHandle
+        try {
+            Invoke-EditorTool 'engine.input_inject_synthetic' @{key='KeyW';value=1.0} | Out-Null
+            $null = [CaptureWindowPlacement]::PostMessage($hwnd,0x100,[IntPtr]0x57,[IntPtr]0x00110001)
+            Start-Sleep -Milliseconds 850
+            $endPlayer = & $player
+            $motionShot = Join-Path $out 'remy-movimento.png'
+            Invoke-EditorTool 'engine.capture_screenshot' @{path=$motionShot} | Out-Null
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            while (-not (Test-Path -LiteralPath $motionShot) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+        } finally {
+            $null = [CaptureWindowPlacement]::PostMessage($hwnd,0x101,[IntPtr]0x57,[IntPtr](-1072627711))
+            Invoke-EditorTool 'engine.input_inject_synthetic' @{key='KeyW';value=0.0} | Out-Null
+            Invoke-EditorTool 'engine.pie_control' @{pie_active=$false;playing=$true} | Out-Null
+        }
+        [ordered]@{actor='Remy_Player';before=$startPlayer.position;after=$endPlayer.position;input='KeyW'} |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'player-motion.json')
+    }
 } finally {
     $process.Refresh()
     if (-not $process.HasExited) {

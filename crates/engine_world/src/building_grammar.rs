@@ -384,29 +384,37 @@ pub fn emit_grammar_roof(
         flat.push(p[1] as f64);
     }
 
-    if matches!(spec.roof_style, RoofStyle::PitchedTerracotta | RoofStyle::HipRoofTerracotta) && poly.len() <= 12 {
+    // A fan to the centroid only covers convex footprints correctly. Concave
+    // courtyards use the triangulated roof below and keep their original outline.
+    let mut positive = false;
+    let mut negative = false;
+    for i in 0..poly.len() {
+        let [a,b,c] = [poly[i],poly[(i + 1) % poly.len()],poly[(i + 2) % poly.len()]];
+        let turn = (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0]);
+        positive |= turn > 0.001;
+        negative |= turn < -0.001;
+    }
+    if matches!(spec.roof_style, RoofStyle::PitchedTerracotta | RoofStyle::HipRoofTerracotta)
+        && poly.len() <= 12 && !(positive && negative) {
         report.pitched_roofs += 1;
         // Hipped terracotta roof rising to apex above centroid
         let ridge_h = if spec.roof_style == RoofStyle::HipRoofTerracotta { 2.15 } else { 1.65 }
             + (hash_u64(seed) % 100) as f32 * 0.012;
-        let apex_idx = r_verts.len() as u32;
-        r_verts.push(Vertex {
-            position: [centroid_xz[0], y1 + ridge_h, centroid_xz[1]],
-            normal: [0.0, 1.0, 0.0],
-            uv: [0.5, 0.5],
-            color: [0.92, 0.78, 0.72, 1.0],
-        });
         for i in 0..poly.len() {
             let p0 = poly[i];
             let p1 = poly[(i + 1) % poly.len()];
             let v0 = Vec3::new(p0[0], y1 + 0.04, p0[1]);
             let v1 = Vec3::new(p1[0], y1 + 0.04, p1[1]);
             let va = Vec3::new(centroid_xz[0], y1 + ridge_h, centroid_xz[1]);
-            let n = (v1 - v0).cross(va - v0).normalize_or_zero();
+            let cross = (v1 - v0).cross(va - v0);
+            let forward = cross.y >= 0.0;
+            let n = (if forward { cross } else { -cross }).normalize_or_zero();
             let base = r_verts.len() as u32;
             r_verts.push(Vertex { position: v0.to_array(), normal: n.to_array(), uv: [p0[0] / 3.0, p0[1] / 3.0], color: [0.90, 0.76, 0.70, 1.0] });
             r_verts.push(Vertex { position: v1.to_array(), normal: n.to_array(), uv: [p1[0] / 3.0, p1[1] / 3.0], color: [0.90, 0.76, 0.70, 1.0] });
-            r_idx.extend_from_slice(&[base, base + 1, apex_idx]);
+            r_verts.push(Vertex { position: va.to_array(), normal: n.to_array(), uv: [centroid_xz[0] / 3.0, centroid_xz[1] / 3.0], color: [0.92, 0.78, 0.72, 1.0] });
+            if forward { r_idx.extend_from_slice(&[base, base+1, base+2]); }
+            else { r_idx.extend_from_slice(&[base+1, base, base+2]); }
         }
         return;
     }
@@ -487,7 +495,7 @@ pub fn emit_grammar_facade_details(
     detail_idx: &mut Vec<u32>,
     report: &mut VarietyReport,
 ) {
-    emit_facade_details_with_panes(poly, y0, y1, seed, spec, detail_verts, detail_idx, report, None, None);
+    emit_facade_details_with_panes(poly, y0, y1, seed, spec, detail_verts, detail_idx, report, None, None, None);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -502,6 +510,7 @@ pub(crate) fn emit_facade_details_with_panes(
     report: &mut VarietyReport,
     mut panes: Option<&mut engine_core::mesh::MeshData>,
     mut commercial: Option<&mut crate::urban_surfaces::CommercialSurfaces>,
+    plan: Option<&crate::building_arch::ArchBuilding>,
 ) {
     let h_total = (y1 - y0).max(3.0);
     let upper_start = y0 + spec.ground_floor_h;
@@ -521,6 +530,8 @@ pub(crate) fn emit_facade_details_with_panes(
         let rot = Quat::from_mat3(&Mat3::from_cols(tu, Vec3::Y, on));
         let start = Vec3::new(p0[0], 0.0, p0[1]);
 
+        let facade = plan.and_then(|b| b.facades.iter().find(|f| f.start_xz == p0 && f.end_xz == p1));
+        if facade.is_some_and(|f| f.is_shared_wall) { continue; }
         // 1. Floor Stringcourse (`Marcapiano`) between ground floor and upper floors
         if spec.has_marcapiano && upper_floors > 0 {
             let mp = start + tu * (len * 0.5) + Vec3::Y * upper_start + on * 0.08;
@@ -533,20 +544,22 @@ pub(crate) fn emit_facade_details_with_panes(
             for pi in 0..=n_pil {
                 let u = 0.25 + (pi as f32 / n_pil as f32) * (len - 0.5);
                 let pp = start + tu * u + Vec3::Y * (y0 + h_total * 0.5) + on * 0.07;
-                push_box(detail_verts, detail_idx, pp, Vec3::new(0.16, h_total * 0.5, 0.08), rot, spec.trim_tint);
+                let half = Vec3::new(0.16, h_total * 0.5, 0.08);
+                if !commercial.as_deref_mut().is_some_and(|s| s.finish_box("rendered_pilaster", pp, half, rot)) {
+                    push_box(detail_verts, detail_idx, pp, half, rot, spec.trim_tint);
+                }
             }
         }
 
         // 3. Ground Floor: Commercial Shopfronts (`Vetrine` + Striped Awnings) or Residential Portal (`Portone`)
-        let bay_w = 3.4_f32;
-        let bays = ((len - 1.4) / bay_w).floor() as usize;
+        let (bays, step_u) = crate::building_arch::opening_bays(len);
         if bays >= 1 {
-            let step_u = (len - 1.2) / bays as f32;
             for bi in 0..bays {
                 let u = 0.6 + (bi as f32 + 0.5) * step_u;
                 let bh = hash_u64(seed ^ ((ei as u64) << 16) ^ (bi as u64));
                 let sp = start + tu * u + Vec3::Y * (y0 + 1.85) + on * 0.06;
-                let textured = commercial.as_deref_mut().is_some_and(|surfaces| surfaces.storefront(sp, rot));
+                let obstruction = facade.and_then(|f| f.bay_occlusion.get(bi)).copied().unwrap_or(0.);
+                let textured = obstruction < 0.1 && commercial.as_deref_mut().is_some_and(|surfaces| surfaces.storefront(sp, rot));
                 if textured || (commercial.is_none() && spec.has_shopfront && bh % 3 != 0) {
                     // Dark glass shopfront frame + warm lit interior + awning
                     let lit = bh % 2 == 0;
@@ -568,7 +581,7 @@ pub(crate) fn emit_facade_details_with_panes(
                         awn_col,
                     );
                     report.shopfronts_generated += 1;
-                } else if bi == bays / 2 {
+                } else if obstruction < 0.1 && bi == bays / 2 {
                     // Tall wooden residential portal (`Portone`)
                     let pp = start + tu * u + Vec3::Y * (y0 + 1.75) + on * 0.06;
                     push_box(detail_verts, detail_idx, pp, Vec3::new(0.76, 1.35, 0.07), rot, spec.trim_tint);
@@ -580,7 +593,14 @@ pub(crate) fn emit_facade_details_with_panes(
 
                 // 4. Upper-Floor 3D Recessed Windows (Stone Sill + Lintel + Selective Warm Lit Glass + Shutters)
                 for fl in 0..upper_floors.min(5) {
-                    let wy = upper_start + fl as f32 * spec.floor_h + spec.floor_h * 0.52;
+                    let floor = upper_start + fl as f32 * spec.floor_h;
+                    if floor - y0 < obstruction + 0.2 { continue; }
+                    if let (Some(b),Some(f)) = (plan,facade) {
+                        if b.components.iter().any(|c| c.kind == crate::building_arch::ArchComponentKind::BalconySlab
+                            && c.anchor.facade_index == f.facade_index && c.anchor.floor_index == fl + 1
+                            && (c.anchor.local_u - u).abs() < 0.05) { continue; }
+                    }
+                    let wy = floor + spec.floor_h * 0.52;
                     if wy + 0.9 > y1 - 0.3 { continue; }
                     let wh = hash_u64(bh ^ ((fl as u64) << 8));
                     let wp = start + tu * u + Vec3::Y * wy + on * 0.05;
@@ -604,7 +624,11 @@ pub(crate) fn emit_facade_details_with_panes(
                     match (wh >> 4) % 5 {
                         0 => {
                             // Closed shutters across the glass
-                            push_box(detail_verts, detail_idx, wp + on * 0.06, Vec3::new(0.46, 0.68, 0.03), rot, spec.shutter_tint);
+                            let center = wp + on * 0.06;
+                            let half = Vec3::new(0.46, 0.68, 0.03);
+                            if !commercial.as_deref_mut().is_some_and(|s| s.finish_box("wood_shutter", center, half, rot)) {
+                                push_box(detail_verts, detail_idx, center, half, rot, spec.shutter_tint);
+                            }
                         }
                         1 => {
                             // Half-lowered roller shutter (`Tapparella`)

@@ -126,11 +126,11 @@ fn build_urban_district(
         }
         sample_lidar_grid(primary_near, wx, wz, def_y)
     };
-    let base_y = sample_multi(
+    let base_y = surface_materials.and_then(|m| m.origin_elevation_m).unwrap_or_else(|| sample_multi(
         center_xz[0] + viewer_local_xz[0],
         center_xz[1] + viewer_local_xz[1],
         46.5,
-    );
+    ));
 
     // 1. Build Real Multi-Tile LiDAR Terrain Mesh within radius_m (+ margin)
     let grid_half = radius_m + 40.0;
@@ -145,7 +145,7 @@ fn build_urban_district(
             let elev = sample_multi(center_xz[0] + lx, center_xz[1] + lz, base_y) - base_y;
             let dx = lx - viewer_local_xz[0];
             let dz = lz - viewer_local_xz[1];
-            let dist = (dx * dx + dz * dz).sqrt();
+            let dist = if surface_materials.is_some() { lx.hypot(lz) } else { (dx * dx + dz * dz).sqrt() };
             let blend = ((dist - 22.0) / 35.0).clamp(0.0, 1.0);
             let y = elev * blend * 0.35;
             t_verts.push(Vertex {
@@ -177,6 +177,7 @@ fn build_urban_district(
     let mut r_verts: Vec<Vertex> = Vec::new();
     let mut r_idx: Vec<u32> = Vec::new();
     let mut building_footprints_2d: Vec<Vec<[f32; 2]>> = Vec::new();
+    let mut facade_plans = Vec::new();
     let mut arch_buildings: Vec<crate::building_arch::ArchBuilding> = Vec::new();
     let arch_profile = crate::building_arch::ArchitecturalStyleProfile::default();
     let mut grammar_detail_v: Vec<Vertex> = Vec::new();
@@ -221,13 +222,14 @@ fn build_urban_district(
             cx /= poly.len() as f32;
             cz /= poly.len() as f32;
             let dist = (cx - viewer_local_xz[0]).hypot(cz - viewer_local_xz[1]);
-            if dist > radius_m || dist < 14.0 {
+            let spawn_distance = if surface_materials.is_some() { cx.hypot(cz) } else { dist };
+            if dist > radius_m || spawn_distance < 14.0 {
                 continue;
             }
 
             let h = (b["h"].as_f64().unwrap_or(12.0) as f32).clamp(4.0, 34.0);
             let ground_off = (sample_multi(center_xz[0] + cx, center_xz[1] + cz, base_y) - base_y)
-                * ((dist - 22.0) / 35.0).clamp(0.0, 1.0)
+                * ((spawn_distance - 22.0) / 35.0).clamp(0.0, 1.0)
                 * 0.35;
             let y0 = ground_off - 0.6;
             let y1 = ground_off + h;
@@ -243,12 +245,14 @@ fn build_urban_district(
             }
 
             let footprint_area = (signed_area.abs() * 0.5).max(12.0);
-            let b_seed = ((cx.to_bits() as u64) << 32) ^ (cz.to_bits() as u64) ^ (building_count as u64);
+            let stable_seed = ((cx.to_bits() as u64) << 32) | cz.to_bits() as u64;
+            let aligned = surface_materials.is_some();
+            let b_seed = if aligned { stable_seed } else { stable_seed ^ building_count as u64 };
             let spec = crate::building_grammar::resolve_building_grammar(
                 b_seed,
                 h,
                 footprint_area,
-                prev_archetype,
+                if aligned { None } else { prev_archetype },
             );
             prev_archetype = Some(spec.archetype);
             variety_report.total_buildings += 1;
@@ -258,7 +262,6 @@ fn build_urban_district(
                 .or_insert(0) += 1;
 
             let bucket = (bi + building_count) % 3;
-            let stable_seed = ((cx.to_bits() as u64) << 32) | cz.to_bits() as u64;
             let (vbuf, ibuf) = if let Some(meshes) = &mut facades {
                 let mesh = &mut meshes[crate::urban_surfaces::facade_variant(stable_seed, h, footprint_area)];
                 (&mut mesh.vertices, &mut mesh.indices)
@@ -268,6 +271,15 @@ fn build_urban_district(
 
             crate::building_grammar::emit_grammar_facade_walls(&poly, y0, y1, &spec, vbuf, ibuf);
 
+            let roof_role = match spec.roof_style {
+                crate::building_grammar::RoofStyle::PitchedTerracotta | crate::building_grammar::RoofStyle::HipRoofTerracotta => "roof_clay",
+                crate::building_grammar::RoofStyle::IndustrialLowParapet => "roof_zinc",
+                _ => "roof_terrace",
+            };
+            let (roof_vertices, roof_indices) = match commercial.as_mut().and_then(|s| s.finish(roof_role)) {
+                Some(mesh) => (&mut mesh.vertices, &mut mesh.indices),
+                None => (&mut r_verts, &mut r_idx),
+            };
             let v_dist = dist;
             let is_lod0 = v_dist < 175.0;
             crate::building_grammar::emit_grammar_roof(
@@ -277,13 +289,13 @@ fn build_urban_district(
                 b_seed,
                 &spec,
                 is_lod0,
-                &mut r_verts,
-                &mut r_idx,
+                roof_vertices,
+                roof_indices,
                 &mut grammar_detail_v,
                 &mut grammar_detail_i,
                 &mut variety_report,
             );
-            if is_lod0 {
+            if is_lod0 && !aligned {
                 crate::building_grammar::emit_facade_details_with_panes(
                     &poly,
                     y0,
@@ -293,8 +305,9 @@ fn build_urban_district(
                     &mut grammar_detail_v,
                     &mut grammar_detail_i,
                     &mut variety_report,
-                    windows.as_mut().map(|meshes| &mut meshes[(crate::building_grammar::hash_u64(stable_seed) >> 31) as usize % 4]),
+                    windows.as_mut().map(|meshes| { let index = (crate::building_grammar::hash_u64(stable_seed) >> 31) as usize % meshes.len(); &mut meshes[index] }),
                     commercial.as_mut(),
+                    None,
                 );
             }
             building_footprints_2d.push(poly.clone());
@@ -306,7 +319,7 @@ fn build_urban_district(
                     crate::building_grammar::BuildingArchetype::MagazzinoOfficina
                         | crate::building_grammar::BuildingArchetype::ChiesaMonumentale
                 );
-            if balcony_compatible && v_dist < 360.0 {
+            if (balcony_compatible || aligned) && v_dist < 360.0 {
                 let mut b_profile = arch_profile.clone();
                 b_profile.floor_height_m = spec.floor_h;
                 b_profile.ground_floor_height_m = spec.ground_floor_h;
@@ -323,15 +336,16 @@ fn build_urban_district(
                     crate::building_arch::BalconyKind::IronRailing
                 };
                 if let Some((ab, rep)) = crate::building_arch::build_arch_building(
-                    &format!("urban_bldg_{}", building_count),
+                    &if aligned { format!("urban_bldg_{stable_seed:016x}") } else { format!("urban_bldg_{}", building_count) },
                     &poly,
-                    ground_off,
-                    h,
+                    if aligned { y0 } else { ground_off },
+                    if aligned { y1 - y0 } else { h },
                     &b_profile,
                 ) {
                     if rep {
                         invalid_fp_repaired += 1;
                     }
+                    if aligned { facade_plans.push((b_profile, spec, stable_seed, is_lod0, balcony_compatible)); }
                     arch_buildings.push(ab);
                 }
             }
@@ -393,6 +407,17 @@ fn build_urban_district(
                 let yb = (sample_multi(center_xz[0] + b[0], center_xz[1] + b[1], base_y) - base_y)
                     * (((b[0] * b[0] + b[1] * b[1]).sqrt() - 22.0) / 35.0).clamp(0.0, 1.0)
                     * 0.35 + 0.08;
+                let road_kind = r["k"].as_str().unwrap_or("");
+                let road_role = match road_kind {
+                    "pedestrian" | "living_street" => Some("road_setts"),
+                    "primary" | "secondary" if half_w >= 3.0 => Some("road_edge_lines"),
+                    _ if crate::building_grammar::hash_u64(((a[0].to_bits() as u64) << 32) | a[1].to_bits() as u64) % 7 == 0 => Some("road_repair"),
+                    _ => None,
+                };
+                let (rd_verts, rd_idx) = match road_role.and_then(|role| commercial.as_mut()?.finish(role)) {
+                    Some(mesh) => (&mut mesh.vertices, &mut mesh.indices),
+                    None => (&mut rd_verts, &mut rd_idx),
+                };
                 let base = rd_verts.len() as u32;
                 let v_len = len / 5.0;
                 rd_verts.push(Vertex { position: [a[0] - rx, ya, a[1] - rz], normal: [0.0, 1.0, 0.0], uv: [0.0, 0.0], color: [1.0; 4] });
@@ -454,7 +479,19 @@ fn build_urban_district(
                         let cwx = a[0] + dx * cw_t;
                         let cwz = a[1] + dz * cw_t;
                         let stripes = ((half_w * 2.0 / 0.95).floor() as i32).clamp(3, 8);
-                        for si in 0..stripes {
+                        let cross_y = ya + (yb - ya) * cw_t + 0.035;
+                        let center = Vec3::new(cwx, cross_y, cwz);
+                        let across = Vec3::new(right_x, 0., right_z);
+                        let textured = commercial.as_mut().is_some_and(|s| {
+                            s.finish_box("crossing_tactile", center + across * (half_w + 0.65) + Vec3::Y * 0.14,
+                                Vec3::new(0.5, 0.015, 0.7), rot_road);
+                            s.finish_box("gutter_drain", center - across * (half_w - 0.30) - Vec3::new(dir_x,0.,dir_z) * 2.2,
+                                Vec3::new(0.24, 0.014, 0.34), rot_road);
+                            // The authored bars run along the texture's horizontal axis.
+                            s.finish_box("crossing_paint", center, Vec3::new(1.15, 0.012, half_w - 0.3),
+                                rot_road * glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                        });
+                        for si in 0..if textured { 0 } else { stripes } {
                             let off = -half_w + 0.55 + si as f32 * ((half_w * 2.0 - 1.1) / (stripes.max(2) - 1) as f32);
                             push_colored_box(
                                 &mut grammar_detail_v,
@@ -635,10 +672,29 @@ fn build_urban_district(
 
     // 4. Single-Source-of-Truth Validated 3D Balconies, Railings & Cornices (ZERO floating objects!)
     let t_arch = std::time::Instant::now();
-    crate::building_arch::detect_shared_walls(&mut arch_buildings);
-    for ab in &mut arch_buildings {
-        anyhow::ensure!(!cancelled(), "District refresh superseded");
-        crate::building_arch::generate_building_components(ab, &arch_profile);
+    if surface_materials.is_some() {
+        crate::building_arch::detect_bay_obstructions(&mut arch_buildings);
+        for (ab, (profile, spec, seed, near, balconies)) in arch_buildings.iter_mut().zip(facade_plans) {
+            anyhow::ensure!(!cancelled(), "District refresh superseded");
+            if balconies { crate::building_arch::generate_building_components(ab, &profile); }
+            if near {
+                let panes = windows.as_mut().map(|meshes| {
+                    let i = (crate::building_grammar::hash_u64(seed) >> 31) as usize % meshes.len();
+                    &mut meshes[i]
+                });
+                crate::building_grammar::emit_facade_details_with_panes(
+                    &ab.footprint_xz, ab.base_y, ab.base_y + ab.height_m, seed, &spec,
+                    &mut grammar_detail_v, &mut grammar_detail_i, &mut variety_report, panes,
+                    commercial.as_mut(), Some(ab),
+                );
+            }
+        }
+    } else {
+        crate::building_arch::detect_shared_walls(&mut arch_buildings);
+        for ab in &mut arch_buildings {
+            anyhow::ensure!(!cancelled(), "District refresh superseded");
+            crate::building_arch::generate_building_components(ab, &arch_profile);
+        }
     }
     let arch_gen_ms = t_arch.elapsed().as_secs_f64() * 1000.0;
     let mut arch_audit = crate::building_arch::validate_buildings(&arch_buildings, arch_gen_ms);
@@ -1654,6 +1710,34 @@ mod tests {
         }
         drop(worker);
         std::fs::remove_dir_all(tiles_dir).unwrap();
+    }
+
+    #[test]
+    fn urban_facades_and_stacked_balconies_are_stable_across_tile_order_and_viewer_motion() {
+        let materials = crate::urban_surfaces::UrbanSurfaceMaterials::from_config(&serde_json::json!({
+            "surface_materials": {"windows":["glass"], "facades":["a","b","c","d","e","f","g","h"],
+                "sidewalk":"stone", "curb":"curb", "railings":"iron", "sign_atlas":"sign",
+                "entrance_atlas":"door", "shutter_atlas":"shutter", "storefront_atlas":"shop",
+                "landmark_xz":[1000,1000],"origin_elevation_m":46.5}
+        }),std::path::Path::new(".")).unwrap();
+        let tile = |x: f32,z: f32| Arc::new(serde_json::json!({"buildings":[{
+            "p":[x,z,x,z+11.,x+15.,z+11.,x+15.,z],"h":18.
+        }]}));
+        let a = tile(28.,24.);
+        let b = tile(36.,-27.);
+        let first = build_urban_district(&[a.clone(),b.clone()], [0.,0.], [0.,0.], 110., 20, Some(&materials), &|| false).unwrap();
+        let next = build_urban_district(&[b,a], [0.,0.], [8.,2.], 110., 20, Some(&materials), &|| false).unwrap();
+        for group in &first.surface_meshes {
+            let other = next.surface_meshes.iter().find(|m| m.name == group.name).unwrap();
+            let sorted_vertices = |m: &MeshData| {
+                let mut vertices: Vec<_> = m.vertices.iter().map(|v| (v.position.map(f32::to_bits),v.uv.map(f32::to_bits))).collect();
+                vertices.sort_unstable();
+                vertices
+            };
+            assert_eq!(group.material_name,other.material_name);
+            assert_eq!(sorted_vertices(group),sorted_vertices(other),"{}",group.name);
+        }
+        assert!(first.surface_meshes.iter().any(|m| m.name == "urban_balcony_railings" && m.triangle_count() > 0));
     }
 
     #[test]

@@ -6,7 +6,9 @@ use std::path::Path;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct UrbanSurfaceMaterials {
-    pub windows: [String; 4],
+    pub windows: Vec<String>,
+    #[serde(default)]
+    pub finishes: std::collections::BTreeMap<String, String>,
     pub facades: [String; 8],
     pub sidewalk: String,
     pub curb: String,
@@ -20,6 +22,8 @@ pub struct UrbanSurfaceMaterials {
     pub shutter_atlas: String,
     pub storefront_atlas: String,
     pub landmark_xz: [f32; 2],
+    #[serde(default)]
+    pub origin_elevation_m: Option<f32>,
     #[serde(skip)]
     businesses: Vec<([f32; 2], usize)>,
 }
@@ -28,6 +32,7 @@ impl UrbanSurfaceMaterials {
     pub fn from_config(config: &serde_json::Value, project: &Path) -> Option<Self> {
         let mut materials: Self =
             serde_json::from_value(config["surface_materials"].clone()).ok()?;
+        if materials.windows.is_empty() { return None; }
         if let Some(file) = config["surface_materials"]["traffic_signage_catalog"].as_str() {
             #[derive(Deserialize)]
             struct Catalog { tiles: std::collections::HashMap<String, serde_json::Value> }
@@ -81,6 +86,7 @@ impl UrbanSurfaceMaterials {
 
 pub(crate) struct CommercialSurfaces<'a> {
     materials: &'a UrbanSurfaceMaterials,
+    finishes: std::collections::BTreeMap<String, MeshData>,
     signs: MeshData,
     entrances: MeshData,
     shutters: MeshData,
@@ -96,6 +102,9 @@ impl<'a> CommercialSurfaces<'a> {
         };
         Self {
             materials,
+            finishes: materials.finishes.iter().map(|(role, name)| {
+                (role.clone(), material_mesh(&format!("urban_finish_{role}"), name))
+            }).collect(),
             signs: new_mesh("urban_shop_signs", &materials.sign_atlas),
             entrances: new_mesh("urban_entrances", &materials.entrance_atlas),
             shutters: new_mesh("urban_shop_shutters", &materials.shutter_atlas),
@@ -189,6 +198,14 @@ impl<'a> CommercialSurfaces<'a> {
             &[0, 1, 2, 3, 4, 6]
         };
         let cell = styles[seed as usize % styles.len()];
+        let threshold = match cell {
+            4 | 5 => "threshold_limestone",
+            3 | 7 => "threshold_terrazzo",
+            0 | 6 => "threshold_dark_stone",
+            _ => "threshold_ceramic",
+        };
+        self.finish_box(threshold, center - Vec3::Y * 1.24 + rotation * Vec3::Z * 0.18,
+            Vec3::new(0.7, 0.045, 0.19), rotation);
         atlas_quad(
             &mut self.entrances,
             center + rotation * Vec3::Z * 0.10,
@@ -199,8 +216,19 @@ impl<'a> CommercialSurfaces<'a> {
         );
     }
 
-    pub fn into_meshes(self) -> [MeshData; 4] {
-        let mut meshes = [self.signs, self.shutters, self.storefronts, self.entrances];
+    pub fn finish(&mut self, role: &str) -> Option<&mut MeshData> {
+        self.finishes.get_mut(role)
+    }
+
+    pub fn finish_box(&mut self, role: &str, center: Vec3, half: Vec3, rotation: Quat) -> bool {
+        let Some(mesh) = self.finish(role) else { return false; };
+        crate::urban_tile_importer::append_surface_box(mesh, center, half, rotation, [1.; 4]);
+        true
+    }
+
+    pub fn into_meshes(self) -> Vec<MeshData> {
+        let mut meshes = vec![self.signs, self.shutters, self.storefronts, self.entrances];
+        meshes.extend(self.finishes.into_values());
         for mesh in &mut meshes {
             mesh.recalculate_bounds();
         }
@@ -386,6 +414,7 @@ mod tests {
     fn storefront_panels_share_exact_uv_cells_and_keep_one_landmark() {
         let materials = UrbanSurfaceMaterials {
             windows: Default::default(),
+            finishes: Default::default(),
             facades: Default::default(),
             sidewalk: String::new(),
             curb: String::new(),
@@ -397,6 +426,7 @@ mod tests {
             shutter_atlas: String::new(),
             storefront_atlas: String::new(),
             landmark_xz: [0., 0.1],
+            origin_elevation_m: None,
             businesses: vec![([30., 0.], 16)],
         };
         let mut batch = CommercialSurfaces::new(&materials);
