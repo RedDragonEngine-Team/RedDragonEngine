@@ -1,0 +1,1859 @@
+{
+  "git_commit": "30b19c2",
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "mandato": "MANDATO_34_WS01_WS36_BENCHMARK_MATRIX",
+  "memory_budget": [
+    {
+      "budget_bytes": 11898191872,
+      "device_local": true,
+      "heap_index": 0,
+      "size_bytes": 12703498240,
+      "usage_bytes": 3771514880
+    },
+    {
+      "budget_bytes": 16350730240,
+      "device_local": false,
+      "heap_index": 1,
+      "size_bytes": 17156034560,
+      "usage_bytes": 74268672
+    },
+    {
+      "budget_bytes": 154320896,
+      "device_local": true,
+      "heap_index": 2,
+      "size_bytes": 224395264,
+      "usage_bytes": 70074368
+    }
+  ],
+  "methodology": {
+    "fps": "avg_fps = 1000/avg_ms; low_1pct_fps = 1000/mean(slowest 1%); GPU-time FPS is GPU-bound throughput, not presented FPS.",
+    "raster_offscreen": "benchmark_offscreen_raster_native: sky + forward PBR geometry into a DEVICE_LOCAL target at the exact resolution; no shadow pass / post chain inside the timed region (shadow map reused from warm-up frames). 8 warm-up + 120 measured submissions, fence-serialized.",
+    "raster_runtime": "render_frame loop on the window swapchain (shadows, culling, main pass, resolve when enabled, present). 60 warm-up + 300 measured frames with slow camera orbit. gpu_frame = timestamp(frame start..frame end) of completed frames; wall_frame = CPU wall time between frames; cpu_work_frame = wall minus fence/acquire/present waits.",
+    "rtx": "render_production_rtx_frame (ray-query compute, Balanced budget, temporal on). 12 warm-up + 90 measured; synchronous submit+wait per frame.",
+    "tsr": "render_production_rtx_tsr_reconstructed_frame, Performance1Spp internal budget, sharpening 0.22. 10 warm-up + 60 measured."
+  },
+  "scenes": [
+    {
+      "camera": {
+        "fov": 60.0,
+        "position": [
+          -8.12506103515625,
+          1.4883397817611694,
+          3.107734203338623
+        ],
+        "target": [
+          -3.305060863494873,
+          1.0852477550506592,
+          -2.595066547393799
+        ]
+      },
+      "contaminated": true,
+      "host_after": {
+        "clock_gr_mhz": 1837.0,
+        "gpu_mem_used_mib": 4007.0,
+        "gpu_util_pct": 3.0,
+        "nvidia_smi": "3, 4007, 46, 1837, 33.44, P0",
+        "power_w": 33.44,
+        "process_working_set_mib": 779.890625,
+        "temp_c": 46.0
+      },
+      "host_before": {
+        "clock_gr_mhz": 577.0,
+        "gpu_mem_used_mib": 2038.0,
+        "gpu_util_pct": 51.0,
+        "nvidia_smi": "51, 2038, 40, 577, 24.41, P5",
+        "power_w": 24.41,
+        "process_working_set_mib": 254.39453125,
+        "temp_c": 40.0
+      },
+      "manifest": {
+        "build_ms": 3798.0359,
+        "entities": 1638,
+        "hdri": null,
+        "instanced_triangles": 2439918,
+        "lights": 3,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_livingroom",
+            "diagnostics": {
+              "baked_static_node_instances": 50,
+              "extensions_supported": [
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular",
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_materials_specular",
+                "KHR_materials_unlit",
+                "KHR_materials_ior",
+                "KHR_texture_transform",
+                "KHR_materials_clearcoat",
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 2439918,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 50,
+              "preserved_node_instances": 1525,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1576,
+              "unique_triangles": 2055666,
+              "uv1_primitives": 1574
+            },
+            "materials": 156,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/modernlivingroom.glb",
+            "skeletons": 0,
+            "submeshes": 1576,
+            "triangles": 2439918,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer",
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          }
+        ],
+        "name": "interior_living_room",
+        "notes": [
+          "removed outlier parts (sky sphere / far helpers): [\"m34_livingroom_part_1_i0 (3968 tris)\", \"m34_livingroom_part_0_i0 (1 tris)\"]",
+          "aabb min [-10.535061, 0.0, -8.297867] max [1.5149393, 3.100708, 5.959134]"
+        ],
+        "unique_source_triangles": 2439918
+      },
+      "modes": {
+        "raster_offscreen_1280x720": {
+          "cpu_record_avg_ms": 0.8804441666666665,
+          "device_local_usage_mib": 675.1875,
+          "draw_calls": 1581,
+          "engine_counter_vram_mb": 217.7517852783203,
+          "gpu": {
+            "avg_fps": 327.27070890501,
+            "avg_ms": 3.0555743999999985,
+            "frames": 120,
+            "low_01pct_fps": 247.06096278668957,
+            "low_1pct_fps": 247.86833234186003,
+            "max_ms": 4.047584,
+            "median_ms": 2.897792,
+            "min_ms": 2.881792,
+            "p95_ms": 3.774272,
+            "p999_ms": 4.047584,
+            "p99_ms": 4.021216,
+            "stutter_frames": 0
+          },
+          "png": null,
+          "resolution": [
+            1280,
+            720
+          ],
+          "triangles_submitted": 2120600
+        },
+        "raster_offscreen_1920x1080": {
+          "cpu_record_avg_ms": 0.9569991666666667,
+          "device_local_usage_mib": 675.1875,
+          "draw_calls": 1581,
+          "engine_counter_vram_mb": 217.7517852783203,
+          "gpu": {
+            "avg_fps": 172.52333550636067,
+            "avg_ms": 5.796317333333331,
+            "frames": 120,
+            "low_01pct_fps": 144.31847045512274,
+            "low_1pct_fps": 149.5426387935139,
+            "max_ms": 6.92912,
+            "median_ms": 5.782496,
+            "min_ms": 5.5232,
+            "p95_ms": 6.380544,
+            "p999_ms": 6.92912,
+            "p99_ms": 6.444992,
+            "stutter_frames": 0
+          },
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/interior_raster_1080p.png",
+          "resolution": [
+            1920,
+            1080
+          ],
+          "triangles_submitted": 2120600
+        },
+        "raster_offscreen_2560x1440": {
+          "cpu_record_avg_ms": 0.9354816666666669,
+          "device_local_usage_mib": 675.1875,
+          "draw_calls": 1581,
+          "engine_counter_vram_mb": 217.7517852783203,
+          "gpu": {
+            "avg_fps": 107.36181696734127,
+            "avg_ms": 9.314298400000004,
+            "frames": 120,
+            "low_01pct_fps": 100.4509847410936,
+            "low_1pct_fps": 100.69390181619578,
+            "max_ms": 9.955104,
+            "median_ms": 9.2504,
+            "min_ms": 8.915648,
+            "p95_ms": 9.80064,
+            "p999_ms": 9.955104,
+            "p99_ms": 9.907072,
+            "stutter_frames": 0
+          },
+          "png": null,
+          "resolution": [
+            2560,
+            1440
+          ],
+          "triangles_submitted": 2120600
+        },
+        "raster_offscreen_3840x2160": {
+          "cpu_record_avg_ms": 0.8654366666666665,
+          "device_local_usage_mib": 675.1875,
+          "draw_calls": 1581,
+          "engine_counter_vram_mb": 217.7517852783203,
+          "gpu": {
+            "avg_fps": 51.092777781077984,
+            "avg_ms": 19.57223786666667,
+            "frames": 120,
+            "low_01pct_fps": 47.22270074558978,
+            "low_1pct_fps": 47.31797909075286,
+            "max_ms": 21.176256,
+            "median_ms": 19.434976,
+            "min_ms": 18.69872,
+            "p95_ms": 20.734048,
+            "p999_ms": 21.176256,
+            "p99_ms": 21.090976,
+            "stutter_frames": 0
+          },
+          "png": null,
+          "resolution": [
+            3840,
+            2160
+          ],
+          "triangles_submitted": 2120600
+        },
+        "raster_runtime_1280x720": {
+          "cpu_work_frame": {
+            "avg_fps": 965.5249655790356,
+            "avg_ms": 1.0357059999999993,
+            "frames": 300,
+            "low_01pct_fps": 481.0698994563909,
+            "low_1pct_fps": 505.1355447044957,
+            "max_ms": 2.0787000000000004,
+            "median_ms": 0.9521999999999996,
+            "min_ms": 0.7098000000000001,
+            "p95_ms": 1.4885,
+            "p999_ms": 2.0787000000000004,
+            "p99_ms": 1.817,
+            "stutter_frames": 2
+          },
+          "device_local_usage_mib": 675.1875,
+          "draw_calls": 1574,
+          "extent": [
+            1280,
+            720
+          ],
+          "first_frame_ms_incl_uploads": 755.9693,
+          "gpu_frame": {
+            "avg_fps": 478.63087981443323,
+            "avg_ms": 2.089292693333333,
+            "frames": 300,
+            "low_01pct_fps": 216.93705701452956,
+            "low_1pct_fps": 229.78279092339596,
+            "max_ms": 4.609632,
+            "median_ms": 1.565536,
+            "min_ms": 1.28128,
+            "p95_ms": 3.63888,
+            "p999_ms": 4.609632,
+            "p99_ms": 4.209472,
+            "stutter_frames": 59
+          },
+          "internal_extent": [
+            1280,
+            720
+          ],
+          "present_mode": "IMMEDIATE",
+          "triangles_rendered": 2380023,
+          "wall_frame": {
+            "avg_fps": 320.9179794618911,
+            "avg_ms": 3.1160610000000006,
+            "frames": 300,
+            "low_01pct_fps": 173.40338830220742,
+            "low_1pct_fps": 181.35764331787766,
+            "max_ms": 5.766900000000001,
+            "median_ms": 2.8055,
+            "min_ms": 1.9856,
+            "p95_ms": 4.9176,
+            "p999_ms": 5.766900000000001,
+            "p99_ms": 5.2657,
+            "stutter_frames": 1
+          }
+        },
+        "raster_runtime_1920x1080": {
+          "cpu_work_frame": {
+            "avg_fps": 878.2944458708597,
+            "avg_ms": 1.1385703333333332,
+            "frames": 300,
+            "low_01pct_fps": 429.7932694374007,
+            "low_1pct_fps": 450.294943187788,
+            "max_ms": 2.3266999999999998,
+            "median_ms": 1.0970999999999993,
+            "min_ms": 0.7538999999999998,
+            "p95_ms": 1.7020000000000008,
+            "p999_ms": 2.3266999999999998,
+            "p99_ms": 1.9115999999999993,
+            "stutter_frames": 2
+          },
+          "device_local_usage_mib": 703.375,
+          "draw_calls": 1574,
+          "extent": [
+            1920,
+            1080
+          ],
+          "first_frame_ms_incl_uploads": 1.8768,
+          "gpu_frame": {
+            "avg_fps": 265.1617509307813,
+            "avg_ms": 3.771282986666668,
+            "frames": 300,
+            "low_01pct_fps": 121.80149279909575,
+            "low_1pct_fps": 124.15343908337019,
+            "max_ms": 8.21008,
+            "median_ms": 2.749792,
+            "min_ms": 2.058784,
+            "p95_ms": 7.327104,
+            "p999_ms": 8.21008,
+            "p99_ms": 7.894912,
+            "stutter_frames": 78
+          },
+          "internal_extent": [
+            1920,
+            1080
+          ],
+          "present_mode": "IMMEDIATE",
+          "triangles_rendered": 2380023,
+          "wall_frame": {
+            "avg_fps": 203.5883947557257,
+            "avg_ms": 4.911871333333337,
+            "frames": 300,
+            "low_01pct_fps": 104.64739061731494,
+            "low_1pct_fps": 105.67473317129873,
+            "max_ms": 9.555900000000001,
+            "median_ms": 3.9167000000000005,
+            "min_ms": 2.7644,
+            "p95_ms": 8.636800000000001,
+            "p999_ms": 9.555900000000001,
+            "p99_ms": 9.2397,
+            "stutter_frames": 43
+          }
+        },
+        "rtx_balanced_1280x720": {
+          "blas_tlas_vram_mib": 146.9085693359375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 2641.6875,
+          "gpu": {
+            "avg_fps": 36.83921596560405,
+            "avg_ms": 27.14498595555556,
+            "frames": 90,
+            "low_01pct_fps": 34.505527509462794,
+            "low_1pct_fps": 34.505527509462794,
+            "max_ms": 28.980864,
+            "median_ms": 26.92176,
+            "min_ms": 25.716192,
+            "p95_ms": 28.7584,
+            "p999_ms": 28.980864,
+            "p99_ms": 28.980864,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000096,
+          "gpu_denoise_ms": 0.274624,
+          "gpu_rayquery_ms": 26.953504,
+          "gpu_resolve_ms": 0.086848,
+          "png": null,
+          "rays": 15810704,
+          "rays_per_pixel": 17.155711805555555,
+          "resolution": [
+            1280,
+            720
+          ],
+          "scene_triangles": 2435949,
+          "wall_incl_sync": {
+            "avg_fps": 34.54061481219769,
+            "avg_ms": 28.95142444444444,
+            "frames": 90,
+            "low_01pct_fps": 17.874155222738786,
+            "low_1pct_fps": 17.874155222738786,
+            "max_ms": 55.9467,
+            "median_ms": 27.9441,
+            "min_ms": 26.0257,
+            "p95_ms": 33.554300000000005,
+            "p999_ms": 55.9467,
+            "p99_ms": 55.9467,
+            "stutter_frames": 1
+          }
+        },
+        "rtx_balanced_1920x1080": {
+          "blas_tlas_vram_mib": 146.9085693359375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 2641.6875,
+          "gpu": {
+            "avg_fps": 15.11877657602065,
+            "avg_ms": 66.14291804444443,
+            "frames": 90,
+            "low_01pct_fps": 13.490697462583281,
+            "low_1pct_fps": 13.490697462583281,
+            "max_ms": 74.125152,
+            "median_ms": 65.495712,
+            "min_ms": 64.026336,
+            "p95_ms": 69.46576,
+            "p999_ms": 74.125152,
+            "p99_ms": 74.125152,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000096,
+          "gpu_denoise_ms": 0.614112,
+          "gpu_rayquery_ms": 65.076896,
+          "gpu_resolve_ms": 0.19936,
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/interior_rtx_1080p.png",
+          "rays": 35576368,
+          "rays_per_pixel": 17.15681327160494,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "scene_triangles": 2435949,
+          "wall_incl_sync": {
+            "avg_fps": 8.587560426368942,
+            "avg_ms": 116.44750666666665,
+            "frames": 90,
+            "low_01pct_fps": 0.22296862704325382,
+            "low_1pct_fps": 0.22296862704325382,
+            "max_ms": 4484.9359,
+            "median_ms": 66.2576,
+            "min_ms": 64.4945,
+            "p95_ms": 74.5655,
+            "p999_ms": 4484.9359,
+            "p99_ms": 4484.9359,
+            "stutter_frames": 1
+          }
+        },
+        "rtx_balanced_2560x1440": {
+          "blas_tlas_vram_mib": 146.9085693359375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 2897.6875,
+          "gpu": {
+            "avg_fps": 8.784220774762401,
+            "avg_ms": 113.84049031111111,
+            "frames": 90,
+            "low_01pct_fps": 8.476939469498209,
+            "low_1pct_fps": 8.476939469498209,
+            "max_ms": 117.967104,
+            "median_ms": 113.80624,
+            "min_ms": 110.408128,
+            "p95_ms": 116.89632,
+            "p999_ms": 117.967104,
+            "p99_ms": 117.967104,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000064,
+          "gpu_denoise_ms": 1.122784,
+          "gpu_rayquery_ms": 111.702304,
+          "gpu_resolve_ms": 0.3584,
+          "png": null,
+          "rays": 63240678,
+          "rays_per_pixel": 17.1551318359375,
+          "resolution": [
+            2560,
+            1440
+          ],
+          "scene_triangles": 2435949,
+          "wall_incl_sync": {
+            "avg_fps": 8.417575887229102,
+            "avg_ms": 118.79904777777776,
+            "frames": 90,
+            "low_01pct_fps": 5.268578985219002,
+            "low_1pct_fps": 5.268578985219002,
+            "max_ms": 189.8045,
+            "median_ms": 115.77610000000001,
+            "min_ms": 110.72229999999999,
+            "p95_ms": 140.4092,
+            "p999_ms": 189.8045,
+            "p99_ms": 189.8045,
+            "stutter_frames": 0
+          }
+        },
+        "tsr_balanced_2560x1440": {
+          "device_local_usage_mib": 2641.6875,
+          "gpu": {
+            "avg_fps": 59.593312352673415,
+            "avg_ms": 16.7804064,
+            "frames": 60,
+            "low_01pct_fps": 55.78205549288133,
+            "low_1pct_fps": 55.78205549288133,
+            "max_ms": 17.926911999999998,
+            "median_ms": 16.709728,
+            "min_ms": 16.04608,
+            "p95_ms": 17.42832,
+            "p999_ms": 17.926911999999998,
+            "p99_ms": 17.926911999999998,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 16.321216,
+          "gpu_tsr_ms": 0.610048,
+          "internal": [
+            1485,
+            835
+          ],
+          "internal_scale": 0.5799999833106995,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        },
+        "tsr_performance_2560x1440": {
+          "device_local_usage_mib": 2641.6875,
+          "gpu": {
+            "avg_fps": 77.8576918354355,
+            "avg_ms": 12.843946133333333,
+            "frames": 60,
+            "low_01pct_fps": 71.22977929025508,
+            "low_1pct_fps": 71.22977929025508,
+            "max_ms": 14.039071999999999,
+            "median_ms": 12.914208,
+            "min_ms": 11.646912,
+            "p95_ms": 13.714944000000001,
+            "p999_ms": 14.039071999999999,
+            "p99_ms": 14.039071999999999,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 12.310304,
+          "gpu_tsr_ms": 0.681536,
+          "internal": [
+            1280,
+            720
+          ],
+          "internal_scale": 0.5,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        },
+        "tsr_performance_3840x2160": {
+          "device_local_usage_mib": 2641.0,
+          "gpu": {
+            "avg_fps": 36.937504598719315,
+            "avg_ms": 27.072754666666672,
+            "frames": 60,
+            "low_01pct_fps": 35.25929971081733,
+            "low_1pct_fps": 35.25929971081733,
+            "max_ms": 28.361311999999998,
+            "median_ms": 27.086208000000003,
+            "min_ms": 26.402336,
+            "p95_ms": 27.579264000000002,
+            "p999_ms": 28.361311999999998,
+            "p99_ms": 28.361311999999998,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 25.466944,
+          "gpu_tsr_ms": 1.79568,
+          "internal": [
+            1920,
+            1080
+          ],
+          "internal_scale": 0.5,
+          "output": [
+            3840,
+            2160
+          ],
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/interior_tsr_4k_perf.png"
+        },
+        "tsr_quality_2560x1440": {
+          "device_local_usage_mib": 2641.6875,
+          "gpu": {
+            "avg_fps": 45.88444095314832,
+            "avg_ms": 21.793879999999998,
+            "frames": 60,
+            "low_01pct_fps": 42.7314196950139,
+            "low_1pct_fps": 42.7314196950139,
+            "max_ms": 23.401984,
+            "median_ms": 21.785984,
+            "min_ms": 20.736224,
+            "p95_ms": 22.92048,
+            "p999_ms": 23.401984,
+            "p99_ms": 23.401984,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 21.465984,
+          "gpu_tsr_ms": 0.611008,
+          "internal": [
+            1708,
+            960
+          ],
+          "internal_scale": 0.6669999957084656,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        }
+      },
+      "slug": "interior"
+    },
+    {
+      "camera": {
+        "fov": 60.0,
+        "position": [
+          12.145816802978516,
+          6.5858354568481445,
+          17.65159034729004
+        ],
+        "target": [
+          -0.25785350799560547,
+          2.1982598304748535,
+          0.4242687225341797
+        ]
+      },
+      "contaminated": false,
+      "host_after": {
+        "clock_gr_mhz": 1837.0,
+        "gpu_mem_used_mib": 9267.0,
+        "gpu_util_pct": 4.0,
+        "nvidia_smi": "4, 9267, 47, 1837, 47.40, P0",
+        "power_w": 47.4,
+        "process_working_set_mib": 621.6875,
+        "temp_c": 47.0
+      },
+      "host_before": {
+        "clock_gr_mhz": 1837.0,
+        "gpu_mem_used_mib": 3798.0,
+        "gpu_util_pct": 3.0,
+        "nvidia_smi": "3, 3798, 46, 1837, 44.83, P0",
+        "power_w": 44.83,
+        "process_working_set_mib": 779.921875,
+        "temp_c": 46.0
+      },
+      "manifest": {
+        "build_ms": 11723.2015,
+        "entities": 496,
+        "hdri": null,
+        "instanced_triangles": 15146324,
+        "lights": 2,
+        "models": [
+          {
+            "animations": 0,
+            "asset_id": "m34_village_house",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [
+                "KHR_lights_punctual"
+              ],
+              "extensions_used": [
+                "KHR_lights_punctual"
+              ],
+              "instanced_triangles": 14270408,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 475,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 59,
+              "unique_triangles": 405599,
+              "uv1_primitives": 15
+            },
+            "materials": 54,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/Cozy Stone Village House GLB/Cozy Stone Village House.glb",
+            "skeletons": 0,
+            "submeshes": 59,
+            "triangles": 14298464,
+            "warnings": [
+              "glTF extension 'KHR_lights_punctual' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_village_cc0_0",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 66122,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "unique_triangles": 66122,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/boulder_01/boulder_01.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 66122,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_village_cc0_1",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 679936,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "unique_triangles": 679936,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/coast_rocks_01/coast_rocks_01.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 679936,
+            "warnings": []
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_village_cc0_2",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 101802,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 1,
+              "tangents_imported": 0,
+              "unique_triangles": 101802,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "Saved/ContentPacks/mandato32_cc0/polyhaven_models/dead_tree_trunk/dead_tree_trunk.gltf",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 101802,
+            "warnings": []
+          }
+        ],
+        "name": "exterior_stone_village_house",
+        "notes": [
+          "house aabb min [-10.198027, 4.7683716e-7, -8.590752] max [9.68232, 6.2807417, 9.439289]"
+        ],
+        "unique_source_triangles": 15146324
+      },
+      "modes": {
+        "raster_offscreen_1280x720": {
+          "cpu_record_avg_ms": 0.48987666666666646,
+          "device_local_usage_mib": 1412.5625,
+          "draw_calls": 495,
+          "engine_counter_vram_mb": 571.5469512939453,
+          "gpu": {
+            "avg_fps": 187.46643413496815,
+            "avg_ms": 5.3342882666666664,
+            "frames": 120,
+            "low_01pct_fps": 156.4158007487937,
+            "low_1pct_fps": 156.73391596554362,
+            "max_ms": 6.393216,
+            "median_ms": 5.292288,
+            "min_ms": 5.025472,
+            "p95_ms": 5.89552,
+            "p999_ms": 6.393216,
+            "p99_ms": 6.367264,
+            "stutter_frames": 0
+          },
+          "png": null,
+          "resolution": [
+            1280,
+            720
+          ],
+          "triangles_submitted": 15146337
+        },
+        "raster_offscreen_1920x1080": {
+          "cpu_record_avg_ms": 0.33555999999999986,
+          "device_local_usage_mib": 1412.5625,
+          "draw_calls": 495,
+          "engine_counter_vram_mb": 571.5469512939453,
+          "gpu": {
+            "avg_fps": 134.99010954465385,
+            "avg_ms": 7.407950133333336,
+            "frames": 120,
+            "low_01pct_fps": 116.6388599624516,
+            "low_1pct_fps": 118.08472248200862,
+            "max_ms": 8.573472,
+            "median_ms": 7.290688,
+            "min_ms": 6.929888,
+            "p95_ms": 8.10736,
+            "p999_ms": 8.573472,
+            "p99_ms": 8.36352,
+            "stutter_frames": 0
+          },
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/village_raster_1080p.png",
+          "resolution": [
+            1920,
+            1080
+          ],
+          "triangles_submitted": 15146337
+        },
+        "raster_offscreen_2560x1440": {
+          "cpu_record_avg_ms": 0.3443591666666667,
+          "device_local_usage_mib": 1412.5625,
+          "draw_calls": 495,
+          "engine_counter_vram_mb": 571.5469512939453,
+          "gpu": {
+            "avg_fps": 100.67418413775407,
+            "avg_ms": 9.933033066666667,
+            "frames": 120,
+            "low_01pct_fps": 91.392440602225,
+            "low_1pct_fps": 91.50122026027339,
+            "max_ms": 10.941824,
+            "median_ms": 9.900864,
+            "min_ms": 9.340192,
+            "p95_ms": 10.587072,
+            "p999_ms": 10.941824,
+            "p99_ms": 10.915808,
+            "stutter_frames": 0
+          },
+          "png": null,
+          "resolution": [
+            2560,
+            1440
+          ],
+          "triangles_submitted": 15146337
+        },
+        "raster_offscreen_3840x2160": {
+          "cpu_record_avg_ms": 0.30960749999999987,
+          "device_local_usage_mib": 1412.5625,
+          "draw_calls": 495,
+          "engine_counter_vram_mb": 571.5469512939453,
+          "gpu": {
+            "avg_fps": 62.00322601958271,
+            "avg_ms": 16.128193066666665,
+            "frames": 120,
+            "low_01pct_fps": 58.87772462558477,
+            "low_1pct_fps": 59.226324158465005,
+            "max_ms": 16.984352,
+            "median_ms": 16.096,
+            "min_ms": 15.568928,
+            "p95_ms": 16.62112,
+            "p999_ms": 16.984352,
+            "p99_ms": 16.784416,
+            "stutter_frames": 0
+          },
+          "png": null,
+          "resolution": [
+            3840,
+            2160
+          ],
+          "triangles_submitted": 15146337
+        },
+        "raster_runtime_1280x720": {
+          "cpu_work_frame": {
+            "avg_fps": 2350.413790347792,
+            "avg_ms": 0.42545699999999975,
+            "frames": 300,
+            "low_01pct_fps": 293.2035418987861,
+            "low_1pct_fps": 315.46736490110095,
+            "max_ms": 3.4106000000000005,
+            "median_ms": 0.3366999999999993,
+            "min_ms": 0.23219999999999996,
+            "p95_ms": 0.7251000000000012,
+            "p999_ms": 3.4106000000000005,
+            "p99_ms": 2.1437999999999997,
+            "stutter_frames": 18
+          },
+          "device_local_usage_mib": 1412.5625,
+          "draw_calls": 70,
+          "extent": [
+            1280,
+            720
+          ],
+          "first_frame_ms_incl_uploads": 1391.1883999999998,
+          "gpu_frame": {
+            "avg_fps": 180.2292527629817,
+            "avg_ms": 5.5484888533333345,
+            "frames": 300,
+            "low_01pct_fps": 123.89191075024976,
+            "low_1pct_fps": 138.343712186052,
+            "max_ms": 8.071552,
+            "median_ms": 5.380896,
+            "min_ms": 5.0208,
+            "p95_ms": 6.506368,
+            "p999_ms": 8.071552,
+            "p99_ms": 6.742528,
+            "stutter_frames": 0
+          },
+          "internal_extent": [
+            1280,
+            720
+          ],
+          "present_mode": "IMMEDIATE",
+          "triangles_rendered": 15146336,
+          "wall_frame": {
+            "avg_fps": 146.95060593367933,
+            "avg_ms": 6.805007666666667,
+            "frames": 300,
+            "low_01pct_fps": 9.865162952761652,
+            "low_1pct_fps": 15.250117171733603,
+            "max_ms": 101.36680000000001,
+            "median_ms": 5.769500000000001,
+            "min_ms": 0.9879000000000001,
+            "p95_ms": 8.8444,
+            "p999_ms": 101.36680000000001,
+            "p99_ms": 25.5577,
+            "stutter_frames": 7
+          }
+        },
+        "raster_runtime_1920x1080": {
+          "cpu_work_frame": {
+            "avg_fps": 2121.6497382591438,
+            "avg_ms": 0.4713313333333334,
+            "frames": 300,
+            "low_01pct_fps": 54.41406930175868,
+            "low_1pct_fps": 105.94716767905074,
+            "max_ms": 18.377599999999994,
+            "median_ms": 0.3322999999999998,
+            "min_ms": 0.22450000000000012,
+            "p95_ms": 0.7942000000000001,
+            "p999_ms": 18.377599999999994,
+            "p99_ms": 2.059800000000001,
+            "stutter_frames": 21
+          },
+          "device_local_usage_mib": 1440.75,
+          "draw_calls": 70,
+          "extent": [
+            1920,
+            1080
+          ],
+          "first_frame_ms_incl_uploads": 1.5299,
+          "gpu_frame": {
+            "avg_fps": 126.82039002403612,
+            "avg_ms": 7.885167360000007,
+            "frames": 300,
+            "low_01pct_fps": 99.59683202396698,
+            "low_1pct_fps": 101.92820992318691,
+            "max_ms": 10.04048,
+            "median_ms": 7.683936,
+            "min_ms": 6.780064,
+            "p95_ms": 9.206176,
+            "p999_ms": 10.04048,
+            "p99_ms": 9.496192,
+            "stutter_frames": 0
+          },
+          "internal_extent": [
+            1920,
+            1080
+          ],
+          "present_mode": "IMMEDIATE",
+          "triangles_rendered": 15146336,
+          "wall_frame": {
+            "avg_fps": 117.37746350353179,
+            "avg_ms": 8.519523000000003,
+            "frames": 300,
+            "low_01pct_fps": 20.574353656679875,
+            "low_1pct_fps": 38.7576368693648,
+            "max_ms": 48.6042,
+            "median_ms": 8.2451,
+            "min_ms": 4.3117,
+            "p95_ms": 9.789000000000001,
+            "p999_ms": 48.6042,
+            "p99_ms": 10.9396,
+            "stutter_frames": 1
+          }
+        },
+        "rtx_balanced_1280x720": {
+          "blas_tlas_vram_mib": 913.423583984375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 7694.125,
+          "gpu": {
+            "avg_fps": 85.66611166194632,
+            "avg_ms": 11.67322737777778,
+            "frames": 90,
+            "low_01pct_fps": 79.22805256179154,
+            "low_1pct_fps": 79.22805256179154,
+            "max_ms": 12.621792,
+            "median_ms": 11.61904,
+            "min_ms": 10.958976,
+            "p95_ms": 12.485856,
+            "p999_ms": 12.621792,
+            "p99_ms": 12.621792,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000096,
+          "gpu_denoise_ms": 0.213696,
+          "gpu_rayquery_ms": 11.241632,
+          "gpu_resolve_ms": 0.086016,
+          "png": null,
+          "rays": 4873852,
+          "rays_per_pixel": 5.288467881944444,
+          "resolution": [
+            1280,
+            720
+          ],
+          "scene_triangles": 15146336,
+          "wall_incl_sync": {
+            "avg_fps": 83.30070722300434,
+            "avg_ms": 12.004699999999998,
+            "frames": 90,
+            "low_01pct_fps": 76.89054630733152,
+            "low_1pct_fps": 76.89054630733152,
+            "max_ms": 13.0055,
+            "median_ms": 11.9629,
+            "min_ms": 11.2393,
+            "p95_ms": 12.7819,
+            "p999_ms": 13.0055,
+            "p99_ms": 13.0055,
+            "stutter_frames": 0
+          }
+        },
+        "rtx_balanced_1920x1080": {
+          "blas_tlas_vram_mib": 913.423583984375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 7694.125,
+          "gpu": {
+            "avg_fps": 38.810319706097495,
+            "avg_ms": 25.76634275555555,
+            "frames": 90,
+            "low_01pct_fps": 35.85179270436095,
+            "low_1pct_fps": 35.85179270436095,
+            "max_ms": 27.892608,
+            "median_ms": 25.703936,
+            "min_ms": 24.333472,
+            "p95_ms": 26.703392,
+            "p999_ms": 27.892608,
+            "p99_ms": 27.892608,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000096,
+          "gpu_denoise_ms": 0.468736,
+          "gpu_rayquery_ms": 24.825888,
+          "gpu_resolve_ms": 0.200704,
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/village_rtx_1080p.png",
+          "rays": 10972989,
+          "rays_per_pixel": 5.2917578125,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "scene_triangles": 15146336,
+          "wall_incl_sync": {
+            "avg_fps": 15.084551172001746,
+            "avg_ms": 66.29299,
+            "frames": 90,
+            "low_01pct_fps": 0.2748910400639946,
+            "low_1pct_fps": 0.2748910400639946,
+            "max_ms": 3637.8050000000003,
+            "median_ms": 26.1058,
+            "min_ms": 24.714,
+            "p95_ms": 27.3264,
+            "p999_ms": 3637.8050000000003,
+            "p99_ms": 3637.8050000000003,
+            "stutter_frames": 1
+          }
+        },
+        "rtx_balanced_2560x1440": {
+          "blas_tlas_vram_mib": 913.423583984375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 7950.125,
+          "gpu": {
+            "avg_fps": 22.369444406311445,
+            "avg_ms": 44.70383715555556,
+            "frames": 90,
+            "low_01pct_fps": 21.142020933645174,
+            "low_1pct_fps": 21.142020933645174,
+            "max_ms": 47.299168,
+            "median_ms": 44.603808,
+            "min_ms": 42.999648,
+            "p95_ms": 46.2264,
+            "p999_ms": 47.299168,
+            "p99_ms": 47.299168,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000096,
+          "gpu_denoise_ms": 0.851648,
+          "gpu_rayquery_ms": 44.47232,
+          "gpu_resolve_ms": 0.361472,
+          "png": null,
+          "rays": 19504124,
+          "rays_per_pixel": 5.2908322482638885,
+          "resolution": [
+            2560,
+            1440
+          ],
+          "scene_triangles": 15146336,
+          "wall_incl_sync": {
+            "avg_fps": 22.141138639052105,
+            "avg_ms": 45.16479555555556,
+            "frames": 90,
+            "low_01pct_fps": 19.612804022978363,
+            "low_1pct_fps": 19.612804022978363,
+            "max_ms": 50.9871,
+            "median_ms": 44.9846,
+            "min_ms": 43.5263,
+            "p95_ms": 46.8955,
+            "p999_ms": 50.9871,
+            "p99_ms": 50.9871,
+            "stutter_frames": 0
+          }
+        },
+        "tsr_balanced_2560x1440": {
+          "device_local_usage_mib": 7694.125,
+          "gpu": {
+            "avg_fps": 105.84332489616206,
+            "avg_ms": 9.447926933333333,
+            "frames": 60,
+            "low_01pct_fps": 95.85477924260921,
+            "low_1pct_fps": 95.85477924260921,
+            "max_ms": 10.432448,
+            "median_ms": 9.484864,
+            "min_ms": 8.928320000000001,
+            "p95_ms": 10.05248,
+            "p999_ms": 10.432448,
+            "p99_ms": 10.432448,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 8.940064,
+          "gpu_tsr_ms": 0.610144,
+          "internal": [
+            1485,
+            835
+          ],
+          "internal_scale": 0.5799999833106995,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        },
+        "tsr_performance_2560x1440": {
+          "device_local_usage_mib": 7694.125,
+          "gpu": {
+            "avg_fps": 137.77293829410945,
+            "avg_ms": 7.258319466666666,
+            "frames": 60,
+            "low_01pct_fps": 127.78102625542303,
+            "low_1pct_fps": 127.78102625542303,
+            "max_ms": 7.825888,
+            "median_ms": 7.2047039999999996,
+            "min_ms": 6.848032,
+            "p95_ms": 7.6992,
+            "p999_ms": 7.825888,
+            "p99_ms": 7.825888,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 6.242336,
+          "gpu_tsr_ms": 0.614176,
+          "internal": [
+            1280,
+            720
+          ],
+          "internal_scale": 0.5,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        },
+        "tsr_performance_3840x2160": {
+          "device_local_usage_mib": 7694.125,
+          "gpu": {
+            "avg_fps": 63.12785278975281,
+            "avg_ms": 15.840868266666666,
+            "frames": 60,
+            "low_01pct_fps": 61.35680010052698,
+            "low_1pct_fps": 61.35680010052698,
+            "max_ms": 16.298112,
+            "median_ms": 15.81904,
+            "min_ms": 15.121184,
+            "p95_ms": 16.209056,
+            "p999_ms": 16.298112,
+            "p99_ms": 16.298112,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 14.145664,
+          "gpu_tsr_ms": 1.635104,
+          "internal": [
+            1920,
+            1080
+          ],
+          "internal_scale": 0.5,
+          "output": [
+            3840,
+            2160
+          ],
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/village_tsr_4k_perf.png"
+        },
+        "tsr_quality_2560x1440": {
+          "device_local_usage_mib": 7694.125,
+          "gpu": {
+            "avg_fps": 82.5796054183496,
+            "avg_ms": 12.109527466666666,
+            "frames": 60,
+            "low_01pct_fps": 75.02316715401716,
+            "low_1pct_fps": 75.02316715401716,
+            "max_ms": 13.329216,
+            "median_ms": 12.057504,
+            "min_ms": 11.4416,
+            "p95_ms": 12.742912,
+            "p999_ms": 13.329216,
+            "p99_ms": 13.329216,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 10.874016,
+          "gpu_tsr_ms": 0.609888,
+          "internal": [
+            1708,
+            960
+          ],
+          "internal_scale": 0.6669999957084656,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        }
+      },
+      "slug": "village"
+    },
+    {
+      "camera": {
+        "fov": 60.0,
+        "position": [
+          0.0,
+          1.350000023841858,
+          4.199999809265137
+        ],
+        "target": [
+          0.0,
+          0.949999988079071,
+          0.0
+        ]
+      },
+      "contaminated": false,
+      "host_after": {
+        "clock_gr_mhz": 577.0,
+        "gpu_mem_used_mib": 4994.0,
+        "gpu_util_pct": 26.0,
+        "nvidia_smi": "26, 4994, 45, 577, 24.93, P5",
+        "power_w": 24.93,
+        "process_working_set_mib": 924.0,
+        "temp_c": 45.0
+      },
+      "host_before": {
+        "clock_gr_mhz": 1837.0,
+        "gpu_mem_used_mib": 8842.0,
+        "gpu_util_pct": 5.0,
+        "nvidia_smi": "5, 8842, 47, 1837, 47.50, P0",
+        "power_w": 47.5,
+        "process_working_set_mib": 605.875,
+        "temp_c": 47.0
+      },
+      "manifest": {
+        "build_ms": 5548.793500000001,
+        "entities": 76,
+        "hdri": null,
+        "instanced_triangles": 196370,
+        "lights": 3,
+        "models": [
+          {
+            "animations": 1,
+            "asset_id": "m34_char_operator",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [
+                "KHR_materials_transmission"
+              ],
+              "extensions_unsupported": [
+                "KHR_materials_specular"
+              ],
+              "extensions_used": [
+                "KHR_materials_transmission",
+                "KHR_materials_specular"
+              ],
+              "instanced_triangles": 114266,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 14,
+              "skinned_rest_pose_baked": 27,
+              "tangents_generated_mikkt": 2,
+              "tangents_imported": 39,
+              "unique_triangles": 114266,
+              "uv1_primitives": 4
+            },
+            "materials": 13,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/fsb_operator.glb",
+            "skeletons": 27,
+            "submeshes": 41,
+            "triangles": 114266,
+            "warnings": [
+              "glTF extension 'KHR_materials_specular' is not natively supported by the runtime importer"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_char_basemesh",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 79060,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 0,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 27,
+              "unique_triangles": 79060,
+              "uv1_primitives": 0
+            },
+            "materials": 4,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/base_mesh.glb",
+            "skeletons": 27,
+            "submeshes": 27,
+            "triangles": 79060,
+            "warnings": [
+              "Skin 0 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=147.848); skipping rest-pose LBS bake",
+              "Skin 1 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=108.080); skipping rest-pose LBS bake",
+              "Skin 2 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=102.778); skipping rest-pose LBS bake",
+              "Skin 3 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=156.880); skipping rest-pose LBS bake",
+              "Skin 4 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=113.660); skipping rest-pose LBS bake",
+              "Skin 5 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=162.503); skipping rest-pose LBS bake",
+              "Skin 6 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=149.454); skipping rest-pose LBS bake",
+              "Skin 7 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=113.660); skipping rest-pose LBS bake",
+              "Skin 8 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=113.660); skipping rest-pose LBS bake",
+              "Skin 9 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=102.772); skipping rest-pose LBS bake",
+              "Skin 10 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=51.872); skipping rest-pose LBS bake",
+              "Skin 11 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=113.660); skipping rest-pose LBS bake",
+              "Skin 12 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=113.660); skipping rest-pose LBS bake",
+              "Skin 13 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=113.660); skipping rest-pose LBS bake",
+              "Skin 14 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=149.454); skipping rest-pose LBS bake",
+              "Skin 15 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=156.880); skipping rest-pose LBS bake",
+              "Skin 16 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=113.660); skipping rest-pose LBS bake",
+              "Skin 17 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=113.660); skipping rest-pose LBS bake",
+              "Skin 18 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=162.503); skipping rest-pose LBS bake",
+              "Skin 19 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=88.631); skipping rest-pose LBS bake",
+              "Skin 20 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=88.685); skipping rest-pose LBS bake",
+              "Skin 21 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=162.503); skipping rest-pose LBS bake",
+              "Skin 22 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=162.503); skipping rest-pose LBS bake",
+              "Skin 23 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=147.813); skipping rest-pose LBS bake",
+              "Skin 24 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=96.158); skipping rest-pose LBS bake",
+              "Skin 25 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=162.503); skipping rest-pose LBS bake",
+              "Skin 26 appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t=162.503); skipping rest-pose LBS bake"
+            ]
+          },
+          {
+            "animations": 0,
+            "asset_id": "m34_prop_sword",
+            "diagnostics": {
+              "baked_static_node_instances": 0,
+              "extensions_supported": [],
+              "extensions_unsupported": [],
+              "extensions_used": [],
+              "instanced_triangles": 3044,
+              "morph_target_count": 0,
+              "negative_scale_winding_flips": 0,
+              "preserved_node_instances": 1,
+              "skinned_rest_pose_baked": 0,
+              "tangents_generated_mikkt": 0,
+              "tangents_imported": 1,
+              "unique_triangles": 3044,
+              "uv1_primitives": 0
+            },
+            "materials": 1,
+            "path": "D:/materiale-per-engine/3d/Modelli 3d/sword_08.glb",
+            "skeletons": 0,
+            "submeshes": 1,
+            "triangles": 3044,
+            "warnings": []
+          }
+        ],
+        "name": "character_studio",
+        "notes": [],
+        "unique_source_triangles": 196370
+      },
+      "modes": {
+        "raster_offscreen_1280x720": {
+          "cpu_record_avg_ms": 0.0575025,
+          "device_local_usage_mib": 1661.625,
+          "draw_calls": 74,
+          "engine_counter_vram_mb": 509.3928527832031,
+          "gpu": {
+            "avg_fps": 1059.7770794239332,
+            "avg_ms": 0.9435946666666669,
+            "frames": 120,
+            "low_01pct_fps": 514.4371645869687,
+            "low_1pct_fps": 525.5413075467732,
+            "max_ms": 1.943872,
+            "median_ms": 0.861664,
+            "min_ms": 0.856864,
+            "p95_ms": 1.491168,
+            "p999_ms": 1.943872,
+            "p99_ms": 1.861728,
+            "stutter_frames": 4
+          },
+          "png": null,
+          "resolution": [
+            1280,
+            720
+          ],
+          "triangles_submitted": 197931
+        },
+        "raster_offscreen_1920x1080": {
+          "cpu_record_avg_ms": 0.10264333333333334,
+          "device_local_usage_mib": 1661.625,
+          "draw_calls": 74,
+          "engine_counter_vram_mb": 509.3928527832031,
+          "gpu": {
+            "avg_fps": 571.2667451612564,
+            "avg_ms": 1.7504957333333333,
+            "frames": 120,
+            "low_01pct_fps": 358.5277988114086,
+            "low_1pct_fps": 370.1071830402084,
+            "max_ms": 2.789184,
+            "median_ms": 1.610624,
+            "min_ms": 1.603456,
+            "p95_ms": 2.585824,
+            "p999_ms": 2.789184,
+            "p99_ms": 2.614656,
+            "stutter_frames": 0
+          },
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/characters_raster_1080p.png",
+          "resolution": [
+            1920,
+            1080
+          ],
+          "triangles_submitted": 197931
+        },
+        "raster_offscreen_2560x1440": {
+          "cpu_record_avg_ms": 0.0714575,
+          "device_local_usage_mib": 1661.625,
+          "draw_calls": 74,
+          "engine_counter_vram_mb": 509.3928527832031,
+          "gpu": {
+            "avg_fps": 348.224948859684,
+            "avg_ms": 2.8717069333333334,
+            "frames": 120,
+            "low_01pct_fps": 241.1191012623067,
+            "low_1pct_fps": 242.358908337922,
+            "max_ms": 4.147328,
+            "median_ms": 2.633632,
+            "min_ms": 2.612384,
+            "p95_ms": 3.78224,
+            "p999_ms": 4.147328,
+            "p99_ms": 4.104896,
+            "stutter_frames": 0
+          },
+          "png": null,
+          "resolution": [
+            2560,
+            1440
+          ],
+          "triangles_submitted": 197931
+        },
+        "raster_offscreen_3840x2160": {
+          "cpu_record_avg_ms": 0.09428416666666671,
+          "device_local_usage_mib": 1661.625,
+          "draw_calls": 74,
+          "engine_counter_vram_mb": 509.3928527832031,
+          "gpu": {
+            "avg_fps": 167.4576098922703,
+            "avg_ms": 5.971660533333332,
+            "frames": 120,
+            "low_01pct_fps": 142.01576034101961,
+            "low_1pct_fps": 142.10261855337262,
+            "max_ms": 7.041472,
+            "median_ms": 5.76816,
+            "min_ms": 5.44864,
+            "p95_ms": 6.914592,
+            "p999_ms": 7.041472,
+            "p99_ms": 7.032864,
+            "stutter_frames": 0
+          },
+          "png": null,
+          "resolution": [
+            3840,
+            2160
+          ],
+          "triangles_submitted": 197931
+        },
+        "raster_runtime_1280x720": {
+          "cpu_work_frame": {
+            "avg_fps": 5245.534738553809,
+            "avg_ms": 0.19063833333333322,
+            "frames": 300,
+            "low_01pct_fps": 597.9430758191819,
+            "low_1pct_fps": 909.4216078574024,
+            "max_ms": 1.6724000000000003,
+            "median_ms": 0.137,
+            "min_ms": 0.1155999999999999,
+            "p95_ms": 0.45070000000000016,
+            "p999_ms": 1.6724000000000003,
+            "p99_ms": 0.7323000000000001,
+            "stutter_frames": 39
+          },
+          "device_local_usage_mib": 1661.625,
+          "draw_calls": 71,
+          "extent": [
+            1280,
+            720
+          ],
+          "first_frame_ms_incl_uploads": 987.9059,
+          "gpu_frame": {
+            "avg_fps": 1143.827073355857,
+            "avg_ms": 0.8742580266666666,
+            "frames": 300,
+            "low_01pct_fps": 276.8647393927581,
+            "low_1pct_fps": 418.3941697051381,
+            "max_ms": 3.611872,
+            "median_ms": 0.797056,
+            "min_ms": 0.73952,
+            "p95_ms": 1.39072,
+            "p999_ms": 3.611872,
+            "p99_ms": 1.517792,
+            "stutter_frames": 2
+          },
+          "internal_extent": [
+            1280,
+            720
+          ],
+          "present_mode": "IMMEDIATE",
+          "triangles_rendered": 197930,
+          "wall_frame": {
+            "avg_fps": 888.6074307130577,
+            "avg_ms": 1.1253563333333325,
+            "frames": 300,
+            "low_01pct_fps": 242.1366134773239,
+            "low_1pct_fps": 333.7078276732778,
+            "max_ms": 4.1299,
+            "median_ms": 0.9959999999999999,
+            "min_ms": 0.621,
+            "p95_ms": 1.7299,
+            "p999_ms": 4.1299,
+            "p99_ms": 2.1695,
+            "stutter_frames": 8
+          }
+        },
+        "raster_runtime_1920x1080": {
+          "cpu_work_frame": {
+            "avg_fps": 6009.326474688719,
+            "avg_ms": 0.16640799999999994,
+            "frames": 300,
+            "low_01pct_fps": 2272.7272727272725,
+            "low_1pct_fps": 2490.2465344069055,
+            "max_ms": 0.44,
+            "median_ms": 0.14040000000000002,
+            "min_ms": 0.11680000000000004,
+            "p95_ms": 0.29709999999999964,
+            "p999_ms": 0.44,
+            "p99_ms": 0.3535999999999999,
+            "stutter_frames": 20
+          },
+          "device_local_usage_mib": 1689.8125,
+          "draw_calls": 71,
+          "extent": [
+            1920,
+            1080
+          ],
+          "first_frame_ms_incl_uploads": 0.7754,
+          "gpu_frame": {
+            "avg_fps": 609.0608768527632,
+            "avg_ms": 1.641872,
+            "frames": 300,
+            "low_01pct_fps": 298.1699521019789,
+            "low_1pct_fps": 308.07197875864244,
+            "max_ms": 3.353792,
+            "median_ms": 1.507232,
+            "min_ms": 1.356,
+            "p95_ms": 2.703296,
+            "p999_ms": 3.353792,
+            "p99_ms": 3.0992,
+            "stutter_frames": 6
+          },
+          "internal_extent": [
+            1920,
+            1080
+          ],
+          "present_mode": "IMMEDIATE",
+          "triangles_rendered": 197930,
+          "wall_frame": {
+            "avg_fps": 531.8171109319086,
+            "avg_ms": 1.880345666666666,
+            "frames": 300,
+            "low_01pct_fps": 282.59763748375065,
+            "low_1pct_fps": 286.63150653519835,
+            "max_ms": 3.5385999999999997,
+            "median_ms": 1.7126000000000001,
+            "min_ms": 1.3951,
+            "p95_ms": 3.0431,
+            "p999_ms": 3.5385999999999997,
+            "p99_ms": 3.434,
+            "stutter_frames": 4
+          }
+        },
+        "rtx_balanced_1280x720": {
+          "blas_tlas_vram_mib": 11.943359375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 3663.625,
+          "gpu": {
+            "avg_fps": 57.98886094289703,
+            "avg_ms": 17.2446912,
+            "frames": 90,
+            "low_01pct_fps": 54.99272336284463,
+            "low_1pct_fps": 54.99272336284463,
+            "max_ms": 18.184224,
+            "median_ms": 17.247488,
+            "min_ms": 15.723808,
+            "p95_ms": 17.777504,
+            "p999_ms": 18.184224,
+            "p99_ms": 18.184224,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000064,
+          "gpu_denoise_ms": 0.758784,
+          "gpu_rayquery_ms": 16.933824,
+          "gpu_resolve_ms": 0.084832,
+          "png": null,
+          "rays": 9255097,
+          "rays_per_pixel": 10.042422960069445,
+          "resolution": [
+            1280,
+            720
+          ],
+          "scene_triangles": 197930,
+          "wall_incl_sync": {
+            "avg_fps": 56.71489554345063,
+            "avg_ms": 17.632052222222224,
+            "frames": 90,
+            "low_01pct_fps": 52.794965472092585,
+            "low_1pct_fps": 52.794965472092585,
+            "max_ms": 18.9412,
+            "median_ms": 17.584,
+            "min_ms": 16.6141,
+            "p95_ms": 18.48,
+            "p999_ms": 18.9412,
+            "p99_ms": 18.9412,
+            "stutter_frames": 0
+          }
+        },
+        "rtx_balanced_1920x1080": {
+          "blas_tlas_vram_mib": 11.943359375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 3663.625,
+          "gpu": {
+            "avg_fps": 25.618766771866504,
+            "avg_ms": 39.03388515555556,
+            "frames": 90,
+            "low_01pct_fps": 24.587616496126962,
+            "low_1pct_fps": 24.587616496126962,
+            "max_ms": 40.67088,
+            "median_ms": 38.900832,
+            "min_ms": 37.83104,
+            "p95_ms": 40.346784,
+            "p999_ms": 40.67088,
+            "p99_ms": 40.67088,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000096,
+          "gpu_denoise_ms": 0.579552,
+          "gpu_rayquery_ms": 37.971744,
+          "gpu_resolve_ms": 0.196608,
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/characters_rtx_1080p.png",
+          "rays": 20820391,
+          "rays_per_pixel": 10.04069782021605,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "scene_triangles": 197930,
+          "wall_incl_sync": {
+            "avg_fps": 12.565443973575373,
+            "avg_ms": 79.58334,
+            "frames": 90,
+            "low_01pct_fps": 0.27342908564712215,
+            "low_1pct_fps": 0.27342908564712215,
+            "max_ms": 3657.2554,
+            "median_ms": 39.2109,
+            "min_ms": 38.0958,
+            "p95_ms": 40.8166,
+            "p999_ms": 3657.2554,
+            "p99_ms": 3657.2554,
+            "stutter_frames": 1
+          }
+        },
+        "rtx_balanced_2560x1440": {
+          "blas_tlas_vram_mib": 11.943359375,
+          "budget": "Balanced",
+          "device_local_usage_mib": 3663.625,
+          "gpu": {
+            "avg_fps": 14.303713388431353,
+            "avg_ms": 69.91191537777779,
+            "frames": 90,
+            "low_01pct_fps": 13.868400638345838,
+            "low_1pct_fps": 13.868400638345838,
+            "max_ms": 72.106368,
+            "median_ms": 69.804192,
+            "min_ms": 67.861408,
+            "p95_ms": 71.448608,
+            "p999_ms": 72.106368,
+            "p99_ms": 72.106368,
+            "stutter_frames": 0
+          },
+          "gpu_blas_tlas_ms": 0.000064,
+          "gpu_denoise_ms": 1.052672,
+          "gpu_rayquery_ms": 68.501792,
+          "gpu_resolve_ms": 0.570368,
+          "png": null,
+          "rays": 37002353,
+          "rays_per_pixel": 10.037530653211805,
+          "resolution": [
+            2560,
+            1440
+          ],
+          "scene_triangles": 197930,
+          "wall_incl_sync": {
+            "avg_fps": 14.227828703392358,
+            "avg_ms": 70.28479333333334,
+            "frames": 90,
+            "low_01pct_fps": 13.802108133996388,
+            "low_1pct_fps": 13.802108133996388,
+            "max_ms": 72.4527,
+            "median_ms": 70.1829,
+            "min_ms": 68.4746,
+            "p95_ms": 71.7508,
+            "p999_ms": 72.4527,
+            "p99_ms": 72.4527,
+            "stutter_frames": 0
+          }
+        },
+        "tsr_balanced_2560x1440": {
+          "device_local_usage_mib": 3663.625,
+          "gpu": {
+            "avg_fps": 66.77958054944102,
+            "avg_ms": 14.974637333333334,
+            "frames": 60,
+            "low_01pct_fps": 63.95248892854512,
+            "low_1pct_fps": 63.95248892854512,
+            "max_ms": 15.636607999999999,
+            "median_ms": 15.081248,
+            "min_ms": 13.621728,
+            "p95_ms": 15.474272000000001,
+            "p999_ms": 15.636607999999999,
+            "p99_ms": 15.636607999999999,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 14.451616,
+          "gpu_tsr_ms": 0.610592,
+          "internal": [
+            1485,
+            835
+          ],
+          "internal_scale": 0.5799999833106995,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        },
+        "tsr_performance_2560x1440": {
+          "device_local_usage_mib": 3663.625,
+          "gpu": {
+            "avg_fps": 89.73765018493134,
+            "avg_ms": 11.143594666666667,
+            "frames": 60,
+            "low_01pct_fps": 81.99775391752469,
+            "low_1pct_fps": 81.99775391752469,
+            "max_ms": 12.195456,
+            "median_ms": 11.309632,
+            "min_ms": 9.975584000000001,
+            "p95_ms": 11.98752,
+            "p999_ms": 12.195456,
+            "p99_ms": 12.195456,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 10.541504,
+          "gpu_tsr_ms": 0.612992,
+          "internal": [
+            1280,
+            720
+          ],
+          "internal_scale": 0.5,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        },
+        "tsr_performance_3840x2160": {
+          "device_local_usage_mib": 3663.625,
+          "gpu": {
+            "avg_fps": 39.37306075863844,
+            "avg_ms": 25.398076266666678,
+            "frames": 60,
+            "low_01pct_fps": 36.48096977507877,
+            "low_1pct_fps": 36.48096977507877,
+            "max_ms": 27.411552,
+            "median_ms": 25.338720000000002,
+            "min_ms": 24.204864,
+            "p95_ms": 26.553728,
+            "p999_ms": 27.411552,
+            "p99_ms": 27.411552,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 23.212832,
+          "gpu_tsr_ms": 1.583968,
+          "internal": [
+            1920,
+            1080
+          ],
+          "internal_scale": 0.5,
+          "output": [
+            3840,
+            2160
+          ],
+          "png": "docs/benchmarks/mandato34/../mandato35/Baseline/screens/characters_tsr_4k_perf.png"
+        },
+        "tsr_quality_2560x1440": {
+          "device_local_usage_mib": 3663.625,
+          "gpu": {
+            "avg_fps": 51.583228204421665,
+            "avg_ms": 19.386146133333334,
+            "frames": 60,
+            "low_01pct_fps": 48.17096762756828,
+            "low_1pct_fps": 48.17096762756828,
+            "max_ms": 20.759392000000002,
+            "median_ms": 19.230528,
+            "min_ms": 18.652736,
+            "p95_ms": 20.309248,
+            "p999_ms": 20.759392000000002,
+            "p99_ms": 20.759392000000002,
+            "stutter_frames": 0
+          },
+          "gpu_rtx_internal_ms": 18.416448,
+          "gpu_tsr_ms": 0.610176,
+          "internal": [
+            1708,
+            960
+          ],
+          "internal_scale": 0.6669999957084656,
+          "output": [
+            2560,
+            1440
+          ],
+          "png": null
+        }
+      },
+      "slug": "characters"
+    }
+  ],
+  "tag": "../mandato35/Baseline",
+  "validation_layers_active": false
+}
