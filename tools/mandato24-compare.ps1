@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Baseline,
     [Parameter(Mandatory = $true)][string]$Candidate,
-    [Parameter(Mandatory = $true)][string]$Output
+    [Parameter(Mandatory = $true)][string]$Output,
+    [ValidateRange(1, 100)][int]$Pairs = 5
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,7 +14,7 @@ $outputPath = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $scratch = (New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '../target/mandato24/pairs')).FullName
 $capture = Join-Path $PSScriptRoot 'mandato23-capture.ps1'
 $results = @{before = @(); after = @()}
-for ($pair = 1; $pair -le 3; $pair++) {
+for ($pair = 1; $pair -le $Pairs; $pair++) {
     $order = if ($pair % 2 -eq 1) { 'before', 'after' } else { 'after', 'before' }
     foreach ($phase in $order) {
         $directory = if ($pair -eq 1) {

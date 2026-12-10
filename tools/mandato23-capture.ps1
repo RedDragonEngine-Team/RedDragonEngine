@@ -12,6 +12,8 @@ $executablePath = (Resolve-Path -LiteralPath $Executable).Path
 $outputPath = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $reports = @()
+$binaryHash = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash
+$powerScheme = (powercfg.exe /getactivescheme | Out-String).Trim()
 for ($run = 1; $run -le $Repetitions; $run++) {
     $capturePath = if ($run -eq 1) {
         $outputPath
@@ -19,11 +21,15 @@ for ($run = 1; $run -le $Repetitions; $run++) {
         (New-Item -ItemType Directory -Force -Path (Join-Path $repository "target/mandato23/repetition-$run")).FullName
     }
     $arguments = "--mandato23 `"$capturePath`" $Width $Height $Frames"
+    $startUtc = [DateTime]::UtcNow
     $process = Start-Process -FilePath $executablePath -ArgumentList $arguments -WorkingDirectory $repository -WindowStyle Hidden -PassThru
     $peakWorkingSet = 0L
     $gpuPeak = @{}
+    $systemSamples = @()
     $nextGpuSample = [DateTime]::UtcNow
-    $gpuCounters = '\GPU Process Memory(*)\Dedicated Usage', '\GPU Process Memory(*)\Shared Usage'
+    $gpuCounters = '\GPU Process Memory(*)\Dedicated Usage', '\GPU Process Memory(*)\Shared Usage',
+        '\Processor Information(_Total)\Processor Frequency', '\Processor(_Total)\% Processor Time',
+        '\GPU Engine(*)\Utilization Percentage'
     while (-not $process.HasExited) {
         $process.Refresh()
         if (-not $process.HasExited) {
@@ -32,6 +38,15 @@ for ($run = 1; $run -le $Repetitions; $run++) {
                 $nextGpuSample = [DateTime]::UtcNow.AddSeconds(1)
                 $samples = Get-Counter -Counter $gpuCounters -ErrorAction SilentlyContinue
                 $instances = $samples.CounterSamples | Where-Object { $_.InstanceName -like "pid_$($process.Id)_*" }
+                $frequency = $samples.CounterSamples | Where-Object Path -like '*\processor frequency' | Select-Object -First 1
+                $cpuLoad = $samples.CounterSamples | Where-Object Path -like '*\% processor time' | Select-Object -First 1
+                $engines = @($instances | Where-Object Path -like '*\utilization percentage')
+                $systemSamples += [ordered]@{
+                    elapsed_ms = ([DateTime]::UtcNow - $startUtc).TotalMilliseconds
+                    cpu_frequency_mhz = $frequency.CookedValue
+                    system_cpu_percent = $cpuLoad.CookedValue
+                    process_busiest_gpu_engine_percent = ($engines | Measure-Object -Property CookedValue -Maximum).Maximum
+                }
                 foreach ($kind in @('dedicated', 'shared')) {
                     $matching = @($instances | Where-Object { $_.Path -like "*\$kind usage" })
                     if ($matching.Count -gt 0) {
@@ -53,6 +68,16 @@ for ($run = 1; $run -le $Repetitions; $run++) {
     }
     $reports += [ordered]@{
         repetition = $run
+        started_utc = $startUtc.ToString('o')
+        process_lifetime_ms = ($process.ExitTime - $process.StartTime).TotalMilliseconds
+        executable_sha256 = $binaryHash
+        windows_power_scheme = $powerScheme
+        system_samples = $systemSamples
+        device_name = $report.gpu.device_name
+        driver_version_raw = $report.gpu.driver_version_raw
+        present_mode = $report.present_mode
+        internal_resolution = $report.internal_resolution
+        output_resolution = $report.output_resolution
         process_peak_working_set_bytes = if ($peakWorkingSet -gt 0) { $peakWorkingSet } else { $null }
         process_gpu_dedicated_bytes_sampled_peak = $gpuPeak['dedicated']
         process_gpu_shared_bytes_sampled_peak = $gpuPeak['shared']

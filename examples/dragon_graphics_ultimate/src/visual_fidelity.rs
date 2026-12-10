@@ -15,6 +15,7 @@ const FRAME_TAIL_MS: f64 = 9.92;
 const CAPTURED_TAIL_FRAMES: usize = 16;
 
 pub(super) struct Run {
+    startup: std::time::Instant,
     output: PathBuf,
     pub(super) size: PhysicalSize<u32>,
     measured_frames: usize,
@@ -22,7 +23,7 @@ pub(super) struct Run {
 }
 
 impl Run {
-    pub(super) fn parse(args: &[String]) -> Result<Self> {
+    pub(super) fn parse(args: &[String], startup: std::time::Instant) -> Result<Self> {
         let [output, width, height, frames, options @ ..] = args else {
             anyhow::bail!("Usage: --mandato23 OUTPUT WIDTH HEIGHT MEASURED_FRAMES [motion]");
         };
@@ -34,6 +35,7 @@ impl Run {
         let size = PhysicalSize::new(width.parse()?, height.parse()?);
         ensure!(size.width > 0 && size.height > 0, "Invalid render extent");
         Ok(Self {
+            startup,
             output: output.into(),
             size,
             measured_frames: frames.parse()?,
@@ -57,6 +59,7 @@ impl Run {
         std::fs::create_dir_all(&self.output)?;
         let base_settings = renderer.settings.clone();
         let mut scenes = Vec::new();
+        let mut first_present_ms = None;
         let mut textured_materials = None;
         for (index, name) in [
             (0, "survival_horror_corridor"),
@@ -64,6 +67,7 @@ impl Run {
             (13, "cornell_box"),
             (3, "palermo_showcase_street"),
         ] {
+            let load_started = std::time::Instant::now();
             if index == 10 {
                 let catalog = generate_and_register_official_20_pbr_materials(
                     &app.ctx,
@@ -105,13 +109,16 @@ impl Run {
             {
                 light.cast_shadows = false;
             }
+            let scene_prepare_ms = load_started.elapsed().as_secs_f64() * 1000.0;
             for _ in 0..32 {
                 renderer.render_frame(&app.ctx, &app.camera, None, None, &[], 1.0, DT)?;
+                first_present_ms.get_or_insert_with(|| self.startup.elapsed().as_secs_f64() * 1000.0);
             }
             let file = format!("{name}.png");
             capture_raster_png(renderer, &app.ctx, &app.camera, &self.output.join(&file))?;
             scenes.push(json!({
                 "file": file,
+                "scene_prepare_ms": scene_prepare_ms,
                 "world": app.ctx.world.read().level_name,
                 "position": app.camera.position.to_array(),
                 "target": app.camera.target.to_array(),
@@ -119,6 +126,8 @@ impl Run {
             }));
         }
 
+        renderer.profile_gpu_passes = std::env::var("RDE_PROFILE_GPU_PASSES").as_deref() == Ok("1");
+        let mut raster_pass_samples = Vec::new();
         let mut frames = Vec::with_capacity(self.measured_frames);
         let mut cpu_ms = Vec::with_capacity(self.measured_frames);
         let mut gpu_ms = Vec::with_capacity(self.measured_frames);
@@ -144,6 +153,9 @@ impl Run {
                 let sample = app.ctx.profiler.end_frame();
                 if frame >= WARMUP {
                     frames.push(sample.total_frame_ms);
+                    if let Some(times) = renderer.last_raster_pass_ms {
+                        raster_pass_samples.push(times);
+                    }
                     cpu_ms.push(sample.cpu_active_ms);
                     gpu_ms.push(sample.gpu_frame_ms);
                     max_device_local =
@@ -180,10 +192,11 @@ impl Run {
         let benchmark = if frames.is_empty() {
             None
         } else {
-            frames.sort_by(f64::total_cmp);
+            let mut ranked_frames = frames.clone();
+            ranked_frames.sort_by(f64::total_cmp);
             let average = |samples: &[f64]| samples.iter().sum::<f64>() / samples.len() as f64;
             let percentile =
-                |fraction: f64| frames[(frames.len() as f64 * fraction).ceil() as usize - 1];
+                |fraction: f64| ranked_frames[(frames.len() as f64 * fraction).ceil() as usize - 1];
             let slowest = frames.len().div_ceil(100);
             let count = frames.len() as f64;
             for value in scope_totals.values_mut() {
@@ -199,7 +212,11 @@ impl Run {
                 "frame_p50_ms": percentile(0.50),
                 "frame_p95_ms": percentile(0.95),
                 "frame_p99_ms": percentile(0.99),
-                "one_percent_low_fps": 1000.0 / average(&frames[frames.len() - slowest..]),
+                "one_percent_low_fps": 1000.0 / average(&ranked_frames[frames.len() - slowest..]),
+                "frame_times_ms": frames,
+                "raster_pass_order": ["setup_culling", "shadows", "sky", "geometry", "particles"],
+                "raster_pass_samples_ms": raster_pass_samples,
+                "frames_in_flight": renderer.active_frames_in_flight(),
                 "cpu_active_avg_ms": average(&cpu_ms),
                 "gpu_timestamp_avg_ms": average(&gpu_ms),
                 "tracked_device_local_bytes_peak": max_device_local,
@@ -230,6 +247,7 @@ impl Run {
             .transpose()?;
         let output = json!({
             "gpu": app.gpu_caps,
+            "startup_to_first_render_return_ms": first_present_ms,
             "renderer_gpu": renderer.gpu_name,
             "hardware_rt_enabled": renderer.rt_hw_enabled,
             "render_path": "Raster",

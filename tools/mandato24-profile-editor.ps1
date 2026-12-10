@@ -49,10 +49,15 @@ try {
     $pie = Invoke-EditorTool 'engine.get_profiler' @{flight_recorder='export'}
     $process.Refresh()
     foreach ($phase in @{idle=$idle;camera=$motion;pie=$pie}.GetEnumerator()) {
-        $frames = @($phase.Value.flight_recorder_frames | Sort-Object total_frame_ms)
+        $chronological = @($phase.Value.flight_recorder_frames | Sort-Object frame_index)
+        $frames = @($chronological | Sort-Object total_frame_ms)
         if ($frames.Count -lt 10) { throw "Too few editor frames in $($phase.Key)." }
         $result = @{
             level = $health.level; sample_count = $frames.Count;
+            frame_times_ms = @($chronological.total_frame_ms);
+            gpu_times_ms = @($chronological.gpu_frame_ms);
+            mean_draw_calls = ($frames.draw_calls | Measure-Object -Average).Average;
+            mean_triangles = ($frames.triangles | Measure-Object -Average).Average;
             mean_frame_ms = ($frames.total_frame_ms | Measure-Object -Average).Average;
             p99_ms = $frames[[Math]::Ceiling($frames.Count * .99) - 1].total_frame_ms;
             mean_cpu_active_ms = ($frames.cpu_active_ms | Measure-Object -Average).Average;
@@ -64,6 +69,15 @@ try {
                 @{name=$_.Name;average_ms=($_.Group.duration_ms | Measure-Object -Sum).Sum / $frames.Count}
             });
             slowest_frames = @($frames | Select-Object -Last 12)
+        }
+        $profiled = @($frames | Where-Object { $_.raster_pass_ms.Count -eq 5 })
+        if ($profiled.Count -gt 0) {
+            $names = 'setup_culling','shadows','sky','geometry','particles'
+            $result.raster_pass_sample_count = $profiled.Count
+            $result.raster_pass_avg_ms = @{}
+            for ($i = 0; $i -lt $names.Count; $i++) {
+                $result.raster_pass_avg_ms[$names[$i]] = ($profiled | ForEach-Object { $_.raster_pass_ms[$i] } | Measure-Object -Average).Average
+            }
         }
         [System.IO.File]::WriteAllText((Join-Path $out "$($phase.Key).json"), (ConvertTo-Json -InputObject $result -Depth 15))
     }
