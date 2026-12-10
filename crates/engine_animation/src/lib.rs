@@ -391,83 +391,68 @@ pub fn apply_cpu_skinning_sequential(
     skin_matrices: &[Mat4],
     out_vertices: &mut Vec<engine_core::mesh::Vertex>,
 ) {
+    out_vertices.clear();
     if base_mesh.skin_weights.len() != base_mesh.vertices.len() || skin_matrices.is_empty() {
-        out_vertices.clear();
         out_vertices.extend_from_slice(&base_mesh.vertices);
-        return;
-    }
-    out_vertices.resize(base_mesh.vertices.len(), engine_core::mesh::Vertex {
-        position: [0.0; 3],
-        normal: [0.0, 1.0, 0.0],
-        uv: [0.0; 2],
-        color: [1.0; 4],
-    });
-    for ((out_v, v), sw) in out_vertices
-        .iter_mut()
-        .zip(base_mesh.vertices.iter())
-        .zip(base_mesh.skin_weights.iter())
-    {
-        let mut mat = Mat4::ZERO;
-        for k in 0..4 {
-            let w = sw.weights[k];
-            if w > 0.0 {
-                let j = sw.joints[k] as usize;
-                if j < skin_matrices.len() {
-                    mat += skin_matrices[j] * w;
-                }
-            }
-        }
-        let pos = mat.transform_point3(Vec3::from_array(v.position));
-        let norm = mat.transform_vector3(Vec3::from_array(v.normal)).normalize_or_zero();
-        *out_v = engine_core::mesh::Vertex {
-            position: pos.to_array(),
-            normal: norm.to_array(),
-            uv: v.uv,
-            color: v.color,
-        };
+    } else {
+        out_vertices.extend(
+            base_mesh.vertices.iter().zip(&base_mesh.skin_weights)
+                .map(|(vertex, weight)| skin_vertex(vertex, weight, skin_matrices)),
+        );
     }
 }
 
-/// Adaptive CPU linear-blend skinning: uses tight sequential loop on small meshes (< 1,024 verts, avoiding
-/// rayon thread-pool wake overhead!) and multi-core `rayon` data-parallelism on high-poly hero sub-meshes.
+fn skin_vertex(
+    vertex: &engine_core::mesh::Vertex,
+    weight: &engine_core::mesh::SkinWeight,
+    matrices: &[Mat4],
+) -> engine_core::mesh::Vertex {
+    let mut mat = Mat4::ZERO;
+    for (&joint, &w) in weight.joints.iter().zip(&weight.weights) {
+        if w > 0.0 {
+            if let Some(bone) = matrices.get(joint as usize) {
+                mat += *bone * w;
+            }
+        }
+    }
+    engine_core::mesh::Vertex {
+        position: mat.transform_point3(Vec3::from_array(vertex.position)).to_array(),
+        normal: mat.transform_vector3(Vec3::from_array(vertex.normal)).normalize_or_zero().to_array(),
+        ..*vertex
+    }
+}
+
+/// Write one complete pose directly into the caller's existing vertex buffer.
+pub fn skin_vertices_into(base: &MeshData, matrices: &[Mat4], output: &mut [engine_core::mesh::Vertex]) {
+    use rayon::prelude::*;
+    assert_eq!(output.len(), base.vertices.len());
+    if base.skin_weights.len() != base.vertices.len() || matrices.is_empty() {
+        output.copy_from_slice(&base.vertices);
+    } else if output.len() < 1_024 {
+        for ((out, vertex), weight) in output.iter_mut().zip(&base.vertices).zip(&base.skin_weights) {
+            *out = skin_vertex(vertex, weight, matrices);
+        }
+    } else {
+        output.par_iter_mut().zip(&base.vertices).zip(&base.skin_weights)
+            .for_each(|((out, vertex), weight)| *out = skin_vertex(vertex, weight, matrices));
+    }
+}
+
 pub fn apply_cpu_skinning_vertices(
     base_mesh: &MeshData,
     skin_matrices: &[Mat4],
 ) -> Vec<engine_core::mesh::Vertex> {
     use rayon::prelude::*;
-    if base_mesh.skin_weights.len() != base_mesh.vertices.len() || skin_matrices.is_empty() {
-        return base_mesh.vertices.clone();
-    }
-    if base_mesh.vertices.len() < 1_024 {
+    if base_mesh.vertices.len() < 1_024
+        || skin_matrices.is_empty()
+        || base_mesh.skin_weights.len() != base_mesh.vertices.len()
+    {
         let mut out = Vec::with_capacity(base_mesh.vertices.len());
         apply_cpu_skinning_sequential(base_mesh, skin_matrices, &mut out);
         return out;
     }
-    base_mesh
-        .vertices
-        .par_iter()
-        .zip(base_mesh.skin_weights.par_iter())
-        .map(|(v, sw)| {
-            let mut mat = Mat4::ZERO;
-            for k in 0..4 {
-                let w = sw.weights[k];
-                if w > 0.0 {
-                    let j = sw.joints[k] as usize;
-                    if j < skin_matrices.len() {
-                        mat += skin_matrices[j] * w;
-                    }
-                }
-            }
-            let pos = mat.transform_point3(Vec3::from_array(v.position));
-            let norm = mat.transform_vector3(Vec3::from_array(v.normal)).normalize_or_zero();
-            engine_core::mesh::Vertex {
-                position: pos.to_array(),
-                normal: norm.to_array(),
-                uv: v.uv,
-                color: v.color,
-            }
-        })
-        .collect()
+    base_mesh.vertices.par_iter().zip(&base_mesh.skin_weights)
+        .map(|(vertex, weight)| skin_vertex(vertex, weight, skin_matrices)).collect()
 }
 
 /// Apply CPU linear-blend skinning to a `MeshData` given computed bone skin matrices.
@@ -716,6 +701,35 @@ pub fn create_demo_mannequin_rig() -> (MeshData, Skeleton, HashMap<String, Anima
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skinning_into_reused_output_preserves_attributes_and_bind_pose_fallbacks() {
+        use engine_core::mesh::{SkinWeight, Vertex};
+
+        let vertex = Vertex {
+            position: [1.0, 0.0, 0.0], normal: [0.0, 1.0, 0.0],
+            uv: [0.25, 0.75], color: [0.2, 0.4, 0.7, 1.0],
+        };
+        let matrices = [Mat4::from_translation(Vec3::Y), Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2)];
+        for count in [1_023, 1_024] {
+            let mut mesh = MeshData::new("pose", vec![vertex; count], Vec::new());
+            mesh.skin_weights = vec![SkinWeight { joints: [0, 1, 0, 0], weights: [0.5, 0.5, 0.0, 0.0] }; count];
+            let mut out = mesh.vertices.clone();
+            skin_vertices_into(&mesh, &matrices, &mut out);
+            for v in &out {
+                assert!(Vec3::from_array(v.position).abs_diff_eq(Vec3::new(0.5, 1.0, 0.0), 1e-5));
+                assert!(Vec3::from_array(v.normal).abs_diff_eq(Vec3::new(-1.0, 1.0, 0.0).normalize(), 1e-5));
+                assert_eq!(v.uv, vertex.uv);
+                assert_eq!(v.color, vertex.color);
+            }
+            skin_vertices_into(&mesh, &[], &mut out);
+            assert!(out.iter().all(|v| v.position == vertex.position));
+            mesh.skin_weights.pop();
+            out[0].normal = [0.0; 3];
+            skin_vertices_into(&mesh, &matrices, &mut out);
+            assert!(out.iter().all(|v| v.normal == vertex.normal));
+        }
+    }
 
     #[test]
     fn upper_body_mask_includes_descendants_beyond_first_five_bones() {

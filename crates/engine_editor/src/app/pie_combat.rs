@@ -589,8 +589,9 @@ impl EditorApp {
         let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
         if let Some(r) = self.renderer.as_mut() {
             for (mesh_key, base_mesh, _) in &self.player_rig_parts {
-                let verts = engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
-                r.update_mesh_vertices_in_place(mesh_key, &verts);
+                if let Some(output) = r.pending_skin_vertices(mesh_key, base_mesh.vertices.len()) {
+                    engine_animation::skin_vertices_into(base_mesh, &skin_mats, output);
+                }
             }
         }
 

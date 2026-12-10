@@ -1304,13 +1304,16 @@ impl EditorApp {
         let mut w = self.ctx.world.write();
         #[allow(unused_variables)]
         let level_name_snap = w.level_name.clone();
-        let mut all_scene_cameras: Vec<(EntityId, String)> = w
-            .entities
-            .values()
-            .filter(|e| e.class_name == "CameraActor" || e.camera.is_some())
-            .map(|e| (e.id, e.name.clone()))
-            .collect();
-        all_scene_cameras.sort_by(|a, b| a.1.cmp(&b.1));
+        let all_scene_cameras = if w.get(sel_id).is_some_and(|e| e.trigger.is_some()) {
+            let mut cameras: Vec<_> = w.entities.values()
+                .filter(|e| e.class_name == "CameraActor" || e.camera.is_some())
+                .map(|e| (e.id, e.name.clone()))
+                .collect();
+            cameras.sort_by(|a, b| a.1.cmp(&b.1));
+            cameras
+        } else {
+            Vec::new()
+        };
         #[allow(unused_mut)]
         let mut deferred_spawn_ent: Option<engine_core::world::Entity> = None;
         let mut request_snap_floor = false;
@@ -1583,46 +1586,33 @@ impl EditorApp {
 
                                     ui.add_space(3.0);
                                     let cur_mesh = ent.mesh.clone().unwrap_or_else(|| "(Nessuna Mesh)".into());
-                                    let mut mesh_opts: Vec<String> = vec![
-                                        "cube".into(),
-                                        "sphere".into(),
-                                        "plane".into(),
-                                    ];
-                                    for k in self.ctx.list_mesh_names() {
-                                        if !mesh_opts.contains(&k) {
-                                            mesh_opts.push(k.clone());
-                                        }
-                                    }
                                     ui.horizontal(|ui| {
                                         ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Modello 3D:").small()));
                                         egui::ComboBox::from_id_salt("details_mesh_picker")
                                             .width((ui.available_width() - 6.0).max(110.0))
                                             .selected_text(&cur_mesh)
                                             .show_ui(ui, |ui| {
-                                                for m in &mesh_opts {
-                                                    if ui.selectable_label(cur_mesh == *m, m).clicked() {
-                                                        ent.mesh = Some(m.clone());
+                                                let names = self.ctx.list_mesh_names();
+                                                let primitives = ["cube", "sphere", "plane"];
+                                                for m in primitives.iter().copied().chain(names.iter().map(String::as_str)
+                                                    .filter(|name| !primitives.contains(name))) {
+                                                    if ui.selectable_label(cur_mesh == m, m).clicked() {
+                                                        ent.mesh = Some(m.to_owned());
                                                     }
                                                 }
                                             });
                                     });
 
                                     let current_mat = ent.material.clone().unwrap_or_else(|| "default".into());
-                                    let mut mat_names: Vec<String> = self
-                                        .ctx
-                                        .materials
-                                        .read()
-                                        .list()
-                                        .into_iter()
-                                        .map(|m| m.name.clone())
-                                        .collect();
-                                    mat_names.sort();
                                     ui.horizontal(|ui| {
                                         ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Materiale:").small()));
                                         egui::ComboBox::from_id_salt("details_surface_mat_picker")
                                             .width((ui.available_width() - 6.0).max(110.0))
                                             .selected_text(&current_mat)
                                             .show_ui(ui, |ui| {
+                                                let mut mat_names: Vec<_> = self.ctx.materials.read().list()
+                                                    .into_iter().map(|m| m.name.clone()).collect();
+                                                mat_names.sort();
                                                 for mn in &mat_names {
                                                     if ui.selectable_label(current_mat == *mn, mn).clicked() {
                                                         ent.material = Some(mn.clone());

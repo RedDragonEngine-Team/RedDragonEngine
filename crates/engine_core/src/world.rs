@@ -1352,6 +1352,12 @@ impl World {
         out
     }
 
+    /// Direct children in the hierarchy, including inactive entities.
+    pub fn child_ids(&self, parent: EntityId) -> Vec<EntityId> {
+        self.ensure_accel_synced();
+        self.accel.read().children_of.get(&parent).cloned().unwrap_or_default()
+    }
+
     /// Evaluates hierarchical world matrix with subtree-dirty memoization:
     /// unchanged static/hierarchical entities return their cached `Mat4` in O(1)!
     pub fn world_matrix(&self, id: EntityId) -> Mat4 {
@@ -1502,6 +1508,7 @@ mod serialization_tests {
         let child_id = world.spawn(child);
 
         assert_eq!(world.find_by_name("Child").unwrap().id, child_id);
+        assert_eq!(world.child_ids(parent_id), vec![child_id]);
         assert_eq!(world.find_by_tag("GroupA").len(), 2);
         assert_eq!(world.find_by_tag("Leaf").len(), 1);
 
@@ -1513,6 +1520,8 @@ mod serialization_tests {
         world.get_mut(parent_id).unwrap().transform.position.x = 25.0;
         let m1 = world.world_matrix(child_id);
         assert!((m1.w_axis.x - 25.0).abs() < 1e-4);
+        world.get_mut(child_id).unwrap().parent = None;
+        assert!(world.child_ids(parent_id).is_empty());
     }
 
     #[test]
