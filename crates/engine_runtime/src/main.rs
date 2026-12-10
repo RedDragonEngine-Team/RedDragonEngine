@@ -205,6 +205,8 @@ pub(crate) struct RuntimeZombie {
 
 #[derive(serde::Deserialize)]
 struct CaptureView {
+    /// Optional player teleport for verifying streamed districts independently of the camera.
+    player_position: Option<Vec3>,
     position: Vec3,
     target: Vec3,
     fov: f32,
@@ -216,7 +218,27 @@ struct RuntimeCapture {
     frames: u8,
 }
 
+struct RuntimeCity {
+    manager: engine_world::urban_tile_importer::CityStreamingManager,
+    worker: engine_world::urban_stream_worker::UrbanStreamWorker,
+}
+
+impl RuntimeCity {
+    fn open(base: &Path) -> anyhow::Result<Option<Self>> {
+        let path = base.join("game.urban.json");
+        if !path.is_file() { return Ok(None); }
+        let config: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+        let mut manager = engine_world::urban_tile_importer::CityStreamingManager::from_config(&config, base)
+            .filter(|manager| manager.enabled).ok_or_else(|| anyhow::anyhow!("No tiles in packaged urban index"))?;
+        // The serialized meshes and their colliders cover the editor's initial district.
+        manager.last_stream_local_xz = [0.0, 0.0];
+        let worker = manager.start_worker()?;
+        Ok(Some(Self { manager, worker }))
+    }
+}
+
 pub(crate) struct StandaloneGame {
+    city: Option<RuntimeCity>,
     capture: Option<RuntimeCapture>,
     pub(crate) window: Option<Arc<Window>>,
     pub(crate) renderer: Option<VulkanRenderer>,
@@ -275,6 +297,36 @@ pub(crate) struct StandaloneGame {
 }
 
 impl StandaloneGame {
+    fn tick_city(&mut self, viewer: [f32; 2], dt: f32) -> bool {
+        let Some(city) = self.city.as_mut() else { return true; };
+        let distance = 220.0_f32.min((city.manager.stream_radius_m * 0.5).max(1.0));
+        match city.worker.tick(&mut city.manager, viewer, dt, distance) {
+            Ok(Some(district)) => {
+                let buildings = district.building_count;
+                let names = engine_world::urban_scene::install_district(&self.ctx, district);
+                if let Some(renderer) = self.renderer.as_mut() {
+                    for name in &names { renderer.invalidate_mesh(name); }
+                }
+                for entity in self.ctx.world.read().entities.values() {
+                    if entity.mesh.as_ref().is_some_and(|mesh| names.contains(mesh)) {
+                        self.physics.remove_body(entity.id);
+                    }
+                }
+                let report = sync_runtime_scene_colliders(&self.ctx, &mut self.physics, "district replacement");
+                self.ctx.logger.info("CityStreaming", format!(
+                    "Installed {} tiles at {:?}: {} buildings, {} mesh groups, {} active colliders",
+                    city.manager.active_tiles_loaded, city.manager.last_stream_local_xz,
+                    buildings, names.len(), report.colliders_active,
+                ));
+            }
+            Err(error) => self.ctx.logger.warn("CityStreaming", format!("District refresh: {error}")),
+            Ok(None) => {}
+        }
+        let [cx, cz] = city.manager.last_stream_local_xz;
+        let coverage = city.manager.stream_radius_m + 40.0;
+        (viewer[0] - cx).abs() <= coverage && (viewer[1] - cz).abs() <= coverage
+    }
+
     fn process_impact_vfx_events(&mut self) {
         let (spawns, cam_cues) = self
             .game_session
@@ -388,7 +440,9 @@ impl StandaloneGame {
         let source = if cooked_meshes.is_some() { "cooked" } else { "legacy JSON" };
         let custom_meshes = cooked_meshes.or_else(|| {
             let bytes = std::fs::read(base_dir.join("game.meshes.json")).ok()?;
-            serde_json::from_slice::<BTreeMap<String, MeshData>>(&bytes).ok()
+            serde_json::from_slice::<BTreeMap<String, MeshData>>(&bytes)
+                .map_err(|error| ctx.logger.warn("Runtime", format!("Legacy meshes unavailable: {error}")))
+                .ok()
         });
         if let Some(custom_meshes) = custom_meshes {
             let count = custom_meshes.len();
@@ -719,7 +773,15 @@ impl StandaloneGame {
             &base_dir.join("Content"),
             &ctx.logger,
         );
+        let city = RuntimeCity::open(&base_dir).unwrap_or_else(|error| {
+            ctx.logger.warn("CityStreaming", format!("Could not open packaged city: {error}"));
+            None
+        });
+        if let Some(city) = &city {
+            ctx.logger.info("CityStreaming", format!("Indexed {} packaged city tiles", city.manager.indexed_tiles.len()));
+        }
         let game = Self {
+            city,
             window: None,
             renderer: None,
             egui_ctx: egui::Context::default(),
@@ -1149,10 +1211,16 @@ impl ApplicationHandler for StandaloneGame {
                     )
                 };
                 let remy_id = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
+                let viewer = if remy_id.is_some() || self.config.engine_settings.camera_mode == GameplayCameraMode::FirstPerson {
+                    self.player_ctrl.position
+                } else {
+                    self.camera.position
+                };
+                let city_has_collision = self.tick_city([viewer.x, viewer.z], dt);
                 let mut player_pose = None;
                 let is_first_person =
                     self.config.engine_settings.camera_mode == GameplayCameraMode::FirstPerson;
-                if remy_id.is_some() || is_first_person {
+                if city_has_collision && (remy_id.is_some() || is_first_person) {
                     // Live-sync BP_ThirdPersonCharacter or BP_FirstPersonCharacter exposed variables into PlayerController
                     let bp_opt = self
                         .blueprints
@@ -1911,12 +1979,12 @@ impl ApplicationHandler for StandaloneGame {
                         let _ = r.update_egui_textures(&td);
                     }
                     if let Some(capture) = self.capture.as_mut() {
-                        if capture.frames == 8 {
+                        if city_has_collision && capture.frames == 8 {
                             r.request_screenshot_png(&self.ctx, &capture.file).expect("Queue standalone screenshot");
                         }
                         r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt)
                             .expect("Render standalone capture frame");
-                        capture.frames += 1;
+                        if city_has_collision { capture.frames += 1; }
                         if capture.frames == 12 {
                             event_loop.exit();
                         }
@@ -2118,7 +2186,8 @@ fn main() -> anyhow::Result<()> {
         let view_path = args.next().ok_or_else(|| anyhow::anyhow!("Usage: --capture VIEW.json OUTPUT.png [SCENE.json]"))?;
         let output = PathBuf::from(args.next().ok_or_else(|| anyhow::anyhow!("Missing capture output path"))?);
         let view: CaptureView = serde_json::from_slice(&std::fs::read(view_path)?)?;
-        anyhow::ensure!(view.position.is_finite() && view.target.is_finite()
+        anyhow::ensure!(view.player_position.is_none_or(|position| position.is_finite())
+            && view.position.is_finite() && view.target.is_finite()
             && view.position.distance_squared(view.target) > 1e-8 && (1.0..179.0).contains(&view.fov), "Invalid capture camera");
         let pending = output.with_extension(format!("{}.pending.png", std::process::id()));
         capture = Some((RuntimeCapture { view, file: pending, frames: 0 }, output));
@@ -2147,6 +2216,7 @@ fn main() -> anyhow::Result<()> {
         app.config.lock_cursor = false;
         app.config.fullscreen = false;
         app.config.enable_splash_screen = false;
+        if let Some(position) = capture.view.player_position { app.player_ctrl.position = position; }
         app.capture = Some(capture);
         output
     });

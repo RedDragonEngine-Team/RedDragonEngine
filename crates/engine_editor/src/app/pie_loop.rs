@@ -422,34 +422,13 @@ impl EditorApp {
                 Ok(None)
             };
             match prepared {
-                Ok(Some(district)) => {
+                Ok(Some(mut district)) => {
                     self.invalidate_collision_cache();
                     let center = self.city_streamer.last_stream_local_xz;
-                    let mut invalid_names = vec![
-                        district.terrain_mesh.name.clone(),
-                        district.roofs_mesh.name.clone(),
-                        district.roads_mesh.name.clone(),
-                        district.props_mesh.name.clone(),
-                        district.fences_mesh.name.clone(),
-                        district.arch_components_mesh.name.clone(),
-                    ];
-                    invalid_names.extend(district.surface_meshes.iter().map(|mesh| mesh.name.clone()));
-                    super::project_io::register_streamed_surfaces(&self.ctx, district.surface_meshes);
-                    let props_mesh = district.props_mesh;
-                    let fences_mesh = district.fences_mesh;
-                    {
-                        let mut reg = self.ctx.asset_registry.write();
-                        reg.register_mesh(district.terrain_mesh.name.clone(), district.terrain_mesh, false);
-                        reg.register_mesh(district.roofs_mesh.name.clone(), district.roofs_mesh, false);
-                        reg.register_mesh(district.roads_mesh.name.clone(), district.roads_mesh, false);
-                        reg.register_mesh(district.arch_components_mesh.name.clone(), district.arch_components_mesh, false);
-                        for (_, bm) in district.buildings_by_mat {
-                            invalid_names.push(bm.name.clone());
-                            reg.register_mesh(bm.name.clone(), bm, false);
-                        }
-                    }
-                    super::project_io::register_urban_detail_mesh(&self.ctx, props_mesh, "Urban_Tile_Props");
-                    super::project_io::register_urban_detail_mesh(&self.ctx, fences_mesh, "Urban_Tile_Fences");
+                    let building_count = district.building_count;
+                    self.action_rpg.minimap_roads = std::mem::take(&mut district.road_segments_2d);
+                    self.action_rpg.minimap_buildings = std::mem::take(&mut district.building_footprints_2d);
+                    let invalid_names = engine_world::urban_scene::install_district(&self.ctx, district);
                     // Mandato 11C §13: Pre-warm WorldAccel indexes during streaming so queries never spike!
                     self.ctx.world.read().prepare_indexes();
                     if let Some(r) = self.renderer.as_mut() {
@@ -457,8 +436,6 @@ impl EditorApp {
                             r.invalidate_mesh(n);
                         }
                     }
-                    self.action_rpg.minimap_roads = district.road_segments_2d;
-                    self.action_rpg.minimap_buildings = district.building_footprints_2d;
                     self.action_rpg.cartography.sync_streamed_3d_district(
                         &self.action_rpg.minimap_buildings,
                         &self.action_rpg.minimap_roads,
@@ -485,7 +462,7 @@ impl EditorApp {
                         "CityStreaming",
                         format!(
                             "Streamed {} city tiles ({} buildings) at ({:.0}, {:.0})",
-                            self.city_streamer.active_tiles_loaded, district.building_count, center[0], center[1]
+                            self.city_streamer.active_tiles_loaded, building_count, center[0], center[1]
                         ),
                     );
                 }
