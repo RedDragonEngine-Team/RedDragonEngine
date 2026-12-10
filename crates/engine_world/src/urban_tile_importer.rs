@@ -262,7 +262,12 @@ fn build_urban_district(
                 .or_insert(0) += 1;
 
             let bucket = (bi + building_count) % 3;
-            let (vbuf, ibuf) = if let Some(meshes) = &mut facades {
+            // Surveyed apartment block on the north side of Piazza Noce.
+            let olive = (b["id"].as_str() == Some("w279177254"))
+                .then(|| commercial.as_mut().and_then(|s| s.finish("piazza_olive_facade"))).flatten();
+            let (vbuf, ibuf) = if let Some(mesh) = olive {
+                (&mut mesh.vertices, &mut mesh.indices)
+            } else if let Some(meshes) = &mut facades {
                 let mesh = &mut meshes[crate::urban_surfaces::facade_variant(stable_seed, h, footprint_area)];
                 (&mut mesh.vertices, &mut mesh.indices)
             } else {
@@ -605,6 +610,10 @@ fn build_urban_district(
                     .find_map(|key| prop[*key].as_str())
                     .unwrap_or("generic")
                     .to_ascii_lowercase();
+                if kind == "tree" && crate::noce_square::landmark_tree(lx,lz)
+                    && surface_materials.is_some_and(|m| m.finishes.contains_key("piazza_island")) {
+                    continue;
+                }
                 if kind == "sign" || kind == "cartello" {
                     let id = prop["oid"].as_i64();
                     if id.is_some_and(|id| textured_sign_ids.contains(&id)) { continue; }
@@ -667,6 +676,15 @@ fn build_urban_district(
     }
     let mut props_mesh = MeshData::new("urban_lidar_props", props_v, props_i);
     props_mesh.material_name = "mat_urban_city_vertex".into();
+    if let Some(square) = commercial.as_mut().filter(|_| surface_materials.is_some_and(|m| m.finishes.contains_key("piazza_island"))) {
+        if viewer_local_xz[0].hypot(viewer_local_xz[1]) <= radius_m + 35.0 {
+            for tile in parsed_tiles {
+                crate::noce_square::survey(&tile["streets"],center_xz,square,&mut props_mesh);
+            }
+            crate::noce_square::landmarks(square,&mut props_mesh);
+            props_mesh.recalculate_bounds();
+        }
+    }
     let mut fences_mesh = MeshData::new("urban_lidar_fences", fences_v, fences_i);
     fences_mesh.material_name = "mat_urban_city_vertex".into();
 
@@ -734,7 +752,7 @@ fn build_urban_district(
                 surfaces.push(mesh);
             }
             if let Some(commercial) = commercial { surfaces.extend(commercial.into_meshes()); }
-            if let Some(mut signs) = traffic_mesh.filter(|mesh| !mesh.indices.is_empty()) {
+            if let Some(mut signs) = traffic_mesh {
                 signs.recalculate_bounds();
                 surfaces.push(signs);
             }
@@ -1464,6 +1482,20 @@ struct CachedUrbanTile {
 }
 
 impl CityStreamingManager {
+    pub fn from_config(config: &Value, project: &std::path::Path) -> Option<Self> {
+        let directory = config["tiles_dir"].as_str()?;
+        let center = &config["center_xz"];
+        let mut manager = Self::index_directory(
+            project.join(directory),
+            [center[0].as_f64().unwrap_or(0.0) as f32, center[1].as_f64().unwrap_or(0.0) as f32],
+            config["tile_size_m"].as_f64().unwrap_or(500.0) as f32,
+            config["radius_m"].as_f64().unwrap_or(150.0) as f32,
+            config["max_buildings"].as_u64().unwrap_or(220) as usize,
+        );
+        manager.surface_materials = crate::urban_surfaces::UrbanSurfaceMaterials::from_config(config, project);
+        Some(manager)
+    }
+
     /// Indexes all `<tx>_<tz>.json` tile files inside `tiles_dir` in milliseconds.
     pub fn index_directory(
         tiles_dir: std::path::PathBuf,

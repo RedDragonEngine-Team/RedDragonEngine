@@ -572,14 +572,14 @@ pub(crate) fn emit_facade_details_with_panes(
                         1 => [0.15, 0.36, 0.26, 1.0],
                         _ => [0.24, 0.22, 0.44, 1.0],
                     };
-                    push_box(
-                        detail_verts,
-                        detail_idx,
-                        start + tu * u + Vec3::Y * (y0 + 3.22) + on * 0.48,
-                        Vec3::new(1.22, 0.06, 0.48),
-                        rot * Quat::from_rotation_x(0.32),
-                        awn_col,
-                    );
+                    let center = start + tu * u + Vec3::Y * (y0 + 3.22) + on * 0.48;
+                    let half = Vec3::new(1.22, 0.06, 0.48);
+                    let rotation = rot * Quat::from_rotation_x(0.32);
+                    let striped = center.x.hypot(center.z) < 55.0 && bh % 3 != 0
+                        && commercial.as_deref_mut().is_some_and(|s| s.finish_box("piazza_awning",center,half,rotation));
+                    if !striped {
+                        push_box(detail_verts, detail_idx, center, half, rotation, awn_col);
+                    }
                     report.shopfronts_generated += 1;
                 } else if obstruction < 0.1 && bi == bays / 2 {
                     // Tall wooden residential portal (`Portone`)
@@ -632,7 +632,12 @@ pub(crate) fn emit_facade_details_with_panes(
                         }
                         1 => {
                             // Half-lowered roller shutter (`Tapparella`)
-                            push_box(detail_verts, detail_idx, wp + Vec3::Y * 0.34 + on * 0.055, Vec3::new(0.46, 0.34, 0.03), rot, [0.42, 0.40, 0.38, 1.0]);
+                            let center = wp + Vec3::Y * 0.34 + on * 0.055;
+                            let half = Vec3::new(0.46, 0.34, 0.03);
+                            if !(wp.x.hypot(wp.z) < 60.0 && commercial.as_deref_mut()
+                                .is_some_and(|s| s.finish_box("piazza_roller",center,half,rot))) {
+                                push_box(detail_verts,detail_idx,center,half,rot,[0.42, 0.40, 0.38, 1.0]);
+                            }
                         }
                         _ => {
                             // Open louvered shutters flanking the window

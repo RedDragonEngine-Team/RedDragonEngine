@@ -43,7 +43,27 @@ def update_scene(data, namespace):
     decoder = json.JSONDecoder()
     changes = []
     counts = {}
+    # Only migrate authored decorative vehicles from their original island locations.
+    # The playable automobile and any subsequently moved props keep their transforms.
+    parking = {
+        "Auto_Palermo_Rossa_1": ([-12.0, 0.0, 3.0], [-19.8, 0.08, 3.0]),
+        "Auto_Palermo_Blu_2": ([13.5, 0.0, -2.5], [21.0, 0.08, -2.5]),
+        "Auto_Palermo_Bianca_4": ([14.5, 0.0, 14.0], [17.6, 0.08, 14.0]),
+        "Vespa_PiazzaNoce_1": ([-7.2, 0.0, 4.2], [-18.8, 0.08, 11.6]),
+        "Vespa_PiazzaNoce_2": ([9.2, 0.0, 6.2], [18.0, 0.08, 8.0]),
+    }
     for entity_id, entity in scene["entities"].items():
+        slot = parking.get(entity["name"])
+        if slot and entity["transform"]["position"] == slot[0]:
+            match = re.search(r'"' + re.escape(entity_id) + r'"\s*:\s*(?=\{)', text)
+            obj, end = decoder.raw_decode(text, match.end())
+            transform = re.search(r'"transform"\s*:\s*(?=\{)', text[match.end():end])
+            index = match.end() + transform.end()
+            old = re.search(r'("position"\s*:\s*)(\[[^]]+\])', text[index:end])
+            if obj != entity or json.loads(old[2]) != slot[0]:
+                raise ValueError(f"Unexpected transform for {entity_id}")
+            changes.append((index + old.start(2), index + old.end(2), json.dumps(slot[1])))
+            entity["transform"]["position"] = slot[1]
         surface = SURFACES.get(entity.get("mesh"))
         if entity["name"].startswith("Lampione_PiazzaNoce_") and entity.get("mesh") == "cube":
             surface = "metal_iron"
@@ -109,6 +129,9 @@ def install(project, dry_run):
         "road_setts": "road_basalt", "road_repair": "road_patched", "road_edge_lines": "road_lane",
         "crossing_paint": "road_crossing", "crossing_tactile": "sidewalk_tactile", "gutter_drain": "sidewalk_drain",
         "rendered_pilaster": "plaster", "roof_clay": "clay_coppi", "roof_zinc": "metal_zinc", "wood_shutter": "timber_persiana",
+        "piazza_island": "piazza_square", "piazza_road": "asphalt", "piazza_setts": "road_basalt",
+        "piazza_monument": "limestone", "piazza_olive_facade": "facade_noce_olive",
+        "piazza_awning": "awning_noce_stripe", "piazza_roller": "shutter_noce_brown",
     }
     settings["surface_materials"]["finishes"] = {role: f"{namespace}_{sid}" for role, sid in finishes.items()}
     gis_config = project / "Content/Data/gis_fusion_config.json"
