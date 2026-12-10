@@ -2,6 +2,7 @@
 
 pub mod adaptive_quality;
 pub mod area_lights;
+pub mod character_shading;
 pub mod color_grading;
 pub mod ddgi;
 pub mod gi;
