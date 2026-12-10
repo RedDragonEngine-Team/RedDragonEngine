@@ -452,6 +452,10 @@ impl LiveFrameComputePasses {
         self.extent
     }
 
+    pub fn ssr_out_view(&self) -> vk::ImageView {
+        self.ssr_out.view
+    }
+
     unsafe fn ensure_descriptors(&mut self, color_view: vk::ImageView, depth_view: vk::ImageView) {
         if self.bound_color_view == color_view && self.bound_depth_view == depth_view {
             return;
@@ -607,7 +611,7 @@ impl LiveFrameComputePasses {
             };
             upload_to_buffer(&self.device, &self.ssr_ubo, bytemuck::bytes_of(&ssr_u))?;
             let old_ssr = if self.ssr_out.initialized {
-                vk::ImageLayout::GENERAL
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
             } else {
                 vk::ImageLayout::UNDEFINED
             };
@@ -616,14 +620,25 @@ impl LiveFrameComputePasses {
                 cmd,
                 old_ssr,
                 vk::ImageLayout::GENERAL,
+                vk::AccessFlags::SHADER_READ,
                 vk::AccessFlags::SHADER_WRITE,
-                vk::AccessFlags::SHADER_WRITE,
-                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
                 vk::PipelineStageFlags::COMPUTE_SHADER,
             );
             self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.ssr_pipe);
             self.device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.ssr_pipe_layout, 0, &[self.ssr_set], &[]);
             self.device.cmd_dispatch(cmd, self.extent.width.div_ceil(8), self.extent.height.div_ceil(8), 1);
+            // Transition ssr_out for live fragment sampling in raster_resolve.wgsl (Mandato 27 Phase A2)
+            self.ssr_out.transition_layout(
+                &self.device,
+                cmd,
+                vk::ImageLayout::GENERAL,
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                vk::AccessFlags::SHADER_WRITE,
+                vk::AccessFlags::SHADER_READ,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+            );
         }
 
         if run_half_res_vfx {

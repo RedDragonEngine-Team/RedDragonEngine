@@ -1810,6 +1810,9 @@ impl VulkanRenderer {
                         live_ssr_ran = s_ok;
                         live_half_res_vfx_ran = v_ok;
                         live_hybrid_compose_ran = hyb_ok;
+                        if s_ok {
+                            resolve.bind_ssr_view(lp.ssr_out_view());
+                        }
                     }
                 }
                 let current = super::raster_resolve::HistoryCamera {
@@ -1820,9 +1823,10 @@ impl VulkanRenderer {
                     asset_versions: [mesh_ver, mat_rev], world: world_id, lighting: [self.settings.effective_exposure(), environment.sun_intensity,
                         environment.gi_intensity, self.settings.fog_density],
                 };
+                let ssr_weight = if live_ssr_ran { 0.35 } else { 0.0 };
                 resolve.record(cmd, img_idx, aa, current, self.settings.temporal_sharpen,
                     !scene_unchanged, &self.scene_cache.cached_draw_items, &self.mesh_cache, slot,
-                    pose_frame, self.settings.vertex_snap_grid > 1.0, output_viewport, internal);
+                    pose_frame, self.settings.vertex_snap_grid > 1.0, output_viewport, internal, ssr_weight);
                 let overlay = vk::RenderPassBeginInfo::default()
                     .render_pass(self.ui_overlay_render_pass).framebuffer(self.framebuffers[img_idx])
                     .render_area(vk::Rect2D::default().extent(self.extent));
@@ -2094,7 +2098,33 @@ impl VulkanRenderer {
                     hybrid_compose_pass: live_hybrid_compose_ran,
                     half_res_vfx_pass: live_half_res_vfx_ran,
                 },
+                resources_written: Vec::new(),
+                resources_consumed: Vec::new(),
+                unused_produced_resources: Vec::new(),
+                ssr_output_consumed: live_ssr_ran,
             };
+            sig.resources_written.push("scene_color".into());
+            sig.resources_written.push("scene_depth".into());
+            sig.resources_consumed.push("scene_color".into());
+            sig.resources_consumed.push("scene_depth".into());
+            if live_hiz_ran {
+                sig.resources_written.push("hiz_pyramid".into());
+                sig.resources_consumed.push("hiz_pyramid".into());
+                sig.resources_written.push("hiz_visibility".into());
+                sig.unused_produced_resources.push("hiz_visibility".into());
+            }
+            if live_ssr_ran {
+                sig.resources_written.push("ssr_out".into());
+                sig.resources_consumed.push("ssr_out".into());
+            }
+            if live_hybrid_compose_ran {
+                sig.resources_written.push("hybrid_hdr_out".into());
+                sig.unused_produced_resources.push("hybrid_hdr_out".into());
+            }
+            if live_half_res_vfx_ran {
+                sig.resources_written.push("vfx_upsampled".into());
+                sig.unused_produced_resources.push("vfx_upsampled".into());
+            }
             if sig.features.shadow_pass {
                 sig.record_pass("ShadowMapPass");
             }
