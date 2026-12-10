@@ -10,6 +10,7 @@ pub mod gpu_skinning;
 pub mod graphics_profiles;
 pub mod ibl;
 pub mod image_metrics;
+pub mod lighting_library;
 pub mod lighting_presets;
 pub mod meshlets;
 pub mod nextgen_pipeline;

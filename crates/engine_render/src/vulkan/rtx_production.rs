@@ -800,8 +800,7 @@ fn trace_secondary(
     // Activated on Balanced/Quality budgets (`gi_spp >= 2`) for genuine multi-bounce color bleeding without exponential blowup.
     var second_bounce = vec3<f32>(0.0);
     if (params.budget_cfg.x >= 2u) {
-        let onb2 = build_onb(hn);
-        let b2_dir = normalize(onb2 * sample_cosine_hemisphere(rand01(seed), rand01(seed)));
+        let b2_dir = sample_cosine_hemisphere(hn, rand01(seed), rand01(seed));
         *local_rays = *local_rays + 1u;
         let hit2 = query_intersection(hpos + hn * 0.005, b2_dir, 0.004, 18.0, RAY_FLAG_NONE, cone_width + hit.t * cone_spread, cone_spread * 1.5);
         if (hit2.kind == 0u) {

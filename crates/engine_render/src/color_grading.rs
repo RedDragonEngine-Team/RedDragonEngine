@@ -322,8 +322,27 @@ pub struct AutoExposureController {
     pub max_ev: f32,
     pub compensation_ev: f32,
     pub adaptation_speed: f32,
+    /// Fast dark-to-bright adaptation rate (EV/s, §52).
+    #[serde(default = "default_speed_up")]
+    pub speed_up: f32,
+    /// Slower bright-to-dark adaptation rate (EV/s, §52).
+    #[serde(default = "default_speed_down")]
+    pub speed_down: f32,
+    /// Low/high luminance histogram percentile trimming `[0..1]`.
+    #[serde(default = "default_low_pct")]
+    pub low_percent: f32,
+    #[serde(default = "default_high_pct")]
+    pub high_percent: f32,
+    /// Lock exposure manually for deterministic benchmarks (§52).
+    #[serde(default)]
+    pub benchmark_locked: bool,
     pub current_exposure: f32,
 }
+
+fn default_speed_up() -> f32 { 3.2 }
+fn default_speed_down() -> f32 { 1.1 }
+fn default_low_pct() -> f32 { 0.10 }
+fn default_high_pct() -> f32 { 0.95 }
 
 impl Default for AutoExposureController {
     fn default() -> Self {
@@ -333,6 +352,11 @@ impl Default for AutoExposureController {
             max_ev: 3.5,
             compensation_ev: 0.0,
             adaptation_speed: 2.2,
+            speed_up: 3.2,
+            speed_down: 1.1,
+            low_percent: 0.10,
+            high_percent: 0.95,
+            benchmark_locked: false,
             current_exposure: 1.15,
         }
     }
@@ -340,7 +364,7 @@ impl Default for AutoExposureController {
 
 impl AutoExposureController {
     pub fn update(&mut self, scene_avg_luminance: f32, dt: f32) -> f32 {
-        if !self.enabled || !scene_avg_luminance.is_finite() || !dt.is_finite() || dt <= 0.0 {
+        if !self.enabled || self.benchmark_locked || !scene_avg_luminance.is_finite() || !dt.is_finite() || dt <= 0.0 {
             return self.current_exposure;
         }
         let lum = scene_avg_luminance.max(0.001);
@@ -348,9 +372,54 @@ impl AutoExposureController {
         let raw_ev = (key_value / lum).log2() + self.compensation_ev;
         let clamped_ev = raw_ev.clamp(self.min_ev, self.max_ev);
         let target_exp = clamped_ev.exp2().clamp(0.15, 8.0);
-        let alpha = 1.0 - (-self.adaptation_speed.max(0.1) * dt).exp();
+        // Asymmetric eye adaptation: faster when stepping into bright light, slower in dark rooms (§52–§53)
+        let speed = if target_exp < self.current_exposure {
+            self.speed_up.max(0.1)
+        } else {
+            self.speed_down.max(0.1)
+        };
+        let alpha = 1.0 - (-speed * dt).exp();
         self.current_exposure += (target_exp - self.current_exposure) * alpha;
         self.current_exposure
+    }
+
+    /// 64-bin logarithmic luminance histogram percentile metering (rejects dark outliers & specular spikes, §52).
+    pub fn update_from_histogram(
+        &mut self,
+        bins: &[u32; 64],
+        min_log2_lum: f32,
+        max_log2_lum: f32,
+        dt: f32,
+    ) -> f32 {
+        let total: u64 = bins.iter().map(|&c| c as u64).sum();
+        if total == 0 {
+            return self.current_exposure;
+        }
+        let lo_rank = (total as f64 * self.low_percent.clamp(0.0, 0.45) as f64) as u64;
+        let hi_rank = (total as f64 * self.high_percent.clamp(0.55, 1.0) as f64) as u64;
+        let mut seen = 0u64;
+        let mut weighted_log = 0.0f64;
+        let mut kept = 0u64;
+        let span = (max_log2_lum - min_log2_lum).max(1.0);
+        for (i, &c) in bins.iter().enumerate() {
+            let c64 = c as u64;
+            let start = seen;
+            let end = seen + c64;
+            seen = end;
+            let ov_start = start.max(lo_rank);
+            let ov_end = end.min(hi_rank);
+            if ov_end > ov_start {
+                let n = ov_end - ov_start;
+                let log_l = min_log2_lum + ((i as f32 + 0.5) / 64.0) * span;
+                weighted_log += log_l as f64 * n as f64;
+                kept += n;
+            }
+        }
+        if kept == 0 {
+            return self.current_exposure;
+        }
+        let avg_lum = ((weighted_log / kept as f64) as f32).exp2();
+        self.update(avg_lum, dt)
     }
 }
 
