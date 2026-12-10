@@ -794,9 +794,34 @@ fn trace_secondary(
     let material = sample_rt_material(tri, b, hn, cone_width + hit.t * cone_spread);
     hn = material.normal;
     let d_res = eval_direct(hpos, hn, -dir, material.albedo, material.metallic, max(material.roughness, 0.28), tri.inst_mat.z != 0u, 1u, true, seed, local_rays);
-    let sky_fill = select(vec3<f32>(0.0), material.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
-    // Firefly suppression on secondary bounces (§8): prevents extreme 1-SPP emissive/specular spikes!
-    return clamp_secondary_firefly(d_res + material.emissive + sky_fill * material.occlusion, 3.8);
+    let sky_fill = select(vec3<f32>(0.0), material.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.12 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
+
+    // Mandato 22.01 Final §27 & §31: True 2nd-Bounce Multi-Bounce GI + Emissive Surface GI!
+    // Activated on Balanced/Quality budgets (`gi_spp >= 2`) for genuine multi-bounce color bleeding without exponential blowup.
+    var second_bounce = vec3<f32>(0.0);
+    if (params.budget_cfg.x >= 2u) {
+        let onb2 = build_onb(hn);
+        let b2_dir = normalize(onb2 * sample_cosine_hemisphere(rand01(seed), rand01(seed)));
+        *local_rays = *local_rays + 1u;
+        let hit2 = query_intersection(hpos + hn * 0.005, b2_dir, 0.004, 18.0, RAY_FLAG_NONE, cone_width + hit.t * cone_spread, cone_spread * 1.5);
+        if (hit2.kind == 0u) {
+            if (enable_ibl) {
+                second_bounce = eval_physical_sky(b2_dir) * material.albedo * (1.0 / PI) * 0.65;
+            }
+        } else {
+            let tri2 = tris[hit_triangle_index(hit2)];
+            let b2 = hit2.barycentrics;
+            let w02 = 1.0 - b2.x - b2.y;
+            var hn2 = normalize(tri2.n0.xyz * w02 + tri2.n1.xyz * b2.x + tri2.n2.xyz * b2.y);
+            if (dot(hn2, b2_dir) > 0.0) { hn2 = -hn2; }
+            let hpos2 = hpos + b2_dir * hit2.t;
+            let mat2 = sample_rt_material(tri2, b2, hn2, cone_width + (hit.t + hit2.t) * cone_spread);
+            let d2 = eval_direct(hpos2, mat2.normal, -b2_dir, mat2.albedo, mat2.metallic, max(mat2.roughness, 0.35), false, 1u, false, seed, local_rays);
+            second_bounce = (d2 + mat2.emissive) * material.albedo * (1.0 / PI);
+        }
+    }
+    // Firefly suppression on secondary bounces (§38): preserves emissive/color bleeding while preventing 1-SPP spikes
+    return clamp_secondary_firefly(d_res + material.emissive + second_bounce + sky_fill * material.occlusion, 4.2);
 }
 
 @compute @workgroup_size(8, 8, 1)

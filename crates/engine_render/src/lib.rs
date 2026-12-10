@@ -3,6 +3,7 @@
 pub mod adaptive_quality;
 pub mod area_lights;
 pub mod color_grading;
+pub mod ddgi;
 pub mod gi;
 pub mod gpu_driven;
 pub mod gpu_skinning;
@@ -28,5 +29,6 @@ mod texture_coverage;
 pub use engine_assets::texture_path;
 pub mod view_mode;
 pub mod virtual_texture;
+pub mod volumetric;
 pub mod vulkan_helpers;
 pub mod vulkan_renderer;
