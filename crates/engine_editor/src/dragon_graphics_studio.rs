@@ -41,7 +41,7 @@ use engine_render::post_process::{
 };
 use engine_render::shaders::{compile_wgsl_to_spirv, ShaderStage};
 use engine_render::stylized_anime::{evaluate_anime_artistic_surface, evaluate_sdf_face_shadow};
-use engine_render::view_mode::RenderSettings;
+use engine_render::view_mode::{RenderSettings, ViewportMode};
 use engine_render::virtual_texture::{
     benchmark_massive_2k_4k_8k_virtual_texturing, resolve_udim_tile,
 };
@@ -141,6 +141,24 @@ impl StudioDebugView {
             Self::ShadowDebug => "Shadow Debug",
         }
     }
+
+    /// Mandato 33 WS19: Maps every Editor Studio Debug View directly to the live Vulkan `ViewportMode`.
+    pub fn to_viewport_mode(self) -> ViewportMode {
+        match self {
+            Self::Lit => ViewportMode::Lit,
+            Self::Wireframe => ViewportMode::Wireframe,
+            Self::Unlit => ViewportMode::Unlit,
+            Self::LightingOnly => ViewportMode::LightingOnly,
+            Self::Normals => ViewportMode::Normals,
+            Self::Roughness => ViewportMode::Roughness,
+            Self::Metallic => ViewportMode::Metallic,
+            Self::Depth => ViewportMode::Depth,
+            Self::MotionVectors => ViewportMode::FalseColor,
+            Self::Overdraw => ViewportMode::LightComplexity,
+            Self::GiDebug => ViewportMode::GiOnly,
+            Self::ShadowDebug => ViewportMode::ShadowVisibility,
+        }
+    }
 }
 
 pub struct DragonGraphicsStudioState {
@@ -150,6 +168,9 @@ pub struct DragonGraphicsStudioState {
     pub debug_view: StudioDebugView,
     pub ab_compare_enabled: bool,
     pub ab_split_x: f32,
+    pub hdri_rotation_deg: f32,
+    pub hdri_intensity: f32,
+    pub rtx_half_res_gi: bool,
     pub global_search: String,
     pub favorite_tabs: BTreeSet<StudioTab>,
     pub exported_preset_json: String,
@@ -271,6 +292,9 @@ impl Default for DragonGraphicsStudioState {
             debug_view: StudioDebugView::Lit,
             ab_compare_enabled: false,
             ab_split_x: 0.5,
+            hdri_rotation_deg: 0.0,
+            hdri_intensity: 1.0,
+            rtx_half_res_gi: false,
             global_search: String::new(),
             favorite_tabs: favs,
             exported_preset_json: String::new(),
@@ -365,6 +389,17 @@ impl DragonGraphicsStudioState {
                 self.last_compile_status = format!("✗ Graph Validation Error: {e}");
             }
         }
+    }
+
+    /// Mandato 33 WS19: Synchronizes Editor Studio Debug View, A/B Split-Screen, HDRI IBL
+    /// rotation/intensity, and RTX Half-Res GI toggle directly into live `VulkanRenderer::settings`.
+    pub fn sync_to_render_settings(&self, settings: &mut RenderSettings) {
+        settings.view_mode = self.debug_view.to_viewport_mode();
+        settings.ab_comparison.enabled = self.ab_compare_enabled;
+        settings.ab_comparison.split_ratio = self.ab_split_x.clamp(0.05, 0.95);
+        settings.hdri_rotation_deg = self.hdri_rotation_deg;
+        settings.hdri_intensity = self.hdri_intensity.clamp(0.05, 4.0);
+        settings.rtx_half_res_gi = self.rtx_half_res_gi;
     }
 
     pub fn draw_window(

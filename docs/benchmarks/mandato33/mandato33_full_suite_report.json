@@ -1,0 +1,203 @@
+{
+  "benchmark_environment_contaminated": true,
+  "gpu_name": "NVIDIA GeForce RTX 5060 Ti",
+  "mandato": "MANDATO_33_FULL_GPU_VALIDATION_AND_BENCHMARK_SUITE",
+  "nvidia_smi_end": "NVIDIA GeForce RTX 5060 Ti, P1, 2782 MHz, 13801 MHz, 68.46 W, 59.62, 3 %, 15824 MiB, 16311 MiB",
+  "nvidia_smi_start": "NVIDIA GeForce RTX 5060 Ti, P1, 2812 MHz, 13801 MHz, 90.06 W, 40.86, 86 %, 14785 MiB, 16311 MiB",
+  "ws09_native_hdri_ibl": {
+    "environments": [
+      {
+        "gpu_hdri_extent": [
+          1024,
+          512
+        ],
+        "gpu_total_ms": 22.12336,
+        "hdr_file": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr",
+        "intensity": 1.0,
+        "png": "docs/benchmarks/mandato33/hdri_lab/hdri_01_studio_rot0_1080p.png",
+        "rotation_deg": 0.0,
+        "tag": "01_studio_rot0"
+      },
+      {
+        "gpu_hdri_extent": [
+          1024,
+          512
+        ],
+        "gpu_total_ms": 21.98848,
+        "hdr_file": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr",
+        "intensity": 1.0,
+        "png": "docs/benchmarks/mandato33/hdri_lab/hdri_02_studio_rot120_1080p.png",
+        "rotation_deg": 120.0,
+        "tag": "02_studio_rot120"
+      },
+      {
+        "gpu_hdri_extent": [
+          1024,
+          512
+        ],
+        "gpu_total_ms": 20.669632,
+        "hdr_file": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+        "intensity": 1.0,
+        "png": "docs/benchmarks/mandato33/hdri_lab/hdri_03_daylight_1080p.png",
+        "rotation_deg": 0.0,
+        "tag": "03_daylight"
+      },
+      {
+        "gpu_hdri_extent": [
+          1024,
+          512
+        ],
+        "gpu_total_ms": 23.711008,
+        "hdr_file": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/venice_sunset_2k.hdr",
+        "intensity": 1.149999976158142,
+        "png": "docs/benchmarks/mandato33/hdri_lab/hdri_04_sunset_1080p.png",
+        "rotation_deg": 30.0,
+        "tag": "04_sunset"
+      },
+      {
+        "gpu_hdri_extent": [
+          1024,
+          512
+        ],
+        "gpu_total_ms": 18.035488,
+        "hdr_file": "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/rogland_clear_night_2k.hdr",
+        "intensity": 1.350000023841858,
+        "png": "docs/benchmarks/mandato33/hdri_lab/hdri_05_night_1080p.png",
+        "rotation_deg": 0.0,
+        "tag": "05_night"
+      }
+    ],
+    "hdri_rotation_proven_effective": true,
+    "rotation_0_vs_120_psnr_db": 11.686819076538086,
+    "studio_vs_night_psnr_db": 17.056995391845703
+  },
+  "ws13_rtx_deep_optimization": {
+    "checkerboard_half_res_gpu_ms": 27.282688,
+    "checkerboard_half_res_rays": 11645613,
+    "full_res_gpu_ms": 11.089184,
+    "full_res_rays": 13649162,
+    "quality_psnr_db": 39.79463195800781,
+    "quality_ssim": 0.9986882209777832,
+    "ray_reduction_percent": 14.678915819154314,
+    "scene": "04_forest_cottage_nature (1.67M real tris)"
+  },
+  "ws15_dragontsr_real_assets": {
+    "forest_1676k_1440p_quality_ms": 12.484255999999998,
+    "forest_1676k_4k_perf_ms": 16.923296,
+    "png_1440p": "docs/benchmarks/mandato33/rtx_opt/forest_1676k_tsr_1440p_quality.png",
+    "png_4k": "docs/benchmarks/mandato33/rtx_opt/forest_1676k_tsr_4k_perf.png"
+  },
+  "ws16_shared_scene_pathtracer": {
+    "pathtracer_64spp_elapsed_s": 52.1338691,
+    "primitives_exported_from_world": 2329,
+    "raster_vs_pathtracer_ssim": 0.08752545714378357,
+    "rtx_vs_pathtracer_psnr_db": 11.98570728302002,
+    "rtx_vs_pathtracer_ssim": 0.1381186544895172
+  },
+  "ws19_live_debug_views": [
+    {
+      "gpu_ms": 3.20464,
+      "mode": "lit",
+      "png": "docs/benchmarks/mandato33/debug_views/debug_lit_720p.png"
+    },
+    {
+      "gpu_ms": 2.049936,
+      "mode": "normals",
+      "png": "docs/benchmarks/mandato33/debug_views/debug_normals_720p.png"
+    },
+    {
+      "gpu_ms": 3.123296,
+      "mode": "roughness",
+      "png": "docs/benchmarks/mandato33/debug_views/debug_roughness_720p.png"
+    },
+    {
+      "gpu_ms": 3.008896,
+      "mode": "metallic",
+      "png": "docs/benchmarks/mandato33/debug_views/debug_metallic_720p.png"
+    },
+    {
+      "gpu_ms": 2.2379680000000004,
+      "mode": "depth",
+      "png": "docs/benchmarks/mandato33/debug_views/debug_depth_720p.png"
+    },
+    {
+      "gpu_ms": 2.2182880000000003,
+      "mode": "gi_only",
+      "png": "docs/benchmarks/mandato33/debug_views/debug_gi_only_720p.png"
+    }
+  ],
+  "ws22_ws23_large_scale_benchmarks": [
+    {
+      "avg_gpu_ms": 3.130656,
+      "contaminated": true,
+      "draw_calls": 399,
+      "fps": 319.4218719654922,
+      "mode": "Raster_Native",
+      "resolution": "1080p",
+      "source_triangles": 1676278,
+      "tier": "1.67M_real_forest_cottage",
+      "vram_mb": 647.3783721923828
+    },
+    {
+      "avg_gpu_ms": 4.575696,
+      "contaminated": true,
+      "draw_calls": 399,
+      "fps": 218.54598732083602,
+      "mode": "Raster_Native",
+      "resolution": "1440p",
+      "source_triangles": 1676278,
+      "tier": "1.67M_real_forest_cottage",
+      "vram_mb": 534.8363800048828
+    },
+    {
+      "avg_gpu_ms": 30.471503999999996,
+      "contaminated": true,
+      "draw_calls": 399,
+      "fps": 32.81754651821584,
+      "mode": "Raster_Native",
+      "resolution": "4K",
+      "source_triangles": 1676278,
+      "tier": "1.67M_real_forest_cottage",
+      "vram_mb": 534.8363800048828
+    },
+    {
+      "avg_gpu_ms": 6.035912000000001,
+      "contaminated": true,
+      "draw_calls": 776,
+      "fps": 165.6750462896079,
+      "mode": "Raster_Native",
+      "resolution": "1080p",
+      "source_triangles": 5028834,
+      "tier": "5.02M_real_instanced_village",
+      "vram_mb": 534.8363800048828
+    },
+    {
+      "avg_gpu_ms": 8.73424,
+      "contaminated": true,
+      "draw_calls": 776,
+      "fps": 114.4919306087307,
+      "mode": "Raster_Native",
+      "resolution": "1440p",
+      "source_triangles": 5028834,
+      "tier": "5.02M_real_instanced_village",
+      "vram_mb": 534.8363800048828
+    }
+  ],
+  "ws27_timed_soak": {
+    "actual_elapsed_seconds": 301.1978929,
+    "crashes": 0,
+    "frames_completed": 5585,
+    "hdr_nan_inf_pixels": 0,
+    "requested_minutes": 5.0,
+    "scene_switches": 46,
+    "unexecuted_long_tiers": [
+      "30m",
+      "60m",
+      "4h",
+      "8h — NOT EXECUTED IN THIS SESSION"
+    ],
+    "vram_end_mb": 495.13708114624023,
+    "vram_peak_mb": 1036.8652267456055,
+    "vram_start_mb": 620.702033996582
+  }
+}

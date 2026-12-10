@@ -1,0 +1,6 @@
+tier,source_triangles,resolution,mode,avg_gpu_ms,fps,draw_calls,vram_mb,contaminated
+1.67M_real_forest_cottage,1676278,1080p,Raster_Native,3.131,319.4,399,647.38,true
+1.67M_real_forest_cottage,1676278,1440p,Raster_Native,4.576,218.5,399,534.84,true
+1.67M_real_forest_cottage,1676278,4K,Raster_Native,30.472,32.8,399,534.84,true
+5.02M_real_instanced_village,5028834,1080p,Raster_Native,6.036,165.7,776,534.84,true
+5.02M_real_instanced_village,5028834,1440p,Raster_Native,8.734,114.5,776,534.84,true
