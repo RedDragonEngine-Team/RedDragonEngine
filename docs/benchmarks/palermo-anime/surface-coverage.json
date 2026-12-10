@@ -5,12 +5,21 @@
     0
   ],
   "buildings": 2200,
+  "architecture": {
+    "analyzed": 1006,
+    "components": 25306,
+    "duplicate": 0,
+    "floating": 0,
+    "manual_review": 0,
+    "orphan": 0,
+    "shared_walls": 2301
+  },
   "surfaces": [
     {
       "cells": {},
       "material": "palermo_anime_balcony",
       "mesh": "urban_balcony_railings",
-      "triangles": 869628
+      "triangles": 1058976
     },
     {
       "cells": {},
@@ -28,37 +37,37 @@
       "cells": {},
       "material": "palermo_anime_facade_cream",
       "mesh": "urban_facade_0",
-      "triangles": 16548
+      "triangles": 16598
     },
     {
       "cells": {},
       "material": "palermo_anime_facade_rose",
       "mesh": "urban_facade_1",
-      "triangles": 7518
+      "triangles": 7526
     },
     {
       "cells": {},
       "material": "palermo_anime_facade_sage",
       "mesh": "urban_facade_2",
-      "triangles": 12990
+      "triangles": 13114
     },
     {
       "cells": {},
       "material": "palermo_anime_facade_ochre",
       "mesh": "urban_facade_3",
-      "triangles": 10074
+      "triangles": 10066
     },
     {
       "cells": {},
       "material": "palermo_anime_facade_limestone",
       "mesh": "urban_facade_4",
-      "triangles": 6854
+      "triangles": 6918
     },
     {
       "cells": {},
       "material": "palermo_anime_facade_brick",
       "mesh": "urban_facade_5",
-      "triangles": 10146
+      "triangles": 10104
     },
     {
       "cells": {},
@@ -70,95 +79,233 @@
       "cells": {},
       "material": "palermo_anime_facade_concrete",
       "mesh": "urban_facade_7",
-      "triangles": 9082
+      "triangles": 9006
     },
     {
       "cells": {},
       "material": "palermo_anime_window",
       "mesh": "urban_window_panes_0",
-      "triangles": 21648
+      "triangles": 5796
     },
     {
       "cells": {},
       "material": "palermo_anime_window_sage",
       "mesh": "urban_window_panes_1",
-      "triangles": 22788
+      "triangles": 3648
     },
     {
       "cells": {},
       "material": "palermo_anime_window_walnut",
       "mesh": "urban_window_panes_2",
-      "triangles": 31788
+      "triangles": 5964
     },
     {
       "cells": {},
       "material": "palermo_anime_window_blue",
       "mesh": "urban_window_panes_3",
-      "triangles": 20304
+      "triangles": 8112
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_window_aluminium",
+      "mesh": "urban_window_panes_4",
+      "triangles": 6048
     },
     {
       "cells": {
-        "0": 21,
-        "1": 26,
-        "10": 19,
-        "11": 14,
-        "12": 17,
-        "13": 11,
-        "14": 25,
+        "0": 14,
+        "1": 16,
+        "10": 9,
+        "11": 8,
+        "12": 13,
+        "13": 7,
+        "14": 19,
         "15": 1,
-        "16": 11,
-        "17": 17,
-        "18": 17,
-        "19": 20,
-        "2": 18,
-        "3": 20,
-        "4": 13,
-        "5": 17,
-        "6": 22,
-        "7": 15,
-        "8": 17,
-        "9": 11
+        "16": 5,
+        "17": 8,
+        "18": 11,
+        "19": 12,
+        "2": 7,
+        "3": 14,
+        "4": 9,
+        "5": 7,
+        "6": 15,
+        "7": 10,
+        "8": 10,
+        "9": 4
       },
       "material": "palermo_anime_sign_atlas",
       "mesh": "urban_shop_signs",
-      "triangles": 664
+      "triangles": 398
     },
     {
       "cells": {
-        "0": 23,
-        "1": 12,
-        "2": 19,
-        "3": 16
+        "0": 16,
+        "1": 6,
+        "2": 11,
+        "3": 10
       },
       "material": "palermo_anime_shutter_atlas",
       "mesh": "urban_shop_shutters",
-      "triangles": 140
+      "triangles": 86
     },
     {
       "cells": {
-        "0": 70,
-        "1": 28,
-        "2": 23,
-        "3": 141
+        "0": 40,
+        "1": 15,
+        "2": 15,
+        "3": 86
       },
       "material": "palermo_anime_storefront_atlas",
       "mesh": "urban_shop_windows",
-      "triangles": 524
+      "triangles": 312
     },
     {
       "cells": {
-        "0": 102,
-        "1": 194,
-        "2": 165,
-        "3": 148,
-        "4": 160,
-        "5": 106,
-        "6": 99,
-        "7": 19
+        "0": 60,
+        "1": 89,
+        "2": 79,
+        "3": 79,
+        "4": 76,
+        "5": 49,
+        "6": 43,
+        "7": 14
       },
       "material": "palermo_anime_entrance_atlas",
       "mesh": "urban_entrances",
-      "triangles": 1986
+      "triangles": 978
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_road_crossing",
+      "mesh": "urban_finish_crossing_paint",
+      "triangles": 276
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_sidewalk_tactile",
+      "mesh": "urban_finish_crossing_tactile",
+      "triangles": 276
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_sidewalk_drain",
+      "mesh": "urban_finish_gutter_drain",
+      "triangles": 276
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_awning_noce_stripe",
+      "mesh": "urban_finish_piazza_awning",
+      "triangles": 144
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_piazza_square",
+      "mesh": "urban_finish_piazza_island",
+      "triangles": 20
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_limestone",
+      "mesh": "urban_finish_piazza_monument",
+      "triangles": 1500
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_facade_noce_olive",
+      "mesh": "urban_finish_piazza_olive_facade",
+      "triangles": 32
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_asphalt",
+      "mesh": "urban_finish_piazza_road",
+      "triangles": 102
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_shutter_noce_brown",
+      "mesh": "urban_finish_piazza_roller",
+      "triangles": 432
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_road_basalt",
+      "mesh": "urban_finish_piazza_setts",
+      "triangles": 112
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_plaster",
+      "mesh": "urban_finish_rendered_pilaster",
+      "triangles": 10764
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_road_lane",
+      "mesh": "urban_finish_road_edge_lines",
+      "triangles": 62
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_road_patched",
+      "mesh": "urban_finish_road_repair",
+      "triangles": 258
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_road_basalt",
+      "mesh": "urban_finish_road_setts",
+      "triangles": 20
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_clay_coppi",
+      "mesh": "urban_finish_roof_clay",
+      "triangles": 4948
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_metal_zinc",
+      "mesh": "urban_finish_roof_zinc",
+      "triangles": 447
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_ceramic_maiolica",
+      "mesh": "urban_finish_threshold_ceramic",
+      "triangles": 2016
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_stone_billiemi",
+      "mesh": "urban_finish_threshold_dark_stone",
+      "triangles": 1236
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_limestone",
+      "mesh": "urban_finish_threshold_limestone",
+      "triangles": 1500
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_stone_graniglia",
+      "mesh": "urban_finish_threshold_terrazzo",
+      "triangles": 1116
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_timber_persiana",
+      "mesh": "urban_finish_wood_shutter",
+      "triangles": 5688
+    },
+    {
+      "cells": {},
+      "material": "palermo_anime_traffic_signs",
+      "mesh": "urban_traffic_sign_faces",
+      "triangles": 848
     }
   ]
 }
