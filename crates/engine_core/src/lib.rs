@@ -18,6 +18,7 @@ pub mod input;
 pub mod level_streaming;
 pub mod logging;
 pub mod material;
+pub mod material_packs;
 pub mod material_library;
 pub mod mesh;
 pub mod perf_budget;

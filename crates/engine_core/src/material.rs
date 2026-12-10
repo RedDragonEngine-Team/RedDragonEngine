@@ -1066,6 +1066,17 @@ impl From<MaterialSerde> for Material {
 }
 
 impl Material {
+    /// Preserve project-local texture references when saving or moving a project.
+    pub fn with_project_relative_textures(&self, project_root: &std::path::Path) -> Self {
+        let mut saved = self.clone();
+        for slot in [&mut saved.albedo_texture, &mut saved.normal_texture, &mut saved.metallic_roughness_texture, &mut saved.emissive_texture] {
+            if let Some(relative) = slot.as_deref().and_then(|path| std::path::Path::new(path).strip_prefix(project_root).ok()) {
+                *slot = Some(relative.to_string_lossy().replace('\\', "/"));
+            }
+        }
+        saved
+    }
+
     pub fn preset(name: impl Into<String>, surface: PhysicalSurfaceType) -> Self {
         let name = name.into();
         match surface {
@@ -1342,6 +1353,7 @@ impl MaterialLibrary {
         ] {
             lib.insert(Material::preset(name, st));
         }
+        crate::material_packs::register_engine_packs(&mut lib);
         lib
     }
 

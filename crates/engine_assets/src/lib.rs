@@ -10,6 +10,7 @@ pub mod content_packs;
 pub mod cooked;
 pub mod ddc;
 pub mod dragonvault;
+pub mod dragonvault_materials;
 mod gltf_images;
 pub use gltf_images::copy_gltf_with_dependencies;
 pub mod interchange;

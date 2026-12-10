@@ -1618,6 +1618,14 @@ pub fn open_default_dragonvault(project_content_dir: Option<&Path>) -> Result<Dr
         let provider = DirectoryContentProvider::official(official_dir);
         let _ = index.index_provider(&provider)?;
     }
+    if let Some(root) = engine_core::material_packs::engine_pack_dir() {
+        for entry in fs::read_dir(root)?.flatten() {
+            let folder = entry.path();
+            if folder.join("manifest.json").is_file() {
+                index.index_provider(&DirectoryContentProvider::official(folder))?;
+            }
+        }
+    }
     if let Some(proj_dir) = project_content_dir {
         if proj_dir.exists() {
             let provider = DirectoryContentProvider::project(proj_dir);
