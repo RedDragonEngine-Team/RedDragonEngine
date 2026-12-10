@@ -11,6 +11,7 @@ use crate::{theme, EditorApp};
 use engine_audio::AudioBus;
 use engine_core::settings::{EngineSettings, GameplayCameraMode, MovementMode, VideoEffects};
 use engine_physics::materials::{ImpactEffectProfile, MaterialInteractionMatrix, MaterialKind};
+use engine_render::nextgen_pipeline::AtmosphereAndLightingDirector;
 use engine_render::view_mode::RenderSettings;
 use glam::Vec3;
 use std::time::Instant;
@@ -238,7 +239,12 @@ impl EditorApp {
                                 dirty |= draw_gameplay_tab(ui, &mut self.engine_settings);
                             }
                             SettingsCategory::Rendering => {
-                                dirty |= draw_rendering_tab(ui, &mut self.engine_settings, &mut self.atmosphere_director);
+                                dirty |= draw_rendering_tab(
+                                    ui,
+                                    &mut self.engine_settings,
+                                    &mut self.atmosphere_director,
+                                    &mut self.preview_biome_fog,
+                                );
                                 ui.separator();
                                 ui.heading("Presentazione e frequenza dei fotogrammi");
                                 ui.checkbox(&mut self.engine_settings.frame_pacing.vsync, "Sincronizzazione verticale (VSync)")
@@ -272,11 +278,10 @@ impl EditorApp {
                 });
         });
 
-        if dirty {
+        if dirty || do_save {
             self.apply_engine_settings_live();
         }
         if do_save {
-            self.apply_engine_settings_live();
             self.save_engine_settings();
         }
     }
@@ -538,7 +543,8 @@ fn draw_gameplay_tab(ui: &mut egui::Ui, s: &mut EngineSettings) -> bool {
 fn draw_rendering_tab(
     ui: &mut egui::Ui,
     s: &mut EngineSettings,
-    director: &mut engine_render::nextgen_pipeline::AtmosphereAndLightingDirector,
+    director: &mut AtmosphereAndLightingDirector,
+    preview_biome_fog: &mut bool,
 ) -> bool {
     use engine_render::gi::GiQuality;
     use engine_render::nextgen_pipeline::BiomeRenderProfile;
@@ -546,6 +552,12 @@ fn draw_rendering_tab(
     ui.heading("🎨 Next-Gen Vulkan 1.3, Lumen GI & Atmosphere Director");
     ui.separator();
 
+    ui.checkbox(preview_biome_fog, "Preview biome fog")
+        .on_hover_text(
+            "Preview the biome's fog density without changing project settings. A positive \
+             density can make fog visible where the current graphics profile and view mode \
+             allow it. RTX also requires Height fog in RTX. Preview pauses during Play In Editor.",
+        );
     ui.horizontal_wrapped(|ui| {
         ui.strong("Biome Presets (PDA_BiomeRenderProfile):");
         for (lbl, prof) in [
@@ -567,7 +579,9 @@ fn draw_rendering_tab(
                 s.bloom_intensity = director.current.bloom_intensity;
                 s.saturation = director.current.saturation;
                 s.vignette = director.current.vignette;
-                s.fog_density = director.current.volumetric_fog_density;
+                if !*preview_biome_fog {
+                    s.fog_density = director.current.volumetric_fog_density;
+                }
                 dirty = true;
             }
         }
@@ -662,10 +676,24 @@ fn draw_rendering_tab(
 pub(crate) fn apply_render_settings(
     renderer: &mut RenderSettings,
     settings: &EngineSettings,
-    atmosphere: &engine_render::nextgen_pipeline::AtmosphereAndLightingDirector,
+    atmosphere: &AtmosphereAndLightingDirector,
 ) {
     atmosphere.apply_to_render_settings(renderer);
     renderer.apply_engine_video_settings(settings);
+}
+
+pub(crate) fn apply_biome_fog_preview(
+    renderer: &mut RenderSettings,
+    atmosphere: &AtmosphereAndLightingDirector,
+    preview_biome_fog: bool,
+    pie_active: bool,
+) -> Option<f32> {
+    (preview_biome_fog && !pie_active).then(|| {
+        std::mem::replace(
+            &mut renderer.fog_density,
+            atmosphere.current.volumetric_fog_density,
+        )
+    })
 }
 
 pub(crate) fn draw_video_effect_controls(ui: &mut egui::Ui, effects: &mut VideoEffects) -> bool {
@@ -921,4 +949,52 @@ fn draw_editor_tab(ui: &mut egui::Ui, s: &mut EngineSettings) -> bool {
         ui.end_row();
     });
     dirty
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_render::gi::GiQuality;
+    use engine_render::view_mode::ViewportMode;
+
+    #[test]
+    fn biome_fog_preview_only_overrides_live_density() {
+        let mut atmosphere = AtmosphereAndLightingDirector::default();
+        atmosphere.current.volumetric_fog_density = 0.045;
+
+        for (fog_density, rtx_height_fog_enabled) in [(0.0, false), (0.012, true)] {
+            let settings = EngineSettings {
+                fog_density,
+                rtx_height_fog_enabled,
+                gi_quality: GiQuality::Low,
+                ..EngineSettings::default()
+            };
+            let authored = serde_json::to_value(&settings).unwrap();
+            let mut renderer = RenderSettings {
+                view_mode: ViewportMode::Wireframe,
+                ..RenderSettings::default()
+            };
+
+            apply_render_settings(&mut renderer, &settings, &atmosphere);
+            for (preview, pie_active, expected_density) in [
+                (false, false, fog_density),
+                (true, false, 0.045),
+                (true, true, fog_density),
+                (true, false, 0.045),
+                (false, false, fog_density),
+            ] {
+                let previous_density =
+                    apply_biome_fog_preview(&mut renderer, &atmosphere, preview, pie_active);
+                assert_eq!(renderer.fog_density, expected_density);
+                assert_eq!(renderer.rtx_height_fog_enabled, rtx_height_fog_enabled);
+                assert_eq!(renderer.gi_quality, GiQuality::Low);
+                assert_eq!(renderer.view_mode, ViewportMode::Wireframe);
+                assert_eq!(serde_json::to_value(&settings).unwrap(), authored);
+                if let Some(density) = previous_density {
+                    renderer.fog_density = density;
+                }
+                assert_eq!(renderer.fog_density, settings.fog_density);
+            }
+        }
+    }
 }
