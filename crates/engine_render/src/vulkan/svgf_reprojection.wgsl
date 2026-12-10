@@ -24,3 +24,28 @@ fn svgf_history_depth_matches(hit_pos: vec3<f32>, prev_eye: vec3<f32>, history_r
     return svgf_valid_range(expected_range)
         && abs(expected_range - history_range) < max(expected_range * 0.08, 0.07);
 }
+
+// Store a signed 16-bit normal, full f32 ray range, and entity ID in the existing 16-byte record.
+fn svgf_pack_surface(normal: vec3<f32>, ray_range: f32, entity_id: u32) -> vec4<u32> {
+    return vec4<u32>(pack2x16snorm(normal.xy), pack2x16snorm(vec2<f32>(normal.z, 0.0)),
+        bitcast<u32>(ray_range), entity_id);
+}
+
+fn svgf_surface_normal(surface: vec4<u32>) -> vec3<f32> {
+    return vec3<f32>(unpack2x16snorm(surface.x), unpack2x16snorm(surface.y).x);
+}
+
+fn svgf_surface_range(surface: vec4<u32>) -> f32 {
+    return bitcast<f32>(surface.z);
+}
+
+fn svgf_same_entity(surface: vec4<u32>, sample_surface: vec4<u32>) -> bool {
+    return surface.w != 0u && sample_surface.w == surface.w;
+}
+
+fn svgf_history_matches(surface: vec4<u32>, history: vec4<u32>, normal: vec3<f32>,
+    hit_pos: vec3<f32>, prev_eye: vec3<f32>) -> bool {
+    return svgf_same_entity(surface, history)
+        && svgf_history_depth_matches(hit_pos, prev_eye, svgf_surface_range(history))
+        && dot(normal, svgf_surface_normal(history)) > 0.88;
+}
