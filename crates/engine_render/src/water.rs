@@ -379,6 +379,7 @@ pub fn evaluate_phillips_fft_tile(cfg: &PhillipsSpectrumConfig, tile_n: usize, t
         }
     }
 
+    let norm = 1.0 / (n as f32);
     let mut out = Vec::with_capacity(n * n);
     for iz in 0..n {
         let z = (iz as f32 / n as f32) * l_patch;
@@ -386,7 +387,8 @@ pub fn evaluate_phillips_fft_tile(cfg: &PhillipsSpectrumConfig, tile_n: usize, t
             let x = (ix as f32 / n as f32) * l_patch;
             let pos = glam::Vec2::new(x, z);
             let (mut dy, mut dx, mut dz) = (0.0f32, 0.0f32, 0.0f32);
-            for &(k, amp, ph) in &modes {
+            for &(k, raw_amp, ph) in &modes {
+                let amp = raw_amp * norm;
                 if amp <= 1e-7 {
                     continue;
                 }

@@ -200,7 +200,7 @@ impl VulkanRenderer {
     /// Mandato 28 §9: Waits ONLY for active graphics in-flight fences instead of stalling the
     /// entire Vulkan device (`device_wait_idle`), guaranteeing descriptor/image lifetime safety
     /// without blocking async transfer/compute queues.
-    unsafe fn wait_in_flight_graphics_fences(&self) -> Result<()> {
+    pub(super) unsafe fn wait_in_flight_graphics_fences(&self) -> Result<()> {
         let fences: Vec<vk::Fence> = self
             .frames
             .iter()
