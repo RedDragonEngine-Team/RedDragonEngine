@@ -1929,3 +1929,177 @@ mod tests {
         let _ = fs::remove_file(&soak_p);
     }
 }
+
+// ============================================================================
+// 11. MANDATO 26 §19 — DRAGONVAULT STUDIO THUMBNAIL BAKER WITH CACHE INVALIDATION
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThumbnailBakeSpec {
+    pub width: u32,
+    pub height: u32,
+    pub studio_key_light_dir: [f32; 3],
+    pub studio_bg_rgba: [u8; 4],
+}
+
+impl Default for ThumbnailBakeSpec {
+    fn default() -> Self {
+        Self {
+            width: 128,
+            height: 128,
+            studio_key_light_dir: [0.52, 0.72, 0.46],
+            studio_bg_rgba: [22, 24, 30, 255],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ThumbnailCacheEntry {
+    pub asset_id: String,
+    pub content_hash: String,
+    pub width: u32,
+    pub height: u32,
+    pub preview_rgba_len: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ThumbnailBakeReport {
+    pub total_assets: usize,
+    pub newly_baked: usize,
+    pub cache_hits: usize,
+    pub entries: BTreeMap<String, ThumbnailCacheEntry>,
+}
+
+/// Computes a deterministic content fingerprint for thumbnail cache invalidation.
+pub fn asset_thumbnail_hash(entry: &ContentMetadata, spec: &ThumbnailBakeSpec) -> String {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(entry.id.as_bytes());
+    hasher.update(entry.title.as_bytes());
+    hasher.update(format!("{}.{}.{}", entry.version.major, entry.version.minor, entry.version.patch).as_bytes());
+    hasher.update(&spec.width.to_le_bytes());
+    hasher.update(&spec.height.to_le_bytes());
+    hasher.finalize().to_hex().to_string()
+}
+
+/// Synthesizes a clean studio-lit RGBA preview sphere/emblem for a DragonVault asset.
+pub fn render_studio_thumbnail_rgba(entry: &ContentMetadata, spec: &ThumbnailBakeSpec) -> Vec<u8> {
+    let w = spec.width.clamp(16, 512);
+    let h = spec.height.clamp(16, 512);
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+
+    // Deterministic category accent palette (materials/VFX/skills/meshes)
+    let id_lower = entry.id.to_ascii_lowercase();
+    let accent: [f32; 3] = if id_lower.contains("fire") || id_lower.contains("ember") {
+        [1.0, 0.42, 0.12]
+    } else if id_lower.contains("plasma") || id_lower.contains("energy") {
+        [0.22, 0.76, 1.0]
+    } else if id_lower.contains("smoke") || id_lower.contains("steam") {
+        [0.68, 0.72, 0.78]
+    } else if id_lower.contains("skill") {
+        [0.78, 0.34, 1.0]
+    } else {
+        [0.88, 0.68, 0.32]
+    };
+
+    let l_len = (spec.studio_key_light_dir[0].powi(2)
+        + spec.studio_key_light_dir[1].powi(2)
+        + spec.studio_key_light_dir[2].powi(2))
+    .sqrt()
+    .max(1e-5);
+    let lx = spec.studio_key_light_dir[0] / l_len;
+    let ly = spec.studio_key_light_dir[1] / l_len;
+    let lz = spec.studio_key_light_dir[2] / l_len;
+
+    for y in 0..h {
+        let ny = 1.0 - 2.0 * ((y as f32 + 0.5) / h as f32);
+        for x in 0..w {
+            let nx = 2.0 * ((x as f32 + 0.5) / w as f32) - 1.0;
+            let r2 = nx * nx + ny * ny;
+            let idx = ((y * w + x) * 4) as usize;
+            if r2 <= 0.62 {
+                let rad = 0.62f32.sqrt();
+                let sx = nx / rad;
+                let sy = ny / rad;
+                let sz = (1.0 - sx * sx - sy * sy).max(0.0).sqrt();
+                let ndl = (sx * lx + sy * ly + sz * lz).max(0.0);
+                let rim = (1.0 - sz).powf(2.5) * 0.45;
+                let spec_v = (sz * 0.75 + ndl * 0.25).powf(18.0) * 0.65;
+                for c in 0..3 {
+                    let v = (accent[c] * (0.18 + 0.82 * ndl) + rim * accent[c] + spec_v)
+                        .clamp(0.0, 1.0);
+                    rgba[idx + c] = (v * 255.0) as u8;
+                }
+                rgba[idx + 3] = 255;
+            } else {
+                // Subtle studio vignette background
+                let vig = (1.0 - r2 * 0.22).clamp(0.5, 1.0);
+                rgba[idx] = (spec.studio_bg_rgba[0] as f32 * vig) as u8;
+                rgba[idx + 1] = (spec.studio_bg_rgba[1] as f32 * vig) as u8;
+                rgba[idx + 2] = (spec.studio_bg_rgba[2] as f32 * vig) as u8;
+                rgba[idx + 3] = 255;
+            }
+        }
+    }
+    rgba
+}
+
+/// Batch-bakes thumbnails for an entire `DragonVaultIndex` with `blake3` cache invalidation.
+pub fn bake_vault_thumbnails(
+    index: &DragonVaultIndex,
+    spec: &ThumbnailBakeSpec,
+    existing_cache: Option<&BTreeMap<String, ThumbnailCacheEntry>>,
+) -> ThumbnailBakeReport {
+    let mut report = ThumbnailBakeReport::default();
+    let page = index.search(&VaultQuery {
+        limit: 10_000,
+        ..Default::default()
+    });
+    report.total_assets = page.items.len();
+    for asset in &page.items {
+        let hash = asset_thumbnail_hash(asset, spec);
+        if let Some(prev) = existing_cache.and_then(|m| m.get(&asset.id)) {
+            if prev.content_hash == hash && prev.width == spec.width && prev.height == spec.height {
+                report.cache_hits += 1;
+                report.entries.insert(asset.id.clone(), prev.clone());
+                continue;
+            }
+        }
+        let rgba = render_studio_thumbnail_rgba(asset, spec);
+        report.newly_baked += 1;
+        report.entries.insert(
+            asset.id.clone(),
+            ThumbnailCacheEntry {
+                asset_id: asset.id.clone(),
+                content_hash: hash,
+                width: spec.width,
+                height: spec.height,
+                preview_rgba_len: rgba.len(),
+            },
+        );
+    }
+    report
+}
+
+#[cfg(test)]
+mod tests_mandato26_baker {
+    use super::*;
+
+    #[test]
+    fn dragonvault_thumbnail_baker_covers_all_assets_and_caches() {
+        let idx = open_default_dragonvault(None).unwrap();
+        let spec = ThumbnailBakeSpec {
+            width: 32,
+            height: 32,
+            ..Default::default()
+        };
+        let first = bake_vault_thumbnails(&idx, &spec, None);
+        assert!(first.total_assets >= 200, "expected >=200 official assets, got {}", first.total_assets);
+        assert_eq!(first.newly_baked, first.total_assets);
+        assert_eq!(first.cache_hits, 0);
+
+        // Second pass hits 100% cache!
+        let second = bake_vault_thumbnails(&idx, &spec, Some(&first.entries));
+        assert_eq!(second.newly_baked, 0);
+        assert_eq!(second.cache_hits, first.total_assets);
+    }
+}

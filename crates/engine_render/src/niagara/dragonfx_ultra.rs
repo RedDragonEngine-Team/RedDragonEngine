@@ -599,9 +599,127 @@ impl VfxPhysicalSurface {
     }
 }
 
+// ============================================================================
+// 8. DRAGONFX 3.0: HALF-RES FILL-RATE CLASSIFICATION & BILATERAL UPSAMPLE (§18)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ParticleResolutionTier {
+    FullRes,
+    HalfResBilateral,
+}
+
+/// Policy for classifying large fill-rate-bound soft particles (smoke, fog, plumes)
+/// onto a half-resolution offscreen target with depth-aware bilateral upsampling.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct HalfResVfxConfig {
+    pub enabled: bool,
+    /// Minimum world/screen particle radius that qualifies for half-res rendering.
+    pub min_screen_coverage_px: f32,
+    /// Depth discontinuity threshold for bilateral upsample edge preservation.
+    pub bilateral_depth_sigma: f32,
+}
+
+impl Default for HalfResVfxConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            min_screen_coverage_px: 48.0,
+            bilateral_depth_sigma: 0.015,
+        }
+    }
+}
+
+impl HalfResVfxConfig {
+    pub fn classify(&self, screen_radius_px: f32, is_soft_volumetric: bool, is_hero_sharp: bool) -> ParticleResolutionTier {
+        if !self.enabled || is_hero_sharp {
+            return ParticleResolutionTier::FullRes;
+        }
+        if is_soft_volumetric && screen_radius_px >= self.min_screen_coverage_px {
+            ParticleResolutionTier::HalfResBilateral
+        } else {
+            ParticleResolutionTier::FullRes
+        }
+    }
+}
+
+/// Verifiable per-frame particle counters (§18: live vs visible vs rendered).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct VfxFrameCounters {
+    pub live_particles: u32,
+    pub visible_particles: u32,
+    pub rendered_particles: u32,
+    pub full_res_particles: u32,
+    pub half_res_particles: u32,
+    pub gpu_sim_ms: f32,
+    pub gpu_render_ms: f32,
+}
+
+/// Depth-aware 2x2 bilateral upsample shader for half-resolution soft particles (validated via naga).
+pub const HALF_RES_BILATERAL_UPSAMPLE_WGSL: &str = r#"
+struct UpsampleUniforms {
+    full_size: vec4<f32>, // (w, h, 1/w, 1/h)
+    depth_sigma: vec4<f32>, // x = sigma
+};
+
+@group(0) @binding(0) var<uniform> u: UpsampleUniforms;
+@group(0) @binding(1) var half_vfx_tex: texture_2d<f32>;
+@group(0) @binding(2) var half_depth_tex: texture_2d<f32>;
+@group(0) @binding(3) var full_depth_tex: texture_2d<f32>;
+@group(0) @binding(4) var full_out: texture_storage_2d<rgba16float, write>;
+
+@compute @workgroup_size(8, 8, 1)
+fn bilateral_upsample_vfx(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let fw = u32(u.full_size.x);
+    let fh = u32(u.full_size.y);
+    if (gid.x >= fw || gid.y >= fh) {
+        return;
+    }
+    let pix = vec2<i32>(i32(gid.x), i32(gid.y));
+    let full_d = textureLoad(full_depth_tex, pix, 0).x;
+    let hw = max(1i, i32(fw / 2u));
+    let hh = max(1i, i32(fh / 2u));
+    let base_h = vec2<i32>(i32(gid.x / 2u), i32(gid.y / 2u));
+    let inv_sigma = 1.0 / max(u.depth_sigma.x, 1e-4);
+
+    var acc = vec4<f32>(0.0);
+    var wsum = 0.0;
+    for (var dy = 0i; dy <= 1i; dy = dy + 1i) {
+        for (var dx = 0i; dx <= 1i; dx = dx + 1i) {
+            let hp = vec2<i32>(clamp(base_h.x + dx, 0i, hw - 1i), clamp(base_h.y + dy, 0i, hh - 1i));
+            let hd = textureLoad(half_depth_tex, hp, 0).x;
+            let hc = textureLoad(half_vfx_tex, hp, 0);
+            let dz = abs(full_d - hd) * inv_sigma;
+            let w = exp(-dz * dz);
+            acc = acc + hc * w;
+            wsum = wsum + w;
+        }
+    }
+    let out_col = select(vec4<f32>(0.0), acc / max(wsum, 1e-5), wsum > 1e-5);
+    textureStore(full_out, pix, out_col);
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shaders::compile_wgsl_to_spirv;
+
+    #[test]
+    fn half_res_bilateral_upsample_compiles_and_classifies() {
+        let spv = compile_wgsl_to_spirv(
+            HALF_RES_BILATERAL_UPSAMPLE_WGSL,
+            "bilateral_upsample_vfx",
+            naga::ShaderStage::Compute,
+        )
+        .expect("HALF_RES_BILATERAL_UPSAMPLE_WGSL must compile via naga");
+        assert!(!spv.is_empty());
+
+        let cfg = HalfResVfxConfig::default();
+        assert_eq!(cfg.classify(96.0, true, false), ParticleResolutionTier::HalfResBilateral);
+        assert_eq!(cfg.classify(96.0, true, true), ParticleResolutionTier::FullRes);
+        assert_eq!(cfg.classify(12.0, true, false), ParticleResolutionTier::FullRes);
+    }
 
     #[test]
     fn compact_32b_particle_preserves_hdr_and_halves_vram() {
