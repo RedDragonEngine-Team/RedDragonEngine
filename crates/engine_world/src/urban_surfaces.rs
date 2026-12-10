@@ -15,10 +15,10 @@ pub struct UrbanSurfaceMaterials {
     pub entrance_atlas: String,
     #[serde(default)]
     pub traffic_sign_atlas: Option<String>,
-    pub shutter_atlas: String,
-    pub storefront_atlas: String,
     #[serde(skip)]
     pub(crate) signage_tiles: std::sync::Arc<std::collections::HashMap<String, serde_json::Value>>,
+    pub shutter_atlas: String,
+    pub storefront_atlas: String,
     pub landmark_xz: [f32; 2],
     #[serde(skip)]
     businesses: Vec<([f32; 2], usize)>,
@@ -28,8 +28,6 @@ impl UrbanSurfaceMaterials {
     pub fn from_config(config: &serde_json::Value, project: &Path) -> Option<Self> {
         let mut materials: Self =
             serde_json::from_value(config["surface_materials"].clone()).ok()?;
-        if let Some(file) = config["surface_materials"]["business_catalog"].as_str() {
-            let catalog = std::fs::read(project.join(file)).ok().and_then(|bytes| {
         if let Some(file) = config["surface_materials"]["traffic_signage_catalog"].as_str() {
             #[derive(Deserialize)]
             struct Catalog { tiles: std::collections::HashMap<String, serde_json::Value> }
@@ -38,6 +36,8 @@ impl UrbanSurfaceMaterials {
                 materials.signage_tiles = std::sync::Arc::new(catalog.tiles);
             }
         }
+        if let Some(file) = config["surface_materials"]["business_catalog"].as_str() {
+            let catalog = std::fs::read(project.join(file)).ok().and_then(|bytes| {
                 serde_json::from_slice::<Vec<NormalizedBusinessPoi>>(&bytes).ok()
             });
             for record in catalog.into_iter().flatten() {
@@ -393,6 +393,7 @@ mod tests {
             sign_atlas: String::new(),
             entrance_atlas: String::new(),
             traffic_sign_atlas: None,
+            signage_tiles: Default::default(),
             shutter_atlas: String::new(),
             storefront_atlas: String::new(),
             landmark_xz: [0., 0.1],
@@ -419,7 +420,6 @@ mod tests {
         assert_eq!(
             batch.shutters.triangle_count() + batch.storefronts.triangle_count(),
             4
-            signage_tiles: Default::default(),
         );
     }
 

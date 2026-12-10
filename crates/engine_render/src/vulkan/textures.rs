@@ -125,6 +125,10 @@ impl VulkanRenderer {
         if count != skin.vertex_count {
             return None;
         }
+        if self.settings.raster_aa == crate::view_mode::RasterAa::Taa && skin.pose_frame != Some(self.frame_counter) {
+            skin.previous_pose.clone_from(&skin.latest);
+            skin.pose_frame = Some(self.frame_counter);
+        }
         skin.latest.resize_with(count, <engine_core::mesh::Vertex as bytemuck::Zeroable>::zeroed);
         if skin.pending_slots == 0 {
             self.pending_skin_meshes.insert(name.to_owned());
@@ -139,10 +143,6 @@ impl VulkanRenderer {
     pub(super) unsafe fn apply_skin_vertex_updates(&mut self, slot: usize) -> Result<()> {
         let slot_mask = 1 << slot;
         if self.pending_skin_slots & slot_mask == 0 {
-        if self.settings.raster_aa == crate::view_mode::RasterAa::Taa && skin.pose_frame != Some(self.frame_counter) {
-            skin.previous_pose.clone_from(&skin.latest);
-            skin.pose_frame = Some(self.frame_counter);
-        }
             return Ok(());
         }
         let mut updated = false;
@@ -160,6 +160,16 @@ impl VulkanRenderer {
                     &self.device, name, bytes, vk::BufferUsageFlags::VERTEX_BUFFER,
                 )?);
             }
+            if skin.pose_frame == Some(self.frame_counter) && !skin.previous_pose.is_empty() {
+                let previous = bytemuck::cast_slice(&skin.previous_pose);
+                if let Some(buffer) = skin.previous_buffers[slot].as_mut() {
+                    anyhow::ensure!(buffer.write_mapped(previous), "could not write previous pose for {name}");
+                } else {
+                    skin.previous_buffers[slot] = Some(self.mem_mgr.create_host_buffer(
+                        &self.device, name, previous, vk::BufferUsageFlags::VERTEX_BUFFER,
+                    )?);
+                }
+            }
             skin.pending_slots &= !slot_mask;
             updated = true;
         }
@@ -174,16 +184,6 @@ impl VulkanRenderer {
     }
 
     /// Load a PNG/JPG/TGA/BMP texture from disk into Vulkan VRAM bound specifically to `material_name`!
-            if skin.pose_frame == Some(self.frame_counter) && !skin.previous_pose.is_empty() {
-                let previous = bytemuck::cast_slice(&skin.previous_pose);
-                if let Some(buffer) = skin.previous_buffers[slot].as_mut() {
-                    anyhow::ensure!(buffer.write_mapped(previous), "could not write previous pose for {name}");
-                } else {
-                    skin.previous_buffers[slot] = Some(self.mem_mgr.create_host_buffer(
-                        &self.device, name, previous, vk::BufferUsageFlags::VERTEX_BUFFER,
-                    )?);
-                }
-            }
     pub fn load_material_texture(&mut self, material_name: &str, path: &std::path::Path) -> Result<()> {
         let img = image::open(path)?.to_rgba8();
         let (w, h) = img.dimensions();
@@ -849,6 +849,9 @@ impl VulkanRenderer {
                         vertex_count: data.vertices.len(),
                         latest: Vec::new(),
                         buffers: std::array::from_fn(|_| None),
+                        previous_buffers: Default::default(),
+                        previous_pose: Vec::new(),
+                        pose_frame: None,
                         pending_slots: 0,
                     })),
                     ib,
@@ -866,9 +869,6 @@ impl VulkanRenderer {
         Ok(())
     }
 
-                        previous_buffers: Default::default(),
-                        previous_pose: Vec::new(),
-                        pose_frame: None,
     pub fn update_egui_textures(&mut self, delta: &egui::TexturesDelta) -> Result<()> {
         for (id, img_delta) in &delta.set {
             let (w, h, rgba) = match &img_delta.image {

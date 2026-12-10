@@ -560,6 +560,7 @@ impl VulkanRenderer {
             if !self.pending_skin_meshes.is_empty() {
                 self.shadow_cache.invalidate_all();
             }
+            let pose_frame = self.frame_counter;
             self.apply_skin_vertex_updates(slot)?;
             self.apply_skin_uniform(slot)?;
 
@@ -573,7 +574,6 @@ impl VulkanRenderer {
                         self.timestamp_query_pool,
                         query_base,
                         &mut ts,
-            let pose_frame = self.frame_counter;
                         vk::QueryResultFlags::TYPE_64,
                     )
                     .is_ok()
@@ -679,19 +679,6 @@ impl VulkanRenderer {
                 ctx.profiler.record_ui_geometry_upload(upload);
             }
 
-            let acquire_t0 = std::time::Instant::now();
-            let (image_index, acquire_suboptimal) = match self.swapchain_loader.acquire_next_image(
-                self.swapchain,
-                u64::MAX,
-                image_available_sem,
-                vk::Fence::null(),
-            ) {
-                Ok(v) => v,
-                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                    return self.resize(self.extent.width, self.extent.height);
-                }
-                Err(e) => return Err(e.into()),
-            };
             use crate::view_mode::RasterAa;
             let aa = if self.prerendered_mode || (self.rt_hw_enabled &&
                 self.settings.rtx_production_mode != super::rtx_production::RtxProductionMode::Raster) {
@@ -717,6 +704,19 @@ impl VulkanRenderer {
                     resolve.stats = Default::default();
                 }
             }
+            let acquire_t0 = std::time::Instant::now();
+            let (image_index, acquire_suboptimal) = match self.swapchain_loader.acquire_next_image(
+                self.swapchain,
+                u64::MAX,
+                image_available_sem,
+                vk::Fence::null(),
+            ) {
+                Ok(v) => v,
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
+                    return self.resize(self.extent.width, self.extent.height);
+                }
+                Err(e) => return Err(e.into()),
+            };
             self.frame_recovery_required = true;
             let acquire_wait_ms = acquire_t0.elapsed().as_secs_f64() * 1000.0;
 
@@ -1333,6 +1333,13 @@ impl VulkanRenderer {
                 },
             ];
 
+            let (scene_pass, scene_fb) = match self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
+                Some(resolve) => {
+                    resolve.begin_scene(cmd);
+                    (resolve.scene_pass, resolve.scene_fb)
+                }
+                None => (self.render_pass, self.framebuffers[img_idx]),
+            };
             let rp_info = vk::RenderPassBeginInfo::default()
                 .render_pass(scene_pass)
                 .framebuffer(scene_fb)
@@ -1346,13 +1353,6 @@ impl VulkanRenderer {
 
             let scene_viewport = vk::Viewport {
                 x: vp_x,
-            let (scene_pass, scene_fb) = match self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
-                Some(resolve) => {
-                    resolve.begin_scene(cmd);
-                    (resolve.scene_pass, resolve.scene_fb)
-                }
-                None => (self.render_pass, self.framebuffers[img_idx]),
-            };
                 y: vp_y,
                 width: vp_w,
                 height: vp_h,
@@ -1704,19 +1704,6 @@ impl VulkanRenderer {
             }
             ctx.profiler.set_render_batch_stats(draw_calls, triangles, state_binds, culled_entities);
 
-            // 2. Draw UI overlays through the shared Vulkan pipeline (full window viewport).
-            self.device.cmd_write_timestamp(
-                cmd,
-                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
-                self.timestamp_query_pool,
-                query_base + 1,
-            );
-            self.device.cmd_set_viewport(cmd, 0, &[full_viewport]);
-            if let (true, Some(vb), Some(ib)) = (
-                has_ui_geometry, self.frames[slot].ui_vb.raw(), self.frames[slot].ui_ib.raw(),
-            ) {
-                self.device
-                    .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.ui_pipeline);
             if let Some(resolve) = self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
                 self.device.cmd_end_render_pass(cmd);
                 let current = super::raster_resolve::HistoryCamera {
@@ -1735,6 +1722,19 @@ impl VulkanRenderer {
                     .render_area(vk::Rect2D::default().extent(self.extent));
                 self.device.cmd_begin_render_pass(cmd, &overlay, vk::SubpassContents::INLINE);
             }
+            // 2. Draw UI overlays through the shared Vulkan pipeline (full window viewport).
+            self.device.cmd_write_timestamp(
+                cmd,
+                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                self.timestamp_query_pool,
+                query_base + 1,
+            );
+            self.device.cmd_set_viewport(cmd, 0, &[full_viewport]);
+            if let (true, Some(vb), Some(ib)) = (
+                has_ui_geometry, self.frames[slot].ui_vb.raw(), self.frames[slot].ui_ib.raw(),
+            ) {
+                self.device
+                    .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.ui_pipeline);
                 self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
                 self.device.cmd_bind_index_buffer(cmd, ib, 0, vk::IndexType::UINT32);
                 let screen = [

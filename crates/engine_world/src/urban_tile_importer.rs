@@ -352,6 +352,8 @@ fn build_urban_district(
     // 3. Build Real Asphalt Road Ribbons across ALL tiles + 2D Minimap Road Segments
     let mut rd_verts = Vec::new();
     let mut rd_idx = Vec::new();
+    let mut traffic_mesh = surface_materials.and_then(|m| m.traffic_sign_atlas.as_deref())
+        .map(|material| crate::urban_surfaces::material_mesh("urban_traffic_sign_faces", material));
     let mut road_segments_2d = Vec::new();
     let mut road_count = 0usize;
 
@@ -361,8 +363,6 @@ fn build_urban_district(
         for r in roads {
             let Some(p_arr) = r["p"].as_array() else { continue; };
             if p_arr.len() < 4 {
-    let mut traffic_mesh = surface_materials.and_then(|m| m.traffic_sign_atlas.as_deref())
-        .map(|material| crate::urban_surfaces::material_mesh("urban_traffic_sign_faces", material));
                 continue;
             }
             let half_w = (r["w"].as_f64().unwrap_or(6.0) as f32 * 0.5).clamp(2.2, 7.0);
@@ -536,6 +536,7 @@ fn build_urban_district(
     // 3b. Tile-source props (point instances) and fence polylines, batched into two meshes.
     let mut props_v = Vec::new();
     let mut props_i = Vec::new();
+    let mut textured_sign_ids = std::collections::HashSet::new();
     let mut fences_v = Vec::new();
     let mut fences_i = Vec::new();
     for tile_root in parsed_tiles {
@@ -567,6 +568,23 @@ fn build_urban_district(
                     .find_map(|key| prop[*key].as_str())
                     .unwrap_or("generic")
                     .to_ascii_lowercase();
+                if kind == "sign" || kind == "cartello" {
+                    let id = prop["oid"].as_i64();
+                    if id.is_some_and(|id| textured_sign_ids.contains(&id)) { continue; }
+                    if let (Some(mesh),Some(face),Some(normal)) = (traffic_mesh.as_mut(),
+                        traffic_faces::TrafficFace::from_source(prop),traffic_faces::facing(prop)) {
+                        let ground = Vec3::new(lx,ground,lz);
+                        if prop["mount"].as_str() != Some("wall") {
+                            push_colored_box(&mut props_v,&mut props_i,ground+Vec3::Y*1.275-normal*0.04,
+                                Vec3::new(0.033,1.275,0.033),glam::Quat::IDENTITY,[0.49,0.54,0.56,1.]);
+                        }
+                        face.append(mesh,ground+Vec3::Y*2.55,normal);
+                        if let Some(id) = id { textured_sign_ids.insert(id); }
+                        continue;
+                    }
+                    // Unrecognized source boards keep the original generic prop.
+                    if let Some(id) = id { textured_sign_ids.insert(id); }
+                }
                 emit_city_prop(&kind, Vec3::new(lx, ground, lz), prop, &mut props_v, &mut props_i);
             }
         }
@@ -581,7 +599,6 @@ fn build_urban_district(
                     let a = Vec3::new(ax - center_xz[0], 0.0, az - center_xz[1]);
                     let b = Vec3::new(bx - center_xz[0], 0.0, bz - center_xz[1]);
                     let delta = b - a;
-    let mut textured_sign_ids = std::collections::HashSet::new();
                     let length = delta.x.hypot(delta.z);
                     if length < 0.25
                         || (((a.x + b.x) * 0.5 - viewer_local_xz[0])
@@ -600,23 +617,6 @@ fn build_urban_district(
                     push_colored_box(&mut fences_v, &mut fences_i, center + Vec3::Y * (base_y_segment + height * 0.48), Vec3::new(length * 0.5, thickness * 0.5, thickness * 0.5), rotation, color);
                     push_colored_box(&mut fences_v, &mut fences_i, center + Vec3::Y * (base_y_segment + height * 0.90), Vec3::new(length * 0.5, thickness * 0.5, thickness * 0.5), rotation, color);
                     let post_count = (length / 2.4).ceil().max(1.0) as usize;
-                if kind == "sign" || kind == "cartello" {
-                    let id = prop["oid"].as_i64();
-                    if id.is_some_and(|id| textured_sign_ids.contains(&id)) { continue; }
-                    if let (Some(mesh),Some(face),Some(normal)) = (traffic_mesh.as_mut(),
-                        traffic_faces::TrafficFace::from_source(prop),traffic_faces::facing(prop)) {
-                        let ground = Vec3::new(lx,ground,lz);
-                        if prop["mount"].as_str() != Some("wall") {
-                            push_colored_box(&mut props_v,&mut props_i,ground+Vec3::Y*1.275-normal*0.04,
-                                Vec3::new(0.033,1.275,0.033),glam::Quat::IDENTITY,[0.49,0.54,0.56,1.]);
-                        }
-                        face.append(mesh,ground+Vec3::Y*2.55,normal);
-                        if let Some(id) = id { textured_sign_ids.insert(id); }
-                        continue;
-                    }
-                    // Unrecognized source boards keep the original generic prop.
-                    if let Some(id) = id { textured_sign_ids.insert(id); }
-                }
                     for post in 0..=post_count {
                         let t = post as f32 / post_count as f32;
                         let x = a.x + delta.x * t;
@@ -678,6 +678,10 @@ fn build_urban_district(
                 surfaces.push(mesh);
             }
             if let Some(commercial) = commercial { surfaces.extend(commercial.into_meshes()); }
+            if let Some(mut signs) = traffic_mesh.filter(|mesh| !mesh.indices.is_empty()) {
+                signs.recalculate_bounds();
+                surfaces.push(signs);
+            }
             surfaces
         }
         None => Vec::new(),
@@ -710,10 +714,6 @@ pub fn build_sky_dome_mesh(radius: f32) -> MeshData {
         let v = r as f32 / rings as f32;
         let phi = v * std::f32::consts::PI;
         let y = phi.cos() * radius;
-            if let Some(mut signs) = traffic_mesh.filter(|mesh| !mesh.indices.is_empty()) {
-                signs.recalculate_bounds();
-                surfaces.push(signs);
-            }
         let sin_p = phi.sin() * radius;
         for s in 0..=segs {
             let u = s as f32 / segs as f32;
