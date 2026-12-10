@@ -1,0 +1,13 @@
+{
+  "namespace": "palermo_anime",
+  "materials": [
+    { "id": "asphalt", "surface": "Asphalt" },
+    { "id": "paving", "surface": "Stone" },
+    { "id": "plaster", "surface": "Concrete" },
+    { "id": "limestone", "surface": "Stone" },
+    { "id": "window", "surface": "Glass" },
+    { "id": "balcony", "surface": "Iron" },
+    { "id": "shop_sign", "surface": "Metal" },
+    { "id": "bench_wood", "surface": "Wood" }
+  ]
+}

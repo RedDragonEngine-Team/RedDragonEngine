@@ -56,7 +56,7 @@ impl DragonVaultPanelState {
     }
 
     pub(crate) fn reload(&mut self, project_dir: &std::path::Path) {
-        let proj_content = project_dir.join("content");
+        let proj_content = project_dir.join("Content");
         match open_default_dragonvault(Some(&proj_content)) {
             Ok(idx) => {
                 self.status_note = format!(
@@ -1220,7 +1220,9 @@ impl EditorApp {
                                         .add_sized(
                                             [inner_w, 29.0],
                                             egui::Button::new(
-                                                RichText::new("  ▶  Aggiungi alla Scena  ")
+                                                RichText::new(if meta.tags.iter().any(|tag| tag == "pbr_material_pack") {
+                                                    "Importa nel progetto"
+                                                } else { "  ▶  Aggiungi alla Scena  " })
                                                     .strong()
                                                     .size(12.0)
                                                     .color(Color32::WHITE),
@@ -1246,6 +1248,25 @@ impl EditorApp {
         }
 
         if let Some(meta) = spawn_request {
+            if meta.tags.iter().any(|tag| tag == "pbr_material_pack") {
+                match engine_assets::dragonvault_materials::import_into_project(&meta, &self.current_project) {
+                    Ok(Some(material)) => {
+                        let name = material.name.clone();
+                        self.ctx.materials.write().insert(material);
+                        let mut world = self.ctx.world.write();
+                        if let Some(id) = self.selected_entity.filter(|&id| world.get(id).is_some_and(|e| e.mesh.is_some())) {
+                            self.ctx.undo.write().push_snapshot(&world);
+                            world.get_mut(id).unwrap().material = Some(name.clone());
+                        }
+                        drop(world);
+                        self.project_dirty = true;
+                        self.show_toast(format!("Materiale importato: {name}"));
+                    }
+                    Ok(None) => self.show_toast(format!("Texture importata: {}", meta.title)),
+                    Err(error) => self.show_toast(format!("Importazione DragonVault: {error:#}")),
+                }
+                return;
+            }
             let mut w = self.ctx.world.write();
             let mut e = Entity::new(format!("Vault_{}", meta.title));
             e.transform = Transform {
