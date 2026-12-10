@@ -44,6 +44,7 @@ mod geometry_benchmark;
 mod production_slices;
 mod mandato33_slices;
 mod mandato34;
+mod mandato35;
 
 const ENVIRONMENTS: [&str; 20] = [
     "1. Survival Horror Corridor",
@@ -5640,6 +5641,10 @@ impl ApplicationHandler for ShowcaseApp {
                     "benchmark_mandato32" => self.run_mandato32_realworld_benchmarks(),
                     "mandato33_slices" => self.run_mandato33_vertical_slices(),
                     "mandato33_thumbnails" => self.run_mandato33_real_thumbnails(),
+                    _ if cmd.starts_with("mandato35:") => {
+                        let sub = cmd.strip_prefix("mandato35:").unwrap_or("").to_string();
+                        self.run_mandato35(&sub)
+                    }
                     _ if cmd.starts_with("mandato34:") => {
                         let sub = cmd.strip_prefix("mandato34:").unwrap_or("").to_string();
                         self.run_mandato34(&sub)
@@ -5735,6 +5740,46 @@ impl ApplicationHandler for ShowcaseApp {
             } => match code {
                 KeyCode::Escape => event_loop.exit(),
                 KeyCode::Space => self.auto_orbit = !self.auto_orbit,
+                KeyCode::KeyW | KeyCode::KeyS | KeyCode::KeyA | KeyCode::KeyD | KeyCode::KeyQ | KeyCode::KeyE => {
+                    self.auto_orbit = false;
+                    let fwd = (self.camera.target - self.camera.position).normalize_or_zero();
+                    let right = fwd.cross(Vec3::Y).normalize_or_zero();
+                    let step = 0.45f32;
+                    let delta = match code {
+                        KeyCode::KeyW => fwd * step,
+                        KeyCode::KeyS => -fwd * step,
+                        KeyCode::KeyD => right * step,
+                        KeyCode::KeyA => -right * step,
+                        KeyCode::KeyE => Vec3::Y * step,
+                        KeyCode::KeyQ => -Vec3::Y * step,
+                        _ => Vec3::ZERO,
+                    };
+                    self.camera.position += delta;
+                    self.camera.target += delta;
+                }
+                KeyCode::Digit1 => {
+                    self.auto_orbit = false;
+                    self.camera.position = Vec3::new(-1.8, 1.5, 4.2);
+                    self.camera.target = Vec3::new(0.0, 0.85, 0.0);
+                }
+                KeyCode::Digit2 => {
+                    self.auto_orbit = false;
+                    self.camera.position = Vec3::new(2.2, 1.4, 3.6);
+                    self.camera.target = Vec3::new(0.0, 0.9, 0.0);
+                }
+                KeyCode::Digit3 => {
+                    self.auto_orbit = false;
+                    self.camera.position = Vec3::new(0.0, 1.55, 1.65);
+                    self.camera.target = Vec3::new(0.0, 1.35, 0.0);
+                }
+                KeyCode::F12 => {
+                    if let Some(r) = self.renderer.as_mut() {
+                        let p = PathBuf::from("Saved/Showcase20/interactive_lossless.png");
+                        if let Ok(_) = r.benchmark_offscreen_raster_native(&self.ctx, &self.camera, 1920, 1080, 1, 1, Some(&p)) {
+                            self.status_msg = format!("Screenshot Lossless salvato: {}", p.display());
+                        }
+                    }
+                }
                 KeyCode::ArrowRight => {
                     self.env_idx = (self.env_idx + 1) % ENVIRONMENTS.len();
                     build_environment(&self.ctx, self.env_idx, &mut self.camera);
@@ -5769,47 +5814,162 @@ impl ApplicationHandler for ShowcaseApp {
                 };
                 let mut changed_env = None;
                 let mut trigger_pt = false;
+                let mut load_m35_curated: Option<u8> = None;
+                let mut cycle_hdri = false;
+                let mut take_lossless = false;
+                let mut cur_exp = self.renderer.as_ref().map(|r| r.settings.exposure).unwrap_or(1.05);
+                let mut cur_rtx_mode = self.renderer.as_ref().map(|r| r.settings.rtx_production_mode).unwrap_or(RtxProductionMode::Raster);
+                let mut cur_ab = self.renderer.as_ref().map(|r| r.settings.ab_comparison.enabled).unwrap_or(false);
+                let mut cur_ab_div = self.renderer.as_ref().map(|r| r.settings.ab_comparison.divider_01).unwrap_or(0.5);
+                let vram_live = self.renderer.as_ref().and_then(|r| r.device_local_usage_mib());
+                let rtx_prof = self.renderer.as_ref().and_then(|r| r.rtx_profiler_telemetry());
+
                 let full_out = self.egui_ctx.run(raw_input, |ctx| {
-                    egui::Window::new("DragonGraphics Ultimate (Mandato 21)")
+                    egui::Window::new("Dragon Photorealistic Showcase 2.0 (Mandato 35 WS48)")
                         .default_pos([14.0, 14.0])
-                        .default_width(340.0)
+                        .default_width(390.0)
                         .show(ctx, |ui| {
                             ui.label(format!(
-                                "GPU: {} ({} MB VRAM, Vulkan {})",
+                                "GPU: {} ({} MB VRAM, Live {:.0} MiB, {:.1} FPS)",
                                 self.gpu_caps.device_name,
                                 self.gpu_caps.vram_mb,
-                                self.gpu_caps.vulkan_api_version
-                            ));
-                            ui.label(format!(
-                                "RTX HW: RT={} | RayQuery={} | MeshShader={} | FPS: {:.1}",
-                                self.gpu_caps.supports_ray_tracing_pipeline,
-                                self.gpu_caps.supports_ray_query,
-                                self.gpu_caps.supports_mesh_shader,
+                                vram_live.unwrap_or(0.0),
                                 self.fps_smooth
                             ));
+                            if let Some(ref rp) = rtx_prof {
+                                ui.monospace(format!(
+                                    "RTX BLAS: {} uniq ({:.1} MiB, {:.0}% compact) | TLAS: {} inst | {}",
+                                    rp.blas_unique_count,
+                                    rp.blas_compacted_bytes as f64 / 1_048_576.0,
+                                    rp.blas_compaction_ratio * 100.0,
+                                    rp.tlas_instance_count,
+                                    rp.update_tier
+                                ));
+                            }
                             ui.separator();
-                            ui.label(format!("Ambiente: {}", ENVIRONMENTS[self.env_idx]));
+                            ui.label("Scene Curate Fotorealistiche M35 (D:\\materiale-per-engine):");
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.small_button("1. Architettura").clicked() { load_m35_curated = Some(0); }
+                                if ui.small_button("2. Personaggi").clicked() { load_m35_curated = Some(1); }
+                                if ui.small_button("3. Industrial/Product").clicked() { load_m35_curated = Some(2); }
+                                if ui.small_button("4. Village 14-Lights").clicked() { load_m35_curated = Some(3); }
+                            });
                             ui.horizontal(|ui| {
-                                if ui.button("◀ Prec").clicked() {
+                                if ui.button("◀ Env").clicked() {
                                     changed_env = Some((self.env_idx + ENVIRONMENTS.len() - 1) % ENVIRONMENTS.len());
                                 }
-                                if ui.button("Succ ▶").clicked() {
+                                if ui.button("Env ▶").clicked() {
                                     changed_env = Some((self.env_idx + 1) % ENVIRONMENTS.len());
                                 }
-                                ui.checkbox(&mut self.auto_orbit, "Auto-Orbit");
+                                if ui.button("🌅 Cambia HDRI").clicked() {
+                                    cycle_hdri = true;
+                                }
+                                ui.checkbox(&mut self.auto_orbit, "Orbit");
                             });
-                            ui.label(format!("Profilo: {}", self.profile_kind.label()));
-                            ui.label(format!("Tone Mapper: {}", self.tone_mapper.label()));
-                            ui.label(format!("Color Grading: {}", self.grading.label()));
-                            if ui.button("Render Reference Path-Traced PNG").clicked() {
-                                trigger_pt = true;
-                            }
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label("Renderer:");
+                                for m in RtxProductionMode::ALL {
+                                    ui.selectable_value(&mut cur_rtx_mode, m, match m {
+                                        RtxProductionMode::Raster => "Raster",
+                                        RtxProductionMode::HybridRtxRealtime => "Hybrid RTX",
+                                        RtxProductionMode::FullRtReference => "Full RT",
+                                    });
+                                }
+                            });
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label("Qualità:");
+                                for pk in [GraphicsProfileKind::Low, GraphicsProfileKind::High, GraphicsProfileKind::Ultra, GraphicsProfileKind::Cinematic] {
+                                    if ui.selectable_label(self.profile_kind == pk, pk.label()).clicked() {
+                                        self.profile_kind = pk;
+                                        if let Some(r) = self.renderer.as_mut() {
+                                            r.settings.apply_graphics_profile(pk);
+                                        }
+                                    }
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                ui.add(egui::Slider::new(&mut cur_exp, 0.25..=3.0).text("EV"));
+                                egui::ComboBox::from_id_salt("m35_tm_cb")
+                                    .selected_text(self.tone_mapper.label())
+                                    .show_ui(ui, |ui| {
+                                        for tm in ToneMapperKind::ALL {
+                                            ui.selectable_value(&mut self.tone_mapper, tm, tm.label());
+                                        }
+                                    });
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label("Debug View:");
+                                egui::ComboBox::from_id_salt("m35_vm_cb")
+                                    .selected_text(self.view_mode.label())
+                                    .show_ui(ui, |ui| {
+                                        for vm in ViewportMode::ALL {
+                                            ui.selectable_value(&mut self.view_mode, vm, vm.label());
+                                        }
+                                    });
+                            });
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut cur_ab, "A/B Wipe");
+                                if cur_ab {
+                                    ui.add(egui::Slider::new(&mut cur_ab_div, 0.1..=0.9));
+                                }
+                                if ui.small_button("📷 PNG Lossless").clicked() {
+                                    take_lossless = true;
+                                }
+                                if ui.small_button("🔬 PathTrace").clicked() {
+                                    trigger_pt = true;
+                                }
+                            });
                             ui.small(&self.status_msg);
-                            ui.small("Controlli: [←/→] Cambia Ambiente • [Space] Orbit • [ESC] Esci");
+                            ui.small("Free-Cam: [WASD/QE] • Preset Cam: [1/2/3] • Orbit: [Space] • Screenshot: [F12]");
                         });
                 });
+                if let Some(r) = self.renderer.as_mut() {
+                    r.settings.exposure = cur_exp;
+                    r.settings.tone_mapper = self.tone_mapper;
+                    r.settings.view_mode = self.view_mode;
+                    r.settings.rtx_production_mode = cur_rtx_mode;
+                    r.settings.ab_comparison.enabled = cur_ab;
+                    r.settings.ab_comparison.divider_01 = cur_ab_div;
+                }
+                if let Some(which) = load_m35_curated {
+                    let udir = self.user_assets_dir.clone().unwrap_or_else(|| PathBuf::from("D:\\materiale-per-engine"));
+                    if udir.is_dir() {
+                        match which {
+                            0 => { let _ = mandato35::build_m35_architecture_interior(&self.ctx, &udir, &mut self.camera, true); }
+                            1 => { let _ = mandato35::build_m35_characters(&self.ctx, &udir, &mut self.camera); }
+                            2 => { let _ = mandato35::build_m35_industrial_product_studio(&self.ctx, &udir, &mut self.camera, false); }
+                            _ => { let _ = mandato35::build_m35_village(&self.ctx, &udir, &mut self.camera); }
+                        }
+                        if let Some(r) = self.renderer.as_mut() {
+                            let _ = r.release_scene_gpu_resources(&self.ctx);
+                        }
+                        self.status_msg = format!("Caricata scena curata Mandato 35 #{which}");
+                    }
+                }
+                if cycle_hdri {
+                    let udir = self.user_assets_dir.clone().unwrap_or_else(|| PathBuf::from("D:\\materiale-per-engine"));
+                    let hdris = engine_assets::semantic_classifier::find_verified_hdri_files(&udir);
+                    if !hdris.is_empty() {
+                        let pick = &hdris[(self.env_idx) % hdris.len()];
+                        self.env_idx = self.env_idx.wrapping_add(1);
+                        if let Some(r) = self.renderer.as_mut() {
+                            if let Ok(rep) = r.load_hdri_environment(pick, 0.0, 1.0, true) {
+                                self.m34_apply_sun_from_report(&rep, 0.0);
+                                self.status_msg = format!("HDRI attivo: {}", pick.display());
+                            }
+                        }
+                    }
+                }
+                if take_lossless {
+                    if let Some(r) = self.renderer.as_mut() {
+                        let p = PathBuf::from("Saved/Showcase20/interactive_lossless.png");
+                        if r.benchmark_offscreen_raster_native(&self.ctx, &self.camera, 1920, 1080, 1, 1, Some(&p)).is_ok() {
+                            self.status_msg = format!("Salvato PNG Lossless: {}", p.display());
+                        }
+                    }
+                }
                 if let Some(ni) = changed_env {
-                    self.env_idx = ni;
+                    self.env_idx = ni % ENVIRONMENTS.len();
                     build_environment(&self.ctx, self.env_idx, &mut self.camera);
                 }
                 if trigger_pt {
@@ -5860,7 +6020,16 @@ fn main() -> anyhow::Result<()> {
         .position(|a| a == "--user-assets-dir")
         .and_then(|pos| args.get(pos + 1))
         .map(PathBuf::from);
-    let mandato32_cmd = if let Some(pos) = args.iter().position(|a| a == "--mandato34") {
+    let mandato32_cmd = if let Some(pos) = args.iter().position(|a| a == "--mandato35") {
+        // --mandato35 <cmd> [--tag T] [--minutes N]  ->  "mandato35:<cmd>:<tag>[:<minutes>]"
+        let sub = args.get(pos + 1).cloned().unwrap_or_else(|| "postopt".to_string());
+        let tag = args.iter().position(|a| a == "--tag").and_then(|p| args.get(p + 1)).cloned().unwrap_or_else(|| "PostOpt".to_string());
+        let mins = args.iter().position(|a| a == "--minutes").and_then(|p| args.get(p + 1)).cloned();
+        Some(match mins {
+            Some(m) => format!("mandato35:{sub}:{tag}:{m}"),
+            None => format!("mandato35:{sub}:{tag}"),
+        })
+    } else if let Some(pos) = args.iter().position(|a| a == "--mandato34") {
         // --mandato34 <cmd> [--tag T] [--minutes N]  ->  "mandato34:<cmd>:<tag>[:<minutes>]"
         let sub = args.get(pos + 1).cloned().unwrap_or_else(|| "baseline".to_string());
         let tag = args.iter().position(|a| a == "--tag").and_then(|p| args.get(p + 1)).cloned().unwrap_or_else(|| "run".to_string());

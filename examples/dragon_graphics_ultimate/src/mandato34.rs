@@ -654,14 +654,16 @@ impl ShowcaseApp {
         let mut last = None;
         let warm = 12;
         for f in 0..(warm + frames) {
-            let save = if f + 1 == warm + frames { png } else { None };
             let t = Instant::now();
-            let m = r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, save)?;
+            let m = r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, None)?;
             if f >= warm {
                 wall.push(t.elapsed().as_secs_f64() * 1e3);
                 gpu.push(m.gpu_total_ms);
             }
             last = Some(m);
+        }
+        if let Some(p) = png {
+            let _ = r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, Some(p))?;
         }
         let m = last.unwrap_or_default();
         Ok(json!({
