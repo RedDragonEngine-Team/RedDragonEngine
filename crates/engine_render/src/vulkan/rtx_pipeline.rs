@@ -119,7 +119,7 @@ pub struct RtxRenderStats {
     pub hw_ray_query_executed: bool,
 }
 
-const RT_HARDWARE_RAYQUERY_WGSL: &str = r#"
+const RT_HARDWARE_RAYQUERY_WGSL: &str = concat!(r#"
 enable wgpu_ray_query;
 
 struct RtTri {
@@ -195,24 +195,6 @@ fn sample_ggx_half(n: vec3<f32>, roughness: f32, u1: f32, u2: f32) -> vec3<f32> 
     let local = vec3<f32>(sin_theta * cos(phi), sin_theta * sin(phi), cos_theta);
     let onb = build_onb(n);
     return normalize(onb * local);
-}
-
-fn d_ggx(ndh: f32, r: f32) -> f32 {
-    let a = max(r * r, 0.003);
-    let a2 = a * a;
-    let denom = ndh * ndh * (a2 - 1.0) + 1.0;
-    return a2 / max(PI * denom * denom, 0.00001);
-}
-
-fn g_smith(ndv: f32, ndl: f32, r: f32) -> f32 {
-    let k = ((r + 1.0) * (r + 1.0)) / 8.0;
-    let gv = ndv / max(ndv * (1.0 - k) + k, 0.0001);
-    let gl = ndl / max(ndl * (1.0 - k) + k, 0.0001);
-    return gv * gl;
-}
-
-fn f_schlick(cos_t: f32, f0: vec3<f32>) -> vec3<f32> {
-    return f0 + (vec3<f32>(1.0) - f0) * pow(clamp(1.0 - cos_t, 0.0, 1.0), 5.0);
 }
 
 // Physically inspired Rayleigh + Mie + HDR Studio/Sky Environment for ray misses & reflections
@@ -575,7 +557,7 @@ fn cs_rt_hardware(@builtin(global_invocation_id) gid: vec3<u32>) {
     let final_hdr = direct + indirect_diff + indirect_spec + emissive;
     hdr_out[idx] = vec4<f32>(max(final_hdr, vec3<f32>(0.0)), 1.0);
 }
-"#;
+"#, include_str!("../material_brdf.wgsl"));
 
 const RT_BILATERAL_DENOISE_WGSL: &str = r#"
 struct RtParams {

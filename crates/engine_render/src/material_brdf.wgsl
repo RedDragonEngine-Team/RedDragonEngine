@@ -1,8 +1,12 @@
 fn d_ggx(ndh: f32, roughness: f32) -> f32 {
-    let a = roughness * roughness;
+    let r = clamp(roughness, 0.045, 1.0);
+    let a = r * r;
     let a2 = a * a;
-    let denom = ndh * ndh * (a2 - 1.0) + 1.0;
-    return a2 / max(PI * denom * denom, 0.0001);
+    let nh = clamp(ndh, 0.0, 1.0);
+    let nh2 = nh * nh;
+    // Floor roughness, not the denominator: clipping it destroys the smooth lobe.
+    let denom = (1.0 - nh2) + a2 * nh2;
+    return a2 / (PI * denom * denom);
 }
 
 fn g_schlick_ggx(ndv: f32, roughness: f32) -> f32 {
