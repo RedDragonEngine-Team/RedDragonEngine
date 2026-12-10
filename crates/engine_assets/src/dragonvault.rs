@@ -1762,8 +1762,13 @@ mod tests {
             official_dir.display()
         );
         let mut idx = open_default_dragonvault(None).unwrap();
-        // Verify all 286 real standalone declarative files on disk (32 Hero VFX + 160 VFX + 30 Skills + 40 Materials + 24 Modules)
-        assert_eq!(idx.len(), 286, "Expected 286 official assets, got {}", idx.len());
+        // The original catalog and each bundled PBR pack are separate official manifests.
+        let originals = idx.all_records().iter()
+            .filter(|entry| entry.install_location.as_ref() == Some(&official_dir)).count();
+        assert_eq!(originals, 286, "Original official manifest is incomplete");
+        let packs = idx.all_records().iter().filter(|entry| entry.tags.iter().any(|tag| tag == "pbr_material_pack")).count();
+        assert!(packs > 0);
+        assert_eq!(idx.len(), originals + packs);
         assert!(
             idx.detect_dependency_cycles().is_empty(),
             "Official DragonVault catalog must have zero dependency cycles"
