@@ -223,6 +223,30 @@ fn paint_asset_thumbnail(
     meta: &ContentMetadata,
     large: bool,
 ) {
+    if large && meta.tags.iter().any(|tag| tag == "pbr_material_pack") {
+        if let Some(path) = meta.install_location.as_ref().zip(meta.thumbnail.as_ref())
+            .map(|(folder, name)| folder.join(name))
+        {
+            let key = egui::Id::new(("dragonvault_pbr_preview", &path, &meta.content_hash));
+            let texture = p.ctx().data(|data| data.get_temp::<egui::TextureHandle>(key)).or_else(|| {
+                let pixels = image::open(&path).ok()?.thumbnail(320, 320).into_rgba8();
+                let image = egui::ColorImage::from_rgba_unmultiplied(
+                    [pixels.width() as usize, pixels.height() as usize], &pixels,
+                );
+                let handle = p.ctx().load_texture(path.to_string_lossy(), image, egui::TextureOptions::LINEAR);
+                p.ctx().data_mut(|data| data.insert_temp(key, handle.clone()));
+                Some(handle)
+            });
+            if let Some(texture) = texture {
+                let size = texture.size_vec2();
+                let scale = (rect.width() / size.x).min(rect.height() / size.y);
+                p.rect_filled(rect, 4.0, Color32::from_gray(20));
+                p.image(texture.id(), Rect::from_center_size(rect.center(), size * scale),
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                return;
+            }
+        }
+    }
     let cat_col = category_color(&meta.category);
     let key = format!("{} {} {} {}", meta.title, meta.id, meta.subcategory, meta.tags.join(" ")).to_lowercase();
     let col = element_color(&key, cat_col);

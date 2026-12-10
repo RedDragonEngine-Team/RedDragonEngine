@@ -28,3 +28,15 @@ Available MCP tools in `engine_ai`:
 - `vault.validate`
 - `vfx.create_variant`
 - `skill.create_asset`
+
+## 4. Importing reusable PBR materials
+
+Open **DragonVault — Universal Content Library** in the destination project, select **Materials** and search for `PalermoAnime`. The Inspector shows the painted base color. **Importa nel progetto** copies the material’s three maps into `Content/MaterialPacks` and saves a material in `Saved/materials`. Select a mesh before importing to assign the material immediately. To import a single map, use the **Textures** category.
+
+Base color uses sRGB. Tangent-space normals and packed metallic/roughness use linear samples. Roughness is in the green channel and metallic in the blue channel. The corresponding records appear in each material’s dependency list.
+
+After adding or changing maps in an engine pack, regenerate its DragonVault catalog and commit the updated manifest with the source files.
+
+```powershell
+python tools/publish-material-pack.py content/MaterialPacks/PalermoAnime
+```
