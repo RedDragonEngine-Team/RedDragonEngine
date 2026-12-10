@@ -865,9 +865,10 @@ impl CombatEditorState {
                 ui.add(egui::Slider::new(&mut sock.drawn_local_offset[0], -0.5..=0.5).text("Drawn Offset X"));
                 ui.add(egui::Slider::new(&mut sock.drawn_local_offset[1], -0.5..=0.5).text("Drawn Offset Y"));
                 ui.add(egui::Slider::new(&mut sock.drawn_local_offset[2], -0.5..=0.5).text("Drawn Offset Z"));
-                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[0], -3.14..=3.14).text("Drawn Pitch (rad)"));
-                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[1], -3.14..=3.14).text("Drawn Yaw (rad)"));
-                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[2], -3.14..=3.14).text("Drawn Roll (rad)"));
+                let angle_range = -std::f32::consts::PI..=std::f32::consts::PI;
+                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[0], angle_range.clone()).text("Drawn Pitch (rad)"));
+                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[1], angle_range.clone()).text("Drawn Yaw (rad)"));
+                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[2], angle_range).text("Drawn Roll (rad)"));
             }
             if let Some(ref dir) = action_rpg.combo_asset_dir {
                 if ui.button("💾 Save items.json").clicked() {
