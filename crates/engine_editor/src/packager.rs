@@ -959,8 +959,13 @@ fn run_export_worker(
                 &mut m.emissive_texture,
             ] {
                 if let Some(tex_str) = tex_slot.clone() {
-                    let src_path = Path::new(&tex_str);
-                    if src_path.exists() {
+                    let requested = Path::new(&tex_str);
+                    let project_path = proj.project_content_dir.as_deref().and_then(Path::parent)
+                        .filter(|_| requested.is_relative()).map(|dir| dir.join(requested));
+                    let src_path = project_path.filter(|p| p.is_file())
+                        .or_else(|| requested.is_file().then(|| requested.to_path_buf()))
+                        .or_else(|| engine_core::material_packs::resolve_engine_texture(requested));
+                    if let Some(src_path) = src_path {
                         let rel_dst = if let Some(ref cdir) = proj.project_content_dir {
                             if let Ok(rel) = src_path.strip_prefix(cdir) {
                                 PathBuf::from("Content").join(rel)
@@ -983,11 +988,11 @@ fn run_export_worker(
                             if let Some(parent) = dst_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
                             }
-                            if let Ok(copied) = std::fs::copy(src_path, &dst_path) {
-                                total_files += 1;
-                                total_bytes += copied;
-                                custom_tex_count += 1;
-                            }
+                            let copied = std::fs::copy(&src_path, &dst_path)
+                                .map_err(|error| format!("{} -> {}: {error}", src_path.display(), dst_path.display()))?;
+                            total_files += 1;
+                            total_bytes += copied;
+                            custom_tex_count += 1;
                         }
                         *tex_slot = Some(rel_dst.to_string_lossy().replace('\\', "/"));
                     }
@@ -1292,6 +1297,63 @@ fn run_export_worker(
 mod tests {
     use super::*;
     use engine_scripting::{BlueprintEventGraph, BlueprintNodeKind};
+
+    #[test]
+    fn dragonvault_import_and_export_recovers_moved_pack_maps_in_another_project() {
+        use engine_assets::dragonvault::{open_default_dragonvault, VaultQuery};
+        use engine_core::project::ProjectManifest;
+        use engine_core::world::{Entity, EntityId};
+        let parent = std::env::temp_dir().join(format!("rde-vault-export-{}", EntityId::new_v4()));
+        let mut project = ProjectManifest::new("SeparateProject", "Empty");
+        project.custom_root_dir = Some(parent.join("project"));
+        project.init_on_disk().unwrap();
+        let index = open_default_dragonvault(Some(&project.content_dir())).unwrap();
+        let matches = index.search(&VaultQuery {
+            tags: vec!["pbr_material_pack".into()], content_type: Some("material".into()), limit: 1,
+            ..Default::default()
+        });
+        let meta = matches.items.first().unwrap();
+        assert_eq!(meta.dependencies.len(), 3);
+        let material = engine_assets::dragonvault_materials::import_into_project(meta, &project).unwrap().unwrap();
+        let file = project.saved_dir().join("materials").join(format!("{}.mat.json", material.name));
+        let mut saved: Material = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let packed = saved.metallic_roughness_texture.as_ref().unwrap();
+        assert!(Path::new(packed).is_relative() && project.project_dir().join(packed).is_file());
+        saved.albedo_texture = Some(format!("PreviousEngine/{}", saved.albedo_texture.unwrap()));
+        let mut world = World::new("Test");
+        world.spawn(Entity::new("TestMesh").with_mesh("cube", &material.name));
+        let settings = ExportSettings {
+            output_parent_dir: parent.join("exports").to_string_lossy().into_owned(),
+            compile_runtime_exe: false, open_folder_after_export: false,
+            ..Default::default()
+        };
+        // Supply a local executable to exercise the normal bundling step without compiling or launching a second process.
+        let runtime_dir = parent.join("target").join(settings.build_profile.target_subdir());
+        std::fs::create_dir_all(&runtime_dir).unwrap();
+        std::fs::write(runtime_dir.join("engine-runtime.exe"), b"fixture").unwrap();
+        let context = ExportProjectContext {
+            project_template: "Empty".into(), project_content_dir: Some(project.content_dir()),
+            engine_settings: Default::default(), material_interactions: Default::default(),
+            active_widget_name: String::new(), remy_dir: None,
+            #[cfg(feature = "plugin_prerendered_bg")]
+            prerendered_bg: None,
+        };
+        run_export_worker(&settings, &context, &parent, &world, vec![saved], Default::default(),
+            Default::default(), None, None, "", &Arc::new(Mutex::new(ExportProgress::default()))).unwrap();
+        let output = settings.final_export_dir();
+        let bundled: Vec<Material> = serde_json::from_slice(&std::fs::read(output.join("game.materials.json")).unwrap()).unwrap();
+        let exported = &bundled[0];
+        for (src, dest) in [
+            (&material.albedo_texture, &exported.albedo_texture),
+            (&material.normal_texture, &exported.normal_texture),
+            (&material.metallic_roughness_texture, &exported.metallic_roughness_texture),
+        ] {
+            let dest = Path::new(dest.as_deref().unwrap());
+            assert!(dest.is_relative());
+            assert_eq!(std::fs::read(src.as_deref().unwrap()).unwrap(), std::fs::read(output.join(dest)).unwrap());
+        }
+        std::fs::remove_dir_all(parent).unwrap();
+    }
 
     #[test]
     fn invalid_nested_blueprint_preserves_existing_export() {
