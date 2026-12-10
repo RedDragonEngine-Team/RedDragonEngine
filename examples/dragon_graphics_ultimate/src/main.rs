@@ -739,16 +739,16 @@ struct ShowcaseApp {
     mandato22_01_final_mode: bool,
     mandato22_03_fog_mode: bool,
     mandato22_03_rtx_fog_mode: bool,
-    mandato22_04_denoise_mode: bool,
+    mandato22_04_denoise_motion: Option<bool>,
     mandato21_fixture_result: Option<anyhow::Result<()>>,
     benchmark_gpu_done: bool,
 }
 
 impl ShowcaseApp {
-    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool, mandato21_gpu_lod_mode: bool, mandato22_01b_mode: bool, mandato22_01_final_mode: bool, mandato22_03_fog_mode: bool, mandato22_03_rtx_fog_mode: bool, mandato22_04_denoise_mode: bool) -> Self {
+    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool, mandato21_gpu_lod_mode: bool, mandato22_01b_mode: bool, mandato22_01_final_mode: bool, mandato22_03_fog_mode: bool, mandato22_03_rtx_fog_mode: bool, mandato22_04_denoise_motion: Option<bool>) -> Self {
         let ctx = EngineContext::new();
         let fog_fixture = mandato22_03_fog_mode || mandato22_03_rtx_fog_mode;
-        if !fog_fixture && !mandato22_04_denoise_mode {
+        if !fog_fixture && mandato22_04_denoise_motion.is_none() {
             // Register procedural urban vegetation and vehicle meshes for the interactive showcase.
             let mut reg = ctx.asset_registry.write();
             reg.register_mesh("mesh_sicilian_palm", engine_world::urban_tile_importer::build_palm_tree_mesh(), false);
@@ -796,7 +796,7 @@ impl ShowcaseApp {
             mandato22_01_final_mode,
             mandato22_03_fog_mode,
             mandato22_03_rtx_fog_mode,
-            mandato22_04_denoise_mode,
+            mandato22_04_denoise_motion,
             mandato21_fixture_result: None,
             benchmark_gpu_done: false,
         }
@@ -3193,10 +3193,18 @@ impl ShowcaseApp {
         Ok(())
     }
 
-    fn run_mandato22_04_denoise_fixture(&mut self) -> anyhow::Result<()> {
-        const CAPTURE_FRAMES: [u32; 6] = [1, 4, 8, 16, 32, 64];
+    fn run_mandato22_04_denoise_fixture(&mut self, motion: bool) -> anyhow::Result<()> {
+        const CUT_FRAME: u32 = 33;
+        let capture_frames: &[u32] = if motion {
+            &[1, 2, 4, 8, 16, CUT_FRAME - 1, CUT_FRAME, CUT_FRAME + 1, 64]
+        } else {
+            &[1, 4, 8, 16, 32, 64]
+        };
         let (width, height) = (320, 180);
-        let out_dir = PathBuf::from("docs/benchmarks/mandato22_04");
+        let mut out_dir = PathBuf::from("docs/benchmarks/mandato22_04");
+        if motion {
+            out_dir.push("motion");
+        }
         std::fs::create_dir_all(&out_dir)?;
         let report_path = out_dir.join("denoise_metrics.json");
         if report_path.exists() {
@@ -3216,25 +3224,46 @@ impl ShowcaseApp {
             "initial_frame_index": 0,
             "residual": "Mean absolute RGB8 difference (0-255) from the previous capture in the same run",
         });
+        if motion {
+            report["camera_cut_frame"] = json!(CUT_FRAME);
+            report["trajectory"] = json!("Static Cornell pose on frame 1, incremental pan/dolly through frame 32, then a hard cut with explicit temporal reset and a fixed post-cut pose.");
+            report["measurement_limits"] = json!("RGB8 differences include camera motion and sampling noise. No reference image or PSNR; differences and GPU timings do not measure history reuse or ghosting.");
+        }
         let (mut timestamps_observed, mut temporal_dispatch_timed) = (false, false);
         for (mode, temporal) in [("raw", false), ("temporal", true)] {
             // Frame index drives the shader seed; restart the same sequence for both runs.
             renderer.reset_rtx_temporal_history();
             let mut previous: Option<(u32, Vec<u8>)> = None;
             let mut captures = Vec::new();
-            for frame in 1..=CAPTURE_FRAMES[CAPTURE_FRAMES.len() - 1] {
+            for frame in 1..=capture_frames[capture_frames.len() - 1] {
+                let mut camera = self.camera.clone();
+                let mut expected_frame_index = frame - 1;
+                if motion {
+                    if frame >= CUT_FRAME {
+                        camera.position += Vec3::new(-1.2, 0.35, -0.35);
+                        camera.target += Vec3::new(0.4, -0.3, 0.0);
+                        if frame == CUT_FRAME {
+                            renderer.reset_rtx_temporal_history();
+                        }
+                        expected_frame_index = frame - CUT_FRAME;
+                    } else if frame > 1 {
+                        let step = (frame - 1) as f32;
+                        camera.position += Vec3::new(0.015, 0.0, -0.02) * step;
+                        camera.target += Vec3::new(0.025, 0.0, 0.0) * step;
+                    }
+                }
                 let file = format!("{mode}_{frame:02}.png");
                 let path = out_dir.join(&file);
-                let capture = CAPTURE_FRAMES.contains(&frame);
+                let capture = capture_frames.contains(&frame);
                 // The renderer does not propagate PNG write errors.
                 if capture && path.exists() {
                     std::fs::remove_file(&path)?;
                 }
                 let metrics = renderer.render_production_rtx_frame(
-                    &self.ctx, &self.camera, width, height, RayBudgetPreset::Performance1Spp,
+                    &self.ctx, &camera, width, height, RayBudgetPreset::Performance1Spp,
                     temporal, false, capture.then_some(path.as_path()),
                 )?;
-                anyhow::ensure!(metrics.frame_index == frame - 1, "Unexpected RTX seed index at {mode} frame {frame}");
+                anyhow::ensure!(metrics.frame_index == expected_frame_index, "Unexpected RTX seed index at {mode} frame {frame}");
                 let temporal_ms = metrics.gpu_temporal_denoise_ms;
                 anyhow::ensure!(temporal_ms.is_finite() && metrics.gpu_total_ms.is_finite(), "Non-finite GPU timing at {mode} frame {frame}");
                 timestamps_observed |= metrics.gpu_total_ms > 0.0;
@@ -3250,13 +3279,20 @@ impl ShowcaseApp {
                     rgb.iter().zip(prev).map(|(&a, &b)| u64::from(a.abs_diff(b))).sum::<u64>() as f64 / rgb.len() as f64
                 });
                 anyhow::ensure!(residual.is_none_or(f64::is_finite), "Non-finite RGB residual at {mode} frame {frame}");
-                captures.push(json!({
+                let mut capture_metrics = json!({
                     "frame": frame,
                     "png": file,
                     "previous_capture_frame": previous.as_ref().map(|(frame, _)| *frame),
                     "mean_abs_rgb8": residual,
                     "gpu_temporal_denoise_ms": temporal_ms,
-                }));
+                });
+                if motion {
+                    capture_metrics["camera_position"] = json!(camera.position.to_array());
+                    capture_metrics["camera_target"] = json!(camera.target.to_array());
+                    capture_metrics["frame_index"] = json!(metrics.frame_index);
+                    capture_metrics["gpu_total_ms"] = json!(metrics.gpu_total_ms);
+                }
+                captures.push(capture_metrics);
                 previous = Some((frame, rgb));
             }
             report[mode] = json!(captures);
@@ -3306,9 +3342,9 @@ impl ApplicationHandler for ShowcaseApp {
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
-        if self.mandato22_04_denoise_mode && !self.benchmark_gpu_done {
+        if let Some(motion) = self.mandato22_04_denoise_motion.filter(|_| !self.benchmark_gpu_done) {
             self.benchmark_gpu_done = true;
-            self.mandato21_fixture_result = Some(self.run_mandato22_04_denoise_fixture());
+            self.mandato21_fixture_result = Some(self.run_mandato22_04_denoise_fixture(motion));
             event_loop.exit();
         } else if self.mandato22_03_rtx_fog_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
@@ -3490,12 +3526,18 @@ fn main() -> anyhow::Result<()> {
     let mandato22_01_final = args.iter().any(|a| a == "--mandato22-01-final");
     let mandato22_03_fog = args.iter().any(|a| a == "--mandato22-03-fog");
     let mandato22_03_rtx_fog = args.iter().any(|a| a == "--mandato22-03-rtx-fog");
-    let mandato22_04_denoise = args.iter().any(|a| a == "--mandato22-04-denoise");
+    let mandato22_04_denoise_motion = if args.iter().any(|a| a == "--mandato22-04-denoise-motion") {
+        Some(true)
+    } else if args.iter().any(|a| a == "--mandato22-04-denoise") {
+        Some(false)
+    } else {
+        None
+    };
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog, mandato22_03_rtx_fog, mandato22_04_denoise);
+    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog, mandato22_03_rtx_fog, mandato22_04_denoise_motion);
     event_loop.run_app(&mut app)?;
-    if alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog || mandato22_04_denoise {
+    if alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog || mandato22_04_denoise_motion.is_some() {
         app.mandato21_fixture_result
             .ok_or_else(|| anyhow::anyhow!("Mandato fixture did not run"))??;
     }
