@@ -59,6 +59,28 @@ pub fn dual_lobe_phase(cos_theta: f32, g: f32) -> f32 {
     0.72 * henyey_greenstein_phase(cos_theta, g) + 0.28 * henyey_greenstein_phase(cos_theta, -0.25 * g)
 }
 
+/// Integral of `exp(-falloff * max(y, 0))` along a segment with clipped endpoints.
+fn fog_height_optical_length(start_y: f32, end_y: f32, path_length: f32, falloff: f32) -> f32 {
+    let low = start_y.min(end_y);
+    let high = start_y.max(end_y);
+    let falloff = falloff.max(0.0);
+    if high <= 0.0 || falloff == 0.0 {
+        return path_length;
+    }
+
+    let base = low.max(0.0);
+    let x = falloff * (high - base);
+    // Factor out density at the lower endpoint to keep the exponential bounded.
+    let mean = (-falloff * base).exp() * if x == 0.0 { 1.0 } else { -(-x).exp_m1() / x };
+    let density = if low < 0.0 {
+        let span = high - low;
+        (-low / span) + (high / span) * mean
+    } else {
+        mean
+    };
+    path_length * density
+}
+
 /// Evaluates analytical height-modulated volumetric single+multi scattering along a ray segment
 /// `(cam_pos -> hit_pos)` illuminated by a directional light with visibility `shadow_vis`.
 pub fn evaluate_volumetric_segment(
@@ -73,14 +95,19 @@ pub fn evaluate_volumetric_segment(
         return (Vec3::ZERO, 1.0);
     }
     let delta = hit_pos - cam_pos;
-    let dist = delta.length().min(cfg.max_distance_m.max(1.0));
-    if dist <= 1e-4 {
+    let ray_length = delta.length();
+    let dist = ray_length.min(cfg.max_distance_m.max(1.0));
+    if dist <= 0.0 {
         return (Vec3::ZERO, 1.0);
     }
-    let view_dir = delta / delta.length();
-    let avg_y = ((cam_pos.y + hit_pos.y) * 0.5).max(0.0);
-    let eff_ext = cfg.extinction * (-cfg.height_falloff.max(0.0) * avg_y).exp();
-    let transmittance = beer_lambert_transmittance(eff_ext, dist);
+    let view_dir = delta / ray_length;
+    let end_y = if dist < ray_length {
+        view_dir.y.mul_add(dist, cam_pos.y)
+    } else {
+        hit_pos.y
+    };
+    let optical_length = fog_height_optical_length(cam_pos.y, end_y, dist, cfg.height_falloff);
+    let transmittance = beer_lambert_transmittance(cfg.extinction, optical_length);
     let cos_theta = view_dir.dot(light_dir.normalize_or_zero());
     let phase = dual_lobe_phase(cos_theta, cfg.anisotropy_g);
     let albedo = Vec3::from_array(cfg.scattering_albedo);
@@ -91,6 +118,102 @@ pub fn evaluate_volumetric_segment(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a Vulkan 1.1+ compute device"]
+    fn height_fog_on_vulkan() -> anyhow::Result<()> {
+        let source = concat!(include_str!("atmosphere_fog.wgsl"), r#"
+struct FogSample {
+    path: vec4<f32>,
+    optical_length: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+}
+@group(0) @binding(0) var<storage, read_write> samples: array<FogSample>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if id.x < arrayLength(&samples) {
+        let p = samples[id.x].path;
+        samples[id.x].optical_length = fog_height_optical_length(p.x, p.y, p.z, p.w);
+    }
+}
+"#);
+        let mut samples = [
+            [5.0, 35.0, 120.0, 0.045, f32::NAN, 0.0, 0.0, 0.0],
+            [-8.0, 24.0, 40.0, 0.045, f32::NAN, 0.0, 0.0, 0.0],
+            [3.0, 3.00001, 50.0, 0.045, f32::NAN, 0.0, 0.0, 0.0],
+            [-4.0, -2.0, 20.0, 0.045, f32::NAN, 0.0, 0.0, 0.0],
+        ];
+        crate::shader_vulkan_tests::run_storage_compute(source, &mut samples)?;
+        for [start, end, distance, falloff, gpu, ..] in samples {
+            let cpu = fog_height_optical_length(start, end, distance, falloff);
+            println!("height fog {start}->{end}, {distance} m: Vulkan={gpu:.6}, CPU={cpu:.6}");
+            assert!((gpu - cpu).abs() < 1e-4);
+        }
+        let [start, end, distance, falloff, gpu, ..] = samples[0];
+        let midpoint = distance * (-falloff * (start + end) * 0.5).exp();
+        assert!((gpu - midpoint).abs() > 3.0, "slope must discriminate the old approximation");
+        Ok(())
+    }
+
+    #[test]
+    fn height_fog_matches_midpoint_quadrature() {
+        let path_length = 120.0;
+        let falloff = 0.2;
+        let steps = 16_384;
+        for (start_y, end_y) in [
+            (2.0, 52.0),
+            (52.0, 2.0),
+            (3.0, 3.00001),
+            (-9.0, 32.0),
+            (32.0, -9.0),
+        ] {
+            let expected = (0..steps)
+                .map(|i| {
+                    let t = (f64::from(i) + 0.5) / f64::from(steps);
+                    let y = f64::from(start_y) + t * (f64::from(end_y) - f64::from(start_y));
+                    (-f64::from(falloff) * y.max(0.0)).exp()
+                })
+                .sum::<f64>()
+                * f64::from(path_length) / f64::from(steps);
+            let actual = fog_height_optical_length(start_y, end_y, path_length, falloff);
+            assert!(
+                (f64::from(actual) - expected).abs() < 2e-5,
+                "{start_y} -> {end_y}: {actual} vs {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn height_fog_horizontal_and_ground_crossing() {
+        assert_eq!(fog_height_optical_length(-4.0, -4.0, 20.0, 0.5), 20.0);
+        assert_eq!(fog_height_optical_length(4.0, 8.0, 20.0, 0.0), 20.0);
+        let horizontal = fog_height_optical_length(4.0, 4.0, 20.0, 0.5);
+        assert!((horizontal - 20.0 * (-2.0_f32).exp()).abs() < 1e-6);
+        let crossing = fog_height_optical_length(-4.0, 6.0, 10.0, 0.5);
+        assert!((crossing - (4.0 - 2.0 * (-3.0_f32).exp_m1())).abs() < 1e-6);
+    }
+
+    #[test]
+    fn height_fog_caps_distance_along_the_ray() {
+        let cfg = VolumetricFogConfig {
+            height_falloff: 0.5,
+            max_distance_m: 5.0,
+            ..VolumetricFogConfig::default()
+        };
+        // The ray rises 3 m over the first 5 m, so 1 m of the rise is below ground.
+        let (_, transmittance) = evaluate_volumetric_segment(
+            &cfg,
+            Vec3::new(0.0, -1.0, 0.0),
+            Vec3::new(8.0, 5.0, 0.0),
+            Vec3::Y,
+            Vec3::ONE,
+            1.0,
+        );
+        let optical_length = (1.0 - 2.0 * (-1.0_f32).exp_m1()) * (5.0 / 3.0);
+        assert!((transmittance - (-cfg.extinction * optical_length).exp()).abs() < 1e-6);
+    }
 
     #[test]
     fn test_beer_lambert_and_henyey_greenstein_conservation() {

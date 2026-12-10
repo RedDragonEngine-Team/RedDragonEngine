@@ -1257,10 +1257,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let fog_d = scene.gi_nx.w;
     var vol_scatter_vis = vec3<f32>(0.0);
     if (gi_quality >= 1.5 && fog_d > 0.0002 && (mode == 0u || mode == 17u)) {
-        let cam_dist = min(length(scene.cam_pos_exp.xyz - in.world_pos), 140.0);
-        let avg_y = max((scene.cam_pos_exp.y + in.world_pos.y) * 0.5, 0.0);
-        let eff_ext = fog_d * exp(-0.045 * avg_y);
-        let transmittance = clamp(exp(-cam_dist * eff_ext), 0.35, 1.0);
+        let ray_length = length(scene.cam_pos_exp.xyz - in.world_pos);
+        let cam_dist = min(ray_length, 140.0);
+        let cam_y = scene.cam_pos_exp.y;
+        let end_y = select(in.world_pos.y, cam_y - v.y * cam_dist, ray_length > cam_dist);
+        let optical_length = fog_height_optical_length(cam_y, end_y, cam_dist, 0.045);
+        let transmittance = clamp(exp(-fog_d * optical_length), 0.35, 1.0);
         let cos_th = dot(-v, l);
         let g = 0.62;
         let g2 = g * g;
@@ -1353,7 +1355,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     return vec4<f32>(color, alpha);
 }
-"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"));
+"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"), include_str!("atmosphere_fog.wgsl"));
 
 /// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
 pub const SKY_WGSL: &str = r#"
