@@ -1,0 +1,1410 @@
+{
+  "indexed_tiles": 1000,
+  "laps": 20,
+  "transitions": 100,
+  "ready_ms_median": 1963.84775,
+  "tick_ms_max": 55.766200000000005,
+  "fixed_geometry_per_destination": true,
+  "route": [
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 1,
+      "max_tick_ms": 1.1861000000000002,
+      "ready_ms": 1783.4840000000002,
+      "roads": 349,
+      "ticks": 999,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 1,
+      "max_tick_ms": 1.5,
+      "ready_ms": 1100.9885,
+      "roads": 348,
+      "ticks": 664,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 1,
+      "max_tick_ms": 0.9329,
+      "ready_ms": 922.03,
+      "roads": 339,
+      "ticks": 592,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 1,
+      "max_tick_ms": 0.146,
+      "ready_ms": 1262.1394,
+      "roads": 345,
+      "ticks": 668,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 1,
+      "max_tick_ms": 2.1359,
+      "ready_ms": 1501.9719,
+      "roads": 374,
+      "ticks": 741,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 2,
+      "max_tick_ms": 0.34249999999999997,
+      "ready_ms": 1826.5522999999998,
+      "roads": 349,
+      "ticks": 918,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 2,
+      "max_tick_ms": 0.08940000000000001,
+      "ready_ms": 1100.789,
+      "roads": 348,
+      "ticks": 691,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 2,
+      "max_tick_ms": 0.0639,
+      "ready_ms": 1029.1914,
+      "roads": 339,
+      "ticks": 606,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 2,
+      "max_tick_ms": 0.10900000000000001,
+      "ready_ms": 1132.8281,
+      "roads": 345,
+      "ticks": 678,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 2,
+      "max_tick_ms": 3.3476,
+      "ready_ms": 1964.6223,
+      "roads": 374,
+      "ticks": 798,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 3,
+      "max_tick_ms": 0.3971,
+      "ready_ms": 1732.4692000000002,
+      "roads": 349,
+      "ticks": 931,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 3,
+      "max_tick_ms": 0.8066,
+      "ready_ms": 1471.7671,
+      "roads": 348,
+      "ticks": 578,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 3,
+      "max_tick_ms": 0.7994,
+      "ready_ms": 1234.5956,
+      "roads": 339,
+      "ticks": 562,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 3,
+      "max_tick_ms": 0.1539,
+      "ready_ms": 1133.0946,
+      "roads": 345,
+      "ticks": 704,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 3,
+      "max_tick_ms": 0.6759999999999999,
+      "ready_ms": 2128.5460000000003,
+      "roads": 374,
+      "ticks": 794,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 4,
+      "max_tick_ms": 1.7164000000000001,
+      "ready_ms": 1898.2639,
+      "roads": 349,
+      "ticks": 934,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 4,
+      "max_tick_ms": 17.7643,
+      "ready_ms": 1672.7894000000001,
+      "roads": 348,
+      "ticks": 530,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 4,
+      "max_tick_ms": 9.9864,
+      "ready_ms": 1588.0538,
+      "roads": 339,
+      "ticks": 315,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 4,
+      "max_tick_ms": 0.7113,
+      "ready_ms": 1696.2383,
+      "roads": 345,
+      "ticks": 426,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 4,
+      "max_tick_ms": 0.4584,
+      "ready_ms": 1957.741,
+      "roads": 374,
+      "ticks": 674,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 5,
+      "max_tick_ms": 3.8958,
+      "ready_ms": 2115.5248,
+      "roads": 349,
+      "ticks": 883,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 5,
+      "max_tick_ms": 0.4149,
+      "ready_ms": 1176.5782,
+      "roads": 348,
+      "ticks": 742,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 5,
+      "max_tick_ms": 0.4438,
+      "ready_ms": 1018.2542000000001,
+      "roads": 339,
+      "ticks": 628,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 5,
+      "max_tick_ms": 0.0836,
+      "ready_ms": 2229.1654,
+      "roads": 345,
+      "ticks": 224,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 5,
+      "max_tick_ms": 9.6173,
+      "ready_ms": 5345.764,
+      "roads": 374,
+      "ticks": 80,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 6,
+      "max_tick_ms": 0.5141,
+      "ready_ms": 6906.9663,
+      "roads": 349,
+      "ticks": 570,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 6,
+      "max_tick_ms": 0.1359,
+      "ready_ms": 4180.517400000001,
+      "roads": 348,
+      "ticks": 72,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 6,
+      "max_tick_ms": 0.22690000000000002,
+      "ready_ms": 4315.986,
+      "roads": 339,
+      "ticks": 126,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 6,
+      "max_tick_ms": 25.4969,
+      "ready_ms": 3899.5568,
+      "roads": 345,
+      "ticks": 202,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 6,
+      "max_tick_ms": 0.17450000000000002,
+      "ready_ms": 5725.3416,
+      "roads": 374,
+      "ticks": 334,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 7,
+      "max_tick_ms": 0.2434,
+      "ready_ms": 6822.499,
+      "roads": 349,
+      "ticks": 1629,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 7,
+      "max_tick_ms": 0.0501,
+      "ready_ms": 4645.9628999999995,
+      "roads": 348,
+      "ticks": 68,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 7,
+      "max_tick_ms": 0.0386,
+      "ready_ms": 2233.1338,
+      "roads": 339,
+      "ticks": 30,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 7,
+      "max_tick_ms": 8.0117,
+      "ready_ms": 3279.9644,
+      "roads": 345,
+      "ticks": 50,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 7,
+      "max_tick_ms": 7.910500000000001,
+      "ready_ms": 3741.1995,
+      "roads": 374,
+      "ticks": 52,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 8,
+      "max_tick_ms": 0.419,
+      "ready_ms": 6501.1554,
+      "roads": 349,
+      "ticks": 201,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 8,
+      "max_tick_ms": 21.7081,
+      "ready_ms": 4107.2242,
+      "roads": 348,
+      "ticks": 221,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 8,
+      "max_tick_ms": 0.3012,
+      "ready_ms": 5179.8141,
+      "roads": 339,
+      "ticks": 847,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 8,
+      "max_tick_ms": 6.3790000000000004,
+      "ready_ms": 4020.7495,
+      "roads": 345,
+      "ticks": 55,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 8,
+      "max_tick_ms": 55.766200000000005,
+      "ready_ms": 2257.835,
+      "roads": 374,
+      "ticks": 50,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 9,
+      "max_tick_ms": 0.4057,
+      "ready_ms": 2371.7966,
+      "roads": 349,
+      "ticks": 55,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 9,
+      "max_tick_ms": 13.0416,
+      "ready_ms": 1963.8599000000002,
+      "roads": 348,
+      "ticks": 63,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 9,
+      "max_tick_ms": 4.253500000000001,
+      "ready_ms": 1618.4226,
+      "roads": 339,
+      "ticks": 145,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 9,
+      "max_tick_ms": 1.4521,
+      "ready_ms": 1553.2623,
+      "roads": 345,
+      "ticks": 234,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 9,
+      "max_tick_ms": 1.0556,
+      "ready_ms": 1923.7473,
+      "roads": 374,
+      "ticks": 492,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 10,
+      "max_tick_ms": 0.6017,
+      "ready_ms": 2096.6041,
+      "roads": 349,
+      "ticks": 1154,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 10,
+      "max_tick_ms": 39.802499999999995,
+      "ready_ms": 1580.7091,
+      "roads": 348,
+      "ticks": 677,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 10,
+      "max_tick_ms": 0.21509999999999999,
+      "ready_ms": 1396.6954999999998,
+      "roads": 339,
+      "ticks": 387,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 10,
+      "max_tick_ms": 0.4018,
+      "ready_ms": 1597.1152,
+      "roads": 345,
+      "ticks": 423,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 10,
+      "max_tick_ms": 0.7919,
+      "ready_ms": 1963.8355999999999,
+      "roads": 374,
+      "ticks": 647,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 11,
+      "max_tick_ms": 3.0443,
+      "ready_ms": 2299.7466,
+      "roads": 349,
+      "ticks": 599,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 11,
+      "max_tick_ms": 0.21350000000000002,
+      "ready_ms": 1695.0906,
+      "roads": 348,
+      "ticks": 451,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 11,
+      "max_tick_ms": 4.4893,
+      "ready_ms": 1279.9803000000002,
+      "roads": 339,
+      "ticks": 684,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 11,
+      "max_tick_ms": 1.0922,
+      "ready_ms": 1399.6734,
+      "roads": 345,
+      "ticks": 719,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 11,
+      "max_tick_ms": 0.3552,
+      "ready_ms": 1766.9416999999999,
+      "roads": 374,
+      "ticks": 817,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 12,
+      "max_tick_ms": 0.619,
+      "ready_ms": 1980.6342,
+      "roads": 349,
+      "ticks": 871,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 12,
+      "max_tick_ms": 1.0501,
+      "ready_ms": 1472.9884,
+      "roads": 348,
+      "ticks": 690,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 12,
+      "max_tick_ms": 4.9105,
+      "ready_ms": 1615.7745000000002,
+      "roads": 339,
+      "ticks": 580,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 12,
+      "max_tick_ms": 0.10629999999999999,
+      "ready_ms": 1293.8744,
+      "roads": 345,
+      "ticks": 711,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 12,
+      "max_tick_ms": 1.0901,
+      "ready_ms": 1739.9184,
+      "roads": 374,
+      "ticks": 808,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 13,
+      "max_tick_ms": 3.5507999999999997,
+      "ready_ms": 2459.9818999999998,
+      "roads": 349,
+      "ticks": 743,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 13,
+      "max_tick_ms": 1.0265,
+      "ready_ms": 1945.564,
+      "roads": 348,
+      "ticks": 439,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 13,
+      "max_tick_ms": 0.3121,
+      "ready_ms": 1719.4198000000001,
+      "roads": 339,
+      "ticks": 217,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 13,
+      "max_tick_ms": 0.41209999999999997,
+      "ready_ms": 1743.1174,
+      "roads": 345,
+      "ticks": 439,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 13,
+      "max_tick_ms": 0.4601,
+      "ready_ms": 2481.9107000000004,
+      "roads": 374,
+      "ticks": 198,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 14,
+      "max_tick_ms": 0.32180000000000003,
+      "ready_ms": 4114.4998,
+      "roads": 349,
+      "ticks": 121,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 14,
+      "max_tick_ms": 0.0966,
+      "ready_ms": 2380.4233,
+      "roads": 348,
+      "ticks": 75,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 14,
+      "max_tick_ms": 25.3831,
+      "ready_ms": 1945.6444,
+      "roads": 339,
+      "ticks": 53,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 14,
+      "max_tick_ms": 3.7622,
+      "ready_ms": 2310.4849999999997,
+      "roads": 345,
+      "ticks": 196,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 14,
+      "max_tick_ms": 0.7924,
+      "ready_ms": 2927.7775,
+      "roads": 374,
+      "ticks": 203,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 15,
+      "max_tick_ms": 0.5934,
+      "ready_ms": 3408.0197000000003,
+      "roads": 349,
+      "ticks": 229,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 15,
+      "max_tick_ms": 0.0599,
+      "ready_ms": 3049.1632,
+      "roads": 348,
+      "ticks": 84,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 15,
+      "max_tick_ms": 0.0571,
+      "ready_ms": 1698.9682,
+      "roads": 339,
+      "ticks": 35,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 15,
+      "max_tick_ms": 5.8239,
+      "ready_ms": 3795.8938,
+      "roads": 345,
+      "ticks": 71,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 15,
+      "max_tick_ms": 4.072100000000001,
+      "ready_ms": 3035.9764,
+      "roads": 374,
+      "ticks": 89,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 16,
+      "max_tick_ms": 8.369100000000001,
+      "ready_ms": 3013.3722000000002,
+      "roads": 349,
+      "ticks": 526,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 16,
+      "max_tick_ms": 1.6622,
+      "ready_ms": 1897.3827999999999,
+      "roads": 348,
+      "ticks": 785,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 16,
+      "max_tick_ms": 0.9418,
+      "ready_ms": 1829.0538000000001,
+      "roads": 339,
+      "ticks": 643,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 16,
+      "max_tick_ms": 3.2443,
+      "ready_ms": 1977.6492,
+      "roads": 345,
+      "ticks": 834,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 16,
+      "max_tick_ms": 0.8713,
+      "ready_ms": 2222.0806,
+      "roads": 374,
+      "ticks": 1068,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 17,
+      "max_tick_ms": 3.1597999999999997,
+      "ready_ms": 2081.7183,
+      "roads": 349,
+      "ticks": 1135,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 17,
+      "max_tick_ms": 7.964799999999999,
+      "ready_ms": 1995.9118,
+      "roads": 348,
+      "ticks": 491,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 17,
+      "max_tick_ms": 3.1466,
+      "ready_ms": 1856.564,
+      "roads": 339,
+      "ticks": 729,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 17,
+      "max_tick_ms": 0.8068,
+      "ready_ms": 1693.6814,
+      "roads": 345,
+      "ticks": 846,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 17,
+      "max_tick_ms": 1.8608,
+      "ready_ms": 2885.3479,
+      "roads": 374,
+      "ticks": 418,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 18,
+      "max_tick_ms": 14.632,
+      "ready_ms": 3767.1191999999996,
+      "roads": 349,
+      "ticks": 614,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 18,
+      "max_tick_ms": 1.0805,
+      "ready_ms": 2532.5224999999996,
+      "roads": 348,
+      "ticks": 371,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 18,
+      "max_tick_ms": 30.9735,
+      "ready_ms": 2017.2558000000001,
+      "roads": 339,
+      "ticks": 328,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 18,
+      "max_tick_ms": 27.604,
+      "ready_ms": 2355.2055,
+      "roads": 345,
+      "ticks": 226,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 18,
+      "max_tick_ms": 2.0598,
+      "ready_ms": 7998.2522,
+      "roads": 374,
+      "ticks": 175,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 19,
+      "max_tick_ms": 0.8447,
+      "ready_ms": 3211.7752,
+      "roads": 349,
+      "ticks": 193,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 19,
+      "max_tick_ms": 0.19870000000000002,
+      "ready_ms": 1653.5005,
+      "roads": 348,
+      "ticks": 753,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 19,
+      "max_tick_ms": 0.1369,
+      "ready_ms": 1143.5195,
+      "roads": 339,
+      "ticks": 618,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 19,
+      "max_tick_ms": 0.07440000000000001,
+      "ready_ms": 2383.3522,
+      "roads": 345,
+      "ticks": 92,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 19,
+      "max_tick_ms": 14.5946,
+      "ready_ms": 3183.6077,
+      "roads": 374,
+      "ticks": 61,
+      "tiles": 14,
+      "triangles": 2689264
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        0.0
+      ],
+      "lap": 20,
+      "max_tick_ms": 6.5440000000000005,
+      "ready_ms": 3362.672,
+      "roads": 349,
+      "ticks": 477,
+      "tiles": 15,
+      "triangles": 2802025
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        0.0
+      ],
+      "lap": 20,
+      "max_tick_ms": 3.8028,
+      "ready_ms": 1959.6312999999998,
+      "roads": 348,
+      "ticks": 188,
+      "tiles": 15,
+      "triangles": 2121677
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        600.0,
+        300.0
+      ],
+      "lap": 20,
+      "max_tick_ms": 0.7746,
+      "ready_ms": 1586.1852000000001,
+      "roads": 339,
+      "ticks": 730,
+      "tiles": 14,
+      "triangles": 1966820
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        300.0,
+        300.0
+      ],
+      "lap": 20,
+      "max_tick_ms": 2.1472,
+      "ready_ms": 1375.2228,
+      "roads": 345,
+      "ticks": 810,
+      "tiles": 14,
+      "triangles": 2021893
+    },
+    {
+      "buildings": 2200,
+      "center_xz": [
+        0.0,
+        0.0
+      ],
+      "lap": 20,
+      "max_tick_ms": 5.647,
+      "ready_ms": 1672.6744999999999,
+      "roads": 374,
+      "ticks": 983,
+      "tiles": 14,
+      "triangles": 2689264
+    }
+  ]
+}

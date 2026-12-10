@@ -1,5 +1,5 @@
 //! Measures CPU tile preparation over a project's urban dataset. Pass the project
-//! directory, then "inspect", "sync-uncached" or "background".
+//! directory, then "inspect", "sync-uncached" or "background", and optionally the lap count.
 use anyhow::{ensure, Context, Result};
 use engine_world::urban_tile_importer::{CityStreamingManager, ImportedUrbanDistrict};
 use serde_json::{json, Value};
@@ -30,6 +30,12 @@ fn main() -> Result<()> {
         .next()
         .context("missing mode: inspect, sync-uncached or background")?;
     let background = mode == "background";
+    let laps = args
+        .next()
+        .map(|value| value.to_string_lossy().parse::<usize>())
+        .transpose()?
+        .unwrap_or(1);
+    ensure!((1..=100).contains(&laps), "lap count must be between 1 and 100");
     ensure!(
         background || mode == "sync-uncached" || mode == "inspect",
         "unknown mode"
@@ -109,13 +115,14 @@ fn main() -> Result<()> {
         None
     };
     let mut samples = Vec::new();
-    for center in [
+    let route = [
         [300.0, 0.0],
         [600.0, 0.0],
         [600.0, 300.0],
         [300.0, 300.0],
         [0.0, 0.0],
-    ] {
+    ];
+    for (sample, center) in route.into_iter().cycle().take(route.len() * laps).enumerate() {
         let mut ticks = 0;
         let mut max_tick_ms = 0.0_f64;
         if !background {
@@ -149,6 +156,7 @@ fn main() -> Result<()> {
             "incorrect committed center"
         );
         samples.push(json!({
+            "lap": sample / route.len() + 1,
             "center_xz": center, "tiles": active.active_tiles_loaded, "triangles": triangles(&district),
             "buildings": district.building_count, "roads": district.road_count,
             "ready_ms": ready_ms, "max_tick_ms": max_tick_ms, "ticks": ticks
@@ -157,7 +165,7 @@ fn main() -> Result<()> {
     println!(
         "{}",
         serde_json::to_string_pretty(&json!({
-            "mode": mode.to_string_lossy(), "indexed_tiles": index.indexed_tiles.len(), "samples": samples
+            "mode": mode.to_string_lossy(), "indexed_tiles": index.indexed_tiles.len(), "laps": laps, "samples": samples
         }))?
     );
     Ok(())
