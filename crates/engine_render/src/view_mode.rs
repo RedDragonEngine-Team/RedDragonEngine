@@ -178,6 +178,19 @@ pub struct RenderSettings {
     /// Mandato 33 WS13: Checkerboard half-resolution secondary GI/reflection ray optimization.
     #[serde(default)]
     pub rtx_half_res_gi: bool,
+    /// Mandato 34 WS21: use the loaded HDRI for raster image-based lighting (SH9 diffuse + GGX specular)
+    /// and as the raster background. Has no effect until an HDRI has been loaded.
+    #[serde(default = "default_true")]
+    pub raster_hdri_enabled: bool,
+    /// Mandato 34 WS21: HDRI background (sky) intensity, independent from lighting intensity.
+    #[serde(default = "default_one")]
+    pub hdri_background_intensity: f32,
+    /// Mandato 34 WS21: HDRI specular (reflection) contribution multiplier.
+    #[serde(default = "default_one")]
+    pub hdri_specular_intensity: f32,
+    /// Mandato 34 WS21: HDRI diffuse irradiance contribution multiplier.
+    #[serde(default = "default_one")]
+    pub hdri_diffuse_intensity: f32,
 }
 
 impl Default for RenderSettings {
@@ -226,6 +239,10 @@ impl Default for RenderSettings {
             hdri_rotation_deg: 0.0,
             hdri_intensity: 1.0,
             rtx_half_res_gi: false,
+            raster_hdri_enabled: true,
+            hdri_background_intensity: 1.0,
+            hdri_specular_intensity: 1.0,
+            hdri_diffuse_intensity: 1.0,
         }
     }
 }

@@ -1,0 +1,45 @@
+{
+  "steps": [
+    {
+      "cycle": 0,
+      "release": {
+        "accel_bytes": 0,
+        "mesh_bytes": 0,
+        "meshes_evicted": 0
+      },
+      "scene": "characters",
+      "vram_mib": 3426.61328125
+    },
+    {
+      "cycle": 0,
+      "release": {
+        "accel_bytes": 67948168,
+        "mesh_bytes": 9193500,
+        "meshes_evicted": 70
+      },
+      "scene": "village",
+      "vram_mib": 8183.17578125
+    },
+    {
+      "cycle": 1,
+      "release": {
+        "accel_bytes": 5198772288,
+        "mesh_bytes": 46918070,
+        "meshes_evicted": 62
+      },
+      "scene": "characters",
+      "vram_mib": 4725.67578125
+    },
+    {
+      "cycle": 1,
+      "release": {
+        "accel_bytes": 67948168,
+        "mesh_bytes": 9193500,
+        "meshes_evicted": 70
+      },
+      "scene": "village",
+      "vram_mib": 9050.17578125
+    }
+  ],
+  "validation_layers_active": true
+}

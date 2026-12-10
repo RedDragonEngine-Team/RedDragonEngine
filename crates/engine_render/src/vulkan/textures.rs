@@ -116,6 +116,39 @@ impl VulkanRenderer {
         }
     }
 
+    /// Mandato 34 WS25/WS27: evicts GPU meshes (VB/IB/skin buffers) that the current world no longer
+    /// references, through the fence-backed deferred deletion queue. Before this, every mesh of every
+    /// previously loaded scene stayed resident forever (observed: 9.2 GiB VRAM on a 0.2M-tri scene after
+    /// visiting a 15M-tri scene). Returns `(meshes_evicted, bytes_scheduled)`.
+    pub fn evict_unreferenced_gpu_meshes(&mut self, ctx: &engine_core::EngineContext) -> (usize, u64) {
+        let referenced: std::collections::HashSet<String> = {
+            let w = ctx.world.read();
+            w.entities.values().filter_map(|e| e.mesh.clone()).collect()
+        };
+        let victims: Vec<String> = self.mesh_cache.keys().filter(|k| !referenced.contains(*k)).cloned().collect();
+        let mut bytes = 0u64;
+        for name in &victims {
+            if let Some(m) = self.mesh_cache.get(name) {
+                bytes += m.vb.size + m.ib.size;
+            }
+            self.invalidate_mesh(name);
+        }
+        (victims.len(), bytes)
+    }
+
+    /// Mandato 34 WS25/WS27: full scene unload — managed textures + material descriptor recycling,
+    /// unreferenced GPU meshes and the RTX acceleration structures of the previous scene.
+    pub fn release_scene_gpu_resources(&mut self, ctx: &engine_core::EngineContext) -> SceneReleaseReport {
+        self.clear_managed_textures();
+        let (meshes, mesh_bytes) = self.evict_unreferenced_gpu_meshes(ctx);
+        let accel_bytes = match self.prod_rtx.as_mut() {
+            Some(p) => p.release_scene_accel(&self.instance, &self.device, &mut self.mem_mgr),
+            None => 0,
+        };
+        self.reset_rtx_temporal_history();
+        SceneReleaseReport { meshes_evicted: meshes, mesh_bytes, accel_bytes }
+    }
+
     /// Retires all managed BCn PBR textures cleanly through the deferred GPU deletion queue,
     /// recycles `material_textures` descriptor sets (zero `ERROR_OUT_OF_POOL_MEMORY` across infinite
     /// scene switches), and invalidates cached batches (`Mandato 33 WS27` Vulkan lifetime fix).
@@ -136,6 +169,21 @@ impl VulkanRenderer {
             }
             if ds != vk::DescriptorSet::null() {
                 self.recycled_material_ds.push(ds);
+            }
+        }
+        // Mandato 34 WS25/WS27: also free non-BCn extra PBR maps (normal/MR/emissive/alpha fallbacks)
+        // which previously leaked until process shutdown (~1.2 GiB/scene-switch on 4K GLBs!).
+        for (img, mem, view) in self.extra_pbr_textures.drain(..) {
+            unsafe {
+                if view != vk::ImageView::null() {
+                    self.device.destroy_image_view(view, None);
+                }
+                if img != vk::Image::null() {
+                    self.device.destroy_image(img, None);
+                }
+                if mem != vk::DeviceMemory::null() {
+                    self.device.free_memory(mem, None);
+                }
             }
         }
         self.scene_cache.synced_world_instance_id = u64::MAX;
@@ -306,6 +354,8 @@ impl VulkanRenderer {
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(12).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&[vk::DescriptorImageInfo::default().image_view(self.raster_env.view()).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]),
+                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(13).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&[vk::DescriptorImageInfo::default().sampler(self.raster_env.sampler)]),
                 ],
                 &[],
             );
@@ -717,6 +767,8 @@ impl VulkanRenderer {
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&normal_samp_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&mr_samp_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&emissive_samp_info),
+                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(12).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&[vk::DescriptorImageInfo::default().image_view(self.raster_env.view()).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]),
+                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(13).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&[vk::DescriptorImageInfo::default().sampler(self.raster_env.sampler)]),
                     ],
                     &[],
                 );

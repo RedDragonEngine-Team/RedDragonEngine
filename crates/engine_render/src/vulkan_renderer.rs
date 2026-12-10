@@ -55,6 +55,8 @@ mod screenshot;
 mod raster_resolve;
 #[path = "vulkan/render_frame.rs"]
 mod render_frame;
+#[path = "vulkan/env_ibl.rs"]
+pub(crate) mod env_ibl;
 pub use async_upload::{AsyncUploadScheduler, UploadBudget, UploadStatus, UploadTicket};
 use growable_buffer::GrowableGpuBuffer;
 use render_frame::UiDraw;
@@ -95,6 +97,12 @@ pub(crate) struct SceneUniforms {
     rt_and_viewport: [f32; 4],
     sky_environment: [f32; 4],
     ground_environment: [f32; 4],
+    /// Mandato 34 WS21: SH9 irradiance of the bound HDRI (rgb in xyz).
+    env_sh: [[f32; 4]; 9],
+    /// x = raster HDRI enabled (0/1), y = lighting intensity, z = rotation (rad), w = max specular mip.
+    env_params: [f32; 4],
+    /// x = background intensity, y = specular intensity, z = diffuse intensity, w = reserved.
+    env_params2: [f32; 4],
 }
 
 #[repr(C)]
@@ -251,6 +259,9 @@ pub(crate) struct FrameContext {
 pub struct VulkanRenderer {
     _entry: ash::Entry,
     instance: ash::Instance,
+    debug_utils_loader: Option<ash::ext::debug_utils::Instance>,
+    debug_messenger: vk::DebugUtilsMessengerEXT,
+    validation_counters: Option<Box<ValidationCounters>>,
     surface_loader: ash::khr::surface::Instance,
     surface: vk::SurfaceKHR,
     physical_device: vk::PhysicalDevice,
@@ -336,6 +347,12 @@ pub struct VulkanRenderer {
     pub render_path_mode: gpu_driven_pass::RenderPathMode,
     /// Whether `VK_LAYER_KHRONOS_validation` was actually activated at Vulkan instance creation (Mandato 11D §3).
     pub validation_layers_active: bool,
+    /// Mandato 34 WS27: `VK_EXT_memory_budget` enabled at device creation (per-heap OS budget + process usage).
+    pub memory_budget_ext_enabled: bool,
+    /// Mandato 34 WS21: persistent raster HDRI IBL (GGX-prefiltered equirect + SH9).
+    pub(crate) raster_env: env_ibl::RasterEnvironment,
+    /// Mandato 34 WS21: provenance / statistics / sun extraction of the bound raster HDRI.
+    pub raster_env_info: Option<crate::hdri_studio::HdriEnvironmentBakeReport>,
     pub last_render_graph_passes: Vec<String>,
     /// Topology cache key `(width, height, gpu_driven, prerendered_mode)` avoiding per-frame RenderGraph recompilation (Mandato 11C §5).
     pub(crate) cached_render_graph_key: Option<(u32, u32, bool, bool)>,
@@ -359,6 +376,8 @@ pub struct VulkanRenderer {
     pub last_acquire_wait_ms: f64,
     pub last_present_wait_ms: f64,
     pub last_frame_signature: crate::render_graph::FrameGraphExecutionSignature,
+    /// Mandato 34 WS01/WS36: raw per-iteration GPU timestamps (ms) of the last offscreen raster benchmark.
+    pub last_offscreen_gpu_samples_ms: Vec<f64>,
     last_requested_extent: (u32, u32),
     frame_counter: u64,
 
@@ -435,6 +454,49 @@ impl VulkanRenderer {
         self.raster_resolve_error.as_deref()
     }
 
+    /// Mandato 34 WS26: returns `(errors, warnings, perf_warnings)` captured by the live
+    /// `VK_EXT_debug_utils` messenger when `VK_LAYER_KHRONOS_validation` is active.
+    pub fn validation_counts(&self) -> Option<(u64, u64, u64)> {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.validation_counters.as_ref().map(|c| {
+            (c.errors.load(Relaxed), c.warnings.load(Relaxed), c.perf.load(Relaxed))
+        })
+    }
+
+    /// Mandato 34 WS27: Queries `VK_EXT_memory_budget` per-heap budget (what the OS lets this process use)
+    /// and usage (what this process currently has resident). Returns `None` if the extension is unavailable.
+    pub fn query_memory_budget(&self) -> Option<Vec<GpuHeapBudget>> {
+        if !self.memory_budget_ext_enabled {
+            return None;
+        }
+        unsafe {
+            let mut budget = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
+            let mut props2 = vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut budget);
+            self.instance
+                .get_physical_device_memory_properties2(self.physical_device, &mut props2);
+            let heaps = props2.memory_properties.memory_heaps;
+            let count = props2.memory_properties.memory_heap_count as usize;
+            Some(
+                (0..count)
+                    .map(|i| GpuHeapBudget {
+                        heap_index: i as u32,
+                        device_local: heaps[i].flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL),
+                        size_bytes: heaps[i].size,
+                        budget_bytes: budget.heap_budget[i],
+                        usage_bytes: budget.heap_usage[i],
+                    })
+                    .collect(),
+            )
+        }
+    }
+
+    /// Sum of process usage over DEVICE_LOCAL heaps (MiB), from `VK_EXT_memory_budget`.
+    pub fn device_local_usage_mib(&self) -> Option<f64> {
+        self.query_memory_budget().map(|h| {
+            h.iter().filter(|x| x.device_local).map(|x| x.usage_bytes as f64).sum::<f64>() / (1024.0 * 1024.0)
+        })
+    }
+
     pub fn raster_resolve_stats(&self) -> crate::view_mode::RasterResolveStats {
         self.raster_resolve.as_ref().map(|r| r.stats).unwrap_or_default()
     }
@@ -463,7 +525,7 @@ impl VulkanRenderer {
 
             let display_handle = window.display_handle()?.as_raw();
             let window_handle = window.window_handle()?.as_raw();
-            let extensions = ash_window::enumerate_required_extensions(display_handle)?;
+            let mut instance_exts: Vec<*const i8> = ash_window::enumerate_required_extensions(display_handle)?.to_vec();
 
             // Optional Vulkan Validation Layers + Synchronization Validation when requested via RDE_VK_VALIDATION=1 (Mandato 11D §3)
             let want_validation = std::env::var("RDE_VK_VALIDATION").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false);
@@ -478,6 +540,13 @@ impl VulkanRenderer {
                 if has_khronos {
                     enabled_layers.push(khronos_name.as_ptr());
                     validation_layers_active = true;
+                    let avail_inst_exts = entry.enumerate_instance_extension_properties(None).unwrap_or_default();
+                    let has_debug_utils = avail_inst_exts.iter().any(|e| {
+                        CStr::from_ptr(e.extension_name.as_ptr()) == ash::ext::debug_utils::NAME
+                    });
+                    if has_debug_utils && !instance_exts.contains(&ash::ext::debug_utils::NAME.as_ptr()) {
+                        instance_exts.push(ash::ext::debug_utils::NAME.as_ptr());
+                    }
                 } else {
                     eprintln!("[Vulkan][§3] RDE_VK_VALIDATION=1 requested, but VK_LAYER_KHRONOS_validation is NOT installed on this system.");
                 }
@@ -486,8 +555,36 @@ impl VulkanRenderer {
             let instance_info = vk::InstanceCreateInfo::default()
                 .application_info(&app_info)
                 .enabled_layer_names(&enabled_layers)
-                .enabled_extension_names(extensions);
+                .enabled_extension_names(&instance_exts);
             let instance = entry.create_instance(&instance_info, None)?;
+
+            // Mandato 34 WS26: attach a real VK_EXT_debug_utils messenger when validation is active so every
+            // error/warning/perf message is counted atomically and logged to stderr.
+            let mut debug_utils_loader = None;
+            let mut debug_messenger = vk::DebugUtilsMessengerEXT::null();
+            let mut validation_counters: Option<Box<ValidationCounters>> = None;
+            if validation_layers_active && instance_exts.contains(&ash::ext::debug_utils::NAME.as_ptr()) {
+                let mut counters = Box::new(ValidationCounters::default());
+                let user_data = (&mut *counters as *mut ValidationCounters).cast::<std::ffi::c_void>();
+                let loader = ash::ext::debug_utils::Instance::new(&entry, &instance);
+                let create_info = vk::DebugUtilsMessengerCreateInfoEXT::default()
+                    .message_severity(
+                        vk::DebugUtilsMessageSeverityFlagsEXT::ERROR
+                            | vk::DebugUtilsMessageSeverityFlagsEXT::WARNING,
+                    )
+                    .message_type(
+                        vk::DebugUtilsMessageTypeFlagsEXT::GENERAL
+                            | vk::DebugUtilsMessageTypeFlagsEXT::VALIDATION
+                            | vk::DebugUtilsMessageTypeFlagsEXT::PERFORMANCE,
+                    )
+                    .pfn_user_callback(Some(vulkan_debug_utils_callback))
+                    .user_data(user_data);
+                if let Ok(m) = loader.create_debug_utils_messenger(&create_info, None) {
+                    debug_utils_loader = Some(loader);
+                    debug_messenger = m;
+                    validation_counters = Some(counters);
+                }
+            }
 
             let surface_loader = ash::khr::surface::Instance::new(&entry, &instance);
             let surface = ash_window::create_surface(&entry, &instance, display_handle, window_handle, None)?;
@@ -551,6 +648,11 @@ impl VulkanRenderer {
                 && instance.get_physical_device_properties(physical_device).limits.max_descriptor_set_sampled_images >= 128;
 
             let mut device_exts = vec![ash::khr::swapchain::NAME.as_ptr()];
+            // Mandato 34 WS27: real OS-reported VRAM budget/usage instead of internal byte counters only.
+            let memory_budget_ext_enabled = has_ext(ash::ext::memory_budget::NAME);
+            if memory_budget_ext_enabled {
+                device_exts.push(ash::ext::memory_budget::NAME.as_ptr());
+            }
             if rt_hw_enabled {
                 device_exts.push(ash::khr::acceleration_structure::NAME.as_ptr());
                 device_exts.push(ash::khr::deferred_host_operations::NAME.as_ptr());
@@ -819,6 +921,17 @@ impl VulkanRenderer {
                     .descriptor_type(vk::DescriptorType::SAMPLER)
                     .descriptor_count(1)
                     .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+                // Mandato 34 WS21: 12 = raster HDRI env (GGX pyramid), 13 = env sampler
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(12)
+                    .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                    .descriptor_count(1)
+                    .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(13)
+                    .descriptor_type(vk::DescriptorType::SAMPLER)
+                    .descriptor_count(1)
+                    .stage_flags(vk::ShaderStageFlags::FRAGMENT),
             ];
             let scene_desc_layout = device.create_descriptor_set_layout(
                 &vk::DescriptorSetLayoutCreateInfo::default().bindings(&scene_bindings),
@@ -844,10 +957,10 @@ impl VulkanRenderer {
                     .descriptor_count(1024),
                 vk::DescriptorPoolSize::default()
                     .ty(vk::DescriptorType::SAMPLED_IMAGE)
-                    .descriptor_count(2560),
+                    .descriptor_count(4096),
                 vk::DescriptorPoolSize::default()
                     .ty(vk::DescriptorType::SAMPLER)
-                    .descriptor_count(2560),
+                    .descriptor_count(4096),
             ];
             let scene_desc_pool = device.create_descriptor_pool(
                 &vk::DescriptorPoolCreateInfo::default()
@@ -869,7 +982,12 @@ impl VulkanRenderer {
                 (scene_ubo_stride as vk::DeviceSize) * (MAX_FRAMES_IN_FLIGHT as vk::DeviceSize),
                 vk::BufferUsageFlags::UNIFORM_BUFFER,
             )?;
-            let mem_mgr = VulkanMemoryManager::new(&instance, &device, physical_device, rt_hw_enabled)?;
+            let mut mem_mgr = VulkanMemoryManager::new(&instance, &device, physical_device, rt_hw_enabled)?;
+            let raster_env = env_ibl::RasterEnvironment::new(&device, command_pool, graphics_queue, &mut mem_mgr)?;
+            let env_img_info = [vk::DescriptorImageInfo::default()
+                .image_view(raster_env.view())
+                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+            let env_samp_info = [vk::DescriptorImageInfo::default().sampler(raster_env.sampler)];
             let ubo_info = [vk::DescriptorBufferInfo::default()
                 .buffer(scene_ubo.buffer)
                 .offset(0)
@@ -909,6 +1027,8 @@ impl VulkanRenderer {
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(12).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&env_img_info),
+                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(13).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&env_samp_info),
                 ],
                 &[],
             );
@@ -1053,6 +1173,9 @@ impl VulkanRenderer {
             Ok(Self {
                 _entry: entry,
                 instance,
+                debug_utils_loader,
+                debug_messenger,
+                validation_counters,
                 surface_loader,
                 surface,
                 physical_device,
@@ -1124,6 +1247,9 @@ impl VulkanRenderer {
                 gpu_driven_indirect_enabled: true,
                 render_path_mode: gpu_driven_pass::RenderPathMode::Auto,
                 validation_layers_active,
+                memory_budget_ext_enabled,
+                raster_env,
+                raster_env_info: None,
                 last_render_graph_passes: Vec::new(),
             cached_render_graph_key: None,
             render_graph_compilations: 0,
@@ -1145,6 +1271,7 @@ impl VulkanRenderer {
                 last_acquire_wait_ms: 0.0,
                 last_present_wait_ms: 0.0,
                 last_frame_signature: crate::render_graph::FrameGraphExecutionSignature::default(),
+            last_offscreen_gpu_samples_ms: Vec::new(),
                 last_requested_extent: (extent.width, extent.height),
                 frame_counter: 0,
                 pbr_albedo_image,
@@ -2415,6 +2542,7 @@ impl VulkanRenderer {
             if gpu_samples.is_empty() {
                 gpu_samples.push(0.01);
             }
+            self.last_offscreen_gpu_samples_ms = gpu_samples.clone();
             gpu_samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
             let n = gpu_samples.len();
             let avg_gpu = gpu_samples.iter().sum::<f64>() / n as f64;
@@ -2443,6 +2571,68 @@ impl VulkanRenderer {
             })
         }
     }
+}
+
+/// Mandato 34 WS26: live Vulkan validation layer message counters.
+#[derive(Default)]
+struct ValidationCounters {
+    errors: std::sync::atomic::AtomicU64,
+    warnings: std::sync::atomic::AtomicU64,
+    perf: std::sync::atomic::AtomicU64,
+}
+
+unsafe extern "system" fn vulkan_debug_utils_callback(
+    severity: vk::DebugUtilsMessageSeverityFlagsEXT,
+    msg_type: vk::DebugUtilsMessageTypeFlagsEXT,
+    p_callback_data: *const vk::DebugUtilsMessengerCallbackDataEXT<'_>,
+    p_user_data: *mut std::ffi::c_void,
+) -> vk::Bool32 {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !p_user_data.is_null() {
+        let c = &*(p_user_data as *const ValidationCounters);
+        if severity.contains(vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
+            let n = c.errors.fetch_add(1, Relaxed);
+            if n < 32 && !p_callback_data.is_null() && !(*p_callback_data).p_message.is_null() {
+                let msg = CStr::from_ptr((*p_callback_data).p_message).to_string_lossy();
+                eprintln!("[VK_VALIDATION][ERROR #{n}] {msg}");
+            }
+        } else if msg_type.contains(vk::DebugUtilsMessageTypeFlagsEXT::PERFORMANCE) {
+            let n = c.perf.fetch_add(1, Relaxed);
+            if n < 16 && !p_callback_data.is_null() && !(*p_callback_data).p_message.is_null() {
+                let msg = CStr::from_ptr((*p_callback_data).p_message).to_string_lossy();
+                eprintln!("[VK_VALIDATION][PERF #{n}] {msg}");
+            }
+        } else if severity.contains(vk::DebugUtilsMessageSeverityFlagsEXT::WARNING) {
+            let n = c.warnings.fetch_add(1, Relaxed);
+            if n < 16 && !p_callback_data.is_null() && !(*p_callback_data).p_message.is_null() {
+                let msg = CStr::from_ptr((*p_callback_data).p_message).to_string_lossy();
+                eprintln!("[VK_VALIDATION][WARN #{n}] {msg}");
+            }
+        }
+    }
+    vk::FALSE
+}
+
+/// Mandato 34 WS25/WS27: what a scene unload released.
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+pub struct SceneReleaseReport {
+    pub meshes_evicted: usize,
+    /// Mesh VB/IB bytes scheduled on the fence-backed deferred deletion queue.
+    pub mesh_bytes: u64,
+    /// RTX BLAS/TLAS/triangle buffer bytes released.
+    pub accel_bytes: u64,
+}
+
+/// Mandato 34 WS27: one Vulkan memory heap as reported by `VK_EXT_memory_budget`.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct GpuHeapBudget {
+    pub heap_index: u32,
+    pub device_local: bool,
+    pub size_bytes: u64,
+    /// OS-provided budget for this process (accounts for other applications' usage).
+    pub budget_bytes: u64,
+    /// Memory currently used by this process on the heap (all allocations, not only engine counters).
+    pub usage_bytes: u64,
 }
 
 /// Mandato 30 §2 & §25: Verifiable native offscreen Raster benchmark metrics.

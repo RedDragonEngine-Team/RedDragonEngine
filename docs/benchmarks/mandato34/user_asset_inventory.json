@@ -1,0 +1,2664 @@
+{
+  "root": "D:\\materiale-per-engine",
+  "read_only": true,
+  "files": [
+    {
+      "path": "3d\\Modelli 3d\\base_mesh.glb",
+      "ext": ".glb",
+      "bytes": 105978740,
+      "hash_blake2b128_first64MiB_plus_size": "755ecc04f3b482734c81e18cf2fb2c25",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 216,
+        "meshes": 27,
+        "primitives": 27,
+        "triangles": 79060,
+        "materials": 4,
+        "material_features": {
+          "normalTexture": 4,
+          "doubleSided": 4
+        },
+        "textures": 12,
+        "images": [
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 3562731,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 3382953,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 11437498,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1603276,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 630521,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 7850377,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 4748271,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1809025,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 28651766,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 5324416,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 3734111,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 28692733,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          }
+        ],
+        "skins": 27,
+        "joints_total": 465,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "cameras": 0,
+        "lights_punctual": 0
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\fsb_operator.glb",
+      "ext": ".glb",
+      "bytes": 87345500,
+      "hash_blake2b128_first64MiB_plus_size": "e501166998c9675d844b8604d6465c9e",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [
+          "KHR_materials_transmission",
+          "KHR_materials_specular"
+        ],
+        "extensionsRequired": [],
+        "nodes": 151,
+        "meshes": 41,
+        "primitives": 41,
+        "triangles": 114266,
+        "materials": 13,
+        "material_features": {
+          "normalTexture": 11,
+          "KHR_materials_specular": 4,
+          "KHR_materials_transmission": 1,
+          "alpha_BLEND": 1,
+          "doubleSided": 5
+        },
+        "textures": 34,
+        "images": [
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 6875999,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1790781,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 2967801,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1022591,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 506742,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 2242477,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 440666,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 551136,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 319169,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 647051,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 6102,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 464416,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1262270,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 3671216,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 655450,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 158976,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 2548279,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 3412838,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 8851725,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 17760820,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 814928,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 2587471,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 2648151,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 509340,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1966946,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 5239883,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1034512,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2228667,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1947827,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 523273,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1262510,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 680950,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 532378,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 512
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 772264,
+            "fmt": "jpeg",
+            "w": 2048,
+            "h": 512
+          }
+        ],
+        "skins": 27,
+        "joints_total": 165,
+        "animations": [
+          "Animation"
+        ],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0",
+          "TEXCOORD_1"
+        ],
+        "cameras": 0,
+        "lights_punctual": 0
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\modernlivingroom.glb",
+      "ext": ".glb",
+      "bytes": 253006100,
+      "hash_blake2b128_first64MiB_plus_size": "87537399e92166b60f2bea66e916d11a",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "Unreal Engine 5.8.2",
+        "extensionsUsed": [
+          "KHR_materials_specular",
+          "KHR_materials_unlit",
+          "KHR_materials_ior",
+          "KHR_texture_transform",
+          "KHR_materials_clearcoat",
+          "KHR_lights_punctual"
+        ],
+        "extensionsRequired": [],
+        "nodes": 1684,
+        "meshes": 1540,
+        "primitives": 1566,
+        "triangles": 2051890,
+        "materials": 156,
+        "material_features": {
+          "KHR_materials_specular": 67,
+          "emissiveTexture": 3,
+          "KHR_materials_unlit": 1,
+          "doubleSided": 117,
+          "KHR_materials_ior": 18,
+          "normalTexture": 16,
+          "alpha_BLEND": 18,
+          "KHR_materials_clearcoat": 4
+        },
+        "textures": 106,
+        "images": [
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 20546,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 37402,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 21297,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1626781,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1883539,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2750458,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1770899,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1129572,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1130538,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 811764,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 749804,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 748369,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 5233745,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1199023,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 405326,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 627565,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 10877,
+            "fmt": "png",
+            "w": 512,
+            "h": 32
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 60846,
+            "fmt": "png",
+            "w": 512,
+            "h": 256
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 250,
+            "fmt": "png",
+            "w": 512,
+            "h": 2
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1696860,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1078212,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1788450,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 9081237,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2119819,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 258908,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1604388,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 420500,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1436367,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 143318,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 322060,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 149524,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1184768,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1884763,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1770897,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 5040935,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 688894,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1842508,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 7697600,
+            "fmt": "png",
+            "w": 2048,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1800748,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 564637,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1448305,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1767003,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 4804497,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 582401,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 87,
+            "fmt": "png",
+            "w": 4,
+            "h": 16
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 135816,
+            "fmt": "png",
+            "w": 512,
+            "h": 512
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 77306,
+            "fmt": "png",
+            "w": 512,
+            "h": 512
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 828682,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 485133,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1397126,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2232303,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 543855,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 787627,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2174623,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 3312384,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 274166,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 788364,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1847344,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 79343,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 284150,
+            "fmt": "png",
+            "w": 512,
+            "h": 512
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 78,
+            "fmt": "png",
+            "w": 2,
+            "h": 2
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 5829953,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1176454,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 4654496,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 992238,
+            "fmt": "png",
+            "w": 1024,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 4152731,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 413418,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1722934,
+            "fmt": "png",
+            "w": 2048,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1207539,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 707248,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 724306,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1386687,
+            "fmt": "png",
+            "w": 2048,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 675867,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 534348,
+            "fmt": "png",
+            "w": 512,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1555127,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 3842420,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 295816,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2192111,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 78712,
+            "fmt": "png",
+            "w": 2048,
+            "h": 512
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 305133,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 20697,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 20353,
+            "fmt": "png",
+            "w": 128,
+            "h": 256
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 425022,
+            "fmt": "png",
+            "w": 4096,
+            "h": 256
+          }
+        ],
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0",
+          "TEXCOORD_1",
+          "TEXCOORD_2"
+        ],
+        "cameras": 5,
+        "lights_punctual": 1
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\sword_08.glb",
+      "ext": ".glb",
+      "bytes": 4752336,
+      "hash_blake2b128_first64MiB_plus_size": "710d936e9c71f32c02b170d794b7d851",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "fab-model-conversion",
+        "extensionsUsed": [],
+        "extensionsRequired": [],
+        "nodes": 5,
+        "meshes": 1,
+        "primitives": 1,
+        "triangles": 3044,
+        "materials": 1,
+        "material_features": {
+          "normalTexture": 1,
+          "occlusionTexture": 1,
+          "doubleSided": 1
+        },
+        "textures": 3,
+        "images": [
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 1310507,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/jpeg",
+            "uri": null,
+            "bytes": 814137,
+            "fmt": "jpeg",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2160378,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          }
+        ],
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0"
+        ],
+        "cameras": 0,
+        "lights_punctual": 0
+      }
+    },
+    {
+      "path": "3d\\Modelli 3d\\Cozy Stone Village House GLB\\Cozy Stone Village House.glb",
+      "ext": ".glb",
+      "bytes": 405415244,
+      "hash_blake2b128_first64MiB_plus_size": "7f07a4f17f5bb63642fa01d9c7ed0c49",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "glb": {
+        "generator": "Unreal Engine 5.2.1",
+        "extensionsUsed": [
+          "KHR_lights_punctual"
+        ],
+        "extensionsRequired": [],
+        "nodes": 503,
+        "meshes": 58,
+        "primitives": 59,
+        "triangles": 405599,
+        "materials": 54,
+        "material_features": {
+          "normalTexture": 53,
+          "occlusionTexture": 6,
+          "doubleSided": 10,
+          "alpha_BLEND": 1
+        },
+        "textures": 161,
+        "images": [
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2069170,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 444419,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2512329,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1483331,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 250310,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2027763,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2103834,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 558889,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2711639,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1442703,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 395742,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2772685,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1850851,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 401898,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2067677,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1863785,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 499859,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2684003,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 955537,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1412829,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 716158,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1929373,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1327816,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 627318,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1941631,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2118741,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 644465,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 3210932,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1364954,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1483334,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 345302,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1863267,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1516908,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 842635,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1895353,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1516138,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 352104,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2207142,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1756503,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 468959,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2369411,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2119799,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 514663,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2629160,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1399938,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 472424,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2163203,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1529582,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 466151,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2302798,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1697066,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 247040,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2032472,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1500648,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 212133,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1915697,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1981806,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 608517,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2347664,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1637825,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 157321,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2249854,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1784702,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 415488,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 3068885,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1867014,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 388087,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2586037,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1964696,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 535079,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2273538,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1786975,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 773829,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2045461,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1136585,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 206133,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2209222,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1589857,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 227720,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2217266,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1410816,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 271551,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2244972,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1564322,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 426452,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2131867,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1672926,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 405911,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2189184,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 92682,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1950179,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 440009,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2082827,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1907913,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 483639,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2192736,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1732173,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 324964,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1955536,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1374799,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 268788,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1866941,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1746456,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 235648,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2310507,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2042555,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 346074,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2200298,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 469335,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 373033,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 781328,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 513673,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1947392,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 408848,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2649496,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1382186,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 238044,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2082807,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1549434,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2243887,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1326200,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 327774,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2011622,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1581987,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 323784,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1965646,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1640629,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 396872,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2259388,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1787550,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 353398,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2189757,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 4528585,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 219931,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 7490935,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 4390250,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1615947,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 9633236,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 4399048,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 2445446,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 9365352,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 5241061,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 8032854,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 567113,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 4490653,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1956979,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 5757046,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 6216932,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 6946541,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 8034294,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 29280361,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 17143245,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 31969900,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 7537015,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 6431188,
+            "fmt": "png",
+            "w": 4096,
+            "h": 4096
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1046802,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 881319,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1368471,
+            "fmt": "png",
+            "w": 1024,
+            "h": 1024
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 4276017,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 1091204,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          },
+          {
+            "mime": "image/png",
+            "uri": null,
+            "bytes": 9889349,
+            "fmt": "png",
+            "w": 2048,
+            "h": 2048
+          }
+        ],
+        "skins": 0,
+        "joints_total": 0,
+        "animations": [],
+        "morph_target_primitives": 0,
+        "uv_sets": [
+          "TEXCOORD_0",
+          "TEXCOORD_1"
+        ],
+        "cameras": 0,
+        "lights_punctual": 14
+      }
+    },
+    {
+      "path": "HDRIs\\Abandoned & Ruins\\bellapais_abbey_cloister_4k.exr",
+      "ext": ".exr",
+      "bytes": 81276205,
+      "hash_blake2b128_first64MiB_plus_size": "936fae57db21be0f45fcdc124c4b1225",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Abandoned & Ruins\\bellapais_abbey_ruins_4k.exr",
+      "ext": ".exr",
+      "bytes": 85477464,
+      "hash_blake2b128_first64MiB_plus_size": "c75d3be7f282a6f7a7039b8367aa8c4b",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Coast & Water\\docklands_02_4k.exr",
+      "ext": ".exr",
+      "bytes": 83642416,
+      "hash_blake2b128_first64MiB_plus_size": "ad96bb244b62c21e0408a0a1ffa5455a",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Coast & Water\\sundowner_overlook_4k.exr",
+      "ext": ".exr",
+      "bytes": 87158022,
+      "hash_blake2b128_first64MiB_plus_size": "961527f0309815711506c6b927ba57d6",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Desert & Arid\\aarfontein_dawn_4k.exr",
+      "ext": ".exr",
+      "bytes": 96539521,
+      "hash_blake2b128_first64MiB_plus_size": "dce14390f4c37ed1ebf64ec6c634670c",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "ZIP",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    },
+    {
+      "path": "HDRIs\\Desert & Arid\\valley_of_desolation_4k.exr",
+      "ext": ".exr",
+      "bytes": 82670215,
+      "hash_blake2b128_first64MiB_plus_size": "25746c1ecb081b84f0b236f8224acc02",
+      "license": "USER_LOCAL / LICENSE_UNKNOWN",
+      "exr": {
+        "version_flags": "0x2",
+        "tiled": false,
+        "width": 4096,
+        "height": 2048,
+        "compression": "PIZ",
+        "channels": [
+          "A:FLOAT",
+          "B:FLOAT",
+          "G:FLOAT",
+          "R:FLOAT"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1809 @@
+{
+  "files": [
+    {
+      "bytes": 81276205,
+      "cold_load": {
+        "ddc_hit": false,
+        "ddc_io_ms": 6.135800000000001,
+        "ddc_path": "Saved/DDC/hdri\\bellapais_abbey_cloister_4k_1024_6786f0736bf1f3ef.rdehdri",
+        "downsample_energy_rel_error": 1.4710365219113649e-6,
+        "downsample_ms": 28.1041,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 2060.3102,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_cloister_4k.exr",
+        "source_width": 4096,
+        "total_ms": 2105.2656,
+        "width": 1024
+      },
+      "decode_full_res_ms": 1978.4351,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_cloister_4k.exr",
+      "slug": "bellapais_abbey_cloister_4k",
+      "stats_2048": {
+        "dynamic_range_stops": 9.653498649597168,
+        "height": 1024,
+        "integrated_radiance_rgb": [
+          13.19074937617165,
+          11.142522485203765,
+          8.61645600964375
+        ],
+        "irradiance_up": [
+          2.885528564453125,
+          2.398033618927002,
+          1.927314281463623
+        ],
+        "mean_luminance": 0.9068321585655212,
+        "median_luminance": 0.26850149035453796,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 62.02691650390625,
+        "sh9": {
+          "coeffs": [
+            [
+              3.7210428714752197,
+              3.1432485580444336,
+              2.4306581020355225
+            ],
+            [
+              0.6579187512397766,
+              0.6078464388847351,
+              0.5910083055496216
+            ],
+            [
+              2.968116044998169,
+              2.7206525802612305,
+              2.1729576587677
+            ],
+            [
+              0.1275656819343567,
+              0.5052229762077332,
+              0.7930302619934082
+            ],
+            [
+              0.4408637285232544,
+              0.6464453935623169,
+              0.8087248206138611
+            ],
+            [
+              0.06323619186878204,
+              0.28204429149627686,
+              0.5053660869598389
+            ],
+            [
+              2.4813899993896484,
+              1.7653683423995972,
+              0.8665012717247009
+            ],
+            [
+              -0.16085553169250488,
+              0.5570411682128906,
+              1.145317554473877
+            ],
+            [
+              1.0972509384155273,
+              1.3339691162109375,
+              1.4379867315292358
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.015589959919452667,
+        "width": 2048
+      },
+      "sun_extraction": null,
+      "thumbnail": "docs/benchmarks/mandato34/hdri_studio/thumbs/bellapais_abbey_cloister_4k.png",
+      "warm_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.6311,
+        "ddc_path": "Saved/DDC/hdri\\bellapais_abbey_cloister_4k_1024_6786f0736bf1f3ef.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_cloister_4k.exr",
+        "source_width": 4096,
+        "total_ms": 2.8883,
+        "width": 1024
+      }
+    },
+    {
+      "bytes": 85477464,
+      "cold_load": {
+        "ddc_hit": false,
+        "ddc_io_ms": 8.482999999999999,
+        "ddc_path": "Saved/DDC/hdri\\bellapais_abbey_ruins_4k_1024_8feb221f338f83d5.rdehdri",
+        "downsample_energy_rel_error": 1.470641627469043e-6,
+        "downsample_ms": 46.917100000000005,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 2241.2434000000003,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_ruins_4k.exr",
+        "source_width": 4096,
+        "total_ms": 2327.4121,
+        "width": 1024
+      },
+      "decode_full_res_ms": 2140.6749999999997,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_ruins_4k.exr",
+      "slug": "bellapais_abbey_ruins_4k",
+      "stats_2048": {
+        "dynamic_range_stops": 7.5886664390563965,
+        "height": 1024,
+        "integrated_radiance_rgb": [
+          3.309466365024579,
+          5.320906707614647,
+          7.735629621580118
+        ],
+        "irradiance_up": [
+          1.513118028640747,
+          2.859679698944092,
+          4.561763763427734
+        ],
+        "mean_luminance": 0.403268039226532,
+        "median_luminance": 0.2417270392179489,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 6.499448299407959,
+        "sh9": {
+          "coeffs": [
+            [
+              0.9335835576057434,
+              1.5010006427764893,
+              2.1821815967559814
+            ],
+            [
+              0.4766237735748291,
+              1.0682209730148315,
+              1.84030282497406
+            ],
+            [
+              0.07265754789113998,
+              0.047200992703437805,
+              -0.011168024502694607
+            ],
+            [
+              0.0932735800743103,
+              0.18748462200164795,
+              0.3073064982891083
+            ],
+            [
+              0.11505292356014252,
+              0.28788554668426514,
+              0.5038553476333618
+            ],
+            [
+              0.11741677671670914,
+              0.04146410524845123,
+              -0.08644890785217285
+            ],
+            [
+              -0.233857199549675,
+              -0.48562660813331604,
+              -0.8084009289741516
+            ],
+            [
+              0.21602296829223633,
+              0.44861263036727905,
+              0.7269386053085327
+            ],
+            [
+              -0.32649433612823486,
+              -0.7365648150444031,
+              -1.2688112258911133
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.003058578120544553,
+        "width": 2048
+      },
+      "sun_extraction": null,
+      "thumbnail": "docs/benchmarks/mandato34/hdri_studio/thumbs/bellapais_abbey_ruins_4k.png",
+      "warm_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 6.8102,
+        "ddc_path": "Saved/DDC/hdri\\bellapais_abbey_ruins_4k_1024_8feb221f338f83d5.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_ruins_4k.exr",
+        "source_width": 4096,
+        "total_ms": 7.3210999999999995,
+        "width": 1024
+      }
+    },
+    {
+      "bytes": 83642416,
+      "cold_load": {
+        "ddc_hit": false,
+        "ddc_io_ms": 4.2379,
+        "ddc_path": "Saved/DDC/hdri\\docklands_02_4k_1024_32e3a07d00f503a5.rdehdri",
+        "downsample_energy_rel_error": 1.4901614724467692e-6,
+        "downsample_ms": 28.1643,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 2814.5261,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\docklands_02_4k.exr",
+        "source_width": 4096,
+        "total_ms": 2862.1436999999996,
+        "width": 1024
+      },
+      "decode_full_res_ms": 2303.8482999999997,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\docklands_02_4k.exr",
+      "slug": "docklands_02_4k",
+      "stats_2048": {
+        "dynamic_range_stops": 23.34944725036621,
+        "height": 1024,
+        "integrated_radiance_rgb": [
+          11.093275216483452,
+          11.512612961182455,
+          11.145458477947024
+        ],
+        "irradiance_up": [
+          5.2830705642700195,
+          5.538032531738281,
+          5.437399864196777
+        ],
+        "mean_luminance": 0.9069404006004333,
+        "median_luminance": 0.13391725718975067,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 161924.140625,
+        "sh9": {
+          "coeffs": [
+            [
+              3.1293561458587646,
+              3.2476491928100586,
+              3.1440768241882324
+            ],
+            [
+              2.517767906188965,
+              2.6639294624328613,
+              2.641927719116211
+            ],
+            [
+              2.215214967727661,
+              2.2396321296691895,
+              2.0522754192352295
+            ],
+            [
+              3.051406145095825,
+              3.0817179679870605,
+              2.813734531402588
+            ],
+            [
+              3.837839126586914,
+              3.890434741973877,
+              3.566680431365967
+            ],
+            [
+              2.8012588024139404,
+              2.8377432823181152,
+              2.6020965576171875
+            ],
+            [
+              -0.9029729962348938,
+              -0.9139494895935059,
+              -0.8459688425064087
+            ],
+            [
+              3.3792190551757812,
+              3.4147562980651855,
+              3.129382371902466
+            ],
+            [
+              0.6769174337387085,
+              0.6819584369659424,
+              0.6108471751213074
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.6639542579650879,
+          0.5695204734802246,
+          0.4845731258392334
+        ],
+        "sun_energy_fraction": 0.7980058789253235,
+        "width": 2048
+      },
+      "sun_extraction": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.6654025316238403,
+          0.5682589411735535,
+          0.484067440032959
+        ],
+        "energy_fraction": 0.7956408858299255,
+        "irradiance_rgb": [
+          9.084473609924316,
+          9.139025688171387,
+          8.314458847045898
+        ],
+        "pixels_replaced": 100
+      },
+      "thumbnail": "docs/benchmarks/mandato34/hdri_studio/thumbs/docklands_02_4k.png",
+      "warm_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 4.7219999999999995,
+        "ddc_path": "Saved/DDC/hdri\\docklands_02_4k_1024_32e3a07d00f503a5.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\docklands_02_4k.exr",
+        "source_width": 4096,
+        "total_ms": 4.9921,
+        "width": 1024
+      }
+    },
+    {
+      "bytes": 87158022,
+      "cold_load": {
+        "ddc_hit": false,
+        "ddc_io_ms": 12.7762,
+        "ddc_path": "Saved/DDC/hdri\\sundowner_overlook_4k_1024_8b0616afdc7f4323.rdehdri",
+        "downsample_energy_rel_error": 1.461339153630789e-6,
+        "downsample_ms": 46.413700000000006,
+        "height": 512,
+        "nonfinite_or_negative_samples": 328,
+        "read_decode_ms": 3459.6886,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\sundowner_overlook_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3538.9162,
+        "width": 1024
+      },
+      "decode_full_res_ms": 2565.9199,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\sundowner_overlook_4k.exr",
+      "slug": "sundowner_overlook_4k",
+      "stats_2048": {
+        "dynamic_range_stops": 24.21575164794922,
+        "height": 1024,
+        "integrated_radiance_rgb": [
+          12.501125780539203,
+          11.468769379478154,
+          11.476152767707461
+        ],
+        "irradiance_up": [
+          4.762479782104492,
+          4.449354648590088,
+          4.742965221405029
+        ],
+        "mean_luminance": 0.9301633238792419,
+        "median_luminance": 0.14745467901229858,
+        "nonfinite_or_negative_samples": 328,
+        "peak_luminance": 148379.3125,
+        "sh9": {
+          "coeffs": [
+            [
+              3.526503801345825,
+              3.235281229019165,
+              3.2373640537261963
+            ],
+            [
+              2.216655731201172,
+              2.105351448059082,
+              2.356976270675659
+            ],
+            [
+              2.6047699451446533,
+              2.1609621047973633,
+              1.9435932636260986
+            ],
+            [
+              3.6018197536468506,
+              3.1521646976470947,
+              3.017183542251587
+            ],
+            [
+              3.8337621688842773,
+              3.3307909965515137,
+              3.139488935470581
+            ],
+            [
+              2.698747158050537,
+              2.3426969051361084,
+              2.1660866737365723
+            ],
+            [
+              -0.62962406873703,
+              -0.4994817078113556,
+              -0.4319446384906769
+            ],
+            [
+              4.281060695648193,
+              3.702178716659546,
+              3.4652514457702637
+            ],
+            [
+              1.8346272706985474,
+              1.6222891807556152,
+              1.5034196376800537
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.7186976671218872,
+          0.4564489722251892,
+          0.5245264172554016
+        ],
+        "sun_energy_fraction": 0.747466504573822,
+        "width": 2048
+      },
+      "sun_extraction": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.7189343571662903,
+          0.4578132927417755,
+          0.523010790348053
+        ],
+        "energy_fraction": 0.7418314218521118,
+        "irradiance_rgb": [
+          9.844751358032227,
+          8.408675193786621,
+          7.814915180206299
+        ],
+        "pixels_replaced": 126
+      },
+      "thumbnail": "docs/benchmarks/mandato34/hdri_studio/thumbs/sundowner_overlook_4k.png",
+      "warm_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 34.2358,
+        "ddc_path": "Saved/DDC/hdri\\sundowner_overlook_4k_1024_8b0616afdc7f4323.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\sundowner_overlook_4k.exr",
+        "source_width": 4096,
+        "total_ms": 34.6299,
+        "width": 1024
+      }
+    },
+    {
+      "bytes": 96539521,
+      "cold_load": {
+        "ddc_hit": false,
+        "ddc_io_ms": 4.6274999999999995,
+        "ddc_path": "Saved/DDC/hdri\\aarfontein_dawn_4k_1024_00e14c7b759d4bdd.rdehdri",
+        "downsample_energy_rel_error": 1.470231719143689e-6,
+        "downsample_ms": 47.3959,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 898.4819000000001,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\aarfontein_dawn_4k.exr",
+        "source_width": 4096,
+        "total_ms": 969.6568,
+        "width": 1024
+      },
+      "decode_full_res_ms": 1443.4567,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\aarfontein_dawn_4k.exr",
+      "slug": "aarfontein_dawn_4k",
+      "stats_2048": {
+        "dynamic_range_stops": 20.77489471435547,
+        "height": 1024,
+        "integrated_radiance_rgb": [
+          12.567606161972956,
+          10.999580536405746,
+          13.022142917562078
+        ],
+        "irradiance_up": [
+          2.765876293182373,
+          2.7072834968566895,
+          3.7592766284942627
+        ],
+        "mean_luminance": 0.9134672284126282,
+        "median_luminance": 0.15242448449134827,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 27717.408203125,
+        "sh9": {
+          "coeffs": [
+            [
+              3.545257568359375,
+              3.1029255390167236,
+              3.6734800338745117
+            ],
+            [
+              1.0234289169311523,
+              1.093578815460205,
+              1.647124171257019
+            ],
+            [
+              1.5221590995788574,
+              1.0316672325134277,
+              1.0350403785705566
+            ],
+            [
+              2.623727321624756,
+              2.129610061645508,
+              2.1196422576904297
+            ],
+            [
+              0.29828354716300964,
+              0.3931483328342438,
+              0.6494526267051697
+            ],
+            [
+              -0.35947051644325256,
+              -0.23595066368579865,
+              0.0067624375224113464
+            ],
+            [
+              1.2417722940444946,
+              0.8702171444892883,
+              0.8096968531608582
+            ],
+            [
+              3.2318718433380127,
+              2.341616630554199,
+              2.0769450664520264
+            ],
+            [
+              2.6005218029022217,
+              2.205244779586792,
+              2.2870490550994873
+            ]
+          ]
+        },
+        "sun_direction": [
+          -0.25659194588661194,
+          0.520666241645813,
+          -0.8142894506454468
+        ],
+        "sun_energy_fraction": 0.11911893635988235,
+        "width": 2048
+      },
+      "sun_extraction": {
+        "cone_deg": 3.0,
+        "direction": [
+          -0.25510337948799133,
+          0.5219752788543701,
+          -0.8139190077781677
+        ],
+        "energy_fraction": 0.11863147467374802,
+        "irradiance_rgb": [
+          1.6170166730880737,
+          1.3194383382797241,
+          1.029488205909729
+        ],
+        "pixels_replaced": 23
+      },
+      "thumbnail": "docs/benchmarks/mandato34/hdri_studio/thumbs/aarfontein_dawn_4k.png",
+      "warm_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 5.4448,
+        "ddc_path": "Saved/DDC/hdri\\aarfontein_dawn_4k_1024_00e14c7b759d4bdd.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\aarfontein_dawn_4k.exr",
+        "source_width": 4096,
+        "total_ms": 5.924300000000001,
+        "width": 1024
+      }
+    },
+    {
+      "bytes": 82670215,
+      "cold_load": {
+        "ddc_hit": false,
+        "ddc_io_ms": 4.5231,
+        "ddc_path": "Saved/DDC/hdri\\valley_of_desolation_4k_1024_c69a5ca1aa63fcab.rdehdri",
+        "downsample_energy_rel_error": 1.4598636817343075e-6,
+        "downsample_ms": 66.4043,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 3789.4512000000004,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\valley_of_desolation_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3892.1211,
+        "width": 1024
+      },
+      "decode_full_res_ms": 4419.7657,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\valley_of_desolation_4k.exr",
+      "slug": "valley_of_desolation_4k",
+      "stats_2048": {
+        "dynamic_range_stops": 24.26288414001465,
+        "height": 1024,
+        "integrated_radiance_rgb": [
+          14.463854738484226,
+          12.929025897279246,
+          10.756597262864497
+        ],
+        "irradiance_up": [
+          2.7252554893493652,
+          2.650942087173462,
+          2.626999855041504
+        ],
+        "mean_luminance": 1.0423436164855957,
+        "median_luminance": 0.11562052369117737,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 151363.859375,
+        "sh9": {
+          "coeffs": [
+            [
+              4.080179691314697,
+              3.647212028503418,
+              3.034381151199341
+            ],
+            [
+              1.0355511903762817,
+              1.0552551746368408,
+              1.122514247894287
+            ],
+            [
+              3.499195098876953,
+              2.860701084136963,
+              1.9415762424468994
+            ],
+            [
+              4.91165018081665,
+              4.036110877990723,
+              2.776556968688965
+            ],
+            [
+              1.611614465713501,
+              1.3426488637924194,
+              0.9478563666343689
+            ],
+            [
+              1.167473554611206,
+              0.9671904444694519,
+              0.682151734828949
+            ],
+            [
+              0.1299726516008377,
+              0.14565850794315338,
+              0.1469251960515976
+            ],
+            [
+              6.355584621429443,
+              5.2153825759887695,
+              3.5832912921905518
+            ],
+            [
+              4.470943450927734,
+              3.7877564430236816,
+              2.737391233444214
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.799547016620636,
+          0.1421768069267273,
+          0.5835326313972473
+        ],
+        "sun_energy_fraction": 0.7244212031364441,
+        "width": 2048
+      },
+      "sun_extraction": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.8002638816833496,
+          0.14369504153728485,
+          0.5821764469146729
+        ],
+        "energy_fraction": 0.7122932076454163,
+        "irradiance_rgb": [
+          11.181800842285156,
+          9.097951889038086,
+          6.175405502319336
+        ],
+        "pixels_replaced": 84
+      },
+      "thumbnail": "docs/benchmarks/mandato34/hdri_studio/thumbs/valley_of_desolation_4k.png",
+      "warm_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 37.1972,
+        "ddc_path": "Saved/DDC/hdri\\valley_of_desolation_4k_1024_c69a5ca1aa63fcab.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\valley_of_desolation_4k.exr",
+        "source_width": 4096,
+        "total_ms": 37.5898,
+        "width": 1024
+      }
+    }
+  ],
+  "renders": [
+    {
+      "bake": {
+        "levels": 6,
+        "load": {
+          "ddc_hit": true,
+          "ddc_io_ms": 22.4119,
+          "ddc_path": "Saved/DDC/hdri\\bellapais_abbey_cloister_4k_1024_6786f0736bf1f3ef.rdehdri",
+          "downsample_energy_rel_error": 0.0,
+          "downsample_ms": 0.0,
+          "height": 512,
+          "nonfinite_or_negative_samples": 0,
+          "read_decode_ms": 0.0,
+          "source_height": 2048,
+          "source_path": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_cloister_4k.exr",
+          "source_width": 4096,
+          "total_ms": 22.7181,
+          "width": 1024
+        },
+        "prefilter_ms": 1824.8134,
+        "prefilter_samples": 96,
+        "sh9_ms": 23.0108,
+        "stats": {
+          "dynamic_range_stops": 9.615541458129883,
+          "height": 512,
+          "integrated_radiance_rgb": [
+            13.190764896999964,
+            11.142535600453892,
+            8.61646615218312
+          ],
+          "irradiance_up": [
+            2.885535478591919,
+            2.398040771484375,
+            1.9273207187652588
+          ],
+          "mean_luminance": 0.9068321585655212,
+          "median_luminance": 0.27022430300712585,
+          "nonfinite_or_negative_samples": 0,
+          "peak_luminance": 61.819602966308594,
+          "sh9": {
+            "coeffs": [
+              [
+                3.7210428714752197,
+                3.1432485580444336,
+                2.4306581020355225
+              ],
+              [
+                0.657915472984314,
+                0.6078445315361023,
+                0.5910077095031738
+              ],
+              [
+                2.968106508255005,
+                2.7206435203552246,
+                2.17294979095459
+              ],
+              [
+                0.1275644153356552,
+                0.5052217841148376,
+                0.7930296063423157
+              ],
+              [
+                0.4408581256866455,
+                0.6464381814002991,
+                0.8087173104286194
+              ],
+              [
+                0.06323209404945374,
+                0.2820401191711426,
+                0.5053616166114807
+              ],
+              [
+                2.4813623428344727,
+                1.7653473615646362,
+                0.8664873242378235
+              ],
+              [
+                -0.16085396707057953,
+                0.5570394396781921,
+                1.1453133821487427
+              ],
+              [
+                1.0972434282302856,
+                1.3339604139328003,
+                1.437977910041809
+              ]
+            ]
+          },
+          "sun_direction": null,
+          "sun_energy_fraction": 0.016174685209989548,
+          "width": 1024
+        },
+        "sun": null,
+        "total_ms": 2025.9539000000002,
+        "upload_ms": 40.8932
+      },
+      "raster": {
+        "cpu_record_avg_ms": 0.17023333333333332,
+        "device_local_usage_mib": 1418.11328125,
+        "draw_calls": 73,
+        "engine_counter_vram_mb": 264.1780090332031,
+        "gpu": {
+          "avg_fps": 321.3301525932628,
+          "avg_ms": 3.112064,
+          "frames": 6,
+          "low_01pct_fps": 315.1885584031791,
+          "low_1pct_fps": 315.1885584031791,
+          "max_ms": 3.172704,
+          "median_ms": 3.091424,
+          "min_ms": 3.087072,
+          "p95_ms": 3.172704,
+          "p999_ms": 3.172704,
+          "p99_ms": 3.172704,
+          "stutter_frames": 0
+        },
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/bellapais_abbey_cloister_4k_raster_1080p.png",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 197919
+      },
+      "rtx": {
+        "blas_tlas_vram_mib": 11.943115234375,
+        "budget": "Balanced",
+        "device_local_usage_mib": 3420.11328125,
+        "gpu": {
+          "avg_fps": 78.86717710555251,
+          "avg_ms": 12.679546,
+          "frames": 16,
+          "low_01pct_fps": 77.67564638565896,
+          "low_1pct_fps": 77.67564638565896,
+          "max_ms": 12.874048,
+          "median_ms": 12.604448,
+          "min_ms": 12.570592,
+          "p95_ms": 12.874048,
+          "p999_ms": 12.874048,
+          "p99_ms": 12.874048,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000096,
+        "gpu_denoise_ms": 0.413696,
+        "gpu_rayquery_ms": 12.017888,
+        "gpu_resolve_ms": 0.196608,
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/bellapais_abbey_cloister_4k_rtx_1080p.png",
+        "rays": 8871801,
+        "rays_per_pixel": 4.278453414351852,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 197918,
+        "wall_incl_sync": {
+          "avg_fps": 3.2272891827801855,
+          "avg_ms": 309.857575,
+          "frames": 16,
+          "low_01pct_fps": 0.22423142548715733,
+          "low_1pct_fps": 0.22423142548715733,
+          "max_ms": 4459.6782,
+          "median_ms": 32.9662,
+          "min_ms": 31.8993,
+          "p95_ms": 4459.6782,
+          "p999_ms": 4459.6782,
+          "p99_ms": 4459.6782,
+          "stutter_frames": 1
+        }
+      },
+      "slug": "bellapais_abbey_cloister_4k"
+    },
+    {
+      "bake": {
+        "levels": 6,
+        "load": {
+          "ddc_hit": true,
+          "ddc_io_ms": 2.9516999999999998,
+          "ddc_path": "Saved/DDC/hdri\\bellapais_abbey_ruins_4k_1024_8feb221f338f83d5.rdehdri",
+          "downsample_energy_rel_error": 0.0,
+          "downsample_ms": 0.0,
+          "height": 512,
+          "nonfinite_or_negative_samples": 0,
+          "read_decode_ms": 0.0,
+          "source_height": 2048,
+          "source_path": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_ruins_4k.exr",
+          "source_width": 4096,
+          "total_ms": 3.1847,
+          "width": 1024
+        },
+        "prefilter_ms": 927.4454,
+        "prefilter_samples": 96,
+        "sh9_ms": 14.4047,
+        "stats": {
+          "dynamic_range_stops": 7.329890251159668,
+          "height": 512,
+          "integrated_radiance_rgb": [
+            3.309470258999101,
+            5.320912967623933,
+            7.7356387224939605
+          ],
+          "irradiance_up": [
+            1.513117790222168,
+            2.859678268432617,
+            4.561760902404785
+          ],
+          "mean_luminance": 0.403268039226532,
+          "median_luminance": 0.24160456657409668,
+          "nonfinite_or_negative_samples": 0,
+          "peak_luminance": 5.931063175201416,
+          "sh9": {
+            "coeffs": [
+              [
+                0.9335835576057434,
+                1.5010006427764893,
+                2.1821815967559814
+              ],
+              [
+                0.47662317752838135,
+                1.0682196617126465,
+                1.840300440788269
+              ],
+              [
+                0.07265719771385193,
+                0.047200676053762436,
+                -0.011168076656758785
+              ],
+              [
+                0.09327330440282822,
+                0.18748429417610168,
+                0.30730611085891724
+              ],
+              [
+                0.1150524765253067,
+                0.28788435459136963,
+                0.5038530230522156
+              ],
+              [
+                0.11741585284471512,
+                0.041463665664196014,
+                -0.08644849061965942
+              ],
+              [
+                -0.233857661485672,
+                -0.48562654852867126,
+                -0.8083999156951904
+              ],
+              [
+                0.21602128446102142,
+                0.4486095905303955,
+                0.7269340753555298
+              ],
+              [
+                -0.3264945447444916,
+                -0.7365645170211792,
+                -1.2688101530075073
+              ]
+            ]
+          },
+          "sun_direction": null,
+          "sun_energy_fraction": 0.0030015308875590563,
+          "width": 1024
+        },
+        "sun": null,
+        "total_ms": 1007.5291,
+        "upload_ms": 11.3995
+      },
+      "raster": {
+        "cpu_record_avg_ms": 0.13538333333333333,
+        "device_local_usage_mib": 3420.11328125,
+        "draw_calls": 73,
+        "engine_counter_vram_mb": 510.90887451171875,
+        "gpu": {
+          "avg_fps": 133.7835118778353,
+          "avg_ms": 7.474762666666667,
+          "frames": 6,
+          "low_01pct_fps": 117.85826082693126,
+          "low_1pct_fps": 117.85826082693126,
+          "max_ms": 8.484768,
+          "median_ms": 7.00832,
+          "min_ms": 6.979584,
+          "p95_ms": 8.484768,
+          "p999_ms": 8.484768,
+          "p99_ms": 8.484768,
+          "stutter_frames": 0
+        },
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/bellapais_abbey_ruins_4k_raster_1080p.png",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 197919
+      },
+      "rtx": {
+        "blas_tlas_vram_mib": 11.943115234375,
+        "budget": "Balanced",
+        "device_local_usage_mib": 3420.11328125,
+        "gpu": {
+          "avg_fps": 78.26505776665648,
+          "avg_ms": 12.777094,
+          "frames": 16,
+          "low_01pct_fps": 76.3674041925094,
+          "low_1pct_fps": 76.3674041925094,
+          "max_ms": 13.094592,
+          "median_ms": 12.636736,
+          "min_ms": 12.545696,
+          "p95_ms": 13.094592,
+          "p999_ms": 13.094592,
+          "p99_ms": 13.094592,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000064,
+        "gpu_denoise_ms": 0.416992,
+        "gpu_rayquery_ms": 11.98832,
+        "gpu_resolve_ms": 0.197632,
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/bellapais_abbey_ruins_4k_rtx_1080p.png",
+        "rays": 8871801,
+        "rays_per_pixel": 4.278453414351852,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 197918,
+        "wall_incl_sync": {
+          "avg_fps": 4.32100299121432,
+          "avg_ms": 231.42775,
+          "frames": 16,
+          "low_01pct_fps": 0.28523489550020276,
+          "low_1pct_fps": 0.28523489550020276,
+          "max_ms": 3505.8824,
+          "median_ms": 13.1679,
+          "min_ms": 12.8167,
+          "p95_ms": 3505.8824,
+          "p999_ms": 3505.8824,
+          "p99_ms": 3505.8824,
+          "stutter_frames": 1
+        }
+      },
+      "slug": "bellapais_abbey_ruins_4k"
+    },
+    {
+      "bake": {
+        "levels": 6,
+        "load": {
+          "ddc_hit": true,
+          "ddc_io_ms": 4.0025,
+          "ddc_path": "Saved/DDC/hdri\\docklands_02_4k_1024_32e3a07d00f503a5.rdehdri",
+          "downsample_energy_rel_error": 0.0,
+          "downsample_ms": 0.0,
+          "height": 512,
+          "nonfinite_or_negative_samples": 0,
+          "read_decode_ms": 0.0,
+          "source_height": 2048,
+          "source_path": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\docklands_02_4k.exr",
+          "source_width": 4096,
+          "total_ms": 4.252,
+          "width": 1024
+        },
+        "prefilter_ms": 953.9979,
+        "prefilter_samples": 96,
+        "sh9_ms": 14.853,
+        "stats": {
+          "dynamic_range_stops": 23.10573387145996,
+          "height": 512,
+          "integrated_radiance_rgb": [
+            11.093288596179155,
+            11.512626799969615,
+            11.145471293069598
+          ],
+          "irradiance_up": [
+            5.284035682678223,
+            5.53893518447876,
+            5.4380927085876465
+          ],
+          "mean_luminance": 0.9069404602050781,
+          "median_luminance": 0.13429531455039978,
+          "nonfinite_or_negative_samples": 0,
+          "peak_luminance": 148000.9375,
+          "sh9": {
+            "coeffs": [
+              [
+                3.1293563842773438,
+                3.2476494312286377,
+                3.1440768241882324
+              ],
+              [
+                2.518221855163574,
+                2.664353847503662,
+                2.6422536373138428
+              ],
+              [
+                2.2151992321014404,
+                2.239619255065918,
+                2.0522661209106445
+              ],
+              [
+                3.0510165691375732,
+                3.0813515186309814,
+                2.8134512901306152
+              ],
+              [
+                3.8380091190338135,
+                3.8905913829803467,
+                3.566798210144043
+              ],
+              [
+                2.8017237186431885,
+                2.8381805419921875,
+                2.602433204650879
+              ],
+              [
+                -0.9029860496520996,
+                -0.9139575362205505,
+                -0.8459717631340027
+              ],
+              [
+                3.3787646293640137,
+                3.4143311977386475,
+                3.129053831100464
+              ],
+              [
+                0.67576003074646,
+                0.6808724999427795,
+                0.610009491443634
+              ]
+            ]
+          },
+          "sun_direction": [
+            0.6654025316238403,
+            0.5682589411735535,
+            0.484067440032959
+          ],
+          "sun_energy_fraction": 0.7980491518974304,
+          "width": 1024
+        },
+        "sun": {
+          "cone_deg": 3.0,
+          "direction": [
+            0.6654025316238403,
+            0.5682589411735535,
+            0.484067440032959
+          ],
+          "energy_fraction": 0.7956408858299255,
+          "irradiance_rgb": [
+            9.084473609924316,
+            9.139025688171387,
+            8.314458847045898
+          ],
+          "pixels_replaced": 100
+        },
+        "total_ms": 1047.6774,
+        "upload_ms": 20.48
+      },
+      "raster": {
+        "cpu_record_avg_ms": 0.2655333333333333,
+        "device_local_usage_mib": 3420.11328125,
+        "draw_calls": 73,
+        "engine_counter_vram_mb": 510.90887451171875,
+        "gpu": {
+          "avg_fps": 132.78049436833663,
+          "avg_ms": 7.531226666666666,
+          "frames": 6,
+          "low_01pct_fps": 121.86894311352725,
+          "low_1pct_fps": 121.86894311352725,
+          "max_ms": 8.205536,
+          "median_ms": 6.963232,
+          "min_ms": 6.923488,
+          "p95_ms": 8.205536,
+          "p999_ms": 8.205536,
+          "p99_ms": 8.205536,
+          "stutter_frames": 0
+        },
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/docklands_02_4k_raster_1080p.png",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 197919
+      },
+      "rtx": {
+        "blas_tlas_vram_mib": 11.943115234375,
+        "budget": "Balanced",
+        "device_local_usage_mib": 3420.11328125,
+        "gpu": {
+          "avg_fps": 78.2947895913654,
+          "avg_ms": 12.772242,
+          "frames": 16,
+          "low_01pct_fps": 76.28370213960528,
+          "low_1pct_fps": 76.28370213960528,
+          "max_ms": 13.10896,
+          "median_ms": 12.820128,
+          "min_ms": 12.534592,
+          "p95_ms": 13.10896,
+          "p999_ms": 13.10896,
+          "p99_ms": 13.10896,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000096,
+        "gpu_denoise_ms": 0.403456,
+        "gpu_rayquery_ms": 11.94304,
+        "gpu_resolve_ms": 0.197632,
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/docklands_02_4k_rtx_1080p.png",
+        "rays": 8824919,
+        "rays_per_pixel": 4.255844425154321,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 197918,
+        "wall_incl_sync": {
+          "avg_fps": 4.2508542822295725,
+          "avg_ms": 235.24683124999999,
+          "frames": 16,
+          "low_01pct_fps": 0.2803619281846753,
+          "low_1pct_fps": 0.2803619281846753,
+          "max_ms": 3566.8181,
+          "median_ms": 13.1787,
+          "min_ms": 12.8819,
+          "p95_ms": 3566.8181,
+          "p999_ms": 3566.8181,
+          "p99_ms": 3566.8181,
+          "stutter_frames": 1
+        }
+      },
+      "slug": "docklands_02_4k"
+    },
+    {
+      "bake": {
+        "levels": 6,
+        "load": {
+          "ddc_hit": true,
+          "ddc_io_ms": 2.666,
+          "ddc_path": "Saved/DDC/hdri\\sundowner_overlook_4k_1024_8b0616afdc7f4323.rdehdri",
+          "downsample_energy_rel_error": 0.0,
+          "downsample_ms": 0.0,
+          "height": 512,
+          "nonfinite_or_negative_samples": 0,
+          "read_decode_ms": 0.0,
+          "source_height": 2048,
+          "source_path": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\sundowner_overlook_4k.exr",
+          "source_width": 4096,
+          "total_ms": 2.8989,
+          "width": 1024
+        },
+        "prefilter_ms": 999.278,
+        "prefilter_samples": 96,
+        "sh9_ms": 13.691,
+        "stats": {
+          "dynamic_range_stops": 23.861968994140625,
+          "height": 512,
+          "integrated_radiance_rgb": [
+            12.501140224953572,
+            11.468782720166473,
+            11.476166178521703
+          ],
+          "irradiance_up": [
+            4.761292457580566,
+            4.4484052658081055,
+            4.74213171005249
+          ],
+          "mean_luminance": 0.9301633238792419,
+          "median_luminance": 0.14850004017353058,
+          "nonfinite_or_negative_samples": 0,
+          "peak_luminance": 121666.609375,
+          "sh9": {
+            "coeffs": [
+              [
+                3.526503562927246,
+                3.235281229019165,
+                3.2373640537261963
+              ],
+              [
+                2.2160258293151855,
+                2.1048471927642822,
+                2.356532573699951
+              ],
+              [
+                2.6055855751037598,
+                2.1616368293762207,
+                1.9442039728164673
+              ],
+              [
+                3.601609945297241,
+                3.151979923248291,
+                3.01700758934021
+              ],
+              [
+                3.8325283527374268,
+                3.3297858238220215,
+                3.1385905742645264
+              ],
+              [
+                2.6988365650177,
+                2.342790126800537,
+                2.1661860942840576
+              ],
+              [
+                -0.6279538869857788,
+                -0.4981005787849426,
+                -0.43069517612457275
+              ],
+              [
+                4.282118797302246,
+                3.703040361404419,
+                3.4660205841064453
+              ],
+              [
+                1.834928035736084,
+                1.6225011348724365,
+                1.5035831928253174
+              ]
+            ]
+          },
+          "sun_direction": [
+            0.7189343571662903,
+            0.4578132927417755,
+            0.523010790348053
+          ],
+          "sun_energy_fraction": 0.7474273443222046,
+          "width": 1024
+        },
+        "sun": {
+          "cone_deg": 3.0,
+          "direction": [
+            0.7189343571662903,
+            0.4578132927417755,
+            0.523010790348053
+          ],
+          "energy_fraction": 0.7418314218521118,
+          "irradiance_rgb": [
+            9.844751358032227,
+            8.408675193786621,
+            7.814915180206299
+          ],
+          "pixels_replaced": 126
+        },
+        "total_ms": 1086.2509,
+        "upload_ms": 16.178
+      },
+      "raster": {
+        "cpu_record_avg_ms": 0.1831666666666667,
+        "device_local_usage_mib": 3420.11328125,
+        "draw_calls": 73,
+        "engine_counter_vram_mb": 510.90887451171875,
+        "gpu": {
+          "avg_fps": 134.9930883538763,
+          "avg_ms": 7.4077866666666665,
+          "frames": 6,
+          "low_01pct_fps": 117.42778660834733,
+          "low_1pct_fps": 117.42778660834733,
+          "max_ms": 8.515872,
+          "median_ms": 7.156608,
+          "min_ms": 7.149888,
+          "p95_ms": 8.515872,
+          "p999_ms": 8.515872,
+          "p99_ms": 8.515872,
+          "stutter_frames": 0
+        },
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/sundowner_overlook_4k_raster_1080p.png",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 197919
+      },
+      "rtx": {
+        "blas_tlas_vram_mib": 11.943115234375,
+        "budget": "Balanced",
+        "device_local_usage_mib": 3420.11328125,
+        "gpu": {
+          "avg_fps": 77.5550551703396,
+          "avg_ms": 12.894066,
+          "frames": 16,
+          "low_01pct_fps": 76.17937866879888,
+          "low_1pct_fps": 76.17937866879888,
+          "max_ms": 13.126912,
+          "median_ms": 12.870464,
+          "min_ms": 12.543008,
+          "p95_ms": 13.126912,
+          "p999_ms": 13.126912,
+          "p99_ms": 13.126912,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000064,
+        "gpu_denoise_ms": 0.414208,
+        "gpu_rayquery_ms": 12.451584,
+        "gpu_resolve_ms": 0.197632,
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/sundowner_overlook_4k_rtx_1080p.png",
+        "rays": 8835083,
+        "rays_per_pixel": 4.260746045524692,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 197918,
+        "wall_incl_sync": {
+          "avg_fps": 4.116409063931409,
+          "avg_ms": 242.93018125,
+          "frames": 16,
+          "low_01pct_fps": 0.27296475702888345,
+          "low_1pct_fps": 0.27296475702888345,
+          "max_ms": 3663.4766,
+          "median_ms": 13.3968,
+          "min_ms": 12.9774,
+          "p95_ms": 3663.4766,
+          "p999_ms": 3663.4766,
+          "p99_ms": 3663.4766,
+          "stutter_frames": 2
+        }
+      },
+      "slug": "sundowner_overlook_4k"
+    },
+    {
+      "bake": {
+        "levels": 6,
+        "load": {
+          "ddc_hit": true,
+          "ddc_io_ms": 3.3447,
+          "ddc_path": "Saved/DDC/hdri\\aarfontein_dawn_4k_1024_00e14c7b759d4bdd.rdehdri",
+          "downsample_energy_rel_error": 0.0,
+          "downsample_ms": 0.0,
+          "height": 512,
+          "nonfinite_or_negative_samples": 0,
+          "read_decode_ms": 0.0,
+          "source_height": 2048,
+          "source_path": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\aarfontein_dawn_4k.exr",
+          "source_width": 4096,
+          "total_ms": 3.6216,
+          "width": 1024
+        },
+        "prefilter_ms": 1421.0716,
+        "prefilter_samples": 96,
+        "sh9_ms": 23.8884,
+        "stats": {
+          "dynamic_range_stops": 19.827207565307617,
+          "height": 512,
+          "integrated_radiance_rgb": [
+            12.567620957873967,
+            10.9995934556056,
+            13.02215825964719
+          ],
+          "irradiance_up": [
+            2.7661070823669434,
+            2.7074837684631348,
+            3.7594380378723145
+          ],
+          "mean_luminance": 0.9134672284126282,
+          "median_luminance": 0.1521577388048172,
+          "nonfinite_or_negative_samples": 0,
+          "peak_luminance": 15424.4130859375,
+          "sh9": {
+            "coeffs": [
+              [
+                3.545257568359375,
+                3.1029255390167236,
+                3.6734800338745117
+              ],
+              [
+                1.0235323905944824,
+                1.0936719179153442,
+                1.6471978425979614
+              ],
+              [
+                1.5222671031951904,
+                1.0317583084106445,
+                1.0351098775863647
+              ],
+              [
+                2.62359881401062,
+                2.129502058029175,
+                2.1195621490478516
+              ],
+              [
+                0.2980620563030243,
+                0.39297112822532654,
+                0.6493184566497803
+              ],
+              [
+                -0.3595636188983917,
+                -0.23601652681827545,
+                0.006708206608891487
+              ],
+              [
+                1.241411566734314,
+                0.8699154853820801,
+                0.8094618320465088
+              ],
+              [
+                3.232008695602417,
+                2.3417346477508545,
+                2.077026128768921
+              ],
+              [
+                2.600438117980957,
+                2.205174684524536,
+                2.2869839668273926
+              ]
+            ]
+          },
+          "sun_direction": [
+            -0.25510337948799133,
+            0.5219752788543701,
+            -0.8139190077781677
+          ],
+          "sun_energy_fraction": 0.11911938339471817,
+          "width": 1024
+        },
+        "sun": {
+          "cone_deg": 3.0,
+          "direction": [
+            -0.25510337948799133,
+            0.5219752788543701,
+            -0.8139190077781677
+          ],
+          "energy_fraction": 0.11863147467374802,
+          "irradiance_rgb": [
+            1.6170166730880737,
+            1.3194383382797241,
+            1.029488205909729
+          ],
+          "pixels_replaced": 23
+        },
+        "total_ms": 1545.6206,
+        "upload_ms": 21.1276
+      },
+      "raster": {
+        "cpu_record_avg_ms": 0.23124999999999998,
+        "device_local_usage_mib": 3420.11328125,
+        "draw_calls": 73,
+        "engine_counter_vram_mb": 510.90887451171875,
+        "gpu": {
+          "avg_fps": 126.86336916631483,
+          "avg_ms": 7.882496000000001,
+          "frames": 6,
+          "low_01pct_fps": 110.9923246587652,
+          "low_1pct_fps": 110.9923246587652,
+          "max_ms": 9.009632,
+          "median_ms": 7.054304,
+          "min_ms": 7.040384,
+          "p95_ms": 9.009632,
+          "p999_ms": 9.009632,
+          "p99_ms": 9.009632,
+          "stutter_frames": 0
+        },
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/aarfontein_dawn_4k_raster_1080p.png",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 197919
+      },
+      "rtx": {
+        "blas_tlas_vram_mib": 11.943115234375,
+        "budget": "Balanced",
+        "device_local_usage_mib": 3420.11328125,
+        "gpu": {
+          "avg_fps": 78.0218039733384,
+          "avg_ms": 12.81693,
+          "frames": 16,
+          "low_01pct_fps": 76.66077911883033,
+          "low_1pct_fps": 76.66077911883033,
+          "max_ms": 13.04448,
+          "median_ms": 12.822368,
+          "min_ms": 12.53904,
+          "p95_ms": 13.04448,
+          "p999_ms": 13.04448,
+          "p99_ms": 13.04448,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000096,
+        "gpu_denoise_ms": 0.416224,
+        "gpu_rayquery_ms": 12.173696,
+        "gpu_resolve_ms": 0.197632,
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/aarfontein_dawn_4k_rtx_1080p.png",
+        "rays": 8579033,
+        "rays_per_pixel": 4.137265142746913,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 197918,
+        "wall_incl_sync": {
+          "avg_fps": 2.7874520268617693,
+          "avg_ms": 358.75056875,
+          "frames": 16,
+          "low_01pct_fps": 0.1973366031219124,
+          "low_1pct_fps": 0.1973366031219124,
+          "max_ms": 5067.4836000000005,
+          "median_ms": 41.8217,
+          "min_ms": 16.1951,
+          "p95_ms": 5067.4836000000005,
+          "p999_ms": 5067.4836000000005,
+          "p99_ms": 5067.4836000000005,
+          "stutter_frames": 1
+        }
+      },
+      "slug": "aarfontein_dawn_4k"
+    },
+    {
+      "bake": {
+        "levels": 6,
+        "load": {
+          "ddc_hit": true,
+          "ddc_io_ms": 3.9568,
+          "ddc_path": "Saved/DDC/hdri\\valley_of_desolation_4k_1024_c69a5ca1aa63fcab.rdehdri",
+          "downsample_energy_rel_error": 0.0,
+          "downsample_ms": 0.0,
+          "height": 512,
+          "nonfinite_or_negative_samples": 0,
+          "read_decode_ms": 0.0,
+          "source_height": 2048,
+          "source_path": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\valley_of_desolation_4k.exr",
+          "source_width": 4096,
+          "total_ms": 4.2737,
+          "width": 1024
+        },
+        "prefilter_ms": 1428.6475,
+        "prefilter_samples": 96,
+        "sh9_ms": 15.303,
+        "stats": {
+          "dynamic_range_stops": 24.036714553833008,
+          "height": 512,
+          "integrated_radiance_rgb": [
+            14.46387154733768,
+            12.92904084842478,
+            10.756610057935761
+          ],
+          "irradiance_up": [
+            2.724902629852295,
+            2.6506223678588867,
+            2.6268019676208496
+          ],
+          "mean_luminance": 1.0423436164855957,
+          "median_luminance": 0.11543918401002884,
+          "nonfinite_or_negative_samples": 0,
+          "peak_luminance": 135823.578125,
+          "sh9": {
+            "coeffs": [
+              [
+                4.080179214477539,
+                3.647212028503418,
+                3.034381151199341
+              ],
+              [
+                1.0352717638015747,
+                1.0550017356872559,
+                1.1223561763763428
+              ],
+              [
+                3.4998843669891357,
+                2.8612451553344727,
+                1.9419044256210327
+              ],
+              [
+                4.911182880401611,
+                4.03574800491333,
+                2.7763381004333496
+              ],
+              [
+                1.610962152481079,
+                1.3420774936676025,
+                0.9475029110908508
+              ],
+              [
+                1.167327880859375,
+                0.9670330286026001,
+                0.682050347328186
+              ],
+              [
+                0.13154402375221252,
+                0.1468992978334427,
+                0.14767371118068695
+              ],
+              [
+                6.356194972991943,
+                5.2158708572387695,
+                3.583584785461426
+              ],
+              [
+                4.470190048217773,
+                3.7871806621551514,
+                2.737043857574463
+              ]
+            ]
+          },
+          "sun_direction": [
+            0.8002638816833496,
+            0.14369504153728485,
+            0.5821764469146729
+          ],
+          "sun_energy_fraction": 0.7243151664733887,
+          "width": 1024
+        },
+        "sun": {
+          "cone_deg": 3.0,
+          "direction": [
+            0.8002638816833496,
+            0.14369504153728485,
+            0.5821764469146729
+          ],
+          "energy_fraction": 0.7122932076454163,
+          "irradiance_rgb": [
+            11.181800842285156,
+            9.097951889038086,
+            6.175405502319336
+          ],
+          "pixels_replaced": 84
+        },
+        "total_ms": 1531.3911999999998,
+        "upload_ms": 17.6526
+      },
+      "raster": {
+        "cpu_record_avg_ms": 0.15345,
+        "device_local_usage_mib": 3420.11328125,
+        "draw_calls": 73,
+        "engine_counter_vram_mb": 510.90887451171875,
+        "gpu": {
+          "avg_fps": 156.56077313467233,
+          "avg_ms": 6.387296,
+          "frames": 6,
+          "low_01pct_fps": 139.24287522056073,
+          "low_1pct_fps": 139.24287522056073,
+          "max_ms": 7.181696,
+          "median_ms": 6.30448,
+          "min_ms": 5.068704,
+          "p95_ms": 7.181696,
+          "p999_ms": 7.181696,
+          "p99_ms": 7.181696,
+          "stutter_frames": 0
+        },
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/valley_of_desolation_4k_raster_1080p.png",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "triangles_submitted": 197919
+      },
+      "rtx": {
+        "blas_tlas_vram_mib": 11.943115234375,
+        "budget": "Balanced",
+        "device_local_usage_mib": 3420.11328125,
+        "gpu": {
+          "avg_fps": 77.63131336655954,
+          "avg_ms": 12.8814,
+          "frames": 16,
+          "low_01pct_fps": 76.06571103792575,
+          "low_1pct_fps": 76.06571103792575,
+          "max_ms": 13.146528,
+          "median_ms": 12.852928,
+          "min_ms": 12.528608,
+          "p95_ms": 13.146528,
+          "p999_ms": 13.146528,
+          "p99_ms": 13.146528,
+          "stutter_frames": 0
+        },
+        "gpu_blas_tlas_ms": 0.000064,
+        "gpu_denoise_ms": 0.413472,
+        "gpu_rayquery_ms": 12.132288,
+        "gpu_resolve_ms": 0.196608,
+        "png": "docs/benchmarks/mandato34/hdri_studio/renders/valley_of_desolation_4k_rtx_1080p.png",
+        "rays": 8852348,
+        "rays_per_pixel": 4.269072145061728,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "scene_triangles": 197918,
+        "wall_incl_sync": {
+          "avg_fps": 2.330210588995388,
+          "avg_ms": 429.1457625,
+          "frames": 16,
+          "low_01pct_fps": 0.14999193568357796,
+          "low_1pct_fps": 0.14999193568357796,
+          "max_ms": 6667.0251,
+          "median_ms": 13.2502,
+          "min_ms": 12.9396,
+          "p95_ms": 6667.0251,
+          "p999_ms": 6667.0251,
+          "p99_ms": 6667.0251,
+          "stutter_frames": 1
+        }
+      },
+      "slug": "valley_of_desolation_4k"
+    }
+  ],
+  "rotation": {
+    "psnr_0_vs_120_db": 15.594005584716797
+  }
+}

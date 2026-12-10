@@ -1746,9 +1746,9 @@ impl PersistentRtxEngine {
         self.tsr_history_valid = false;
     }
 
-    /// Mandato 33 WS09: Decodes a native Radiance `.hdr` equirectangular image (downsampling to
-    /// `<= 1024x512` for bounded VRAM), converts to `R16G16B16A16_SFLOAT`, uploads to GPU with
-    /// hardware mipmaps, and binds it to `RT_HDRI_TEXTURE_SLOT` (slot 127).
+    /// Mandato 33 WS09 / Mandato 34 WS21: Decodes an equirectangular `.hdr` **or `.exr`** environment
+    /// (energy-preserving solid-angle-weighted downsampling to `<= 1024x512` via `hdri_studio`, with a
+    /// persistent DDC), converts to `R16G16B16A16_SFLOAT` and binds it to `RT_HDRI_TEXTURE_SLOT` (127).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn load_hdri_environment(
         &mut self,
@@ -1760,44 +1760,27 @@ impl PersistentRtxEngine {
         mem: &mut VulkanMemoryManager,
         path: &Path,
     ) -> Result<(u32, u32)> {
-        let dyn_img = image::open(path)
-            .with_context(|| format!("failed to decode native .hdr environment '{}'", path.display()))?;
-        let rgb32 = dyn_img.into_rgb32f();
-        let (src_w, src_h) = rgb32.dimensions();
-        let (dst_w, dst_h) = if src_w > 1024 || src_h > 512 {
-            (1024u32, 512u32)
-        } else {
-            (src_w.max(1), src_h.max(1))
-        };
+        let ddc = crate::hdri_studio::default_ddc_dir();
+        let (img, _report) = crate::hdri_studio::load_hdri_cached(path, 1024, Some(&ddc))
+            .with_context(|| format!("failed to decode HDRI environment '{}'", path.display()))?;
+        self.load_hdri_environment_image(instance, physical_device, device, command_pool, graphics_queue, mem, &img)
+    }
 
-        let f32_to_f16 = |val: f32| -> u16 {
-            let v = if val.is_finite() { val.clamp(0.0, 65000.0) } else { 0.0 };
-            let bits = v.to_bits();
-            let sign = ((bits >> 16) & 0x8000) as u16;
-            let exp = ((bits >> 23) & 0xff) as i32 - 127 + 15;
-            let mant = bits & 0x007f_ffff;
-            if exp <= 0 {
-                sign
-            } else if exp >= 31 {
-                sign | 0x7bff
-            } else {
-                sign | ((exp as u16) << 10) | ((mant >> 13) as u16)
-            }
-        };
-
-        let mut rgba16_bytes = Vec::with_capacity((dst_w * dst_h * 8) as usize);
-        for y in 0..dst_h {
-            let sy = ((y as u64 * src_h as u64) / dst_h as u64).min(src_h.saturating_sub(1) as u64) as u32;
-            for x in 0..dst_w {
-                let sx = ((x as u64 * src_w as u64) / dst_w as u64).min(src_w.saturating_sub(1) as u64) as u32;
-                let px = rgb32.get_pixel(sx, sy).0;
-                rgba16_bytes.extend_from_slice(&f32_to_f16(px[0]).to_le_bytes());
-                rgba16_bytes.extend_from_slice(&f32_to_f16(px[1]).to_le_bytes());
-                rgba16_bytes.extend_from_slice(&f32_to_f16(px[2]).to_le_bytes());
-                rgba16_bytes.extend_from_slice(&f32_to_f16(1.0).to_le_bytes());
-            }
-        }
-
+    /// Uploads an already decoded linear equirect image (e.g. the sun-extracted base level shared with
+    /// the raster IBL, so RTX and raster see the same environment).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn load_hdri_environment_image(
+        &mut self,
+        instance: &ash::Instance,
+        physical_device: vk::PhysicalDevice,
+        device: &ash::Device,
+        command_pool: vk::CommandPool,
+        graphics_queue: vk::Queue,
+        mem: &mut VulkanMemoryManager,
+        img: &crate::ibl::HdriImage,
+    ) -> Result<(u32, u32)> {
+        let (dst_w, dst_h) = (img.width.max(1), img.height.max(1));
+        let rgba16_bytes = crate::hdri_studio::to_rgba16f_bytes(img);
         let (image, memory, view) = unsafe {
             create_rgba_texture_with_format(
                 instance,
@@ -1813,6 +1796,8 @@ impl PersistentRtxEngine {
         };
         let bytes = unsafe { device.get_image_memory_requirements(image).size };
         if let Some(old) = self.hdri_image.take() {
+            // RTX production frames are fence-synchronous (submit + wait), so no command buffer that
+            // could reference the previous image is still executing when this is called.
             unsafe { old.free(device, mem) };
         }
         self.texture_views[RT_HDRI_TEXTURE_SLOT as usize] = view;
@@ -1823,6 +1808,7 @@ impl PersistentRtxEngine {
         self.reset_temporal_history();
         Ok((dst_w, dst_h))
     }
+
 
     pub(crate) fn clear_hdri_environment(&mut self, device: &ash::Device, mem: &mut VulkanMemoryManager) {
         if let Some(old) = self.hdri_image.take() {
@@ -1931,6 +1917,39 @@ impl PersistentRtxEngine {
         self.targets = Some(targets);
         self.frame_index = 0;
         Ok(())
+    }
+
+    /// Mandato 34 WS25/WS27: releases the scene-dependent acceleration structures and triangle/instance
+    /// buffers (e.g. on scene unload) instead of keeping the previous scene's multi-GB BLAS resident until
+    /// the next RTX frame. RTX frames are fence-synchronous; the device wait covers any external user.
+    pub(crate) fn release_scene_accel(&mut self, instance: &ash::Instance, device: &ash::Device, mem: &mut VulkanMemoryManager) -> u64 {
+        let mut bytes = 0u64;
+        if self.accel.is_some() || !self.texture_images.is_empty() {
+            unsafe {
+                let _ = device.device_wait_idle();
+            }
+        }
+        if let Some(old) = self.accel.take() {
+            let as_loader = ash::khr::acceleration_structure::Device::new(instance, device);
+            unsafe {
+                as_loader.destroy_acceleration_structure(old.tlas, None);
+                as_loader.destroy_acceleration_structure(old.blas, None);
+                for b in [old.tlas_scratch, old.blas_scratch, old.tris_buf, old.inst_buf, old.vbuf, old.tlas_buf, old.blas_buf] {
+                    bytes += b.size;
+                    mem.free_buffer_immediate(device, b);
+                }
+            }
+        }
+        for (_, tex) in self.texture_images.drain() {
+            bytes += tex.size_bytes;
+            unsafe { tex.free(device, mem) };
+        }
+        self.texture_views.fill(self.fallback_texture_view);
+        if let Some(hdri) = &self.hdri_image {
+            self.texture_views[RT_HDRI_TEXTURE_SLOT as usize] = hdri.view();
+        }
+        self.reset_temporal_history();
+        bytes
     }
 
     /// Ensures persistent BLAS/TLAS is built for the current scene (0.000 ms steady-state!).

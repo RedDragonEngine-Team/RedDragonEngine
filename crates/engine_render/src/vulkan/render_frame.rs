@@ -909,6 +909,19 @@ impl VulkanRenderer {
                 ],
                 sky_environment: [sky_color[0], sky_color[1], sky_color[2], shadow_quality as u32 as f32],
                 ground_environment: [ground_color[0], ground_color[1], ground_color[2], self.settings.raster_detail.texture_mip_bias.clamp(-1.0,3.0)],
+                env_sh: self.raster_env.sh9,
+                env_params: [
+                    if self.raster_env.loaded && self.settings.raster_hdri_enabled { 1.0 } else { 0.0 },
+                    self.settings.hdri_intensity.max(0.0),
+                    self.settings.hdri_rotation_deg.to_radians(),
+                    (super::env_ibl::ENV_LEVELS - 1) as f32,
+                ],
+                env_params2: [
+                    self.settings.hdri_background_intensity.max(0.0),
+                    self.settings.hdri_specular_intensity.max(0.0),
+                    self.settings.hdri_diffuse_intensity.max(0.0),
+                    if self.raster_env_info.as_ref().is_some_and(|r| r.sun.is_some()) { 1.0 } else { 0.0 },
+                ],
                 ground_and_color_levels: [gi_down.x, gi_down.y, gi_down.z, self.settings.color_levels],
                 cam_pos_exp: [
                     camera.position.x,
@@ -1253,15 +1266,17 @@ impl VulkanRenderer {
                 let shadow_clear = [vk::ClearValue {
                     depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
                 }];
-                let shadow_rp_info = vk::RenderPassBeginInfo::default()
+                let mut shadow_rp_info = vk::RenderPassBeginInfo::default()
                     .render_pass(if initialize_atlas {
                         self.shadow_render_pass
                     } else {
                         self.shadow_retained_render_pass
                     })
                     .framebuffer(self.shadow_framebuffer)
-                    .render_area(render_area)
-                    .clear_values(&shadow_clear);
+                    .render_area(render_area);
+                if initialize_atlas {
+                    shadow_rp_info = shadow_rp_info.clear_values(&shadow_clear);
+                }
                 self.device.cmd_begin_render_pass(cmd, &shadow_rp_info, vk::SubpassContents::INLINE);
                 let mut last_shadow_pipeline = vk::Pipeline::null();
                 let mut last_shadow_set = vk::DescriptorSet::null();

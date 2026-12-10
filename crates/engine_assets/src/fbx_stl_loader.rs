@@ -29,6 +29,7 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
                 "Detected Kaydara Binary FBX (Mixamo/Blender). Install Blender (in PATH or C:\\Program Files\\Blender Foundation) for automatic 1-click FBX->GLB rig conversion, or export GLB directly.".into(),
             ],
             gltf_diagnostics: None,
+            node_instances: Vec::new(),
         });
     }
 
@@ -100,6 +101,7 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
         animations: Vec::new(),
         warnings: Vec::new(),
         gltf_diagnostics: None,
+        node_instances: Vec::new(),
     })
 }
 
@@ -146,6 +148,7 @@ pub fn import_stl(path: &Path) -> Result<ImportedAssetBundle> {
         animations: Vec::new(),
         warnings: Vec::new(),
         gltf_diagnostics: None,
+        node_instances: Vec::new(),
     })
 }
 

@@ -11,6 +11,7 @@ pub mod gi;
 pub mod gpu_driven;
 pub mod gpu_skinning;
 pub mod graphics_profiles;
+pub mod hdri_studio;
 pub mod ibl;
 pub mod image_metrics;
 pub mod lighting_library;

@@ -11,6 +11,11 @@
 **/Saved/DDC/
 **/Saved/ContentPacks/
 **/Saved/backups/
+# Mandato 34: user-local tool binaries (e.g. Khronos validation layer nightly), cooked caches & large/user-asset PNG renders
+**/Saved/Tools/
+**/Saved/Cooked/
+docs/benchmarks/mandato34/**/*.png
+docs/benchmarks/mandato34/*.log
 /screenshots/
 *.log
 
