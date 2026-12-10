@@ -1,0 +1,36 @@
+{
+  "mandato": 26,
+  "phase": "A",
+  "base_commit": "8e692a8",
+  "branch": "main",
+  "host": {
+    "os": "Windows",
+    "cpu": "AMD Ryzen 9 9900X 12-Core Processor",
+    "ram_gb": 63.6,
+    "gpu": "NVIDIA GeForce RTX 5060 Ti",
+    "vram_mib": 16311,
+    "driver_version": "621.47",
+    "vulkan_api_version": "1.4.357",
+    "device_id": "0x2d04",
+    "vendor_id": "0x10de"
+  },
+  "vulkan_capabilities": {
+    "VK_KHR_ray_query": true,
+    "VK_KHR_acceleration_structure": true,
+    "VK_EXT_descriptor_indexing": true,
+    "VK_EXT_mesh_shader": true,
+    "VK_KHR_timeline_semaphore": true,
+    "VK_KHR_dynamic_rendering": true,
+    "VK_KHR_deferred_host_operations": true,
+    "subgroup_size": 32,
+    "subgroup_supported_operations_count": 11
+  },
+  "validation_layers": {
+    "vulkan_sdk_installed": false,
+    "VK_LAYER_KHRONOS_validation": false,
+    "note": "VULKAN_SDK env var is empty and VK_LAYER_KHRONOS_validation is not installed on this machine; install LunarG Vulkan SDK to enable validation-layer runs."
+  },
+  "separate_repos": {
+    "MetallariVsTruzzi_present_locally": false
+  }
+}
