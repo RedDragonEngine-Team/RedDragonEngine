@@ -490,7 +490,7 @@ pub(crate) struct EditorApp {
 }
 
 impl EditorApp {
-    fn new() -> Self {
+    fn new(args: &[String]) -> Self {
         let ctx = EngineContext::new();
         ctx.logger.info("Engine", "Initializing AI-Native Rust + Vulkan 1.3 Engine (UE5 Interface)");
 
@@ -1226,7 +1226,6 @@ impl EditorApp {
             last_frame: Instant::now(),
             window_focused: true,
         };
-        let args: Vec<String> = std::env::args().collect();
         let mut loaded_from_cli = false;
         if let Some(pos) = args.iter().position(|a| a == "--project") {
             if let Some(proj_name) = args.get(pos + 1) {
@@ -1535,9 +1534,39 @@ impl EditorApp {
 }
 
 fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|s| s == "--export-project") {
+        anyhow::ensure!(args.len() == 4, "Usage: engine-editor --export-project MANIFEST OUTPUT_PARENT");
+        let project = ProjectManifest::load_from_manifest_file(std::path::Path::new(&args[2]))?;
+        let mut app = EditorApp::new(&[]);
+        app.load_project(project);
+        let mut settings = packager::ExportSettings::load_preset_from(&app.current_project.project_dir())
+            .unwrap_or_else(|| packager::ExportSettings {
+                game_name: app.current_project.name.clone(),
+                frame_pacing: app.engine_settings.frame_pacing.clone(),
+                ..Default::default()
+            });
+        settings.output_parent_dir = args[3].clone();
+        settings.clean_output_dir = false;
+        settings.open_folder_after_export = false;
+        settings.launch_after_export = false;
+        settings.compile_runtime_exe = true;
+        let job = app.start_project_export(settings);
+        loop {
+            let status = job.lock().status.clone();
+            match status {
+                packager::ExportStatus::Succeeded { exe_path, .. } => {
+                    println!("{}", exe_path.display());
+                    return Ok(());
+                }
+                packager::ExportStatus::Failed { error } => anyhow::bail!("{error}"),
+                _ => std::thread::sleep(std::time::Duration::from_millis(250)),
+            }
+        }
+    }
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = EditorApp::new();
+    let mut app = EditorApp::new(&args);
     event_loop.run_app(&mut app)?;
     Ok(())
 }

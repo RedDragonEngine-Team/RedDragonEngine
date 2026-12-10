@@ -126,31 +126,34 @@ impl EditorApp {
             if let Some(crate::export_dialog::ExportDialogAction::StartExport(settings)) =
                 crate::export_dialog::draw_export_dialog(ui_ctx, &mut self.export_dialog, &proj_dir)
             {
-                let remy_dir = Some(Self::resolve_remy_dir());
-                let bp_lib = self.blueprints.read();
-                let proj_ctx = crate::packager::ExportProjectContext {
-                    project_template: self.current_project.template.clone(),
-                    project_content_dir: Some(self.current_project.content_dir()),
-                    engine_settings: self.engine_settings.clone(),
-                    material_interactions: self.physics.material_interactions.clone(),
-                    active_widget_name: self.active_widget_name.clone(),
-                    remy_dir,
-                    #[cfg(feature = "plugin_prerendered_bg")]
-                    prerendered_bg: self.prerendered_bg.enabled.then(|| self.prerendered_bg.clone()),
-                };
-                let job = crate::packager::start_async_export(
-                    settings,
-                    proj_ctx,
-                    &self.ctx,
-                    &bp_lib,
-                    &self.ui_widgets,
-                );
-                drop(bp_lib);
+                let job = self.start_project_export(settings);
                 self.export_dialog.job = Some(job);
                 self.ctx.logger.info("Export", "Avviata esportazione e compilazione gioco standalone...");
             }
         })
     }
+    pub(crate) fn start_project_export(&self, settings: crate::packager::ExportSettings) -> crate::packager::SharedExportProgress {
+        let remy_dir = Some(Self::resolve_remy_dir());
+        let bp_lib = self.blueprints.read();
+        let proj_ctx = crate::packager::ExportProjectContext {
+            project_template: self.current_project.template.clone(),
+            project_content_dir: Some(self.current_project.content_dir()),
+            engine_settings: self.engine_settings.clone(),
+            material_interactions: self.physics.material_interactions.clone(),
+            active_widget_name: self.active_widget_name.clone(),
+            remy_dir,
+            #[cfg(feature = "plugin_prerendered_bg")]
+            prerendered_bg: self.prerendered_bg.enabled.then(|| self.prerendered_bg.clone()),
+        };
+        crate::packager::start_async_export(
+            settings,
+            proj_ctx,
+            &self.ctx,
+            &bp_lib,
+            &self.ui_widgets,
+        )
+    }
+
     /// Renders the UI for a popped-out native Windows OS window (`ExternalPanelWindow`).
     fn render_external_window(&mut self, win_id: WindowId) {
         let Some(mut ext) = self.external_windows.remove(&win_id) else {
@@ -459,17 +462,11 @@ impl ApplicationHandler for EditorApp {
             )
                 .expect("Failed to initialize Vulkan 1.3 Renderer");
             Self::load_remy_gpu_textures(&self.ctx, &mut renderer);
-            // Upload any material PBR textures already loaded via CLI `--project` or `.eproj` double-click!
+            // Queue maps from the project opened via CLI or file association.
             let pbr_batch = engine_render::vulkan_renderer::material_pbr_batch(
                 self.ctx.materials.read().list(),
             );
-            if !pbr_batch.is_empty() {
-                let project_dir = self.current_project.project_dir();
-                let _ = renderer.load_material_pbr_maps_batch_with_project_root(
-                    &pbr_batch,
-                    Some(&project_dir),
-                );
-            }
+            renderer.queue_scene_material_maps(pbr_batch, Some(&self.current_project.project_dir()));
             super::panels::engine_settings_window::apply_render_settings(
                 &mut renderer.settings,
                 &self.engine_settings,
