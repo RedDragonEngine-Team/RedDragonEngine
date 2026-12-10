@@ -1273,7 +1273,12 @@ impl EditorApp {
 
         if let Some(meta) = spawn_request {
             if meta.tags.iter().any(|tag| tag == "pbr_material_pack") {
-                match engine_assets::dragonvault_materials::import_into_project(&meta, &self.current_project) {
+                let imported = engine_assets::dragonvault_materials::import_into_project(&meta, &self.current_project);
+                if imported.is_ok() {
+                    self.current_project.invalidate_content_cache();
+                    self.content_folders = self.current_project.list_content_folders();
+                }
+                match imported {
                     Ok(Some(material)) => {
                         let name = material.name.clone();
                         self.ctx.materials.write().insert(material);
