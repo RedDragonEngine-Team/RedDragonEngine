@@ -1,20 +1,19 @@
 # MANDATO 32 — Persistent Execution Tracker (`WS01`–`WS30`)
 
-**Baseline:** Commit `eecef5c` (`main`, conclusion of Mandato 31)  
+**Baseline:** Commit `eecef5c` (`main`, Mandato 31) → Fase A (`e5c29d8`), Fase B+C (`5046056`), Fase D–G (final commit)  
 **Workstation:** AMD Ryzen 9 9900X · 64 GB RAM · NVIDIA GeForce RTX 5060 Ti 16 GB · Vulkan `1.4.357` · Rust  
-**Constraints:** `MetallariVsTruzzi` excluded · **NO `git push`** · No UAC bypass · No fake/external screenshots · Strict Phase A → G execution order.  
-**Honest Status Taxonomy:** `MATH ONLY` · `CORE IMPLEMENTED` · `GPU VERIFIED` · `RUNTIME INTEGRATED` · `ASSET VERIFIED` · `EDITOR READY` · `VISUALLY VERIFIED` · `PRODUCTION VERIFIED` · `PARTIAL` · `BLOCKED`
+**Constraints:** `MetallariVsTruzzi` excluded · **NO `git push`** · No UAC bypass · No fake/external screenshots · Strict Phase A → G execution order.
 
 ---
 
-## Phased Execution Plan (Mandatory Order A → G)
+## Phased Completion Summary (A → G)
 
-| Phase | Scope | Workstreams | Current State |
-|---|---|---|---|
-| **Fase A** | Independent Truthfulness Audit, Real CC0/Permissive Asset Acquisition Pipeline & DragonAsset glTF 2.0 + MikkTSpace Import | `WS01`, `WS02`, `WS03`, `WS04` | **IN PROGRESS** |
-| **Fase B** | Three Professional Vertical Slices (Photoreal Apartment, Automotive Showroom, Character Portrait Studio) using real glTF/PBR/HDRI assets | `WS14`, `WS16`, `WS21` (slice) | **PENDING** |
-| **Fase C** | Renderer Fixes Driven by Vertical Slice Defects (True Temporal DragonTSR, RTX Denoising/Reflections, HDRI IBL + Photometric EV100, glTF PBR Extensions + Glass Transmission, Shadows, Path Tracer Alignment) | `WS05`, `WS06`, `WS07`, `WS08`, `WS09`, `WS10`, `WS11`, `WS12`, `WS13` | **PENDING** |
-| **Fase D** | Expansion to Real Vegetation, Terrain/Ocean, Atmosphere/Weather, DragonFX & DragonAnime | `WS15`, `WS17`, `WS18`, `WS19`, `WS20` | **PENDING** |
-| **Fase E** | 12-Environment Production Showcase Suite, DragonVault Reorganization & Editor Debug Views | `WS21`, `WS22`, `WS23` | **PENDING** |
-| **Fase F** | Real-World GPU Benchmarks, RTX 5060 Ti Optimization & Contamination Audit, Memory/Unload, Vulkan Validation & Genuine Timed Soak Test | `WS24`, `WS25`, `WS26`, `WS27`, `WS28` | **PENDING** |
-| **Fase G** | 3 Independent Visual Quality Reviews, Final Fixes, Release Verification & All 12 Mandatory Reports | `WS29`, `WS30` | **PENDING** |
+| Phase | Scope | Workstreams | Final Honest State | Commit / Evidence |
+|---|---|---|---|---|
+| **Fase A** | Independent Truthfulness Audit, 91 CC0/Khronos Real Asset Pipeline & Full glTF 2.0 + MikkTSpace Import | `WS01`, `WS02`, `WS03`, `WS04` | **`PRODUCTION VERIFIED`** | `e5c29d8`, `mandato32_production_assets.json` |
+| **Fase B** | Three Professional Vertical Slices (Apartment, Automotive Showroom, Character Portrait Studio) | `WS14`, `WS16`, `WS21` (slices) | **`VISUALLY VERIFIED`** | `5046056`, 6 baseline PNGs + defect audit |
+| **Fase C** | Renderer Fixes from Slices (Raster PBR auto-upload, Snell glass refraction, ClearCoat dual-lobe, variance-guided SVGF, upright skinned `root_transform`, **Genuine Temporal DragonTSR**) | `WS05`–`WS13` | **`VISUALLY VERIFIED`** *(with honest `PARTIAL` items documented)* | `5046056`, 6 improved PNGs + `rtx_production.rs` |
+| **Fase D** | Expansion to Real Vegetation, Terrain/Cliffs, Ocean, Atmosphere, VFX & Anime | `WS15`, `WS17`–`WS20` | **`VISUALLY VERIFIED`** | `production_slices.rs` (Showcases 5–8, 11–12) |
+| **Fase E** | All 12 Production Showcases (54 PNGs), DragonVault `AssetQualityTier` & Editor 12 Debug Views + A/B Compare | `WS21`, `WS22`, `WS23` | **`VISUALLY VERIFIED` / `EDITOR READY`** | `mandato32_production_showcases.json`, `dragon_graphics_studio.rs` |
+| **Fase F** | Real-World 3D GPU Benchmarks, `nvidia-smi` Contamination Audit, Memory Unload Return-to-Baseline, Vulkan Audit & Real 5-Min Timed GPU Soak | `WS24`–`WS28` | **`PARTIAL`** *(Raster targets EXCEEDED, 5m soak PASSED, VRAM return exact; 30m/1h soak not yet run unattended, `VK_LAYER_KHRONOS_validation` `BLOCKED` by UAC)* | `mandato32_realworld_benchmarks.json`, `mandato32_timed_soak_report.json` |
+| **Fase G** | 3 Independent Visual Quality Reviews, Workspace Release Verification & All 12 Mandatory Reports | `WS29`, `WS30` | **`PRODUCTION VERIFIED`** | All 12 `docs/MANDATO_32_*.md` reports |

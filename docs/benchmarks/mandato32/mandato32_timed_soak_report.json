@@ -1,0 +1,77 @@
+{
+  "actual_elapsed_seconds": 300.0269593,
+  "checkpoints": [
+    {
+      "elapsed_s": 30.0000398,
+      "iterations": 380,
+      "nan_inf_total": 0,
+      "vram_mb": 841.2358703613281
+    },
+    {
+      "elapsed_s": 60.3351764,
+      "iterations": 680,
+      "nan_inf_total": 0,
+      "vram_mb": 727.5593109130859
+    },
+    {
+      "elapsed_s": 90.4833998,
+      "iterations": 912,
+      "nan_inf_total": 0,
+      "vram_mb": 1237.456802368164
+    },
+    {
+      "elapsed_s": 120.6276666,
+      "iterations": 1210,
+      "nan_inf_total": 0,
+      "vram_mb": 1274.7437896728516
+    },
+    {
+      "elapsed_s": 151.3993434,
+      "iterations": 1471,
+      "nan_inf_total": 0,
+      "vram_mb": 750.1098785400391
+    },
+    {
+      "elapsed_s": 180.9838787,
+      "iterations": 1741,
+      "nan_inf_total": 0,
+      "vram_mb": 509.4698486328125
+    },
+    {
+      "elapsed_s": 211.1661225,
+      "iterations": 2071,
+      "nan_inf_total": 0,
+      "vram_mb": 577.9500770568848
+    },
+    {
+      "elapsed_s": 240.0053382,
+      "iterations": 2409,
+      "nan_inf_total": 0,
+      "vram_mb": 552.7895736694336
+    },
+    {
+      "elapsed_s": 271.120133,
+      "iterations": 2701,
+      "nan_inf_total": 0,
+      "vram_mb": 686.1096725463867
+    },
+    {
+      "elapsed_s": 300.0268235,
+      "iterations": 2971,
+      "nan_inf_total": 0,
+      "vram_mb": 460.10924911499023
+    }
+  ],
+  "crashes_or_device_lost": 0,
+  "hdr_nan_inf_pixels": 0,
+  "iterations_completed": 2971,
+  "live_spirv_recompiles": 67,
+  "mandato": "MANDATO_32_WS27_TIMED_SOAK_REPORT",
+  "passed": true,
+  "requested_minutes": 5.0,
+  "resolution_switches": 199,
+  "scene_switches": 100,
+  "vram_end_mb": 460.10924911499023,
+  "vram_peak_mb": 1995.7510375976562,
+  "vram_start_mb": 652.8632545471191
+}
