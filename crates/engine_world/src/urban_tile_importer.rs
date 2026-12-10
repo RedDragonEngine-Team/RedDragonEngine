@@ -16,6 +16,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
+#[path = "urban_traffic_faces.rs"]
+mod traffic_faces;
+
 pub struct ImportedUrbanDistrict {
     pub terrain_mesh: MeshData,
     pub buildings_by_mat: Vec<(String, MeshData)>, // Batched per architectural material for ultra-fast GPU draw calls!
@@ -358,6 +361,8 @@ fn build_urban_district(
         for r in roads {
             let Some(p_arr) = r["p"].as_array() else { continue; };
             if p_arr.len() < 4 {
+    let mut traffic_mesh = surface_materials.and_then(|m| m.traffic_sign_atlas.as_deref())
+        .map(|material| crate::urban_surfaces::material_mesh("urban_traffic_sign_faces", material));
                 continue;
             }
             let half_w = (r["w"].as_f64().unwrap_or(6.0) as f32 * 0.5).clamp(2.2, 7.0);
@@ -474,37 +479,47 @@ fn build_urban_district(
                         let sx = cwx + right_x * (half_w + 0.48);
                         let sz = cwz + right_z * (half_w + 0.48);
                         let sy = yb;
-                        // Galvanized steel pole
-                        push_colored_box(
-                            &mut grammar_detail_v,
-                            &mut grammar_detail_i,
-                            Vec3::new(sx, sy + 1.35, sz),
-                            Vec3::new(0.035, 1.35, 0.035),
-                            rot_road,
-                            [0.64, 0.66, 0.70, 1.0],
-                        );
-                        // Color-coded Italian sign face (Red STOP / Blue Crosswalk / Red-ring Speed Limit)
-                        let (sign_col, inner_col) = match road_segments_2d.len() % 3 {
-                            0 => ([0.88, 0.12, 0.14, 1.0], [0.98, 0.98, 0.99, 1.0]), // STOP
-                            1 => ([0.10, 0.38, 0.84, 1.0], [0.98, 0.98, 0.99, 1.0]), // Crosswalk / One-Way
-                            _ => ([0.92, 0.16, 0.16, 1.0], [0.97, 0.97, 0.98, 1.0]), // Speed Limit 50/30
-                        };
-                        push_colored_box(
-                            &mut grammar_detail_v,
-                            &mut grammar_detail_i,
-                            Vec3::new(sx, sy + 2.55, sz),
-                            Vec3::new(0.32, 0.32, 0.025),
-                            rot_road,
-                            sign_col,
-                        );
-                        push_colored_box(
-                            &mut grammar_detail_v,
-                            &mut grammar_detail_i,
-                            Vec3::new(sx - dir_x * 0.028, sy + 2.55, sz - dir_z * 0.028),
-                            Vec3::new(0.22, 0.18, 0.01),
-                            rot_road,
-                            inner_col,
-                        );
+                        // Give surveyed roadside boards in this tile priority over the procedural pole.
+                        let surveyed_nearby = traffic_mesh.is_some() && tile_root["signage"]["signs"].as_array()
+                            .into_iter().flatten().filter_map(object_point_xz)
+                            .any(|(x,z)| (x-center_xz[0]-sx).hypot(z-center_xz[1]-sz) < 12.0);
+                        if !surveyed_nearby {
+                            // Galvanized steel pole
+                            push_colored_box(
+                                &mut grammar_detail_v,
+                                &mut grammar_detail_i,
+                                Vec3::new(sx, sy + 1.35, sz),
+                                Vec3::new(0.035, 1.35, 0.035),
+                                rot_road,
+                                [0.64, 0.66, 0.70, 1.0],
+                            );
+                            if let Some(mesh) = traffic_mesh.as_mut() {
+                                traffic_faces::TrafficFace::STOP.append(mesh,Vec3::new(sx,sy+2.55,sz),Vec3::new(-dir_x,0.,-dir_z));
+                            } else {
+                                // Color-coded Italian sign face (Red STOP / Blue Crosswalk / Red-ring Speed Limit)
+                                let (sign_col, inner_col) = match road_segments_2d.len() % 3 {
+                                    0 => ([0.88, 0.12, 0.14, 1.0], [0.98, 0.98, 0.99, 1.0]), // STOP
+                                    1 => ([0.10, 0.38, 0.84, 1.0], [0.98, 0.98, 0.99, 1.0]), // Crosswalk / One-Way
+                                    _ => ([0.92, 0.16, 0.16, 1.0], [0.97, 0.97, 0.98, 1.0]), // Speed Limit 50/30
+                                };
+                                push_colored_box(
+                                    &mut grammar_detail_v,
+                                    &mut grammar_detail_i,
+                                    Vec3::new(sx, sy + 2.55, sz),
+                                    Vec3::new(0.32, 0.32, 0.025),
+                                    rot_road,
+                                    sign_col,
+                                );
+                                push_colored_box(
+                                    &mut grammar_detail_v,
+                                    &mut grammar_detail_i,
+                                    Vec3::new(sx - dir_x * 0.028, sy + 2.55, sz - dir_z * 0.028),
+                                    Vec3::new(0.22, 0.18, 0.01),
+                                    rot_road,
+                                    inner_col,
+                                );
+                            }
+                        }
                     }
                 }
                 added_any = true;
@@ -525,8 +540,21 @@ fn build_urban_district(
     let mut fences_i = Vec::new();
     for tile_root in parsed_tiles {
         anyhow::ensure!(!cancelled(), "District refresh superseded");
-        if let Some(props) = tile_layer_items(&tile_root["props"]) {
-            for prop in props {
+        if traffic_mesh.is_some() {
+            for mark in ["controls","laneMarks"].iter().filter_map(|key| tile_root["signage"][*key].as_array()).flatten() {
+                let Some((wx,wz))=object_point_xz(mark) else { continue; };
+                let x=wx-center_xz[0];
+                let z=wz-center_xz[1];
+                if (x-viewer_local_xz[0]).hypot(z-viewer_local_xz[1]) > radius_m.min(190.0) {continue;}
+                let fade = ((x.hypot(z)-22.0)/35.0).clamp(0.0,1.0)*0.35;
+                let road_y=(sample_multi(wx,wz,base_y)-base_y)*fade+0.128;
+                traffic_faces::road_marking(mark,Vec3::new(x,road_y,z),&mut props_v,&mut props_i);
+            }
+        }
+        let mapped = tile_root["signage"]["signs"].as_array().filter(|_| traffic_mesh.is_some());
+        let props = tile_layer_items(&tile_root["props"]);
+        {
+            for prop in mapped.into_iter().flatten().chain(props.into_iter().flatten()) {
                 let Some((wx, wz)) = object_point_xz(prop) else { continue; };
                 let lx = wx - center_xz[0];
                 let lz = wz - center_xz[1];
@@ -553,6 +581,7 @@ fn build_urban_district(
                     let a = Vec3::new(ax - center_xz[0], 0.0, az - center_xz[1]);
                     let b = Vec3::new(bx - center_xz[0], 0.0, bz - center_xz[1]);
                     let delta = b - a;
+    let mut textured_sign_ids = std::collections::HashSet::new();
                     let length = delta.x.hypot(delta.z);
                     if length < 0.25
                         || (((a.x + b.x) * 0.5 - viewer_local_xz[0])
@@ -571,6 +600,23 @@ fn build_urban_district(
                     push_colored_box(&mut fences_v, &mut fences_i, center + Vec3::Y * (base_y_segment + height * 0.48), Vec3::new(length * 0.5, thickness * 0.5, thickness * 0.5), rotation, color);
                     push_colored_box(&mut fences_v, &mut fences_i, center + Vec3::Y * (base_y_segment + height * 0.90), Vec3::new(length * 0.5, thickness * 0.5, thickness * 0.5), rotation, color);
                     let post_count = (length / 2.4).ceil().max(1.0) as usize;
+                if kind == "sign" || kind == "cartello" {
+                    let id = prop["oid"].as_i64();
+                    if id.is_some_and(|id| textured_sign_ids.contains(&id)) { continue; }
+                    if let (Some(mesh),Some(face),Some(normal)) = (traffic_mesh.as_mut(),
+                        traffic_faces::TrafficFace::from_source(prop),traffic_faces::facing(prop)) {
+                        let ground = Vec3::new(lx,ground,lz);
+                        if prop["mount"].as_str() != Some("wall") {
+                            push_colored_box(&mut props_v,&mut props_i,ground+Vec3::Y*1.275-normal*0.04,
+                                Vec3::new(0.033,1.275,0.033),glam::Quat::IDENTITY,[0.49,0.54,0.56,1.]);
+                        }
+                        face.append(mesh,ground+Vec3::Y*2.55,normal);
+                        if let Some(id) = id { textured_sign_ids.insert(id); }
+                        continue;
+                    }
+                    // Unrecognized source boards keep the original generic prop.
+                    if let Some(id) = id { textured_sign_ids.insert(id); }
+                }
                     for post in 0..=post_count {
                         let t = post as f32 / post_count as f32;
                         let x = a.x + delta.x * t;
@@ -664,6 +710,10 @@ pub fn build_sky_dome_mesh(radius: f32) -> MeshData {
         let v = r as f32 / rings as f32;
         let phi = v * std::f32::consts::PI;
         let y = phi.cos() * radius;
+            if let Some(mut signs) = traffic_mesh.filter(|mesh| !mesh.indices.is_empty()) {
+                signs.recalculate_bounds();
+                surfaces.push(signs);
+            }
         let sin_p = phi.sin() * radius;
         for s in 0..=segs {
             let u = s as f32 / segs as f32;
@@ -1459,7 +1509,19 @@ impl CityStreamingManager {
                     continue;
                 }
             }
-            let json = Arc::new(serde_json::from_slice::<Value>(&std::fs::read(&tile.path)?)?);
+            let mut json = serde_json::from_slice::<Value>(&std::fs::read(&tile.path)?)?;
+            if let Some(layers) = self.surface_materials.as_ref()
+                .and_then(|materials| materials.signage_tiles.get(tile.path.file_stem()?.to_str()?))
+                .and_then(Value::as_object) {
+                if let Some(tile_object) = json.as_object_mut() {
+                    if let Some(signage) = tile_object.entry("signage").or_insert_with(|| serde_json::json!({})).as_object_mut() {
+                        for (layer, records) in layers {
+                            signage.entry(layer).or_insert_with(|| records.clone());
+                        }
+                    }
+                }
+            }
+            let json = Arc::new(json);
             self.parsed_tiles.insert(tile.path.clone(), CachedUrbanTile { modified, length, json: Arc::clone(&json) });
             parsed.push(json);
         }

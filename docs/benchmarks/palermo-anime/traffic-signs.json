@@ -1,0 +1,51 @@
+{
+  "tile_source": "Palermo La Noce game project, 650 m from (-2458, -688), 2200 buildings",
+  "catalog_tiles": 165,
+  "catalog_records": {
+    "signs": 256,
+    "controls": 442,
+    "laneMarks": 49
+  },
+  "local_records": [
+    {
+      "layer": "controls",
+      "kind": "give_way",
+      "provenance": "inferred",
+      "count": 5
+    },
+    {
+      "layer": "controls",
+      "kind": "stop",
+      "provenance": "inferred",
+      "count": 5
+    },
+    {
+      "layer": "signs",
+      "kind": "information.one-way-front",
+      "provenance": "inferred",
+      "count": 1
+    },
+    {
+      "layer": "signs",
+      "kind": "priority.give-way",
+      "provenance": "inferred",
+      "count": 1
+    },
+    {
+      "layer": "signs",
+      "kind": "prohibition.no-entry",
+      "provenance": "inferred",
+      "count": 2
+    }
+  ],
+  "streamed_traffic_mesh": {
+    "name": "urban_traffic_sign_faces",
+    "material": "palermo_anime_traffic_signs",
+    "triangles": 848
+  },
+  "atlas": [
+    1024,
+    1024
+  ],
+  "cells": 16
+}

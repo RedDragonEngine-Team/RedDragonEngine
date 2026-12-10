@@ -109,6 +109,9 @@ def install(project, dry_run):
             unchanged = filecmp.cmp(dest, data, shallow=False) if isinstance(data, Path) else dest.read_bytes() == data
             if unchanged:
                 continue
+        catalog = Path("Content/Data/palermo_traffic_signage.json")
+        outputs[project / catalog] = PACK / "traffic_signage.json"
+        settings["surface_materials"]["traffic_signage_catalog"] = catalog.as_posix()
         changed += 1
         if not dry_run:
             dest.parent.mkdir(parents=True, exist_ok=True)

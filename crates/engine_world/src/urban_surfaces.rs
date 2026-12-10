@@ -17,6 +17,8 @@ pub struct UrbanSurfaceMaterials {
     pub traffic_sign_atlas: Option<String>,
     pub shutter_atlas: String,
     pub storefront_atlas: String,
+    #[serde(skip)]
+    pub(crate) signage_tiles: std::sync::Arc<std::collections::HashMap<String, serde_json::Value>>,
     pub landmark_xz: [f32; 2],
     #[serde(skip)]
     businesses: Vec<([f32; 2], usize)>,
@@ -28,6 +30,14 @@ impl UrbanSurfaceMaterials {
             serde_json::from_value(config["surface_materials"].clone()).ok()?;
         if let Some(file) = config["surface_materials"]["business_catalog"].as_str() {
             let catalog = std::fs::read(project.join(file)).ok().and_then(|bytes| {
+        if let Some(file) = config["surface_materials"]["traffic_signage_catalog"].as_str() {
+            #[derive(Deserialize)]
+            struct Catalog { tiles: std::collections::HashMap<String, serde_json::Value> }
+            if let Some(catalog) = std::fs::read(project.join(file)).ok()
+                .and_then(|bytes| serde_json::from_slice::<Catalog>(&bytes).ok()) {
+                materials.signage_tiles = std::sync::Arc::new(catalog.tiles);
+            }
+        }
                 serde_json::from_slice::<Vec<NormalizedBusinessPoi>>(&bytes).ok()
             });
             for record in catalog.into_iter().flatten() {
@@ -409,6 +419,7 @@ mod tests {
         assert_eq!(
             batch.shutters.triangle_count() + batch.storefronts.triangle_count(),
             4
+            signage_tiles: Default::default(),
         );
     }
 

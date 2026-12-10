@@ -1,0 +1,9 @@
+# Segnaletica di Palermo
+
+I frontali di STOP, dare precedenza, divieto di accesso, attraversamento pedonale, parcheggio, senso unico, direzioni obbligatorie e limiti di 30 e 50 km/h condividono un atlante da 1024 × 1024 pixel. Le sagome vengono triangolate con retro e spessore. La vernice impiega una normale piatta e rugosità uniforme. [Atlante dei pittogrammi](../../../content/MaterialPacks/PalermoAnime/traffic_signs_basecolor.png)
+
+L'importatore usa le coordinate, il verso e il tipo presenti nei tile. Per i tile precedenti, l'installatore aggiunge un catalogo supplementare con gli identificativi e la provenienza dei record. Le marcature STOP, i triangoli di precedenza e le frecce di corsia seguono la direzione registrata. Gli attraversamenti procedurali esistenti conservano strisce, linea e palo. I progetti che usano i materiali originali mantengono le geometrie colorate. [Catalogo](../../../content/MaterialPacks/PalermoAnime/traffic_signage.json)
+
+Nel caricamento iniziale di La Noce, con raggio di 650 m e 2.200 edifici, l'importatore ha prodotto una singola mesh di 848 triangoli per i cartelli. Nel raggio considerato il catalogo riporta un senso unico, due divieti di accesso e un dare precedenza, oltre a cinque marcature STOP e cinque precedenze. La posizione di questi quattordici elementi è dedotta dal dataset. Il catalogo completo distingue record mappati e dedotti nei campi di provenienza. [Ispezione del distretto](traffic-signs.json)
+
+I pittogrammi vengono disegnati da `tools/build-palermo-traffic-signs.ps1`. Il supplemento deriva dai layer `signs`, `controls` e `laneMarks` di Palermo Drive e si rigenera con `tools/export-palermo-traffic-signs.py`. I dati stradali derivano dai contributori OpenStreetMap e sono distribuiti sotto ODbL 1.0. [Attribuzione OpenStreetMap](https://www.openstreetmap.org/copyright)
