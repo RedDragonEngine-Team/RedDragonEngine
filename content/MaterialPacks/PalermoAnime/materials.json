@@ -300,6 +300,56 @@
     {
       "id": "window_walnut",
       "surface": "Glass"
+    },
+    {
+      "id": "traffic_signs",
+      "surface": "Metal"
+    },
+    {
+      "id": "eroe_pelle",
+      "surface": "Flesh",
+      "shading_model": "StylizedAnime",
+      "blend_mode": "Opaque"
+    },
+    {
+      "id": "eroe_iridi",
+      "surface": "Glass",
+      "shading_model": "StylizedAnime",
+      "blend_mode": "Opaque"
+    },
+    {
+      "id": "eroe_ciglia",
+      "surface": "Fabric",
+      "shading_model": "StylizedAnime",
+      "blend_mode": "Masked",
+      "alpha_cutoff": 0.28,
+      "double_sided": true
+    },
+    {
+      "id": "eroe_capelli",
+      "surface": "Fabric",
+      "shading_model": "StylizedAnime",
+      "blend_mode": "Masked",
+      "alpha_cutoff": 0.36,
+      "double_sided": true
+    },
+    {
+      "id": "eroe_maglia",
+      "surface": "Fabric",
+      "shading_model": "StylizedAnime",
+      "blend_mode": "Opaque"
+    },
+    {
+      "id": "eroe_pantaloni",
+      "surface": "Fabric",
+      "shading_model": "StylizedAnime",
+      "blend_mode": "Opaque"
+    },
+    {
+      "id": "eroe_scarpe",
+      "surface": "Leather",
+      "shading_model": "StylizedAnime",
+      "blend_mode": "Opaque"
     }
   ]
 }
