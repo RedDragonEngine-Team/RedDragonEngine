@@ -102,10 +102,54 @@ impl StudioTab {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StudioDebugView {
+    Lit,
+    Wireframe,
+    Unlit,
+    LightingOnly,
+    Normals,
+    Roughness,
+    Metallic,
+    Depth,
+    MotionVectors,
+    Overdraw,
+    GiDebug,
+    ShadowDebug,
+}
+
+impl StudioDebugView {
+    pub const ALL: [Self; 12] = [
+        Self::Lit, Self::Wireframe, Self::Unlit, Self::LightingOnly,
+        Self::Normals, Self::Roughness, Self::Metallic, Self::Depth,
+        Self::MotionVectors, Self::Overdraw, Self::GiDebug, Self::ShadowDebug,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Lit => "Lit",
+            Self::Wireframe => "Wireframe",
+            Self::Unlit => "Unlit",
+            Self::LightingOnly => "Lighting Only",
+            Self::Normals => "Normals",
+            Self::Roughness => "Roughness",
+            Self::Metallic => "Metallic",
+            Self::Depth => "Depth",
+            Self::MotionVectors => "Motion Vectors",
+            Self::Overdraw => "Overdraw",
+            Self::GiDebug => "GI Debug",
+            Self::ShadowDebug => "Shadow Debug",
+        }
+    }
+}
+
 pub struct DragonGraphicsStudioState {
     pub open: bool,
     pub tab: StudioTab,
-    // Global WS24 UX: Search, Favorites, JSON Preset Import/Export
+    // Global WS23/WS24 UX: Debug Views, A/B Split Compare, Search, Favorites, JSON Preset Import/Export
+    pub debug_view: StudioDebugView,
+    pub ab_compare_enabled: bool,
+    pub ab_split_x: f32,
     pub global_search: String,
     pub favorite_tabs: BTreeSet<StudioTab>,
     pub exported_preset_json: String,
@@ -224,6 +268,9 @@ impl Default for DragonGraphicsStudioState {
         let mut st = Self {
             open: false,
             tab: StudioTab::MaterialGraph,
+            debug_view: StudioDebugView::Lit,
+            ab_compare_enabled: false,
+            ab_split_x: 0.5,
             global_search: String::new(),
             favorite_tabs: favs,
             exported_preset_json: String::new(),
@@ -361,6 +408,21 @@ impl DragonGraphicsStudioState {
                             self.recompile_material_graph();
                             self.status_banner = "✓ Preset MaterialGraph importato e ricompilato in SPIR-V!".into();
                         }
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Debug View:").strong());
+                    egui::ComboBox::from_id_salt("studio_debug_view_combo")
+                        .selected_text(self.debug_view.label())
+                        .show_ui(ui, |ui| {
+                            for dv in StudioDebugView::ALL {
+                                ui.selectable_value(&mut self.debug_view, dv, dv.label());
+                            }
+                        });
+                    ui.separator();
+                    ui.checkbox(&mut self.ab_compare_enabled, "A/B Split Compare");
+                    if self.ab_compare_enabled {
+                        ui.add(egui::Slider::new(&mut self.ab_split_x, 0.1..=0.9).text("Split"));
                     }
                 });
 

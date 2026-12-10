@@ -1,0 +1,302 @@
+{
+  "dragonvault_production_indexing": {
+    "dependency_cycles": 0,
+    "missing_license_or_provenance": 0,
+    "real_manifest_assets_indexed": 0,
+    "total_vault_assets": 1564
+  },
+  "host_gpu_telemetry_nvidia_smi": "NVIDIA GeForce RTX 5060 Ti, P1, 2835 MHz, 13801 MHz, 38.61 W, 98 %, 14707 MiB, 16311 MiB",
+  "mandato": "MANDATO_32_REALWORLD_BENCHMARK_SUITE",
+  "memory_unload_residency_audit": {
+    "returned_to_baseline": true,
+    "vram_after_return_720p_mb": 652.8632545471191,
+    "vram_initial_720p_mb": 652.8632545471191,
+    "vram_peak_1440p_heavy_mb": 694.2934799194336
+  },
+  "pathtracer_64_vs_256_spp_parity": {
+    "mae_0_255": 4.114095052083343,
+    "psnr_db": 32.965592965403246,
+    "ssim": 0.9871535301208496
+  },
+  "raster_real3d_benchmarks": [
+    {
+      "entities": 29,
+      "metrics": {
+        "actual_height": 1080,
+        "actual_width": 1920,
+        "avg_cpu_record_ms": 0.04699166666666666,
+        "avg_gpu_ms": 2.3923893333333335,
+        "draw_calls": 27,
+        "effective_gpu_fps": 417.9921662694812,
+        "low_1pct_gpu_fps": 293.0062914310896,
+        "p50_gpu_ms": 2.414272,
+        "p95_gpu_ms": 3.412896,
+        "p99_gpu_ms": 3.412896,
+        "pixels_rendered": 2073600,
+        "requested_height": 1080,
+        "requested_width": 1920,
+        "swapchain_clamped": false,
+        "triangles_submitted": 152022,
+        "vram_allocated_mb": 69.27215576171875
+      },
+      "resolution": "1080p",
+      "scene": "Apartment_Real3D",
+      "source_triangles": 151925
+    },
+    {
+      "entities": 29,
+      "metrics": {
+        "actual_height": 1440,
+        "actual_width": 2560,
+        "avg_cpu_record_ms": 0.04694166666666666,
+        "avg_gpu_ms": 2.7914079999999992,
+        "draw_calls": 27,
+        "effective_gpu_fps": 358.2421487650678,
+        "low_1pct_gpu_fps": 335.5992998056209,
+        "p50_gpu_ms": 2.788,
+        "p95_gpu_ms": 2.979744,
+        "p99_gpu_ms": 2.979744,
+        "pixels_rendered": 3686400,
+        "requested_height": 1440,
+        "requested_width": 2560,
+        "swapchain_clamped": false,
+        "triangles_submitted": 152022,
+        "vram_allocated_mb": 69.27215576171875
+      },
+      "resolution": "1440p",
+      "scene": "Apartment_Real3D",
+      "source_triangles": 151925
+    },
+    {
+      "entities": 29,
+      "metrics": {
+        "actual_height": 2160,
+        "actual_width": 3840,
+        "avg_cpu_record_ms": 0.03705000000000001,
+        "avg_gpu_ms": 5.556890666666665,
+        "draw_calls": 27,
+        "effective_gpu_fps": 179.9567527931688,
+        "low_1pct_gpu_fps": 176.6694556884738,
+        "p50_gpu_ms": 5.55184,
+        "p95_gpu_ms": 5.660288,
+        "p99_gpu_ms": 5.660288,
+        "pixels_rendered": 8294400,
+        "requested_height": 2160,
+        "requested_width": 3840,
+        "swapchain_clamped": false,
+        "triangles_submitted": 152022,
+        "vram_allocated_mb": 69.27215576171875
+      },
+      "resolution": "4K",
+      "scene": "Apartment_Real3D",
+      "source_triangles": 151925
+    },
+    {
+      "entities": 17,
+      "metrics": {
+        "actual_height": 1080,
+        "actual_width": 1920,
+        "avg_cpu_record_ms": 0.05179166666666666,
+        "avg_gpu_ms": 2.8029786666666663,
+        "draw_calls": 15,
+        "effective_gpu_fps": 356.7633289158106,
+        "low_1pct_gpu_fps": 294.88365070677713,
+        "p50_gpu_ms": 2.552608,
+        "p95_gpu_ms": 3.391168,
+        "p99_gpu_ms": 3.391168,
+        "pixels_rendered": 2073600,
+        "requested_height": 1080,
+        "requested_width": 1920,
+        "swapchain_clamped": false,
+        "triangles_submitted": 115519,
+        "vram_allocated_mb": 100.17625427246094
+      },
+      "resolution": "1080p",
+      "scene": "Automotive_115K_Real3D",
+      "source_triangles": 115470
+    },
+    {
+      "entities": 17,
+      "metrics": {
+        "actual_height": 1440,
+        "actual_width": 2560,
+        "avg_cpu_record_ms": 0.045425,
+        "avg_gpu_ms": 3.486117333333333,
+        "draw_calls": 15,
+        "effective_gpu_fps": 286.852077650475,
+        "low_1pct_gpu_fps": 241.41340790754444,
+        "p50_gpu_ms": 3.392032,
+        "p95_gpu_ms": 4.142272,
+        "p99_gpu_ms": 4.142272,
+        "pixels_rendered": 3686400,
+        "requested_height": 1440,
+        "requested_width": 2560,
+        "swapchain_clamped": false,
+        "triangles_submitted": 115519,
+        "vram_allocated_mb": 100.17625427246094
+      },
+      "resolution": "1440p",
+      "scene": "Automotive_115K_Real3D",
+      "source_triangles": 115470
+    },
+    {
+      "entities": 17,
+      "metrics": {
+        "actual_height": 2160,
+        "actual_width": 3840,
+        "avg_cpu_record_ms": 0.02923333333333333,
+        "avg_gpu_ms": 6.985629333333333,
+        "draw_calls": 15,
+        "effective_gpu_fps": 143.1510250949473,
+        "low_1pct_gpu_fps": 116.91989957983665,
+        "p50_gpu_ms": 7.039488,
+        "p95_gpu_ms": 8.552864,
+        "p99_gpu_ms": 8.552864,
+        "pixels_rendered": 8294400,
+        "requested_height": 2160,
+        "requested_width": 3840,
+        "swapchain_clamped": false,
+        "triangles_submitted": 115519,
+        "vram_allocated_mb": 100.17625427246094
+      },
+      "resolution": "4K",
+      "scene": "Automotive_115K_Real3D",
+      "source_triangles": 115470
+    },
+    {
+      "entities": 16,
+      "metrics": {
+        "actual_height": 1080,
+        "actual_width": 1920,
+        "avg_cpu_record_ms": 0.02265,
+        "avg_gpu_ms": 1.3707520000000002,
+        "draw_calls": 14,
+        "effective_gpu_fps": 729.5265664394434,
+        "low_1pct_gpu_fps": 674.1597273158735,
+        "p50_gpu_ms": 1.41808,
+        "p95_gpu_ms": 1.483328,
+        "p99_gpu_ms": 1.483328,
+        "pixels_rendered": 2073600,
+        "requested_height": 1080,
+        "requested_width": 1920,
+        "swapchain_clamped": false,
+        "triangles_submitted": 52542,
+        "vram_allocated_mb": 429.43592834472656
+      },
+      "resolution": "1080p",
+      "scene": "Character_102K_Real3D",
+      "source_triangles": 50969
+    },
+    {
+      "entities": 16,
+      "metrics": {
+        "actual_height": 1440,
+        "actual_width": 2560,
+        "avg_cpu_record_ms": 0.0233,
+        "avg_gpu_ms": 2.314352,
+        "draw_calls": 14,
+        "effective_gpu_fps": 432.08638962439596,
+        "low_1pct_gpu_fps": 377.2742089314387,
+        "p50_gpu_ms": 2.335616,
+        "p95_gpu_ms": 2.650592,
+        "p99_gpu_ms": 2.650592,
+        "pixels_rendered": 3686400,
+        "requested_height": 1440,
+        "requested_width": 2560,
+        "swapchain_clamped": false,
+        "triangles_submitted": 52542,
+        "vram_allocated_mb": 429.43592834472656
+      },
+      "resolution": "1440p",
+      "scene": "Character_102K_Real3D",
+      "source_triangles": 50969
+    },
+    {
+      "entities": 16,
+      "metrics": {
+        "actual_height": 2160,
+        "actual_width": 3840,
+        "avg_cpu_record_ms": 0.02869166666666666,
+        "avg_gpu_ms": 9.908397333333333,
+        "draw_calls": 14,
+        "effective_gpu_fps": 100.92449529005566,
+        "low_1pct_gpu_fps": 99.12767644726408,
+        "p50_gpu_ms": 9.911328,
+        "p95_gpu_ms": 10.088,
+        "p99_gpu_ms": 10.088,
+        "pixels_rendered": 8294400,
+        "requested_height": 2160,
+        "requested_width": 3840,
+        "swapchain_clamped": false,
+        "triangles_submitted": 52542,
+        "vram_allocated_mb": 429.43592834472656
+      },
+      "resolution": "4K",
+      "scene": "Character_102K_Real3D",
+      "source_triangles": 50969
+    }
+  ],
+  "rtx_native_real3d_benchmarks": [
+    {
+      "avg_gpu_ms": 33.088176000000004,
+      "fps": 30.22227638054149,
+      "p50_ms": 33.232832,
+      "p95_ms": 33.709088,
+      "rays": 16018351,
+      "resolution": "1080p_Native",
+      "scene": "Automotive_115K_Real3D",
+      "scene_triangles": 115518,
+      "vram_mb": 552.7895736694336
+    },
+    {
+      "avg_gpu_ms": 56.90641599999999,
+      "fps": 17.572710957583414,
+      "p50_ms": 56.935776,
+      "p95_ms": 57.354336,
+      "rays": 28483912,
+      "resolution": "1440p_Native",
+      "scene": "Automotive_115K_Real3D",
+      "scene_triangles": 115518,
+      "vram_mb": 694.2934799194336
+    }
+  ],
+  "temporal_dragontsr_real3d_benchmarks": [
+    {
+      "avg_gpu_total_ms": 25.867747199999997,
+      "avg_tsr_reconstruct_ms": 0.2554912,
+      "fps": 38.658178938751966,
+      "internal_extent": [
+        1708,
+        960
+      ],
+      "label": "1440p_TemporalTSR_Quality_67pct",
+      "low_1pct_fps": 38.03970736813916,
+      "output_extent": [
+        2560,
+        1440
+      ],
+      "scene": "Automotive_115K_Real3D",
+      "temporal_history_persistent": true,
+      "vram_mb": 542.8432846069336
+    },
+    {
+      "avg_gpu_total_ms": 46.0206208,
+      "avg_tsr_reconstruct_ms": 0.5765312,
+      "fps": 21.729389621793192,
+      "internal_extent": [
+        1920,
+        1080
+      ],
+      "label": "4K_TemporalTSR_Perf_50pct",
+      "low_1pct_fps": 16.51900875375312,
+      "output_extent": [
+        3840,
+        2160
+      ],
+      "scene": "Automotive_115K_Real3D",
+      "temporal_history_persistent": true,
+      "vram_mb": 616.0708236694336
+    }
+  ],
+  "vulkan_validation_layers": "BLOCKED_HOST_WINDOWS_UAC (Khronos SDK installer requires interactive admin elevation)"
+}

@@ -398,16 +398,16 @@ pub fn build_vertical_slice_character_studio(ctx: &EngineContext, cam: &mut Came
     add_box(&mut w, "CharBackdrop_Plaster2K", Vec3::new(0.0, 2.6, -2.6), Vec3::new(10.0, 5.2, 0.2), "ph_plastered_wall");
     add_box(&mut w, "CharPedestal_Marble2K", Vec3::new(0.0, 0.18, 0.0), Vec3::new(2.8, 0.36, 1.8), "ph_marble_01");
 
-    // Real Rigged Upright Characters & High-Detail Hero Portrait Assets
-    try_spawn(ctx, &mut w, &mut manifest, "char_cesium_man", "khronos_gltf/CesiumMan.glb", Vec3::new(-0.92, 0.36, -0.15), 18.0, 1.72, None);
-    try_spawn(ctx, &mut w, &mut manifest, "char_damaged_helmet", "khronos_gltf/DamagedHelmet.glb", Vec3::new(0.0, 0.36, 0.22), -14.0, 0.68, None);
-    try_spawn(ctx, &mut w, &mut manifest, "char_brainstem", "khronos_gltf/BrainStem.glb", Vec3::new(0.95, 0.36, -0.15), -18.0, 1.65, None);
-    try_spawn(ctx, &mut w, &mut manifest, "char_fox", "khronos_gltf/Fox.glb", Vec3::new(-1.85, 0.0, 0.45), 32.0, 0.72, None);
-    try_spawn(ctx, &mut w, &mut manifest, "char_antique_cam", "khronos_gltf/AntiqueCamera.glb", Vec3::new(1.85, 0.0, 0.45), -30.0, 0.65, None);
+    // Real Rigged Upright Characters & High-Detail Hero Portrait Assets (clean unobstructed framing!)
+    try_spawn(ctx, &mut w, &mut manifest, "char_cesium_man", "khronos_gltf/CesiumMan.glb", Vec3::new(-0.98, 0.36, -0.22), 20.0, 1.72, None);
+    try_spawn(ctx, &mut w, &mut manifest, "char_damaged_helmet", "khronos_gltf/DamagedHelmet.glb", Vec3::new(0.0, 0.36, 0.16), -14.0, 0.82, None);
+    try_spawn(ctx, &mut w, &mut manifest, "char_antique_cam", "khronos_gltf/AntiqueCamera.glb", Vec3::new(0.96, 0.36, -0.05), -26.0, 0.88, None);
+    try_spawn(ctx, &mut w, &mut manifest, "char_fox", "khronos_gltf/Fox.glb", Vec3::new(-1.68, 0.0, 0.48), 32.0, 0.72, None);
+    try_spawn(ctx, &mut w, &mut manifest, "char_barn_lamp", "khronos_gltf/AnisotropyBarnLamp.glb", Vec3::new(1.65, 0.0, 0.42), -24.0, 0.78, None);
 
     // Photometric Calibration Reference Spheres (`WS08`: 18% Middle-Gray Ball & Mirror Chrome Ball)
-    add_sphere(&mut w, "CalibGrayBall18pct", Vec3::new(-0.55, 0.50, 0.68), 0.14, "pbr_intonaco_palermo");
-    add_sphere(&mut w, "CalibChromeBall", Vec3::new(0.55, 0.50, 0.68), 0.14, "pbr_alluminio");
+    add_sphere(&mut w, "CalibGrayBall18pct", Vec3::new(-0.48, 0.50, 0.68), 0.13, "pbr_intonaco_palermo");
+    add_sphere(&mut w, "CalibChromeBall", Vec3::new(0.48, 0.50, 0.68), 0.13, "pbr_alluminio");
 
     // Photographic 3-Point Studio Lighting (Key 5600K, Cool Fill 7200K, Warm Hair Rim 3800K)
     add_light(&mut w, "StudioKeySoftbox", Vec3::new(2.4, 2.9, 2.8), LightKind::Rect, [1.0, 0.96, 0.92], 4.2, 16.0);
@@ -416,7 +416,291 @@ pub fn build_vertical_slice_character_studio(ctx: &EngineContext, cam: &mut Came
 
     manifest.total_entities = w.entities.len();
     manifest.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
-    cam.position = Vec3::new(0.0, 1.28, 3.35);
-    cam.target = Vec3::new(0.0, 0.98, 0.0);
+    cam.position = Vec3::new(0.0, 1.24, 3.15);
+    cam.target = Vec3::new(0.0, 0.92, 0.0);
     manifest
+}
+
+pub const PRODUCTION_SHOWCASES: [(&str, &str); 12] = [
+    ("01_apartment", "1. Modern Photorealistic Furnished Apartment"),
+    ("02_mediterranean_street", "2. Detailed Mediterranean Urban Street"),
+    ("03_rainy_night_city", "3. Rainy Neon Night City"),
+    ("04_industrial_hangar", "4. Industrial Steel Hangar & Workshop"),
+    ("05_forest_river", "5. Temperate Forest, Boulders & River"),
+    ("06_mediterranean_coast", "6. Mediterranean Rocky Coastline"),
+    ("07_stormy_ocean", "7. Stormy Multi-Cascade FFT Ocean & Cliffs"),
+    ("08_alpine_village", "8. Snowy Alpine Timber Village"),
+    ("09_automotive_showroom", "9. Automotive Clear-Coat Showroom"),
+    ("10_character_portrait", "10. Character Portrait & Calibration Studio"),
+    ("11_anime_temple", "11. Stylized Anime Temple Courtyard"),
+    ("12_anime_vfx_arena", "12. Stylized Anime VFX & Refraction Arena"),
+];
+
+/// Returns 3 deterministic camera viewpoints (Hero, Detail Close-up, Elevated Overview) for any Production Showcase (`WS21`).
+pub fn showcase_three_angles(base: &Camera) -> [( &'static str, Camera ); 3] {
+    let fwd = (base.target - base.position).normalize_or_zero();
+    let dist = (base.target - base.position).length().max(1.2);
+    let right = fwd.cross(Vec3::Y).normalize_or_zero();
+
+    let mut closeup = base.clone();
+    closeup.position = base.target - fwd * (dist * 0.58) + right * (dist * 0.16) + Vec3::Y * 0.10;
+
+    let mut overview = base.clone();
+    overview.position = base.target - fwd * (dist * 1.18) - right * (dist * 0.34) + Vec3::Y * (dist * 0.42);
+
+    [("hero", base.clone()), ("closeup", closeup), ("overview", overview)]
+}
+
+/// Builds any of the 12 Mandato 32 Production Showcases (`0..12`) using real CC0 Poly Haven & Khronos glTF 2.0 assets.
+pub fn build_production_showcase(ctx: &EngineContext, idx: usize, cam: &mut Camera) -> ProductionSceneManifest {
+    match idx {
+        0 => build_vertical_slice_apartment(ctx, cam),
+        8 => build_vertical_slice_automotive(ctx, cam),
+        9 => build_vertical_slice_character_studio(ctx, cam),
+        1 => {
+            // 2. Detailed Mediterranean Urban Street
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase02_MediterraneanStreet".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/venice_sunset_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase02_MediterraneanStreet");
+            add_box(&mut w, "StreetCobble2K", Vec3::new(0.0, -0.05, -8.0), Vec3::new(11.0, 0.1, 34.0), "ph_cobblestone_floor_05");
+            add_box(&mut w, "LeftFacade_Plaster", Vec3::new(-6.0, 4.0, -8.0), Vec3::new(1.2, 8.0, 32.0), "ph_painted_plaster_wall");
+            add_box(&mut w, "RightFacade_Brick", Vec3::new(6.0, 4.0, -8.0), Vec3::new(1.2, 8.0, 32.0), "ph_red_brick");
+            add_box(&mut w, "LeftRoof_Ceramic", Vec3::new(-5.8, 8.15, -8.0), Vec3::new(2.0, 0.3, 32.0), "ph_ceramic_roof_01");
+            add_box(&mut w, "RightRoof_Ceramic", Vec3::new(5.8, 8.15, -8.0), Vec3::new(2.0, 0.3, 32.0), "ph_ceramic_roof_01");
+            try_spawn(ctx, &mut w, &mut m, "st_cafe_table", "polyhaven_models/WoodenTable_01/WoodenTable_01.gltf", Vec3::new(-3.2, 0.0, -2.5), 10.0, 0.78, None);
+            try_spawn(ctx, &mut w, &mut m, "st_cafe_chair1", "polyhaven_models/WoodenChair_01/WoodenChair_01.gltf", Vec3::new(-2.4, 0.0, -2.5), -85.0, 0.88, None);
+            try_spawn(ctx, &mut w, &mut m, "st_cafe_chair2", "polyhaven_models/WoodenChair_01/WoodenChair_01.gltf", Vec3::new(-4.0, 0.0, -2.5), 85.0, 0.88, None);
+            try_spawn(ctx, &mut w, &mut m, "st_lantern", "polyhaven_models/Lantern_01/Lantern_01.gltf", Vec3::new(-3.2, 0.78, -2.5), 0.0, 0.34, None);
+            try_spawn(ctx, &mut w, &mut m, "st_plant", "polyhaven_models/anthurium_botany_01/anthurium_botany_01.gltf", Vec3::new(3.8, 0.0, -3.5), -20.0, 1.15, None);
+            try_spawn(ctx, &mut w, &mut m, "st_barrel", "polyhaven_models/Barrel_01/Barrel_01.gltf", Vec3::new(3.6, 0.0, -1.2), 15.0, 0.92, None);
+            try_spawn(ctx, &mut w, &mut m, "st_truck", "khronos_gltf/CesiumMilkTruck.glb", Vec3::new(0.6, 0.0, -8.5), 12.0, 2.20, None);
+            add_light(&mut w, "MedSun", Vec3::new(-12.0, 18.0, 8.0), LightKind::Directional, [1.0, 0.92, 0.80], 3.0, 80.0);
+            add_light(&mut w, "MedLantern", Vec3::new(-3.2, 1.25, -2.5), LightKind::Point, [1.0, 0.78, 0.45], 2.4, 8.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(-0.4, 1.75, 4.2);
+            cam.target = Vec3::new(0.0, 1.15, -5.5);
+            m
+        }
+        2 => {
+            // 3. Rainy Neon Night City
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase03_RainyNightCity".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/shanghai_bund_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase03_RainyNightCity");
+            add_box(&mut w, "WetAsphalt2K", Vec3::new(0.0, -0.05, -6.0), Vec3::new(14.0, 0.1, 30.0), "ph_asphalt_wet");
+            add_box(&mut w, "NightWallLeft", Vec3::new(-5.8, 3.5, -6.0), Vec3::new(1.0, 7.0, 26.0), "ph_red_brick");
+            add_box(&mut w, "NightWallRight", Vec3::new(5.8, 3.5, -6.0), Vec3::new(1.0, 7.0, 26.0), "ph_corrugated_iron");
+            add_box(&mut w, "NeonSignMagenta", Vec3::new(-5.2, 2.8, -3.5), Vec3::new(0.12, 0.55, 3.2), "lab_emissive_magenta");
+            add_box(&mut w, "NeonSignCyan", Vec3::new(5.2, 2.6, -5.5), Vec3::new(0.12, 0.55, 3.2), "lab_emissive_cyan");
+            try_spawn(ctx, &mut w, &mut m, "nc_toycar", "khronos_gltf/ToyCar.glb", Vec3::new(-1.2, 0.0, -2.5), 18.0, 1.75, None);
+            try_spawn(ctx, &mut w, &mut m, "nc_truck", "khronos_gltf/CesiumMilkTruck.glb", Vec3::new(2.2, 0.0, -6.5), -14.0, 2.2, None);
+            try_spawn(ctx, &mut w, &mut m, "nc_wetsign", "polyhaven_models/WetFloorSign_01/WetFloorSign_01.gltf", Vec3::new(3.1, 0.0, -1.5), -25.0, 0.72, None);
+            try_spawn(ctx, &mut w, &mut m, "nc_barrel", "polyhaven_models/Barrel_02/Barrel_02.gltf", Vec3::new(-3.8, 0.0, -1.2), 20.0, 0.92, None);
+            add_light(&mut w, "NeonMagentaLight", Vec3::new(-4.5, 2.8, -3.5), LightKind::Point, [1.0, 0.18, 0.65], 6.5, 16.0);
+            add_light(&mut w, "NeonCyanLight", Vec3::new(4.5, 2.6, -5.5), LightKind::Point, [0.15, 0.92, 1.0], 6.5, 16.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(0.0, 1.55, 4.4);
+            cam.target = Vec3::new(0.0, 0.85, -4.0);
+            m
+        }
+        3 => {
+            // 4. Industrial Steel Hangar & Workshop
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase04_IndustrialHangar".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/industrial_workshop_foundry_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase04_IndustrialHangar");
+            add_box(&mut w, "HangarFloor2K", Vec3::new(0.0, -0.05, -3.0), Vec3::new(16.0, 0.1, 22.0), "ph_concrete_floor_02");
+            add_box(&mut w, "HangarWallL", Vec3::new(-7.5, 3.8, -3.0), Vec3::new(0.4, 7.6, 22.0), "ph_corrugated_iron");
+            add_box(&mut w, "HangarWallR", Vec3::new(7.5, 3.8, -3.0), Vec3::new(0.4, 7.6, 22.0), "ph_metal_plate");
+            add_box(&mut w, "HangarBack", Vec3::new(0.0, 3.8, -12.0), Vec3::new(15.4, 7.6, 0.4), "ph_rusty_metal_02");
+            try_spawn(ctx, &mut w, &mut m, "ind_truck", "khronos_gltf/CesiumMilkTruck.glb", Vec3::new(0.0, 0.0, -4.5), 25.0, 2.35, None);
+            try_spawn(ctx, &mut w, &mut m, "ind_b1", "polyhaven_models/Barrel_01/Barrel_01.gltf", Vec3::new(-3.2, 0.0, -2.0), 10.0, 0.94, None);
+            try_spawn(ctx, &mut w, &mut m, "ind_b2", "polyhaven_models/Barrel_02/Barrel_02.gltf", Vec3::new(-2.3, 0.0, -2.8), 42.0, 0.94, None);
+            try_spawn(ctx, &mut w, &mut m, "ind_b3", "polyhaven_models/barrel_03/barrel_03.gltf", Vec3::new(3.4, 0.0, -2.5), -15.0, 0.94, None);
+            try_spawn(ctx, &mut w, &mut m, "ind_ammo", "polyhaven_models/ammo_box/ammo_box.gltf", Vec3::new(2.2, 0.0, -1.2), 18.0, 0.45, None);
+            try_spawn(ctx, &mut w, &mut m, "ind_drill", "polyhaven_models/Drill_01/Drill_01.gltf", Vec3::new(2.2, 0.45, -1.2), -25.0, 0.28, None);
+            try_spawn(ctx, &mut w, &mut m, "ind_sign", "polyhaven_models/WetFloorSign_01/WetFloorSign_01.gltf", Vec3::new(-1.8, 0.0, -0.5), 22.0, 0.72, None);
+            add_light(&mut w, "HangarSkylight1", Vec3::new(0.0, 6.8, -3.0), LightKind::Rect, [1.0, 0.96, 0.90], 5.5, 28.0);
+            add_light(&mut w, "HangarWarmLamp", Vec3::new(3.5, 4.0, -2.0), LightKind::Point, [1.0, 0.78, 0.48], 3.8, 14.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(0.2, 2.15, 4.6);
+            cam.target = Vec3::new(0.0, 1.15, -3.5);
+            m
+        }
+        4 => {
+            // 5. Temperate Forest, Boulders & River (`WS17`/`WS18`)
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase05_ForestRiver".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/spruit_sunrise_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase05_ForestRiver");
+            add_box(&mut w, "ForestFloor2K", Vec3::new(0.0, -0.05, -6.0), Vec3::new(26.0, 0.1, 28.0), "ph_forest_ground_04");
+            add_box(&mut w, "ForestRiverWater", Vec3::new(0.0, 0.02, -6.0), Vec3::new(3.8, 0.05, 28.0), "lab_water");
+            try_spawn(ctx, &mut w, &mut m, "for_boulder1", "polyhaven_models/boulder_01/boulder_01.gltf", Vec3::new(-2.8, 0.0, -2.5), 15.0, 1.35, None);
+            try_spawn(ctx, &mut w, &mut m, "for_boulder2", "polyhaven_models/coast_rocks_01/coast_rocks_01.gltf", Vec3::new(3.1, 0.0, -4.2), -30.0, 1.55, None);
+            try_spawn(ctx, &mut w, &mut m, "for_trunk1", "polyhaven_models/dead_tree_trunk/dead_tree_trunk.gltf", Vec3::new(-4.2, 0.0, -6.5), 20.0, 3.6, None);
+            try_spawn(ctx, &mut w, &mut m, "for_trunk2", "polyhaven_models/dead_quiver_trunk/dead_quiver_trunk.gltf", Vec3::new(4.4, 0.0, -7.2), -25.0, 3.8, None);
+            try_spawn(ctx, &mut w, &mut m, "for_plant1", "polyhaven_models/anthurium_botany_01/anthurium_botany_01.gltf", Vec3::new(-2.1, 0.0, -0.8), 10.0, 1.05, None);
+            try_spawn(ctx, &mut w, &mut m, "for_plant2", "polyhaven_models/calathea_orbifolia_01/calathea_orbifolia_01.gltf", Vec3::new(2.2, 0.0, -1.4), -15.0, 0.95, None);
+            try_spawn(ctx, &mut w, &mut m, "for_fox", "khronos_gltf/Fox.glb", Vec3::new(-2.6, 0.0, -4.4), 52.0, 0.72, None);
+            add_light(&mut w, "ForestSun", Vec3::new(14.0, 22.0, 10.0), LightKind::Directional, [1.0, 0.94, 0.82], 3.1, 90.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(0.0, 1.65, 4.4);
+            cam.target = Vec3::new(0.0, 0.85, -4.5);
+            m
+        }
+        5 => {
+            // 6. Mediterranean Rocky Coastline (`WS18`)
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase06_MediterraneanCoast".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/kloofendal_48d_partly_cloudy_puresky_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase06_MediterraneanCoast");
+            add_box(&mut w, "CoastSand2K", Vec3::new(-4.0, -0.05, -4.0), Vec3::new(16.0, 0.1, 24.0), "ph_coast_sand_rocks_02");
+            add_box(&mut w, "CoastOcean", Vec3::new(8.0, -0.02, -6.0), Vec3::new(22.0, 0.08, 30.0), "lab_water");
+            try_spawn(ctx, &mut w, &mut m, "cst_cliff1", "polyhaven_models/coastal_cliff_01/coastal_cliff_01.gltf", Vec3::new(-5.5, 0.0, -8.5), 15.0, 4.8, None);
+            try_spawn(ctx, &mut w, &mut m, "cst_rock1", "polyhaven_models/coast_rocks_02/coast_rocks_02.gltf", Vec3::new(-1.8, 0.0, -3.5), 24.0, 1.4, None);
+            try_spawn(ctx, &mut w, &mut m, "cst_rock2", "polyhaven_models/coast_rocks_03/coast_rocks_03.gltf", Vec3::new(1.5, -0.1, -6.2), -20.0, 1.8, None);
+            try_spawn(ctx, &mut w, &mut m, "cst_rock3", "polyhaven_models/coast_rocks_05/coast_rocks_05.gltf", Vec3::new(-3.2, 0.0, -1.2), 45.0, 1.1, None);
+            add_light(&mut w, "CoastSun", Vec3::new(18.0, 26.0, 12.0), LightKind::Directional, [1.0, 0.96, 0.88], 3.3, 120.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(1.8, 2.2, 5.2);
+            cam.target = Vec3::new(-1.5, 1.1, -5.5);
+            m
+        }
+        6 => {
+            // 7. Stormy Multi-Cascade FFT Ocean & Cliffs (`WS18`)
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase07_StormyOcean".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/kiara_1_dawn_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase07_StormyOcean");
+            add_box(&mut w, "StormOceanSurface", Vec3::new(0.0, -0.05, -8.0), Vec3::new(40.0, 0.1, 40.0), "lab_water");
+            try_spawn(ctx, &mut w, &mut m, "stm_cliff1", "polyhaven_models/coastal_cliff_02/coastal_cliff_02.gltf", Vec3::new(-6.0, -0.2, -10.5), 22.0, 5.6, None);
+            try_spawn(ctx, &mut w, &mut m, "stm_rock1", "polyhaven_models/coast_rocks_05/coast_rocks_05.gltf", Vec3::new(4.2, -0.1, -7.8), -35.0, 2.4, None);
+            try_spawn(ctx, &mut w, &mut m, "stm_barrel", "polyhaven_models/Barrel_01/Barrel_01.gltf", Vec3::new(-0.8, -0.15, -2.5), 40.0, 0.92, None);
+            add_light(&mut w, "StormMoon", Vec3::new(-10.0, 16.0, 6.0), LightKind::Directional, [0.68, 0.78, 1.0], 2.1, 120.0);
+            add_light(&mut w, "StormBeacon", Vec3::new(-4.5, 5.2, -9.8), LightKind::Point, [1.0, 0.88, 0.62], 7.0, 28.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(0.5, 2.2, 4.8);
+            cam.target = Vec3::new(-1.0, 1.2, -7.5);
+            m
+        }
+        7 => {
+            // 8. Snowy Alpine Timber Village (`WS18`/`WS19`)
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase08_AlpineVillage".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/snowy_park_01_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase08_AlpineVillage");
+            add_box(&mut w, "AlpineSnow2K", Vec3::new(0.0, -0.05, -6.0), Vec3::new(28.0, 0.1, 28.0), "ph_snow_02");
+            add_box(&mut w, "ChaletTimberWall", Vec3::new(0.0, 1.4, -5.5), Vec3::new(4.6, 2.8, 3.8), "ph_wood_planks");
+            add_box(&mut w, "ChaletSnowRoof", Vec3::new(0.0, 3.0, -5.5), Vec3::new(5.4, 0.45, 4.4), "ph_snow_02");
+            add_box(&mut w, "ChaletWarmWindow", Vec3::new(0.0, 1.45, -3.55), Vec3::new(1.2, 0.9, 0.12), "lab_emissive_amber");
+            try_spawn(ctx, &mut w, &mut m, "alp_boulder", "polyhaven_models/boulder_01/boulder_01.gltf", Vec3::new(-3.8, 0.0, -2.5), 18.0, 1.45, None);
+            try_spawn(ctx, &mut w, &mut m, "alp_trunk", "polyhaven_models/dead_tree_trunk/dead_tree_trunk.gltf", Vec3::new(4.2, 0.0, -4.0), -15.0, 3.4, None);
+            try_spawn(ctx, &mut w, &mut m, "alp_lantern", "polyhaven_models/Lantern_01/Lantern_01.gltf", Vec3::new(-1.5, 0.0, -3.2), 0.0, 0.45, None);
+            add_light(&mut w, "AlpineSun", Vec3::new(-14.0, 18.0, 12.0), LightKind::Directional, [0.92, 0.96, 1.0], 2.5, 100.0);
+            add_light(&mut w, "ChaletGlow", Vec3::new(0.0, 1.4, -2.8), LightKind::Point, [1.0, 0.72, 0.36], 5.2, 12.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(-0.8, 1.85, 4.2);
+            cam.target = Vec3::new(0.0, 1.25, -4.5);
+            m
+        }
+        10 => {
+            // 11. Stylized Anime Temple Courtyard (`WS15`)
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase11_AnimeTemple".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/venice_sunset_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase11_AnimeTemple");
+            add_box(&mut w, "TempleStone2K", Vec3::new(0.0, -0.05, -4.0), Vec3::new(16.0, 0.1, 18.0), "ph_medieval_blocks_05");
+            // Vermilion Torii Gate
+            add_box(&mut w, "ToriiPillarL", Vec3::new(-2.1, 2.0, -4.5), Vec3::new(0.32, 4.0, 0.32), "pbr_vernice_auto");
+            add_box(&mut w, "ToriiPillarR", Vec3::new(2.1, 2.0, -4.5), Vec3::new(0.32, 4.0, 0.32), "pbr_vernice_auto");
+            add_box(&mut w, "ToriiKasagi", Vec3::new(0.0, 4.05, -4.5), Vec3::new(5.6, 0.34, 0.42), "pbr_vernice_auto");
+            add_box(&mut w, "ToriiNuki", Vec3::new(0.0, 3.35, -4.5), Vec3::new(4.8, 0.22, 0.26), "pbr_vernice_auto");
+            try_spawn(ctx, &mut w, &mut m, "ani_fox", "khronos_gltf/Fox.glb", Vec3::new(-0.9, 0.0, -1.6), 28.0, 0.85, Some(MaterialShadingModel::StylizedAnime));
+            try_spawn(ctx, &mut w, &mut m, "ani_hero", "khronos_gltf/CesiumMan.glb", Vec3::new(0.95, 0.0, -1.9), -22.0, 1.72, Some(MaterialShadingModel::StylizedAnime));
+            try_spawn(ctx, &mut w, &mut m, "ani_katana", "polyhaven_models/antique_katana_01/antique_katana_01.gltf", Vec3::new(0.0, 0.45, -1.2), 0.0, 0.28, None);
+            try_spawn(ctx, &mut w, &mut m, "ani_lanternL", "polyhaven_models/Lantern_01/Lantern_01.gltf", Vec3::new(-2.6, 0.0, -2.5), 0.0, 0.65, None);
+            try_spawn(ctx, &mut w, &mut m, "ani_lanternR", "polyhaven_models/Lantern_01/Lantern_01.gltf", Vec3::new(2.6, 0.0, -2.5), 0.0, 0.65, None);
+            try_spawn(ctx, &mut w, &mut m, "ani_boulder", "polyhaven_models/boulder_01/boulder_01.gltf", Vec3::new(-3.8, 0.0, -5.2), 15.0, 1.5, Some(MaterialShadingModel::StylizedAnime));
+            add_light(&mut w, "AnimeSun", Vec3::new(8.0, 14.0, 10.0), LightKind::Directional, [1.0, 0.90, 0.78], 2.9, 60.0);
+            add_light(&mut w, "AnimeRimGlow", Vec3::new(0.0, 2.2, -5.2), LightKind::Point, [0.28, 0.86, 1.0], 5.5, 14.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(0.0, 1.65, 3.8);
+            cam.target = Vec3::new(0.0, 1.35, -3.5);
+            m
+        }
+        _ => {
+            // 12. Stylized Anime VFX & Refraction Arena (`WS15`/`WS20`)
+            let pbr_mats = register_polyhaven_pbr_materials(ctx);
+            let mut m = ProductionSceneManifest {
+                scene_name: "Showcase12_AnimeVfxRefractionArena".into(),
+                hdri_path: Some(format!("{PACK_ROOT}/polyhaven_hdris/rogland_clear_night_2k.hdr")),
+                real_pbr_materials_used: pbr_mats,
+                ..Default::default()
+            };
+            let mut w = ctx.world.write();
+            *w = World::new("Showcase12_AnimeVfxRefractionArena");
+            add_box(&mut w, "ArenaFloor2K", Vec3::new(0.0, -0.05, -2.0), Vec3::new(16.0, 0.1, 16.0), "ph_marble_01");
+            try_spawn(ctx, &mut w, &mut m, "vfx_dragon_glass", "khronos_gltf/DragonAttenuation.glb", Vec3::new(0.0, 0.0, -1.8), 18.0, 1.55, None);
+            try_spawn(ctx, &mut w, &mut m, "vfx_amber", "khronos_gltf/MosquitoInAmber.glb", Vec3::new(-1.8, 0.0, -0.8), 25.0, 0.75, None);
+            try_spawn(ctx, &mut w, &mut m, "vfx_irid_lamp", "khronos_gltf/IridescenceLamp.glb", Vec3::new(1.8, 0.0, -0.8), -20.0, 0.95, None);
+            try_spawn(ctx, &mut w, &mut m, "vfx_bottle", "khronos_gltf/WaterBottle.glb", Vec3::new(0.95, 0.0, 0.1), -15.0, 0.52, None);
+            add_sphere(&mut w, "AnimeEnergyCore", Vec3::new(0.0, 2.2, -2.8), 0.36, "lab_emissive_cyan");
+            add_light(&mut w, "ArenaCoreLight", Vec3::new(0.0, 2.2, -2.4), LightKind::Point, [0.22, 0.88, 1.0], 7.0, 16.0);
+            add_light(&mut w, "ArenaMagentaRim", Vec3::new(-3.2, 2.0, -1.5), LightKind::Point, [1.0, 0.25, 0.72], 5.2, 14.0);
+            m.total_entities = w.entities.len();
+            m.total_lights = w.entities.values().filter(|e| e.light.is_some()).count();
+            cam.position = Vec3::new(0.0, 1.35, 3.25);
+            cam.target = Vec3::new(0.0, 0.85, -1.5);
+            m
+        }
+    }
 }
