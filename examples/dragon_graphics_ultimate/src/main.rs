@@ -43,6 +43,7 @@ mod visual_fidelity;
 mod geometry_benchmark;
 mod production_slices;
 mod mandato33_slices;
+mod mandato34;
 
 const ENVIRONMENTS: [&str; 20] = [
     "1. Survival Horror Corridor",
@@ -5639,6 +5640,10 @@ impl ApplicationHandler for ShowcaseApp {
                     "benchmark_mandato32" => self.run_mandato32_realworld_benchmarks(),
                     "mandato33_slices" => self.run_mandato33_vertical_slices(),
                     "mandato33_thumbnails" => self.run_mandato33_real_thumbnails(),
+                    _ if cmd.starts_with("mandato34:") => {
+                        let sub = cmd.strip_prefix("mandato34:").unwrap_or("").to_string();
+                        self.run_mandato34(&sub)
+                    }
                     _ if cmd.starts_with("mandato33_full_suite:") => {
                         let mins = cmd.strip_prefix("mandato33_full_suite:").unwrap_or("5").parse::<f64>().unwrap_or(5.0);
                         self.run_mandato33_full_suite(mins)
@@ -5855,7 +5860,16 @@ fn main() -> anyhow::Result<()> {
         .position(|a| a == "--user-assets-dir")
         .and_then(|pos| args.get(pos + 1))
         .map(PathBuf::from);
-    let mandato32_cmd = if args.iter().any(|a| a == "--mandato33-full-suite") {
+    let mandato32_cmd = if let Some(pos) = args.iter().position(|a| a == "--mandato34") {
+        // --mandato34 <cmd> [--tag T] [--minutes N]  ->  "mandato34:<cmd>:<tag>[:<minutes>]"
+        let sub = args.get(pos + 1).cloned().unwrap_or_else(|| "baseline".to_string());
+        let tag = args.iter().position(|a| a == "--tag").and_then(|p| args.get(p + 1)).cloned().unwrap_or_else(|| "run".to_string());
+        let mins = args.iter().position(|a| a == "--minutes").and_then(|p| args.get(p + 1)).cloned();
+        Some(match mins {
+            Some(m) => format!("mandato34:{sub}:{tag}:{m}"),
+            None => format!("mandato34:{sub}:{tag}"),
+        })
+    } else if args.iter().any(|a| a == "--mandato33-full-suite") {
         let mins = args
             .iter()
             .position(|a| a == "--soak-minutes")

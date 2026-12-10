@@ -222,6 +222,37 @@ pub struct GltfImportDiagnostics {
     pub tangents_generated_mikkt: usize,
     pub morph_target_count: usize,
     pub uv1_primitives: usize,
+    /// Mandato 34 WS22: skinned primitives whose bind pose was evaluated into static vertices.
+    #[serde(default)]
+    pub skinned_rest_pose_baked: usize,
+    /// Mandato 34 WS04/WS22: node instances kept as transforms instead of duplicated vertex data.
+    #[serde(default)]
+    pub preserved_node_instances: usize,
+    /// Unique triangles stored vs. triangles after node instancing.
+    #[serde(default)]
+    pub unique_triangles: usize,
+    #[serde(default)]
+    pub instanced_triangles: usize,
+}
+
+/// Mandato 34 WS22: glTF import options.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct GltfImportOptions {
+    /// Evaluate skinned meshes in their rest pose (`v' = Σ w·(JointWorld·InverseBind)·v`) into static
+    /// vertices and drop the skin weights. Correct for any armature orientation/scale (unlike applying a
+    /// single root transform), intended for static display / thumbnails / scene dressing.
+    pub bake_skinned_rest_pose: bool,
+    /// Emit every glTF mesh once in mesh space and record each referencing node as a
+    /// [`GltfNodeInstance`] instead of baking a duplicated vertex copy per node. Instances with a
+    /// mirrored or sheared transform are still baked (the TRS entity transform cannot express them).
+    pub preserve_instancing: bool,
+}
+
+/// One glTF node referencing a mesh (all of its primitives), with its world matrix.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GltfNodeInstance {
+    pub mesh_names: Vec<String>,
+    pub world_matrix: [[f32; 4]; 4],
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -235,6 +266,10 @@ pub struct ImportedAssetBundle {
     pub warnings: Vec<String>,
     #[serde(default)]
     pub gltf_diagnostics: Option<GltfImportDiagnostics>,
+    /// Mandato 34: populated only with [`GltfImportOptions::preserve_instancing`]; meshes listed here are
+    /// stored in mesh space and must be placed by these transforms (other meshes are pre-baked).
+    #[serde(default)]
+    pub node_instances: Vec<GltfNodeInstance>,
 }
 
 #[derive(Debug, Clone)]
@@ -312,6 +347,11 @@ fn read_raw_gltf_json(path: &Path) -> Option<serde_json::Value> {
 
 /// Import a glTF/GLB and place its decoded textures in the caller's asset directory.
 pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<ImportedAssetBundle> {
+    import_gltf_with_options(path, texture_dir, GltfImportOptions::default())
+}
+
+/// Mandato 34 WS22: glTF/GLB import with explicit [`GltfImportOptions`].
+pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImportOptions) -> Result<ImportedAssetBundle> {
     let (doc, buffers, images) = gltf::import(path)
         .with_context(|| format!("Failed to import glTF/GLB '{}'", path.display()))?;
     let raw_json = read_raw_gltf_json(path);
@@ -561,25 +601,79 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
         m
     };
 
-    // Map each mesh index to its scene node instances `(node_world_mat, is_skinned)`
-    let mut mesh_instances: HashMap<usize, Vec<(Mat4, bool)>> = HashMap::new();
+    // Mandato 34 WS22: per-joint rest-pose skinning matrices `JointWorld * InverseBind`.
+    // Guard against degenerate FBX->glTF conversions where `inverseBindMatrices` carry large
+    // translations while the joint nodes themselves were stripped to identity (which would collapse
+    // every vertex toward the origin). In that case we skip skinning and keep the authored bind-space
+    // vertices untouched.
+    let mut skin_rest_mats: HashMap<usize, Vec<Mat4>> = HashMap::new();
+    if opts.bake_skinned_rest_pose {
+        for skin in doc.skins() {
+            let reader = skin.reader(|b| Some(&buffers[b.index()]));
+            let ibms: Vec<Mat4> = reader
+                .read_inverse_bind_matrices()
+                .map(|it| it.map(|m| Mat4::from_cols_array_2d(&m)).collect())
+                .unwrap_or_default();
+            let joints: Vec<usize> = skin.joints().map(|n| n.index()).collect();
+            let max_ibm_t = ibms.iter().map(|m| m.w_axis.truncate().length()).fold(0.0f32, f32::max);
+            let max_joint_t = joints.iter().map(|&n| world_mat_of(n).w_axis.truncate().length()).fold(0.0f32, f32::max);
+            let degenerate_collapsed_rig = max_ibm_t > 1.0 && max_joint_t < 1e-3;
+            if !degenerate_collapsed_rig && !joints.is_empty() {
+                let mats = joints
+                    .iter()
+                    .enumerate()
+                    .map(|(j, &n)| world_mat_of(n) * *ibms.get(j).unwrap_or(&Mat4::IDENTITY))
+                    .collect();
+                skin_rest_mats.insert(skin.index(), mats);
+            }
+        }
+    }
+
+    // Map each mesh index to its scene node instances `(node_world_mat, is_skinned, skin_index)`
+    let mut mesh_instances: HashMap<usize, Vec<(Mat4, bool, Option<usize>)>> = HashMap::new();
     for node in doc.nodes() {
         if let Some(mesh) = node.mesh() {
             let skinned = node.skin().is_some();
             let wm = if skinned { Mat4::IDENTITY } else { world_mat_of(node.index()) };
-            mesh_instances.entry(mesh.index()).or_default().push((wm, skinned));
+            mesh_instances.entry(mesh.index()).or_default().push((wm, skinned, node.skin().map(|s| s.index())));
         }
     }
+    let instanceable = |m: &Mat4| -> bool {
+        // Positive determinant and no shear: exactly representable by an entity TRS transform.
+        if m.determinant() <= 0.0 {
+            return false;
+        }
+        let (s, r, t) = m.to_scale_rotation_translation();
+        let back = Mat4::from_scale_rotation_translation(s, r, t);
+        back.abs_diff_eq(*m, 1e-3 * m.to_cols_array().iter().fold(1.0f32, |a, v| a.max(v.abs())))
+    };
+    let mut node_instances: Vec<GltfNodeInstance> = Vec::new();
 
     let mut meshes = Vec::new();
     for (mi, mesh) in doc.meshes().enumerate() {
         let base_name = mesh.name().map(String::from).unwrap_or_else(|| format!("gltf_mesh_{}", mi));
-        let instances = mesh_instances
+        let mut instances = mesh_instances
             .get(&mi)
             .cloned()
-            .unwrap_or_else(|| vec![(Mat4::IDENTITY, false)]);
+            .unwrap_or_else(|| vec![(Mat4::IDENTITY, false, None)]);
+        // Mandato 34: emit a single mesh-space copy shared by all instanceable static nodes.
+        let mut shared_instance_mats: Vec<Mat4> = Vec::new();
+        if opts.preserve_instancing {
+            let (inst, baked): (Vec<_>, Vec<_>) = instances
+                .iter()
+                .cloned()
+                .partition(|(m, skinned, _)| !*skinned && instanceable(m));
+            if !inst.is_empty() {
+                shared_instance_mats = inst.iter().map(|(m, _, _)| *m).collect();
+                instances = std::iter::once((Mat4::IDENTITY, false, None)).chain(baked).collect();
+            }
+        }
+        let shared_slot = !shared_instance_mats.is_empty();
+        let mut shared_names: Vec<String> = Vec::new();
 
-        for (inst_i, (world_mat, is_skinned)) in instances.into_iter().enumerate() {
+        for (inst_i, (world_mat, is_skinned, skin_idx)) in instances.into_iter().enumerate() {
+            let is_shared_copy = shared_slot && inst_i == 0;
+            let rest_mats = if is_skinned { skin_idx.and_then(|s| skin_rest_mats.get(&s)) } else { None };
             let apply_xform = !is_skinned && world_mat != Mat4::IDENTITY;
             let det = world_mat.determinant();
             let flip_winding = apply_xform && det < 0.0;
@@ -635,6 +729,13 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
                 let (sin_r, cos_r) = uv_rot.sin_cos();
 
                 let force_opaque = prim.material().alpha_mode() == gltf::material::AlphaMode::Opaque;
+                // Rest-pose skinning source data (joints/weights) when baking skinned meshes.
+                let rest_skin: Option<(Vec<[u16; 4]>, Vec<[f32; 4]>)> = rest_mats.and_then(|_| {
+                    match (reader.read_joints(0), reader.read_weights(0)) {
+                        (Some(j), Some(w)) => Some((j.into_u16().collect(), w.into_f32().collect())),
+                        _ => None,
+                    }
+                });
                 let vertices: Vec<Vertex> = (0..positions.len())
                     .map(|i| {
                         let mut color = colors.as_ref().and_then(|c| c.get(i).copied()).unwrap_or([1.0; 4]);
@@ -643,6 +744,24 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
                         }
                         let mut pos = Vec3::from_array(positions[i]);
                         let mut norm = Vec3::from_array(*normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]));
+                        if let (Some(mats), Some((js, ws))) = (rest_mats, rest_skin.as_ref()) {
+                            let (j, w) = (js[i.min(js.len() - 1)], ws[i.min(ws.len() - 1)]);
+                            let wsum = (w[0] + w[1] + w[2] + w[3]).max(1e-6);
+                            let mut m = Mat4::ZERO;
+                            for k in 0..4 {
+                                if w[k] > 0.0 {
+                                    m += *mats.get(j[k] as usize).unwrap_or(&Mat4::IDENTITY) * (w[k] / wsum);
+                                }
+                            }
+                            if m == Mat4::ZERO {
+                                m = Mat4::IDENTITY;
+                            }
+                            pos = m.transform_point3(pos);
+                            norm = m.inverse().transpose().transform_vector3(norm).normalize_or_zero();
+                            if norm.length_squared() < 1e-6 {
+                                norm = Vec3::Y;
+                            }
+                        }
                         if apply_xform {
                             pos = world_mat.transform_point3(pos);
                             norm = normal_mat.transform_vector3(norm).normalize_or_zero();
@@ -672,17 +791,22 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
                     .read_indices()
                     .map(|idx| idx.into_u32().collect())
                     .unwrap_or_else(|| (0..vertices.len() as u32).collect());
-                if flip_winding {
+                let rest_mirror = rest_skin.is_some() && rest_mats.is_some_and(|m| m[0].determinant() < 0.0);
+                if flip_winding || rest_mirror {
                     for tri in indices.chunks_exact_mut(3) {
                         tri.swap(1, 2);
                     }
                 }
 
                 let mut skin_weights = Vec::new();
-                if let (Some(joints), Some(weights)) = (reader.read_joints(0), reader.read_weights(0)) {
-                    for (j, w) in joints.into_u16().zip(weights.into_f32()) {
-                        skin_weights.push(SkinWeight { joints: j, weights: w });
+                if rest_skin.is_none() {
+                    if let (Some(joints), Some(weights)) = (reader.read_joints(0), reader.read_weights(0)) {
+                        for (j, w) in joints.into_u16().zip(weights.into_f32()) {
+                            skin_weights.push(SkinWeight { joints: j, weights: w });
+                        }
                     }
+                } else {
+                    diag.skinned_rest_pose_baked += 1;
                 }
 
                 let mesh_label = if inst_i == 0 {
@@ -690,6 +814,12 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
                 } else {
                     format!("{}_n{}_p{}", base_name, inst_i, pi)
                 };
+                if is_shared_copy {
+                    shared_names.push(mesh_label.clone());
+                }
+                let tri_count = indices.len() / 3;
+                diag.unique_triangles += tri_count;
+                diag.instanced_triangles += if is_shared_copy { tri_count * shared_instance_mats.len() } else { tri_count };
                 let mut md = MeshData::new(mesh_label, vertices, indices);
                 md.skin_weights = skin_weights;
                 md.uv1 = uv1;
@@ -727,7 +857,7 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
                     }
                 }
 
-                if let Some(&size) = skin_palette_sizes.get(&mi) {
+                if let Some(&size) = skin_palette_sizes.get(&mi).filter(|_| rest_skin.is_none()) {
                     if md.skin_weights.is_empty() {
                         warnings.push(format!("[{}] ERROR: skin is bound but JOINTS_0/WEIGHTS_0 is missing", md.name));
                     } else {
@@ -747,6 +877,12 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
                     }
                 }
                 meshes.push(md);
+            }
+        }
+        if shared_slot && !shared_names.is_empty() {
+            diag.preserved_node_instances += shared_instance_mats.len();
+            for m in &shared_instance_mats {
+                node_instances.push(GltfNodeInstance { mesh_names: shared_names.clone(), world_matrix: m.to_cols_array_2d() });
             }
         }
     }
@@ -904,6 +1040,7 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
         animations,
         warnings,
         gltf_diagnostics: Some(diag),
+        node_instances,
     })
 }
 
@@ -1140,6 +1277,7 @@ mod tests {
             animations: vec![],
             warnings: vec![],
             gltf_diagnostics: None,
+            node_instances: Vec::new(),
         };
         let opts = ImportOptions {
             uniform_scale: 2.0,

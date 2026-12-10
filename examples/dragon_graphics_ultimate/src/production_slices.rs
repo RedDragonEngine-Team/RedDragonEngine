@@ -6,7 +6,7 @@
 //! Never substitutes primitive cubes/spheres when real assets are present, and records an exact per-scene
 //! asset/triangle/material/extension manifest for truthfulness verification (`WS29`).
 
-use engine_assets::{import_gltf_with_texture_dir, GltfImportDiagnostics};
+use engine_assets::{import_gltf_with_options, GltfImportDiagnostics, GltfImportOptions};
 use engine_core::material::{Material, MaterialShadingModel, PhysicalSurfaceType};
 use engine_core::world::{Entity, LightComponent, LightKind, World};
 use engine_core::EngineContext;
@@ -141,30 +141,24 @@ pub fn spawn_real_gltf_asset(
 ) -> anyhow::Result<ImportedModelStats> {
     let tex_cache = PathBuf::from("Saved/DDC/mandato32_gltf_textures").join(asset_id);
     std::fs::create_dir_all(&tex_cache)?;
-    let mut bundle = import_gltf_with_texture_dir(rel_path, &tex_cache)?;
-
-    // For rigged glTF models spawned as static/posed showcase figures (e.g. CesiumMan, BrainStem),
-    // apply `skeleton.root_transform` (which converts Z-up bind pose to Y-up!) so characters stand upright cleanly.
-    if let Some(skel) = bundle.skeletons.first() {
-        let rt = skel.root_transform;
-        if rt != glam::Mat4::IDENTITY {
-            let nmat = rt.inverse().transpose();
-            let flip = rt.determinant() < 0.0;
-            for md in &mut bundle.meshes {
-                for v in &mut md.vertices {
-                    v.position = rt.transform_point3(Vec3::from_array(v.position)).to_array();
-                    let n = nmat.transform_vector3(Vec3::from_array(v.normal)).normalize_or_zero();
-                    v.normal = if n.length_squared() > 1e-6 { n.to_array() } else { [0.0, 1.0, 0.0] };
-                }
-                if flip {
-                    for tri in md.indices.chunks_exact_mut(3) {
-                        tri.swap(1, 2);
-                    }
-                }
-                md.recalculate_bounds();
+    // Mandato 34 WS22/WS04: evaluate skinned meshes in their true rest pose (fixes characters whose
+    // armature root transform alone does not describe the bind pose, e.g. upside-down/tiny rigs) and keep
+    // glTF node instancing (one GPU mesh per glTF mesh instead of one vertex copy per node).
+    let bundle = import_gltf_with_options(
+        rel_path,
+        &tex_cache,
+        GltfImportOptions { bake_skinned_rest_pose: true, preserve_instancing: true },
+    )?;
+    let instanced: HashMap<String, Vec<glam::Mat4>> = {
+        let mut m: HashMap<String, Vec<glam::Mat4>> = HashMap::new();
+        for inst in &bundle.node_instances {
+            let wm = glam::Mat4::from_cols_array_2d(&inst.world_matrix);
+            for name in &inst.mesh_names {
+                m.entry(name.clone()).or_default().push(wm);
             }
         }
-    }
+        m
+    };
 
     // Namespace materials so two different glTF models with "Material.001" never overwrite each other!
     let mut mat_remap: HashMap<String, String> = HashMap::new();
@@ -190,11 +184,31 @@ pub fn spawn_real_gltf_asset(
     let mut combined_max = Vec3::splat(f32::NEG_INFINITY);
     let mut total_tris = 0usize;
     for md in &bundle.meshes {
-        total_tris += md.triangle_count();
         let b = md.aabb();
-        if b.min.x.is_finite() {
-            combined_min = combined_min.min(b.min);
-            combined_max = combined_max.max(b.max);
+        let mats = instanced.get(&md.name);
+        total_tris += md.triangle_count() * mats.map(|v| v.len()).unwrap_or(1);
+        if !b.min.x.is_finite() {
+            continue;
+        }
+        match mats {
+            None => {
+                combined_min = combined_min.min(b.min);
+                combined_max = combined_max.max(b.max);
+            }
+            Some(list) => {
+                for m in list {
+                    for i in 0..8 {
+                        let c = Vec3::new(
+                            if i & 1 == 0 { b.min.x } else { b.max.x },
+                            if i & 2 == 0 { b.min.y } else { b.max.y },
+                            if i & 4 == 0 { b.min.z } else { b.max.z },
+                        );
+                        let wc = m.transform_point3(c);
+                        combined_min = combined_min.min(wc);
+                        combined_max = combined_max.max(wc);
+                    }
+                }
+            }
         }
     }
     let ext = (combined_max - combined_min).max(Vec3::splat(1e-4));
@@ -209,25 +223,46 @@ pub fn spawn_real_gltf_asset(
 
     let submeshes_len = bundle.meshes.len();
     let mut reg = ctx.asset_registry.write();
+    let mut spawned_parts = 0usize;
     for (idx, mut md) in bundle.meshes.into_iter().enumerate() {
         let unique_mesh_name = format!("{asset_id}__mesh_{idx}");
         let mapped_mat = mat_remap
             .get(&md.material_name)
             .cloned()
             .unwrap_or_else(|| "default".to_string());
+        let inst_mats = instanced.get(&md.name).cloned();
         md.name = unique_mesh_name.clone();
         md.material_name = mapped_mat.clone();
         reg.register_mesh(unique_mesh_name.clone(), md, false);
 
-        let mut ent = Entity::new(format!("{asset_id}_part_{idx}")).with_mesh(unique_mesh_name, mapped_mat);
         // Translate local origin so grounded center sits exactly at `world_pos`
         let local_offset = rot * (-center_xz * scale_factor);
-        ent.transform.position = world_pos + local_offset;
-        ent.transform.rotation = rot;
-        ent.transform.scale = Vec3::splat(scale_factor);
-        w.spawn(ent);
+        let norm = glam::Mat4::from_scale_rotation_translation(Vec3::splat(scale_factor), rot, world_pos + local_offset);
+        match inst_mats {
+            None => {
+                let mut ent = Entity::new(format!("{asset_id}_part_{idx}")).with_mesh(unique_mesh_name, mapped_mat);
+                ent.transform.position = world_pos + local_offset;
+                ent.transform.rotation = rot;
+                ent.transform.scale = Vec3::splat(scale_factor);
+                w.spawn(ent);
+                spawned_parts += 1;
+            }
+            Some(list) => {
+                for (k, m) in list.iter().enumerate() {
+                    let (s, r, t) = (norm * *m).to_scale_rotation_translation();
+                    let mut ent = Entity::new(format!("{asset_id}_part_{idx}_i{k}"))
+                        .with_mesh(unique_mesh_name.clone(), mapped_mat.clone());
+                    ent.transform.position = t;
+                    ent.transform.rotation = r;
+                    ent.transform.scale = s;
+                    w.spawn(ent);
+                    spawned_parts += 1;
+                }
+            }
+        }
     }
     drop(reg);
+    let _ = spawned_parts;
 
     Ok(ImportedModelStats {
         asset_id: asset_id.to_string(),

@@ -189,6 +189,7 @@ impl Drop for VulkanRenderer {
             if let Some(rtx) = self.prod_rtx.take() {
                 rtx.destroy(&self.instance, &self.device, self.command_pool, &mut self.mem_mgr);
             }
+            self.raster_env.destroy(&self.device, &mut self.mem_mgr);
             self.mem_mgr.shutdown(&self.device);
             for f in &mut self.frames {
                 f.particle_vb.destroy(&self.device);
@@ -323,6 +324,11 @@ impl Drop for VulkanRenderer {
             self.device.destroy_render_pass(self.ui_overlay_render_pass, None);
             self.device.destroy_device(None);
             self.surface_loader.destroy_surface(self.surface, None);
+            if let Some(ref loader) = self.debug_utils_loader {
+                if self.debug_messenger != vk::DebugUtilsMessengerEXT::null() {
+                    loader.destroy_debug_utils_messenger(self.debug_messenger, None);
+                }
+            }
             self.instance.destroy_instance(None);
         }
     }

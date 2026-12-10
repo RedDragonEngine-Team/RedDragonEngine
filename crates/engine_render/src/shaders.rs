@@ -147,6 +147,9 @@ struct SceneUniforms {
     rt_and_viewport: vec4<f32>,           // xy=viewport px, z=rt_refl_boost, w=rt_shadow_boost
     sky_environment: vec4<f32>,           // authored sRGB sky color, independent of probe irradiance
     ground_environment: vec4<f32>,        // authored sRGB ground color
+    env_sh: array<vec4<f32>, 9>,          // Mandato 34 WS21: SH9 irradiance of the bound HDRI
+    env_params: vec4<f32>,                // x=enabled, y=lighting intensity, z=rotation rad, w=max mip
+    env_params2: vec4<f32>,               // x=background, y=specular, z=diffuse intensity, w=sun extracted
 };
 
 @group(0) @binding(0)
@@ -167,6 +170,8 @@ var albedo_sampler: sampler;
 @group(0) @binding(9) var normal_sampler: sampler;
 @group(0) @binding(10) var mr_sampler: sampler;
 @group(0) @binding(11) var emissive_sampler: sampler;
+@group(0) @binding(12) var env_tex: texture_2d<f32>;
+@group(0) @binding(13) var env_sampler: sampler;
 
 @group(0) @binding(5)
 var normal_tex: texture_2d<f32>;
@@ -282,40 +287,6 @@ fn pc_exp_or_default(e: f32) -> f32 {
     return max(e, 0.05);
 }
 
-fn aces_tonemap(x: vec3<f32>) -> vec3<f32> {
-    let a = 2.51;
-    let b = 0.03;
-    let c = 2.43;
-    let d = 0.59;
-    let e = 0.14;
-    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
-}
-
-fn agx_tonemap(x: vec3<f32>) -> vec3<f32> {
-    // Complete Troy Sobotka AgX transform: Inset -> Log2 -> 6th-order Sigmoid -> Outset -> Linearize!
-    // Matches Blender 4.0 / IOLite reference so primaries keep rich saturation and never wash out to gray.
-    let c = max(x, vec3<f32>(0.0));
-    let inset = vec3<f32>(
-        0.84247906 * c.r + 0.07843360 * c.g + 0.07922375 * c.b,
-        0.04232824 * c.r + 0.87846864 * c.g + 0.07916613 * c.b,
-        0.04237565 * c.r + 0.07843360 * c.g + 0.87914297 * c.b,
-    );
-    let log_v = clamp((log2(max(inset, vec3<f32>(1e-6))) + 12.47393) / 16.5, vec3<f32>(0.0), vec3<f32>(1.0));
-    let x2 = log_v * log_v;
-    let x4 = x2 * x2;
-    let s = clamp(
-        15.5 * x4 * x2 - 40.14 * x4 * log_v + 31.96 * x4 - 6.868 * x2 * log_v + 0.4298 * x2 + 0.1191 * log_v - 0.00232,
-        vec3<f32>(0.0),
-        vec3<f32>(1.0),
-    );
-    let outset = vec3<f32>(
-        1.19687900 * s.r - 0.09802088 * s.g - 0.09902974 * s.b,
-        -0.05289685 * s.r + 1.15190313 * s.g - 0.09896118 * s.b,
-        -0.05297164 * s.r - 0.09804345 * s.g + 1.15107367 * s.b,
-    );
-    return pow(clamp(outset, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.2));
-}
-
 // Karis 2014 Split-Sum EnvBRDF analytical LUT (energy-conserving F0 * scale + bias)
 fn env_brdf_approx(f0: vec3<f32>, roughness: f32, ndv: f32) -> vec3<f32> {
     let c0 = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
@@ -341,62 +312,6 @@ fn evaluate_hdr_ibl_env(
     return environment_gradient(
         dir.y, sun_dir.y, sun_int, sky_col, sun_col, ground_col, horizon_width,
     );
-}
-
-fn filmic_tonemap(x: vec3<f32>) -> vec3<f32> {
-    let c = max(x - vec3<f32>(0.004), vec3<f32>(0.0));
-    let mapped = (c * (6.2 * c + 0.5)) / (c * (6.2 * c + 1.7) + 0.06);
-    return clamp(pow(mapped, vec3<f32>(2.2)), vec3<f32>(0.0), vec3<f32>(1.0));
-}
-
-fn reinhard_tonemap(x: vec3<f32>) -> vec3<f32> {
-    let c = max(x, vec3<f32>(0.0));
-    return clamp(c / (vec3<f32>(1.0) + c), vec3<f32>(0.0), vec3<f32>(1.0));
-}
-
-fn neutral_tonemap(c_in: vec3<f32>) -> vec3<f32> {
-    let start_comp = 0.76;
-    let c = max(c_in, vec3<f32>(0.0));
-    let mn = min(c.r, min(c.g, c.b));
-    let off = select(0.04, mn - 6.25 * mn * mn, mn < 0.08);
-    var col = c - vec3<f32>(off);
-    let peak = max(col.r, max(col.g, col.b));
-    if (peak < start_comp) {
-        return clamp(col, vec3<f32>(0.0), vec3<f32>(1.0));
-    }
-    let d = 1.0 - start_comp;
-    let new_peak = 1.0 - (d * d) / (peak + d - start_comp);
-    col = col * (new_peak / max(peak, 0.0001));
-    return clamp(col, vec3<f32>(0.0), vec3<f32>(1.0));
-}
-
-fn apply_tonemap(x: vec3<f32>, tm_id: u32) -> vec3<f32> {
-    if (tm_id == 1u) {
-        return agx_tonemap(x);
-    }
-    if (tm_id == 2u) {
-        return filmic_tonemap(x);
-    }
-    if (tm_id == 3u) {
-        return reinhard_tonemap(x);
-    }
-    if (tm_id == 4u) {
-        return neutral_tonemap(x);
-    }
-    if (tm_id == 5u) {
-        let base = agx_tonemap(x * 1.08);
-        let luma = dot(base, vec3<f32>(0.2126, 0.7152, 0.0722));
-        return clamp(mix(vec3<f32>(luma), base, 1.14), vec3<f32>(0.0), vec3<f32>(1.0));
-    }
-    return aces_tonemap(x);
-}
-
-fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
-    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
-}
-
-fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
-    return pow(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
 }
 
 fn sample_ambient_cube(dir: vec3<f32>) -> vec3<f32> {
@@ -1159,11 +1074,18 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // 6-axis probe irradiance plus split-sum environment reflection.
     let f_ibl = f_schlick_roughness(ndv, f0, eff_roughness);
     let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
-    let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * (1.0 / PI) * 1.15;
+    let gi_irrad_probe = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * (1.0 / PI) * 1.15;
+    // Mandato 34 WS21: HDRI SH9 irradiance (Lambert: radiance = albedo * E / pi) when an HDRI is bound.
+    let env_on = env_enabled();
+    let gi_irrad = select(
+        gi_irrad_probe,
+        env_sh_irradiance(n) * (1.0 / PI) * scene.env_params.y * scene.env_params2.z,
+        env_on,
+    );
     let ambient_gi = select(vec3<f32>(0.0), kd_ibl * base_albedo * gi_irrad * colored_ao, enable_gi_bounce && !is_ab_legacy_left);
 
     let refl = reflect(-v, n);
-    let hdr_env = evaluate_hdr_ibl_env(
+    let hdr_env_analytic = evaluate_hdr_ibl_env(
         refl,
         eff_roughness,
         l,
@@ -1173,11 +1095,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         srgb_to_linear(scene.ground_environment.xyz),
     );
     let probe_env = srgb_to_linear(sample_ambient_cube(refl));
-    // Rougher surfaces blend more of the directional probe bounce.
-    let ibl_env = mix(hdr_env, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
+    // Rougher surfaces blend more of the directional probe bounce (analytic path only); with an HDRI the
+    // GGX-prefiltered pyramid already integrates the lobe for the given roughness.
+    let ibl_env = select(
+        mix(hdr_env_analytic, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55)),
+        env_specular(refl, eff_roughness) * scene.env_params.y * scene.env_params2.y,
+        env_on,
+    );
     let env_brdf = env_brdf_approx(f0, eff_roughness, ndv);
-    let rt_refl_mult = max(scene.rt_and_viewport.z, 0.5);
-    let ibl_scale = clamp(scene.sky_gi.w, 0.0, 2.0);
+    let rt_refl_mult = select(max(scene.rt_and_viewport.z, 0.5), 1.0, env_on);
+    let ibl_scale = select(clamp(scene.sky_gi.w, 0.0, 2.0), 1.0, env_on);
     let ibl_spec_raw = ibl_env * env_brdf * ibl_scale * spec_occ * rt_refl_mult;
     let ibl_spec = select(vec3<f32>(0.0), ibl_spec_raw, enable_environment_reflections && !is_ab_legacy_left);
 
@@ -1335,7 +1262,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     return vec4<f32>(color, alpha);
 }
-"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"), include_str!("material_normal.wgsl"), include_str!("atmosphere_fog.wgsl"), include_str!("sky_environment.wgsl"));
+"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"), include_str!("material_normal.wgsl"), include_str!("atmosphere_fog.wgsl"), include_str!("sky_environment.wgsl"), include_str!("tonemap.wgsl"), include_str!("hdri_env.wgsl"));
 
 /// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
 pub const SKY_WGSL: &str = concat!(r#"
@@ -1367,10 +1294,15 @@ struct SceneUniforms {
     rt_and_viewport: vec4<f32>,
     sky_environment: vec4<f32>,
     ground_environment: vec4<f32>,
+    env_sh: array<vec4<f32>, 9>,
+    env_params: vec4<f32>,
+    env_params2: vec4<f32>,
 };
 
 @group(0) @binding(0)
 var<uniform> scene: SceneUniforms;
+@group(0) @binding(12) var env_tex: texture_2d<f32>;
+@group(0) @binding(13) var env_sampler: sampler;
 
 struct SkyPush {
     inv_view_proj: mat4x4<f32>,
@@ -1401,6 +1333,22 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let far_h = sky_pc.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
     let world_far = far_h.xyz / max(abs(far_h.w), 0.0001);
     let dir = normalize(world_far - scene.cam_pos_exp.xyz);
+
+    // Mandato 34 WS21: HDRI backdrop with independent background intensity, same exposure & tonemapper
+    // as the scene pass, plus the analytic disc of an extracted sun so the sky stays consistent with it.
+    if (env_enabled()) {
+        let tm_id_bg = u32(floor(max(scene.sun_color_sh.w, 0.0) / 10.0));
+        var bg = env_background(dir) * scene.env_params2.x;
+        if (scene.env_params2.w > 0.5) {
+            let sdir = normalize(scene.sun_dir_int.xyz);
+            let disc = smoothstep(0.99996, 0.999985, dot(dir, sdir));
+            // Irradiance spread over a 0.53 deg solar disc (6.8e-5 sr).
+            let e_sun = srgb_to_linear(max(scene.sun_color_sh.xyz, vec3<f32>(0.0))) * scene.sun_dir_int.w * ENV_PI * 1.15;
+            bg = bg + e_sun * (disc / 6.8e-5);
+        }
+        let mapped = linear_to_srgb(apply_tonemap(bg * max(scene.cam_pos_exp.w, 0.05), tm_id_bg));
+        return vec4<f32>(mapped, 1.0);
+    }
 
     let sun_dir = normalize(scene.sun_dir_int.xyz);
     let sun_elev = clamp(sun_dir.y, -0.35, 1.0);
@@ -1485,7 +1433,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     }
     return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
-"#, include_str!("sky_environment.wgsl"));
+"#, include_str!("sky_environment.wgsl"), include_str!("tonemap.wgsl"), include_str!("hdri_env.wgsl"));
 
 /// Pre-rendered background and depth-mask occlusion shader.
 /// Renders a 2D pre-rendered room plate AND writes its matching depth-mask value to `frag_depth`,
