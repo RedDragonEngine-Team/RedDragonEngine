@@ -350,6 +350,22 @@
       "surface": "Leather",
       "shading_model": "StylizedAnime",
       "blend_mode": "Opaque"
+    },
+    {
+      "id": "facade_noce_olive",
+      "surface": "Concrete"
+    },
+    {
+      "id": "piazza_square",
+      "surface": "Stone"
+    },
+    {
+      "id": "awning_noce_stripe",
+      "surface": "Fabric"
+    },
+    {
+      "id": "shutter_noce_brown",
+      "surface": "Metal"
     }
   ]
 }
