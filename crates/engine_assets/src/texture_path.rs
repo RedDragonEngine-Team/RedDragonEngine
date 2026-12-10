@@ -58,9 +58,10 @@ impl std::error::Error for TexturePathResolutionError {}
 /// Resolve one serialized material texture path to an existing canonical file path.
 ///
 /// Absolute paths are used directly. For relative paths, an existing path below
-/// `explicit_project_root` takes precedence. Otherwise a file relative to the process
-/// working directory is preferred, followed by a unique match under its `projects`
-/// directory. Ambiguous project matches return an error.
+/// `explicit_project_root` takes precedence, including legacy paths prefixed with
+/// `projects/<project name>`. Otherwise a file relative to the process working directory
+/// is preferred, followed by a unique match under its `projects` directory.
+/// Ambiguous project matches return an error.
 pub fn resolve_material_texture_path(
     raw: &str,
     explicit_project_root: Option<&Path>,
@@ -93,6 +94,15 @@ fn resolve_relative_path(
         searched.push(candidate.clone());
         if let Some(path) = canonical_file(&candidate) {
             return Ok(path);
+        }
+        if let Some(project_name) = project_root.file_name() {
+            if let Ok(relative) = requested.strip_prefix(Path::new("projects").join(project_name)) {
+                let relocated = project_root.join(relative);
+                searched.push(relocated.clone());
+                if let Some(path) = canonical_file(&relocated) {
+                    return Ok(path);
+                }
+            }
         }
     }
 
@@ -201,6 +211,22 @@ mod tests {
                 .join("Content/Textures/stone.png")
                 .canonicalize()
                 .unwrap()
+        );
+    }
+
+    #[test]
+    fn legacy_project_prefixed_path_resolves_from_a_relocated_checkout() {
+        let temp = TempDir::new();
+        let cwd = temp.path().join("workspace");
+        let legacy = Path::new("projects/ExampleGame/Content/Textures/stone.png");
+        let checked_out_project = temp.path().join("alternate/ExampleGame");
+        let expected = checked_out_project.join("Content/Textures/stone.png");
+        write_file(&expected);
+        write_file(&cwd.join(legacy));
+
+        assert_eq!(
+            resolve_relative_path(legacy, Some(&checked_out_project), &cwd).unwrap(),
+            expected.canonicalize().unwrap()
         );
     }
 
