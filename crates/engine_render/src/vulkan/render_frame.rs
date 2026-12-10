@@ -1745,6 +1745,7 @@ impl VulkanRenderer {
             let mut live_hiz_ran = false;
             let mut live_ssr_ran = false;
             let mut live_half_res_vfx_ran = false;
+            let mut live_hybrid_compose_ran = false;
             if let Some(resolve) = self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
                 self.device.cmd_end_render_pass(cmd);
                 // Mandato 26-C P1/P2/P5: Dispatch live GPU Hi-Z, SSR, and Half-Res Bilateral VFX passes
@@ -1789,7 +1790,8 @@ impl VulkanRenderer {
                         .collect();
                     let run_ssr = self.settings.ssr_enabled && self.settings.raster_detail.reflections;
                     let run_vfx = (particle_index_count + particle_add_index_count) > 0;
-                    if let Ok((h_ok, s_ok, v_ok)) = lp.record_live_passes(
+                    let run_hybrid = self.settings.rt_enabled && self.rt_hw_enabled;
+                    if let Ok((h_ok, s_ok, v_ok, hyb_ok)) = lp.record_live_passes(
                         cmd,
                         resolve.scene_color_view(),
                         resolve.scene_depth_view(),
@@ -1801,11 +1803,13 @@ impl VulkanRenderer {
                         &hiz_objs,
                         run_ssr,
                         run_vfx,
+                        run_hybrid,
                         self.frame_counter as u32,
                     ) {
                         live_hiz_ran = h_ok;
                         live_ssr_ran = s_ok;
                         live_half_res_vfx_ran = v_ok;
+                        live_hybrid_compose_ran = hyb_ok;
                     }
                 }
                 let current = super::raster_resolve::HistoryCamera {
@@ -2085,9 +2089,9 @@ impl VulkanRenderer {
                     main_lit_pass: true,
                     hiz_cull_pass: live_hiz_ran,
                     ssr_pass: live_ssr_ran,
-                    taa_resolve_pass: self.raster_resolve.is_some(),
+                    taa_resolve_pass: resolve_enabled,
                     rt_rayquery_pass: false,
-                    hybrid_compose_pass: false,
+                    hybrid_compose_pass: live_hybrid_compose_ran,
                     half_res_vfx_pass: live_half_res_vfx_ran,
                 },
             };
@@ -2101,6 +2105,9 @@ impl VulkanRenderer {
             }
             if sig.features.ssr_pass {
                 sig.record_pass("DragonReflectionsSsrPass");
+            }
+            if sig.features.hybrid_compose_pass {
+                sig.record_pass("DragonRtxHybridComposePass");
             }
             if sig.particles_rendered > 0 {
                 sig.record_pass("ParticlesPass");

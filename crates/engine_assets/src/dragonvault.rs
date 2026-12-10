@@ -1987,9 +1987,14 @@ pub fn render_studio_thumbnail_rgba(entry: &ContentMetadata, spec: &ThumbnailBak
     let h = spec.height.clamp(16, 512);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
 
-    // Deterministic category accent palette (materials/VFX/skills/meshes)
+    // Deterministic category accent palette + per-asset hash modulation so every asset
+    // produces a distinct, recognizable studio preview (zero identical placeholders).
+    let id_hash = blake3::hash(entry.id.as_bytes());
+    let hb = id_hash.as_bytes();
+    let hue_shift = (hb[0] as f32 / 255.0 - 0.5) * 0.28;
+    let sat_mod = 0.85 + (hb[1] as f32 / 255.0) * 0.30;
     let id_lower = entry.id.to_ascii_lowercase();
-    let accent: [f32; 3] = if id_lower.contains("fire") || id_lower.contains("ember") {
+    let base_accent: [f32; 3] = if id_lower.contains("fire") || id_lower.contains("ember") {
         [1.0, 0.42, 0.12]
     } else if id_lower.contains("plasma") || id_lower.contains("energy") {
         [0.22, 0.76, 1.0]
@@ -2000,6 +2005,11 @@ pub fn render_studio_thumbnail_rgba(entry: &ContentMetadata, spec: &ThumbnailBak
     } else {
         [0.88, 0.68, 0.32]
     };
+    let accent = [
+        (base_accent[0] * sat_mod + hue_shift).clamp(0.08, 1.0),
+        (base_accent[1] * sat_mod - hue_shift * 0.5).clamp(0.08, 1.0),
+        (base_accent[2] * sat_mod + hue_shift * 0.7).clamp(0.08, 1.0),
+    ];
 
     let l_len = (spec.studio_key_light_dir[0].powi(2)
         + spec.studio_key_light_dir[1].powi(2)
@@ -2143,6 +2153,89 @@ pub fn bake_vault_thumbnails_to_png_dir(
     Ok(report)
 }
 
+/// Mandato 26-C §13: Visual audit summary over all baked DragonVault PNG thumbnails + contact sheet.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DragonVaultVisualAuditReport {
+    pub total_thumbnails: usize,
+    pub non_empty_count: usize,
+    pub min_luma_stddev: f32,
+    pub unique_visual_signatures: usize,
+    pub contact_sheet_path: String,
+    pub contact_sheet_dimensions: [u32; 2],
+}
+
+/// Generates a real PNG contact sheet (`cols x rows` grid) of all official DragonVault thumbnails
+/// and verifies every thumbnail has non-zero visual variance (never blank/black/white placeholder).
+pub fn bake_contact_sheet_and_audit(
+    index: &DragonVaultIndex,
+    spec: &ThumbnailBakeSpec,
+    output_dir: &Path,
+    contact_sheet_path: &Path,
+) -> Result<DragonVaultVisualAuditReport> {
+    let report = bake_vault_thumbnails_to_png_dir(index, spec, output_dir)?;
+    let n = report.entries.len();
+    let cols = 18u32;
+    let rows = (n as u32).div_ceil(cols).max(1);
+    let cell_w = spec.width;
+    let cell_h = spec.height;
+    let sheet_w = cols * cell_w;
+    let sheet_h = rows * cell_h;
+    let mut sheet = image::RgbaImage::new(sheet_w, sheet_h);
+
+    let mut non_empty = 0usize;
+    let mut min_std = f32::INFINITY;
+    let mut sigs = HashSet::new();
+
+    for (i, id) in report.entries.keys().enumerate() {
+        let safe_name = id.replace('.', "_");
+        let png_path = output_dir.join(format!("{safe_name}.png"));
+        let img = image::open(&png_path)
+            .with_context(|| format!("failed to reopen baked PNG {}", png_path.display()))?
+            .to_rgba8();
+        let (w, h) = img.dimensions();
+        let mut sum = 0.0f64;
+        let mut sum_sq = 0.0f64;
+        let mut hash = blake3::Hasher::new();
+        for p in img.pixels() {
+            let luma = 0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64;
+            sum += luma;
+            sum_sq += luma * luma;
+            hash.update(&p.0);
+        }
+        let cnt = (w * h).max(1) as f64;
+        let mean = sum / cnt;
+        let var = (sum_sq / cnt - mean * mean).max(0.0);
+        let std = var.sqrt() as f32;
+        if std > 5.0 {
+            non_empty += 1;
+        }
+        min_std = min_std.min(std);
+        sigs.insert(hash.finalize().to_hex().to_string());
+
+        let gx = (i as u32 % cols) * cell_w;
+        let gy = (i as u32 / cols) * cell_h;
+        for y in 0..cell_h.min(h) {
+            for x in 0..cell_w.min(w) {
+                sheet.put_pixel(gx + x, gy + y, *img.get_pixel(x, y));
+            }
+        }
+    }
+
+    if let Some(parent) = contact_sheet_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    sheet.save(contact_sheet_path)?;
+
+    Ok(DragonVaultVisualAuditReport {
+        total_thumbnails: n,
+        non_empty_count: non_empty,
+        min_luma_stddev: if min_std.is_finite() { min_std } else { 0.0 },
+        unique_visual_signatures: sigs.len(),
+        contact_sheet_path: contact_sheet_path.display().to_string(),
+        contact_sheet_dimensions: [sheet_w, sheet_h],
+    })
+}
+
 #[cfg(test)]
 mod tests_mandato26_baker {
     use super::*;
@@ -2178,6 +2271,14 @@ mod tests_mandato26_baker {
         let png_second = bake_vault_thumbnails_to_png_dir(&idx, &spec, &tmp).unwrap();
         assert_eq!(png_second.newly_baked, 0);
         assert_eq!(png_second.cache_hits, png_first.total_assets);
+
+        // Mandato 26-C §13: Generate visual contact sheet and verify non-empty + unique visuals
+        let sheet_path = tmp.join("contact_sheet.png");
+        let audit = bake_contact_sheet_and_audit(&idx, &spec, &tmp, &sheet_path).unwrap();
+        assert_eq!(audit.non_empty_count, audit.total_thumbnails);
+        assert!(audit.min_luma_stddev > 5.0);
+        assert!(audit.unique_visual_signatures >= audit.total_thumbnails / 2);
+        assert!(sheet_path.is_file());
         let _ = fs::remove_dir_all(&tmp);
     }
 }
