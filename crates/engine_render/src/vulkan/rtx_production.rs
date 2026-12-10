@@ -432,23 +432,11 @@ fn apply_normal_map(tri: ProdTri, n_geom: vec3<f32>, uv: vec2<f32>, footprint: f
     if (texture_index == 0u) { return n_geom; }
     let lod = texture_lod_for_hit(tri, texture_index, footprint);
     let texel = sample_pbr_texture(texture_index, material_sampler_index(tri, 1u), uv, lod).rgb;
-    let xy = texel.xy * 2.0 - vec2<f32>(1.0);
-    let z = select(texel.z * 2.0 - 1.0, sqrt(max(1.0 - dot(xy, xy), 0.0)), texel.z < 0.05);
     let duv1 = tri.uv01.zw - tri.uv01.xy;
     let duv2 = tri.uv2.xy - tri.uv01.xy;
     let dp1 = tri.p1.xyz - tri.p0.xyz;
     let dp2 = tri.p2.xyz - tri.p0.xyz;
-    let det = duv1.x * duv2.y - duv1.y * duv2.x;
-    if (abs(det) < 1e-8) { return n_geom; }
-    let inv_det = 1.0 / det;
-    let dpdu = (dp1 * duv2.y - dp2 * duv1.y) * inv_det;
-    let dpdv = (dp2 * duv1.x - dp1 * duv2.x) * inv_det;
-    let projected_tangent = dpdu - n_geom * dot(dpdu, n_geom);
-    if (dot(projected_tangent, projected_tangent) < 1e-12) { return n_geom; }
-    let tangent = normalize(projected_tangent);
-    let cross_axis = cross(n_geom, tangent);
-    let bitangent = cross_axis * select(-1.0, 1.0, dot(cross_axis, dpdv) >= 0.0);
-    return normalize(tangent * xy.x + bitangent * xy.y + n_geom * max(z, 0.1));
+    return perturb_material_normal(n_geom, decode_material_normal(texel), dp1, dp2, duv1, duv2);
 }
 
 struct RtMaterialSample {
@@ -957,7 +945,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     atomicAdd(&ray_counter[0], local_rays);
 }
-"#, include_str!("../material_brdf.wgsl"), include_str!("../material_alpha.wgsl"));
+"#, include_str!("../material_brdf.wgsl"), include_str!("../material_alpha.wgsl"), include_str!("../material_normal.wgsl"));
 
 const PROD_TEMPORAL_SVGF_WGSL: &str = concat!(include_str!("svgf_reprojection.wgsl"), r#"
 struct ProdParams {
