@@ -1263,8 +1263,26 @@ impl EditorApp {
                                                     }
                                                 });
                                         });
-                                        ui.checkbox(&mut lc.physical_mode, "Modalità Fisica (Attenuazione 1/d² & Unità Fotometriche)")
-                                            .on_hover_text("Disattiva per preservare l'illuminazione Legacy delle scene esistenti; attiva per attenuazione inversa quadratica e unità Lux/Candela/Lumen.");
+                                        ui.horizontal(|ui| {
+                                            ui.small("Preset Rapido (24):");
+                                            egui::ComboBox::from_id_salt("details_light_preset_24")
+                                                .selected_text("Applica Preset...")
+                                                .show_ui(ui, |ui| {
+                                                    for preset in engine_render::lighting_library::LightPresetKind::ALL {
+                                                        if ui.selectable_label(false, preset.label()).clicked() {
+                                                            *lc = preset.to_light_component();
+                                                            ent.class_name = lc.kind.class_name().into();
+                                                        }
+                                                    }
+                                                });
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.checkbox(&mut lc.physical_mode, "Modalità Fisica (1/d²)")
+                                                .on_hover_text("Disattiva per preservare l'illuminazione Legacy delle scene esistenti; attiva per attenuazione inversa quadratica e unità Lux/Candela/Lumen/Nits.");
+                                            if !lc.physical_mode && ui.small_button("Migra -> Fisica").clicked() {
+                                                *lc = engine_render::physical_lighting::migrate_legacy_light(lc);
+                                            }
+                                        });
                                         if lc.physical_mode {
                                             let allowed = engine_core::world::LightPhotometricUnit::for_kind(lc.kind);
                                             if !allowed.contains(&lc.photometric_unit) {
@@ -1292,6 +1310,8 @@ impl EditorApp {
                                                     .step_by(50.0)
                                                     .text("Temperatura (K)"),
                                             );
+                                            ui.add(egui::Slider::new(&mut lc.color_tint, -1.0..=1.0).text("Tint (Verde/Magenta)"));
+                                            ui.checkbox(&mut lc.normalize_temperature_luminance, "Normalizza Luminanza (Flusso Costante)");
                                             ui.horizontal(|ui| {
                                                 ui.small("Preset:");
                                                 for &(lbl, k) in &[("2800K", 2800.0), ("4500K", 4500.0), ("6500K", 6500.0), ("10000K", 10000.0)] {
@@ -1308,14 +1328,15 @@ impl EditorApp {
                                                 engine_core::world::LightPhotometricUnit::Lux => (0.0..=150000.0, "Illuminamento (Lux)"),
                                                 engine_core::world::LightPhotometricUnit::Lumen => (0.0..=50000.0, "Flusso Luminoso (lm)"),
                                                 engine_core::world::LightPhotometricUnit::Candela => (0.0..=10000.0, "Intensità (cd)"),
+                                                engine_core::world::LightPhotometricUnit::Nits => (0.0..=50000.0, "Luminanza (Nits)"),
                                                 engine_core::world::LightPhotometricUnit::Unitless => (0.0..=25.0, "Intensità Fisica"),
                                             }
                                         };
                                         ui.add(egui::Slider::new(&mut lc.intensity, int_range).text(int_label));
-                                        if matches!(lc.kind, LightKind::Point | LightKind::Spot | LightKind::Rect) {
+                                        if matches!(lc.kind, LightKind::Point | LightKind::Spot | LightKind::Rect | LightKind::Disk | LightKind::Sphere | LightKind::Tube) {
                                             ui.add(egui::Slider::new(&mut lc.radius, 1.0..=60.0).text("Raggio Illuminazione (m)"));
-                                            if lc.physical_mode {
-                                                ui.add(egui::Slider::new(&mut lc.source_radius, 0.05..=2.0).text("Raggio Sorgente (m)"));
+                                            if lc.physical_mode || lc.kind.is_area() {
+                                                ui.add(egui::Slider::new(&mut lc.source_radius, 0.03..=2.5).text("Raggio Sorgente (m)"));
                                             }
                                         }
                                         if lc.kind == LightKind::Spot {
@@ -1329,8 +1350,25 @@ impl EditorApp {
                                             ui.add(egui::Slider::new(&mut lc.rect_width, 0.2..=12.0).text("Larghezza Pannello (m)"));
                                             ui.add(egui::Slider::new(&mut lc.rect_height, 0.2..=12.0).text("Altezza Pannello (m)"));
                                         }
-                                        ui.checkbox(&mut lc.cast_shadows, "Proietta Ombre Dinamiche");
-                                        if matches!(lc.kind, LightKind::Directional | LightKind::Spot | LightKind::Rect) {
+                                        if lc.kind == LightKind::Tube {
+                                            ui.add(egui::Slider::new(&mut lc.tube_length, 0.2..=10.0).text("Lunghezza Tubo (m)"));
+                                        }
+                                        if matches!(lc.kind, LightKind::Rect | LightKind::Disk) {
+                                            ui.checkbox(&mut lc.two_sided, "Emissione Bifacciale (Two-Sided)");
+                                        }
+                                        ui.horizontal(|ui| {
+                                            ui.checkbox(&mut lc.cast_shadows, "Ombre Dinamiche");
+                                            ui.checkbox(&mut lc.is_static, "Luce Statica");
+                                        });
+                                        egui::CollapsingHeader::new("Contributi & Layer Avanzati")
+                                            .default_open(false)
+                                            .show(ui, |ui| {
+                                                ui.add(egui::Slider::new(&mut lc.direct_intensity_scale, 0.0..=3.0).text("Diretta"));
+                                                ui.add(egui::Slider::new(&mut lc.indirect_intensity_scale, 0.0..=3.0).text("Indiretta (GI)"));
+                                                ui.add(egui::Slider::new(&mut lc.specular_intensity_scale, 0.0..=3.0).text("Speculare"));
+                                                ui.add(egui::Slider::new(&mut lc.volumetric_intensity_scale, 0.0..=3.0).text("Volumetrica"));
+                                            });
+                                        if matches!(lc.kind, LightKind::Directional | LightKind::Spot | LightKind::Rect | LightKind::Disk | LightKind::Tube) {
                                             let (mut yaw, mut pitch, _) = ent.transform.rotation.to_euler(glam::EulerRot::YXZ);
                                             let mut y_deg = yaw.to_degrees();
                                             let mut p_deg = pitch.to_degrees();

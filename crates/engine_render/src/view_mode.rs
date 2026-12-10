@@ -23,10 +23,17 @@ pub enum ViewportMode {
     Roughness = 10,
     DirectLighting = 11,
     LightComplexity = 12,
+    IndirectDiffuse = 13,
+    IndirectSpecular = 14,
+    ShadowVisibility = 15,
+    EmissiveOnly = 16,
+    VolumetricLighting = 17,
+    HdrLuminance = 18,
+    FalseColor = 19,
 }
 
 impl ViewportMode {
-    pub const ALL: [ViewportMode; 13] = [
+    pub const ALL: [ViewportMode; 20] = [
         ViewportMode::Lit,
         ViewportMode::Unlit,
         ViewportMode::Wireframe,
@@ -40,6 +47,13 @@ impl ViewportMode {
         ViewportMode::Roughness,
         ViewportMode::DirectLighting,
         ViewportMode::LightComplexity,
+        ViewportMode::IndirectDiffuse,
+        ViewportMode::IndirectSpecular,
+        ViewportMode::ShadowVisibility,
+        ViewportMode::EmissiveOnly,
+        ViewportMode::VolumetricLighting,
+        ViewportMode::HdrLuminance,
+        ViewportMode::FalseColor,
     ];
 
     pub fn label(self) -> &'static str {
@@ -57,6 +71,13 @@ impl ViewportMode {
             ViewportMode::Roughness => "Buffer: Roughness",
             ViewportMode::DirectLighting => "Direct Lighting Only",
             ViewportMode::LightComplexity => "Light Complexity",
+            ViewportMode::IndirectDiffuse => "Indirect Diffuse (GI)",
+            ViewportMode::IndirectSpecular => "Indirect Specular (IBL)",
+            ViewportMode::ShadowVisibility => "Shadow Visibility",
+            ViewportMode::EmissiveOnly => "Emissive Only",
+            ViewportMode::VolumetricLighting => "Volumetric Scattering",
+            ViewportMode::HdrLuminance => "HDR Luminance",
+            ViewportMode::FalseColor => "False Color (Exposure EV)",
         }
     }
 }
