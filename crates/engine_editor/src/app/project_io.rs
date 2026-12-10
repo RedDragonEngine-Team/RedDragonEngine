@@ -59,44 +59,7 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::
     Ok(())
 }
 
-pub(super) fn register_streamed_surfaces(ctx: &engine_core::EngineContext, surfaces: Vec<MeshData>) {
-    for mesh in surfaces {
-        let name = mesh.name.clone();
-        let material = mesh.material_name.clone();
-        ctx.insert_mesh(name.clone(), mesh);
-        let mut world = ctx.world.write();
-        if !world.entities.values().any(|e| e.mesh.as_deref() == Some(&name)) {
-            let visual_only = matches!(name.as_str(), "urban_shop_signs" | "urban_shop_windows" | "urban_shop_shutters" | "urban_entrances");
-            let mut entity = Entity::new(name.clone()).with_mesh(name, material).with_tag("CityLayer");
-            if visual_only { entity = entity.with_tag("NoCollision"); }
-            world.spawn(entity);
-        }
-    }
-}
-
-pub(super) fn register_urban_detail_mesh(ctx: &engine_core::EngineContext, mesh: MeshData, entity_name: &str) {
-    let mesh_name = mesh.name.clone();
-    let visible = !mesh.vertices.is_empty() && !mesh.indices.is_empty();
-    ctx.insert_mesh(mesh_name.clone(), mesh);
-    if !visible {
-        return;
-    }
-    let mut material = engine_core::material::Material::preset(
-        "mat_urban_city_vertex",
-        PhysicalSurfaceType::Rock,
-    );
-    material.base_color = [1.0; 4];
-    material.roughness = 0.82;
-    ctx.materials.write().insert(material);
-    let mut world = ctx.world.write();
-    if world.find_by_name(entity_name).is_none() {
-        world.spawn(
-            Entity::new(entity_name)
-                .with_mesh(mesh_name, "mat_urban_city_vertex")
-                .with_tag("CityLayer"),
-        );
-    }
-}
+pub(super) use engine_world::urban_scene::{register_streamed_surfaces, register_urban_detail_mesh};
 
 pub(super) fn hydrate_runtime_vehicle_parts(
     ctx: &engine_core::EngineContext,
@@ -1433,21 +1396,8 @@ impl EditorApp {
         let urban_cfg_path = manifest.content_dir().join("Data").join("urban_lidar_config.json");
         if let Ok(cfg_txt) = std::fs::read_to_string(&urban_cfg_path) {
             if let Ok(cfg) = serde_json::from_str::<serde_json::Value>(&cfg_txt) {
-                let cx = cfg["center_xz"][0].as_f64().unwrap_or(0.0) as f32;
-                let cz = cfg["center_xz"][1].as_f64().unwrap_or(0.0) as f32;
-                let rad = cfg["radius_m"].as_f64().unwrap_or(150.0) as f32;
-                let max_b = cfg["max_buildings"].as_u64().unwrap_or(220) as usize;
-                if let Some(dir_rel) = cfg["tiles_dir"].as_str() {
-                    let tdir = manifest.project_dir().join(dir_rel);
-                    let tile_size = cfg["tile_size_m"].as_f64().unwrap_or(500.0) as f32;
-                    let mut streamer = engine_world::urban_tile_importer::CityStreamingManager::index_directory(
-                        tdir,
-                        [cx, cz],
-                        tile_size,
-                        rad,
-                        max_b,
-                    );
-                    streamer.surface_materials = engine_world::urban_surfaces::UrbanSurfaceMaterials::from_config(&cfg, &manifest.project_dir());
+                if let Some(mut streamer) = engine_world::urban_tile_importer::CityStreamingManager::from_config(&cfg, &manifest.project_dir()) {
+                    let rad = streamer.stream_radius_m;
                     if streamer.enabled {
                         let total_indexed = streamer.indexed_tiles.len();
                         if let Ok(district) = streamer.stream_around([0.0, 0.0]) {
@@ -1530,6 +1480,10 @@ impl EditorApp {
                         self.city_streamer = streamer;
                     }
                 } else if let Some(tile_rel) = cfg["tile_file"].as_str() {
+                    let cx = cfg["center_xz"][0].as_f64().unwrap_or(0.0) as f32;
+                    let cz = cfg["center_xz"][1].as_f64().unwrap_or(0.0) as f32;
+                    let rad = cfg["radius_m"].as_f64().unwrap_or(150.0) as f32;
+                    let max_b = cfg["max_buildings"].as_u64().unwrap_or(220) as usize;
                     let tile_path = manifest.project_dir().join(tile_rel);
                     if let Ok(txt) = std::fs::read_to_string(&tile_path) {
                         if let Ok(district) = engine_world::urban_tile_importer::import_urban_lidar_tile(&txt, [cx, cz], rad, max_b) {
