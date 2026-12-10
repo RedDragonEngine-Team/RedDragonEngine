@@ -1431,10 +1431,12 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         col = mix(col, mix(night_cloud, cloud_col, day), cloud_mask * 0.42);
     }
 
-    // 3-Layer GPU Starfield (varying sizes, warm/cool star colors, gentle twinkle, cloud occlusion & horizon light-pollution fade)
-    if (night_f > 0.15 && dir.y > 0.02) {
+    // Stars fade against the authored background even when direct sunlight is weak.
+    let background_luma = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let celestial_visibility = night_f * (1.0 - smoothstep(0.06, 0.28, background_luma));
+    if (celestial_visibility > 0.015 && dir.y > 0.02) {
         let t = scene.mode_snap.z;
-        let h_fade = smoothstep(0.02, 0.16, dir.y) * night_f * (1.0 - cloud_mask * 0.85);
+        let h_fade = smoothstep(0.02, 0.16, dir.y) * celestial_visibility * (1.0 - cloud_mask * 0.85);
         // Layer 1: Primary bright constellation stars (larger crisp points)
         let sg1 = floor(dir * 115.0);
         let sf1 = fract(dir * 115.0) - vec3<f32>(0.5);
@@ -1466,7 +1468,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let mdot = max(dot(dir, moon_dir), 0.0);
         let m_halo = pow(mdot, 16.0) * 0.045 + pow(mdot, 110.0) * 0.35;
         let m_disc = smoothstep(0.9984, 0.9991, mdot) * 2.1;
-        col = col + vec3<f32>(0.90, 0.94, 1.0) * (m_halo + m_disc) * night_f;
+        col = col + vec3<f32>(0.90, 0.94, 1.0) * (m_halo + m_disc) * celestial_visibility;
     }
 
     // Sun disk & Rayleigh/Mie atmospheric halo (day/sunset only)
