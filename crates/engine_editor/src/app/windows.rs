@@ -13,6 +13,12 @@ impl EditorApp {
     pub(crate) fn draw_floating_tool_windows(&mut self, ui_ctx: &egui::Context) {
             self.urban_world_editor.draw_window(ui_ctx);
             self.vehicle_editor.draw_window(ui_ctx);
+            self.dragon_graphics_studio.draw_window(
+                ui_ctx,
+                &self.ctx,
+                self.selected_entity,
+                self.camera.position,
+            );
             self.combat_editor.draw_window(
                 ui_ctx,
                 &self.ctx,

@@ -981,6 +981,10 @@ impl EditorApp {
                                 self.show_material_editor = !self.show_material_editor;
                                 ui.close_menu();
                             }
+                            if draw_menu_row(ui, MenuIcon::LabVisual, Color32::from_rgb(86, 214, 178), "DragonGraphics Ultra Studio (Mandato 30)", None, "Material Graph 2.0 WGSL, Atmosphere/Clouds, Phillips FFT Water, Decals, PostProcess & 100M Geometry DAG") {
+                                self.dragon_graphics_studio.open = !self.dragon_graphics_studio.open;
+                                ui.close_menu();
+                            }
                             if draw_menu_row(ui, MenuIcon::Niagara, Color32::from_rgb(242, 146, 52), "Niagara VFX (Sistemi Particellari)", None, "Apri l'editor particellare GPU/CPU") {
                                 self.open_editor_tab(crate::app::editor_tabs::EditorTab::NiagaraVfx);
                                 ui.close_menu();

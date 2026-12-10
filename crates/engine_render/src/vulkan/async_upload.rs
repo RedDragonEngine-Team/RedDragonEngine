@@ -512,6 +512,71 @@ pub struct StreamingStageTimings {
     pub main_thread_budget_us: u64,
 }
 
+/// Mandato 30 §20 (WS13): Unified VRAM + RAM Streaming Budget Controller with Camera-Velocity
+/// Predictive Prefetching and Fragmentation Diagnostics.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct UnifiedMemoryBudgetController {
+    pub vram_budget_mb: f32,
+    pub ram_budget_mb: f32,
+    pub vram_allocated_mb: f32,
+    pub vram_used_mb: f32,
+    pub ram_used_mb: f32,
+    pub lookahead_seconds: f32,
+}
+
+impl Default for UnifiedMemoryBudgetController {
+    fn default() -> Self {
+        Self {
+            vram_budget_mb: 12_288.0, // Safe 12 GiB default budget on 16 GiB RTX 5060 Ti
+            ram_budget_mb: 32_768.0,
+            vram_allocated_mb: 1_024.0,
+            vram_used_mb: 890.0,
+            ram_used_mb: 2_048.0,
+            lookahead_seconds: 1.5,
+        }
+    }
+}
+
+impl UnifiedMemoryBudgetController {
+    /// Fragmentation ratio in `[0..1]` (`(allocated - used) / allocated`).
+    #[inline]
+    pub fn vram_fragmentation_ratio(&self) -> f32 {
+        let alloc = self.vram_allocated_mb.max(1.0);
+        ((alloc - self.vram_used_mb.min(alloc)) / alloc).clamp(0.0, 1.0)
+    }
+
+    #[inline]
+    pub fn vram_pressure_ratio(&self) -> f32 {
+        (self.vram_used_mb / self.vram_budget_mb.max(64.0)).clamp(0.0, 2.0)
+    }
+
+    /// Computes streaming priority `[1..=255]` using camera velocity lookahead (`cam_pos + cam_vel * lookahead_s`)
+    /// so tiles/meshes along the player's movement vector prefetch ahead of tiles behind the camera.
+    pub fn evaluate_predictive_prefetch_priority(
+        &self,
+        asset_pos: glam::Vec3,
+        cam_pos: glam::Vec3,
+        cam_vel: glam::Vec3,
+    ) -> u8 {
+        let predicted_cam = cam_pos + cam_vel * self.lookahead_seconds.clamp(0.0, 5.0);
+        let dist = asset_pos.distance(predicted_cam).max(0.5);
+        let dir_bonus = if cam_vel.length_squared() > 0.25 {
+            let to_asset = (asset_pos - cam_pos).normalize_or_zero();
+            (to_asset.dot(cam_vel.normalize_or_zero()) * 25.0).max(-15.0)
+        } else {
+            0.0
+        };
+        let score = (240.0 / (1.0 + dist * 0.035) + dir_bonus).clamp(1.0, 255.0);
+        score as u8
+    }
+
+    /// Returns how many MB must be evicted from LRU caches (VT / VSM / geometry pages) before allocating `incoming_mb`.
+    pub fn required_eviction_mb(&self, incoming_mb: f32) -> f32 {
+        let projected = self.vram_used_mb + incoming_mb.max(0.0);
+        (projected - self.vram_budget_mb).max(0.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -557,5 +622,16 @@ mod tests {
         assert_eq!(batch.len(), 2);
         assert_eq!(batch[0].ticket, near);
         assert_eq!(batch[1].ticket, mid);
+
+        // Mandato 30 §20: Predictive camera-velocity prefetching & VRAM eviction budget
+        let mut mem = UnifiedMemoryBudgetController::default();
+        let cam_pos = glam::Vec3::ZERO;
+        let cam_vel = glam::Vec3::new(0.0, 0.0, -25.0); // moving fast toward -Z
+        let ahead_prio = mem.evaluate_predictive_prefetch_priority(glam::Vec3::new(0.0, 0.0, -40.0), cam_pos, cam_vel);
+        let behind_prio = mem.evaluate_predictive_prefetch_priority(glam::Vec3::new(0.0, 0.0, 40.0), cam_pos, cam_vel);
+        assert!(ahead_prio > behind_prio + 30, "predictive prefetch must prioritize forward path: {ahead_prio} vs {behind_prio}");
+        mem.vram_used_mb = 12_100.0;
+        assert!(mem.required_eviction_mb(500.0) > 300.0);
+        assert!(mem.vram_fragmentation_ratio() >= 0.0);
     }
 }

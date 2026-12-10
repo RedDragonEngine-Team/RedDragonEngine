@@ -19,6 +19,7 @@ mod character_debug;
 mod class_picker;
 mod combat_editor;
 mod docking;
+mod dragon_graphics_studio;
 mod export_dialog;
 mod enhanced_input_editor;
 mod gizmo;
@@ -378,6 +379,7 @@ pub(crate) struct EditorApp {
     pub(crate) urban_world_editor: urban_world_editor::UrbanWorldEditorState,
     pub(crate) vehicle_editor: vehicle_editor::VehicleEditorState,
     pub(crate) combat_editor: combat_editor::CombatEditorState,
+    pub(crate) dragon_graphics_studio: dragon_graphics_studio::DragonGraphicsStudioState,
     widget_bp_state: blueprint_editor::BlueprintEditorState,
     class_picker: class_picker::ClassPickerState,
     mat_editor_state: material_editor::MaterialEditorState,
@@ -1105,6 +1107,7 @@ impl EditorApp {
             urban_world_editor: urban_world_editor::UrbanWorldEditorState::default(),
             vehicle_editor: vehicle_editor::VehicleEditorState::default(),
             combat_editor: combat_editor::CombatEditorState::default(),
+            dragon_graphics_studio: dragon_graphics_studio::DragonGraphicsStudioState::default(),
             widget_bp_state: blueprint_editor::BlueprintEditorState::for_widget(),
             class_picker: class_picker::ClassPickerState::default(),
             mat_editor_state: material_editor::MaterialEditorState::default(),
