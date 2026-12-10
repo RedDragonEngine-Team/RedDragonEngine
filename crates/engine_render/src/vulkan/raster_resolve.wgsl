@@ -4,6 +4,7 @@ struct Resolve {
     // History valid, sharpening, AA mode (1 FXAA, 2 temporal), SSR blend weight (>0 samples ssr_tex).
     options: vec4<f32>,
     output_viewport: vec4<f32>,
+    // internal.xy = internal size, internal.z = hybrid_blend_weight, internal.w = vfx_upsample_blend_weight
     internal: vec4<f32>,
 }
 var<immediate> params: Resolve;
@@ -12,6 +13,8 @@ var<immediate> params: Resolve;
 @group(0) @binding(2) var history: texture_2d<f32>;
 @group(0) @binding(3) var object_motion: texture_2d<f32>;
 @group(0) @binding(4) var ssr_tex: texture_2d<f32>;
+@group(0) @binding(5) var hybrid_tex: texture_2d<f32>;
+@group(0) @binding(6) var vfx_upsampled_tex: texture_2d<f32>;
 
 @vertex
 fn vs_resolve(@builtin(vertex_index) id: u32) -> @builtin(position) vec4<f32> {
@@ -71,13 +74,22 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     }
     if params.options.z == 0.0 {
+        var comp = out.display.rgb;
+        if params.internal.z > 0.001 {
+            let hyb = textureLoad(hybrid_tex, pixel, 0).rgb;
+            comp = mix(comp, hyb, clamp(params.internal.z, 0.0, 1.0));
+        }
         if params.options.w > 0.001 {
             let ssr_sample = textureLoad(ssr_tex, pixel, 0);
             let ssr_conf = clamp(ssr_sample.a, 0.0, 1.0) * params.options.w;
-            let comp = mix(out.display.rgb, ssr_sample.rgb, ssr_conf);
-            out.display = vec4<f32>(comp, out.display.a);
-            out.next_history = vec4<f32>(comp, 1.0 - z);
+            comp = mix(comp, ssr_sample.rgb, ssr_conf);
         }
+        if params.internal.w > 0.001 {
+            let vfx = textureLoad(vfx_upsampled_tex, pixel, 0);
+            comp = comp + vfx.rgb * clamp(vfx.a * params.internal.w, 0.0, 1.0);
+        }
+        out.display = vec4<f32>(comp, out.display.a);
+        out.next_history = vec4<f32>(comp, 1.0 - z);
         return out;
     }
 
@@ -180,11 +192,19 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             }
         }
     }
-    // Mandato 27 Phase A2: Composite live GPU SSR reflection buffer into final resolved output!
+    // Mandato 28 Phase A-D: Composite live GPU Hybrid HDR, SSR, and Half-Res Bilateral VFX outputs!
+    if params.internal.z > 0.001 {
+        let hyb = textureLoad(hybrid_tex, pixel, 0).rgb;
+        resolved = mix(resolved, hyb, clamp(params.internal.z, 0.0, 1.0));
+    }
     if params.options.w > 0.001 {
         let ssr_sample = textureLoad(ssr_tex, pixel, 0);
         let ssr_conf = clamp(ssr_sample.a, 0.0, 1.0) * params.options.w;
         resolved = mix(resolved, ssr_sample.rgb, ssr_conf);
+    }
+    if params.internal.w > 0.001 {
+        let vfx = textureLoad(vfx_upsampled_tex, pixel, 0);
+        resolved = resolved + vfx.rgb * clamp(vfx.a * params.internal.w, 0.0, 1.0);
     }
     out.next_history = vec4<f32>(resolved, 1.0 - z);
     // Sharpen the temporally resolved signal (not raw jittered `now.rgb`) to avoid re-injecting aliasing!

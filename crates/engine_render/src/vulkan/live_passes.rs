@@ -287,6 +287,7 @@ pub struct LiveFrameComputePasses {
     hiz_counters_ssbo: GpuBuffer,
     pub hiz_guard: HiZCameraGuard,
     pub last_hiz_counters: HiZDebugCountersPod,
+    pub last_hiz_visibility: Vec<u32>,
 
     ssr_out: StorageImage2D,
     ssr_layout: vk::DescriptorSetLayout,
@@ -425,6 +426,7 @@ impl LiveFrameComputePasses {
             hiz_counters_ssbo,
             hiz_guard: HiZCameraGuard::default(),
             last_hiz_counters: HiZDebugCountersPod::default(),
+            last_hiz_visibility: Vec::new(),
             ssr_out,
             ssr_layout,
             ssr_pipe_layout,
@@ -454,6 +456,14 @@ impl LiveFrameComputePasses {
 
     pub fn ssr_out_view(&self) -> vk::ImageView {
         self.ssr_out.view
+    }
+
+    pub fn hybrid_hdr_out_view(&self) -> vk::ImageView {
+        self.hybrid_hdr_out.view
+    }
+
+    pub fn vfx_upsampled_view(&self) -> vk::ImageView {
+        self.vfx_upsampled.view
     }
 
     unsafe fn ensure_descriptors(&mut self, color_view: vk::ImageView, depth_view: vk::ImageView) {
@@ -518,6 +528,25 @@ impl LiveFrameComputePasses {
         ) {
             self.last_hiz_counters = *(ptr as *const HiZDebugCountersPod);
             self.device.unmap_memory(self.hiz_counters_ssbo.memory);
+        }
+        let total = self
+            .last_hiz_counters
+            .visible
+            .saturating_add(self.last_hiz_counters.frustum_culled)
+            .saturating_add(self.last_hiz_counters.hiz_occluded);
+        let n = (total as usize).min(MAX_HIZ_OBJECTS);
+        if n > 0 {
+            if let Ok(ptr) = self.device.map_memory(
+                self.hiz_visibility_ssbo.memory,
+                0,
+                (n * 4) as u64,
+                vk::MemoryMapFlags::empty(),
+            ) {
+                let slice = std::slice::from_raw_parts(ptr as *const u32, n);
+                self.last_hiz_visibility.clear();
+                self.last_hiz_visibility.extend_from_slice(slice);
+                self.device.unmap_memory(self.hiz_visibility_ssbo.memory);
+            }
         }
     }
 
@@ -653,7 +682,7 @@ impl LiveFrameComputePasses {
             };
             upload_to_buffer(&self.device, &self.vfx_ubo, bytemuck::bytes_of(&vfx_u))?;
             let old_vfx = if self.vfx_upsampled.initialized {
-                vk::ImageLayout::GENERAL
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
             } else {
                 vk::ImageLayout::UNDEFINED
             };
@@ -662,14 +691,24 @@ impl LiveFrameComputePasses {
                 cmd,
                 old_vfx,
                 vk::ImageLayout::GENERAL,
+                vk::AccessFlags::SHADER_READ,
                 vk::AccessFlags::SHADER_WRITE,
-                vk::AccessFlags::SHADER_WRITE,
-                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
                 vk::PipelineStageFlags::COMPUTE_SHADER,
             );
             self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.vfx_pipe);
             self.device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.vfx_pipe_layout, 0, &[self.vfx_set], &[]);
             self.device.cmd_dispatch(cmd, self.extent.width.div_ceil(8), self.extent.height.div_ceil(8), 1);
+            self.vfx_upsampled.transition_layout(
+                &self.device,
+                cmd,
+                vk::ImageLayout::GENERAL,
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                vk::AccessFlags::SHADER_WRITE,
+                vk::AccessFlags::SHADER_READ,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+            );
         }
 
         if run_hybrid_compose {
@@ -677,7 +716,7 @@ impl LiveFrameComputePasses {
             let hu = hcfg.to_uniforms(self.extent.width, self.extent.height, frame_index);
             upload_to_buffer(&self.device, &self.hybrid_ubo, bytemuck::bytes_of(&hu))?;
             let old_hyb = if self.hybrid_hdr_out.initialized {
-                vk::ImageLayout::GENERAL
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
             } else {
                 vk::ImageLayout::UNDEFINED
             };
@@ -686,14 +725,24 @@ impl LiveFrameComputePasses {
                 cmd,
                 old_hyb,
                 vk::ImageLayout::GENERAL,
+                vk::AccessFlags::SHADER_READ,
                 vk::AccessFlags::SHADER_WRITE,
-                vk::AccessFlags::SHADER_WRITE,
-                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
                 vk::PipelineStageFlags::COMPUTE_SHADER,
             );
             self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.hybrid_pipe);
             self.device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.hybrid_pipe_layout, 0, &[self.hybrid_set], &[]);
             self.device.cmd_dispatch(cmd, self.extent.width.div_ceil(8), self.extent.height.div_ceil(8), 1);
+            self.hybrid_hdr_out.transition_layout(
+                &self.device,
+                cmd,
+                vk::ImageLayout::GENERAL,
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                vk::AccessFlags::SHADER_WRITE,
+                vk::AccessFlags::SHADER_READ,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::FRAGMENT_SHADER,
+            );
         }
 
         Ok((true, run_ssr, run_half_res_vfx, run_hybrid_compose))

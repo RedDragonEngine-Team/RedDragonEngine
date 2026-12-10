@@ -102,19 +102,31 @@ impl RasterResolve {
         self.extent
     }
 
-    pub unsafe fn bind_ssr_view(&mut self, ssr_view: vk::ImageView) {
+    pub unsafe fn bind_live_outputs(
+        &mut self,
+        ssr_view: Option<vk::ImageView>,
+        hybrid_view: Option<vk::ImageView>,
+        vfx_view: Option<vk::ImageView>,
+    ) {
+        let fallback = self.images[0].2;
         for side in 0..2 {
-            let info = [vk::DescriptorImageInfo::default()
-                .image_view(ssr_view)
-                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-            self.device.update_descriptor_sets(
-                &[vk::WriteDescriptorSet::default()
-                    .dst_set(self.sets[side])
-                    .dst_binding(4)
-                    .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
-                    .image_info(&info)],
-                &[],
-            );
+            for (binding, view) in [
+                (4, ssr_view.unwrap_or(fallback)),
+                (5, hybrid_view.unwrap_or(fallback)),
+                (6, vfx_view.unwrap_or(fallback)),
+            ] {
+                let info = [vk::DescriptorImageInfo::default()
+                    .image_view(view)
+                    .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+                self.device.update_descriptor_sets(
+                    &[vk::WriteDescriptorSet::default()
+                        .dst_set(self.sets[side])
+                        .dst_binding(binding)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&info)],
+                    &[],
+                );
+            }
         }
     }
 
@@ -277,7 +289,7 @@ impl RasterResolve {
                 .layers(1),
             None,
         )?;
-        let bindings = [0, 1, 2, 3, 4].map(|binding| {
+        let bindings = [0, 1, 2, 3, 4, 5, 6].map(|binding| {
             vk::DescriptorSetLayoutBinding::default()
                 .binding(binding)
                 .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
@@ -290,7 +302,7 @@ impl RasterResolve {
         )?;
         let sizes = [vk::DescriptorPoolSize::default()
             .ty(vk::DescriptorType::SAMPLED_IMAGE)
-            .descriptor_count(10)];
+            .descriptor_count(14)];
         r.pool = device.create_descriptor_pool(
             &vk::DescriptorPoolCreateInfo::default()
                 .max_sets(2)
@@ -309,6 +321,8 @@ impl RasterResolve {
                 (2, 3 - side, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
                 (3, 4, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
                 (4, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (5, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (6, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
             ] {
                 let info = [vk::DescriptorImageInfo::default()
                     .image_view(r.images[image].2)
@@ -416,6 +430,8 @@ impl RasterResolve {
         output_viewport: [f32; 4],
         internal: vk::Extent2D,
         ssr_blend_weight: f32,
+        hybrid_blend_weight: f32,
+        vfx_blend_weight: f32,
     ) {
         let d = &self.device;
         let prev = self.previous.filter(|p| p.continuous(&current));
@@ -428,7 +444,12 @@ impl RasterResolve {
                 .to_cols_array_2d(),
             viewport: current.viewport,
             output_viewport,
-            internal: [internal.width as f32, internal.height as f32, 0., 0.],
+            internal: [
+                internal.width as f32,
+                internal.height as f32,
+                hybrid_blend_weight.clamp(0.0, 1.0),
+                vfx_blend_weight.clamp(0.0, 1.0),
+            ],
             options: [
                 prev.is_some() as u32 as f32,
                 sharpen.clamp(0.0, 1.0),
