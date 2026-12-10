@@ -238,6 +238,8 @@ impl EditorApp {
     /// Completely wipes ALL in-memory state from any previous project so zero files, classes,
     /// Blueprints, Widgets, or Actors can ever leak into a newly created or loaded project.
     pub(crate) fn reset_project_state(&mut self) {
+        self.city_stream_worker = None;
+        self.city_streamer = Default::default();
         let _ = self.ctx.clear_scene_and_release_assets();
         self.tiled_nav_mesh = engine_world::tiled_navmesh::TiledNavMesh::new(self.tiled_nav_mesh.config);
         *self.ctx.undo.write() = engine_core::world::UndoHistory::new(64);
@@ -1502,6 +1504,10 @@ impl EditorApp {
                                     total_indexed, streamer.active_tiles_loaded, district.building_count, district.road_count
                                 ),
                             );
+                        }
+                        match streamer.start_worker() {
+                            Ok(worker) => self.city_stream_worker = Some(worker),
+                            Err(error) => self.ctx.logger.warn("CityStreaming", format!("Using synchronous streaming: {error}")),
                         }
                         self.city_streamer = streamer;
                     }

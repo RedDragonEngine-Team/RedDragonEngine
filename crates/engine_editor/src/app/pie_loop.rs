@@ -423,8 +423,17 @@ impl EditorApp {
             } else {
                 [self.camera.position.x, self.camera.position.z]
             };
-            if self.city_streamer.needs_stream_update(viewer_xz, 220.0) {
-                if let Ok(district) = self.city_streamer.stream_around(viewer_xz) {
+            let hysteresis = 220.0_f32.min((self.city_streamer.stream_radius_m * 0.5).max(1.0));
+            let prepared = if let Some(worker) = self.city_stream_worker.as_mut() {
+                worker.tick(&mut self.city_streamer, viewer_xz, dt, hysteresis)
+            } else if self.city_streamer.needs_stream_update(viewer_xz, hysteresis) {
+                self.city_streamer.stream_around(viewer_xz).map(Some)
+            } else {
+                Ok(None)
+            };
+            match prepared {
+                Ok(Some(district)) => {
+                    let center = self.city_streamer.last_stream_local_xz;
                     let mut invalid_names = vec![
                         district.terrain_mesh.name.clone(),
                         district.roofs_mesh.name.clone(),
@@ -460,7 +469,7 @@ impl EditorApp {
                     self.action_rpg.cartography.sync_streamed_3d_district(
                         &self.action_rpg.minimap_buildings,
                         &self.action_rpg.minimap_roads,
-                        viewer_xz,
+                        center,
                         self.city_streamer.stream_radius_m,
                     );
                     // Immediately re-register streamed building/terrain/road TriMeshes in Rapier3D PhysicsWorld (zero collider gap!)
@@ -483,10 +492,21 @@ impl EditorApp {
                         "CityStreaming",
                         format!(
                             "Streamed {} city tiles ({} buildings) at ({:.0}, {:.0})",
-                            self.city_streamer.active_tiles_loaded, district.building_count, viewer_xz[0], viewer_xz[1]
+                            self.city_streamer.active_tiles_loaded, district.building_count, center[0], center[1]
                         ),
                     );
                 }
+                Ok(None) => {}
+                Err(error) => self.ctx.logger.warn("CityStreaming", format!("District refresh failed: {error}")),
+            }
+            // The terrain collision mesh is a square with a 40 m border.
+            // After a teleport, keep the player still until it covers the destination.
+            let center = self.city_streamer.last_stream_local_xz;
+            let terrain_half_extent = self.city_streamer.stream_radius_m + 40.0;
+            if self.pie_active && ((viewer_xz[0] - center[0]).abs() > terrain_half_extent
+                || (viewer_xz[1] - center[1]).abs() > terrain_half_extent)
+            {
+                return;
             }
         }
 
