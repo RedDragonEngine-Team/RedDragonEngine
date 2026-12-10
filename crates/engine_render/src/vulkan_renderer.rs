@@ -660,8 +660,8 @@ impl VulkanRenderer {
                 && q_vk12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE
                 && q_as.acceleration_structure == vk::TRUE
                 && q_rq.ray_query == vk::TRUE
-                && instance.get_physical_device_properties(physical_device).limits.max_per_stage_descriptor_sampled_images >= 128
-                && instance.get_physical_device_properties(physical_device).limits.max_descriptor_set_sampled_images >= 128;
+                && instance.get_physical_device_properties(physical_device).limits.max_per_stage_descriptor_sampled_images >= rtx_production::RT_TEXTURE_DESCRIPTOR_COUNT
+                && instance.get_physical_device_properties(physical_device).limits.max_descriptor_set_sampled_images >= rtx_production::RT_TEXTURE_DESCRIPTOR_COUNT;
 
             let mut device_exts = vec![ash::khr::swapchain::NAME.as_ptr()];
             // Mandato 34 WS27: real OS-reported VRAM budget/usage instead of internal byte counters only.
@@ -1623,6 +1623,20 @@ impl VulkanRenderer {
             cy_frac,
             half_radius_px,
         )
+    }
+
+    /// Mandato 35 WS09/WS27: Pre-tonemap full-image scene-linear HDR readback (`(width, height, linear_rgb, nan_inf_count)`).
+    pub fn readback_rtx_hdr_linear_image(&mut self) -> Result<(u32, u32, Vec<[f32; 3]>, usize)> {
+        let eng = self
+            .prod_rtx
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("PersistentRtxEngine not initialized"))?;
+        eng.readback_hdr_full_linear(&self.device, self.graphics_queue, &mut self.mem_mgr)
+    }
+
+    /// Mandato 35 WS20-WS25 & WS39: Live hardware RTX BLAS/TLAS/Compaction/VRAM profiler snapshot.
+    pub fn rtx_profiler_telemetry(&self) -> Option<rtx_production::RtxProfilerTelemetry> {
+        self.prod_rtx.as_ref().map(|p| p.last_profiler.clone())
     }
 
     /// Executes the REAL per-pixel Hardware Vulkan Ray Query pipeline (`VK_KHR_ray_query` +
