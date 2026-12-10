@@ -11,6 +11,10 @@ use anyhow::Result;
 use engine_core::mesh::{MeshData, Vertex};
 use glam::Vec3;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 pub struct ImportedUrbanDistrict {
     pub terrain_mesh: MeshData,
@@ -84,16 +88,27 @@ pub fn import_urban_lidar_tiles_at(
     radius_m: f32,
     max_buildings: usize,
 ) -> Result<ImportedUrbanDistrict> {
-    let mut parsed_tiles: Vec<Value> = Vec::with_capacity(tile_jsons.len());
+    let mut parsed_tiles = Vec::with_capacity(tile_jsons.len());
     for tj in tile_jsons {
         if let Ok(v) = serde_json::from_str::<Value>(tj) {
-            parsed_tiles.push(v);
+            parsed_tiles.push(Arc::new(v));
         }
     }
+    build_urban_district(&parsed_tiles, center_xz, viewer_local_xz, radius_m, max_buildings, &|| false)
+}
+
+fn build_urban_district(
+    parsed_tiles: &[Arc<Value>],
+    center_xz: [f32; 2],
+    viewer_local_xz: [f32; 2],
+    radius_m: f32,
+    max_buildings: usize,
+    cancelled: &impl Fn() -> bool,
+) -> Result<ImportedUrbanDistrict> {
     anyhow::ensure!(!parsed_tiles.is_empty(), "No valid urban LiDAR tile JSONs provided");
     let primary_near = &parsed_tiles[0]["near"];
     let sample_multi = |wx: f32, wz: f32, def_y: f32| -> f32 {
-        for t in &parsed_tiles {
+        for t in parsed_tiles {
             let n = &t["near"];
             let x0 = n["x0"].as_f64().unwrap_or(1e9) as f32;
             let z0 = n["z0"].as_f64().unwrap_or(1e9) as f32;
@@ -166,9 +181,11 @@ pub fn import_urban_lidar_tiles_at(
     let mut invalid_fp_repaired = 0usize;
     let mut building_count = 0usize;
 
-    for tile_root in &parsed_tiles {
+    for tile_root in parsed_tiles {
+        anyhow::ensure!(!cancelled(), "District refresh superseded");
       if let Some(buildings) = tile_root["buildings"].as_array() {
         for (bi, b) in buildings.iter().enumerate() {
+            anyhow::ensure!(!cancelled(), "District refresh superseded");
             if building_count >= max_buildings {
                 break;
             }
@@ -319,7 +336,8 @@ pub fn import_urban_lidar_tiles_at(
     let mut road_segments_2d = Vec::new();
     let mut road_count = 0usize;
 
-    for tile_root in &parsed_tiles {
+    for tile_root in parsed_tiles {
+        anyhow::ensure!(!cancelled(), "District refresh superseded");
       if let Some(roads) = tile_root["roads"].as_array() {
         for r in roads {
             let Some(p_arr) = r["p"].as_array() else { continue; };
@@ -489,7 +507,8 @@ pub fn import_urban_lidar_tiles_at(
     let mut props_i = Vec::new();
     let mut fences_v = Vec::new();
     let mut fences_i = Vec::new();
-    for tile_root in &parsed_tiles {
+    for tile_root in parsed_tiles {
+        anyhow::ensure!(!cancelled(), "District refresh superseded");
         if let Some(props) = tile_layer_items(&tile_root["props"]) {
             for prop in props {
                 let Some((wx, wz)) = object_point_xz(prop) else { continue; };
@@ -556,6 +575,7 @@ pub fn import_urban_lidar_tiles_at(
     let t_arch = std::time::Instant::now();
     crate::building_arch::detect_shared_walls(&mut arch_buildings);
     for ab in &mut arch_buildings {
+        anyhow::ensure!(!cancelled(), "District refresh superseded");
         crate::building_arch::generate_building_components(ab, &arch_profile);
     }
     let arch_gen_ms = t_arch.elapsed().as_secs_f64() * 1000.0;
@@ -1275,6 +1295,14 @@ pub struct CityStreamingManager {
     pub last_stream_local_xz: [f32; 2],
     pub active_tiles_loaded: usize,
     pub active_buildings_loaded: usize,
+    parsed_tiles: HashMap<PathBuf, CachedUrbanTile>,
+}
+
+#[derive(Clone, Debug)]
+struct CachedUrbanTile {
+    modified: Option<SystemTime>,
+    length: u64,
+    json: Arc<Value>,
 }
 
 impl CityStreamingManager {
@@ -1320,7 +1348,15 @@ impl CityStreamingManager {
             last_stream_local_xz: [f32::MAX, f32::MAX],
             active_tiles_loaded: 0,
             active_buildings_loaded: 0,
+            parsed_tiles: HashMap::new(),
         }
+    }
+
+    pub fn start_worker(&mut self) -> std::io::Result<crate::urban_stream_worker::UrbanStreamWorker> {
+        let worker = crate::urban_stream_worker::UrbanStreamWorker::new(self.clone())?;
+        // The worker becomes the sole owner of the decoded tile cache.
+        self.parsed_tiles.clear();
+        Ok(worker)
     }
 
     /// Returns true if the viewer has moved far enough from the last streamed center to warrant a chunk refresh.
@@ -1336,6 +1372,10 @@ impl CityStreamingManager {
     /// Streams the nearest tiles surrounding `viewer_local_xz` (in local metric coordinates relative to `origin_world_xz`)
     /// and returns a freshly batched `ImportedUrbanDistrict` ready for Vulkan GPU upload!
     pub fn stream_around(&mut self, viewer_local_xz: [f32; 2]) -> Result<ImportedUrbanDistrict> {
+        self.prepare_district(viewer_local_xz, &|| false)
+    }
+
+    pub(crate) fn prepare_district(&mut self, viewer_local_xz: [f32; 2], cancelled: &impl Fn() -> bool) -> Result<ImportedUrbanDistrict> {
         let vw_x = self.origin_world_xz[0] + viewer_local_xz[0];
         let vw_z = self.origin_world_xz[1] + viewer_local_xz[1];
         let search_r = self.stream_radius_m + self.tile_size_m * 0.85;
@@ -1351,24 +1391,30 @@ impl CityStreamingManager {
         nearby.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         nearby.truncate(16);
 
-        let mut jsons = Vec::with_capacity(nearby.len());
-        for (_, t) in &nearby {
-            if let Ok(txt) = std::fs::read_to_string(&t.path) {
-                jsons.push(txt);
+        // Evict tiles outside this request before admitting new ones. The resident
+        // parsed cache therefore never exceeds the active tile cap, including on teleport.
+        self.parsed_tiles.retain(|path, _| nearby.iter().any(|(_, tile)| tile.path == *path));
+        let mut parsed = Vec::with_capacity(nearby.len());
+        for (_, tile) in nearby {
+            anyhow::ensure!(!cancelled(), "District refresh superseded");
+            let metadata = std::fs::metadata(&tile.path)?;
+            let modified = metadata.modified().ok();
+            let length = metadata.len();
+            if let Some(entry) = self.parsed_tiles.get(&tile.path) {
+                if modified.is_some() && entry.modified == modified && entry.length == length {
+                    parsed.push(Arc::clone(&entry.json));
+                    continue;
+                }
             }
+            let json = Arc::new(serde_json::from_slice::<Value>(&std::fs::read(&tile.path)?)?);
+            self.parsed_tiles.insert(tile.path.clone(), CachedUrbanTile { modified, length, json: Arc::clone(&json) });
+            parsed.push(json);
         }
-        self.active_tiles_loaded = jsons.len();
-        self.last_stream_local_xz = viewer_local_xz;
-
-        // Keep mesh coordinates in the city's fixed local frame while limiting
-        // geometry and terrain to a fixed-radius window around the viewer.
-        let district = import_urban_lidar_tiles_at(
-            &jsons,
-            self.origin_world_xz,
-            viewer_local_xz,
-            self.stream_radius_m,
-            self.max_buildings,
+        let district = build_urban_district(
+            &parsed, self.origin_world_xz, viewer_local_xz, self.stream_radius_m, self.max_buildings, cancelled,
         )?;
+        self.active_tiles_loaded = parsed.len();
+        self.last_stream_local_xz = viewer_local_xz;
         self.active_buildings_loaded = district.building_count;
         Ok(district)
     }
@@ -1452,6 +1498,7 @@ mod tests {
         for viewer in [[0.0, 0.0], [2_500.0, 0.0], [3_000.0, 1_200.0]] {
             let district = streamer.stream_around(viewer).unwrap();
             assert_eq!(streamer.active_tiles_loaded, 1);
+            assert_eq!(streamer.parsed_tiles.len(), 1);
             assert_eq!(district.building_count, 1, "stream should choose the tile around {viewer:?}");
             let [min_x, min_z, max_x, max_z] = horizontal_bounds(&district.terrain_mesh);
             assert!((min_x - (viewer[0] - half_extent)).abs() < 1e-3);
@@ -1460,6 +1507,37 @@ mod tests {
             assert!((max_z - (viewer[1] + half_extent)).abs() < 1e-3);
         }
 
+        let last_tile = tiles_dir.join("6_2.json");
+        let cached = Arc::clone(&streamer.parsed_tiles[&last_tile].json);
+        streamer.stream_around([3_010.0, 1_210.0]).unwrap();
+        assert!(Arc::ptr_eq(&cached, &streamer.parsed_tiles[&last_tile].json));
+
+        // A changed source must be read again; failure cannot advance the active window.
+        std::fs::write(&last_tile, "{").unwrap();
+        assert!(streamer.stream_around([3_020.0, 1_210.0]).is_err());
+        assert_eq!(streamer.last_stream_local_xz, [3_010.0, 1_210.0]);
+        assert_eq!(streamer.active_buildings_loaded, 1);
+        std::fs::write(&last_tile, make_stream_test_tile(6, 2, 3_014.0, 1_210.0) + " ").unwrap();
+        streamer.stream_around([3_020.0, 1_210.0]).unwrap();
+        assert!(!Arc::ptr_eq(&cached, &streamer.parsed_tiles[&last_tile].json));
+
+        // Teleport while an earlier request is outstanding. Only the latest
+        // district may reach the renderer and collider installer.
+        let mut worker = streamer.start_worker().unwrap();
+        worker.tick(&mut streamer, [0.0, 0.0], 0.016, 50.0).unwrap();
+        let destination = [2_510.0, 10.0];
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            if let Some(district) = worker.tick(&mut streamer, destination, 0.016, 50.0).unwrap() {
+                assert_eq!(district.building_count, 1);
+                assert_eq!(streamer.last_stream_local_xz, destination);
+                assert_eq!(horizontal_bounds(&district.terrain_mesh)[0], destination[0] - half_extent);
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "background district did not arrive");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        drop(worker);
         std::fs::remove_dir_all(tiles_dir).unwrap();
     }
 
