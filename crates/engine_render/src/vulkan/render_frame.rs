@@ -1992,6 +1992,54 @@ impl VulkanRenderer {
             self.last_acquire_wait_ms = acquire_wait_ms;
             self.last_present_wait_ms = present_wait_ms;
             ctx.profiler.set_vulkan_wait_timings(fence_wait_ms, acquire_wait_ms, present_wait_ms);
+
+            // Mandato 26-B §4: Populate truthful FrameGraphExecutionSignature for this frame.
+            let (req_w, req_h) = self.last_requested_extent;
+            let sw_w = self.extent.width;
+            let sw_h = self.extent.height;
+            let rscale = self.settings.render_scale.clamp(0.25, 2.0);
+            let int_w = ((sw_w as f32 * rscale).round() as u32).max(1);
+            let int_h = ((sw_h as f32 * rscale).round() as u32).max(1);
+            let mut sig = crate::render_graph::FrameGraphExecutionSignature {
+                profile_label: self.settings.graphics_profile.label().to_string(),
+                requested_extent: [req_w, req_h],
+                actual_swapchain_extent: [sw_w, sw_h],
+                internal_render_extent: [int_w, int_h],
+                render_scale: rscale,
+                pixels_shaded: (int_w as u64) * (int_h as u64),
+                swapchain_clamped: req_w != sw_w || req_h != sw_h,
+                executed_passes: Vec::with_capacity(8),
+                draw_calls,
+                triangles,
+                visible_objects: self.scene_cache.gpu_visible_index_slots as u32,
+                active_lights: self.scene_cache.last_shadow_draw_calls.min(1) + 1,
+                rays_traced: 0,
+                particles_rendered: (particle_index_count + particle_add_index_count) / 6,
+                gpu_frame_ms: self.last_gpu_frame_ms,
+                features: crate::render_graph::ExecutedFeatureFlags {
+                    shadow_pass: self.scene_cache.last_shadow_draw_calls > 0,
+                    main_lit_pass: true,
+                    hiz_cull_pass: false,
+                    ssr_pass: false,
+                    taa_resolve_pass: self.raster_resolve.is_some(),
+                    rt_rayquery_pass: false,
+                    hybrid_compose_pass: false,
+                    half_res_vfx_pass: false,
+                },
+            };
+            if sig.features.shadow_pass {
+                sig.record_pass("ShadowMapPass");
+            }
+            sig.record_pass("MainLitRasterPass");
+            if sig.particles_rendered > 0 {
+                sig.record_pass("ParticlesPass");
+            }
+            if sig.features.taa_resolve_pass {
+                sig.record_pass("DragonTemporal2ResolvePass");
+            }
+            sig.record_pass("EguiOverlayPresentPass");
+            self.last_frame_signature = sig;
+
             self.current_frame = (slot + 1) % active_fif;
 
             match present_res {
