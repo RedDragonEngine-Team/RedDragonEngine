@@ -417,6 +417,30 @@ enum Commands {
         #[arg(long)]
         list: bool,
     },
+    /// Mandato 33 (WS02/WS29): Recursively scan any user 3D asset folder (read-only) with BLAKE3, mesh/texture/glTF extension audit.
+    ScanAssets {
+        /// Source folder containing GLB/glTF/OBJ/FBX/STL/ZIP assets (never modified).
+        #[arg(long)]
+        dir: PathBuf,
+        /// Optional JSON inventory output file.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Mandato 33 (WS03/WS25/WS29): Run multi-threaded incremental asset import & DDC verification on any folder.
+    ImportAssets {
+        /// Source folder containing 3D assets (read-only).
+        #[arg(long)]
+        dir: PathBuf,
+        /// Worker threads (default 4).
+        #[arg(long, default_value_t = 4)]
+        workers: usize,
+        /// Force reimport even if BLAKE3 hash is unchanged.
+        #[arg(long, default_value_t = false)]
+        force: bool,
+        /// Optional JSON batch progress report path.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 
 fn send_live_rpc(addr: &str, req: &Value) -> anyhow::Result<Value> {
@@ -955,6 +979,43 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::Showcase { env, list } => {
             showcase_cmd::run_showcase(env.as_deref(), list)?;
+        }
+        Commands::ScanAssets { dir, out } => {
+            let inv = engine_assets::import_manager::scan_asset_directory(&dir)?;
+            let text = serde_json::to_string_pretty(&inv)?;
+            if let Some(p) = out {
+                if let Some(parent) = p.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                std::fs::write(&p, &text)?;
+            }
+            println!("{text}");
+        }
+        Commands::ImportAssets { dir, workers, force, out } => {
+            let inv = engine_assets::import_manager::scan_asset_directory(&dir)?;
+            let jobs: Vec<_> = inv
+                .assets
+                .iter()
+                .map(|a| engine_assets::import_manager::ImportJobRequest {
+                    path: PathBuf::from(&a.source_path),
+                    priority: engine_assets::import_manager::ImportPriority::Normal,
+                    force_reimport: force,
+                    cook_runtime: true,
+                })
+                .collect();
+            let mut mgr = engine_assets::import_manager::AssetImportManager::new(
+                PathBuf::from("Saved/DDC/mandato33_import_index.json"),
+                workers,
+            );
+            let prog = mgr.execute_incremental_batch(jobs)?;
+            let text = serde_json::to_string_pretty(&prog)?;
+            if let Some(p) = out {
+                if let Some(parent) = p.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                std::fs::write(&p, &text)?;
+            }
+            println!("{text}");
         }
     }
     Ok(())

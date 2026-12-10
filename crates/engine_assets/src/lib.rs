@@ -13,6 +13,7 @@ pub mod dragonvault;
 pub mod dragonvault_materials;
 mod gltf_images;
 pub use gltf_images::copy_gltf_with_dependencies;
+pub mod import_manager;
 pub mod interchange;
 pub mod mesh_opt;
 pub mod opt_analyzer;

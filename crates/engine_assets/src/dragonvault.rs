@@ -503,6 +503,10 @@ pub struct VaultQuery {
     pub author: Option<String>,
     pub provider: Option<String>,
     pub required_capability: Option<String>,
+    #[serde(default)]
+    pub license_filter: Option<String>,
+    #[serde(default)]
+    pub exclude_unknown_license: bool,
     pub sort: VaultSortOrder,
     pub offset: usize,
     pub limit: usize,
@@ -692,6 +696,14 @@ impl DragonVaultIndex {
                 if !r.required_capabilities.iter().any(|c| c.eq_ignore_ascii_case(cap)) {
                     continue;
                 }
+            }
+            if let Some(lic) = &q.license_filter {
+                if !r.license.to_lowercase().contains(&lic.to_lowercase()) {
+                    continue;
+                }
+            }
+            if q.exclude_unknown_license && r.license.contains("LICENSE_UNKNOWN") {
+                continue;
             }
             *category_facets.entry(r.category.clone()).or_insert(0) += 1;
             *provider_facets.entry(r.source_provider.clone()).or_insert(0) += 1;
@@ -3110,4 +3122,206 @@ mod tests_mandato26_baker {
         let exp_bake = bake_vault_thumbnails(&expanded, &spec, None);
         assert_eq!(exp_bake.newly_baked, expanded.len());
     }
+
+    #[test]
+    fn user_local_inventory_registers_as_non_distributable_and_filters_cleanly() {
+        let mut idx = DragonVaultIndex::new();
+        let inv = crate::import_manager::AssetDirectoryInventory {
+            scanned_root: "local_test".to_string(),
+            total_files_found: 1,
+            valid_count: 1,
+            valid_with_warnings_count: 0,
+            incomplete_count: 0,
+            incompatible_count: 0,
+            damaged_count: 0,
+            exact_duplicate_count: 0,
+            total_size_bytes: 4096,
+            total_triangles: 12000,
+            total_vertices: 8000,
+            elapsed_ms: 1.0,
+            extension_summary: BTreeMap::new(),
+            assets: vec![crate::import_manager::ScannedAssetRecord {
+                file_name: "hero_mesh.glb".to_string(),
+                format: "GLB".to_string(),
+                source_path: "local_test/hero_mesh.glb".to_string(),
+                size_bytes: 4096,
+                blake3_hash: "abcdef0123456789abcdef0123456789".to_string(),
+                duplicate_of: None,
+                mesh_count: 1,
+                primitive_count: 1,
+                vertex_count: 8000,
+                triangle_count: 12000,
+                material_count: 1,
+                texture_count: 2,
+                texture_resolutions: vec!["2048x2048".to_string()],
+                skeleton_count: 1,
+                bone_count: 42,
+                animation_count: 1,
+                animation_names: vec!["Idle".to_string()],
+                morph_target_count: 0,
+                aabb_min: [0.0; 3],
+                aabb_max: [1.0, 1.8, 1.0],
+                physical_dimensions_m: [1.0, 1.8, 1.0],
+                hierarchy_node_count: 5,
+                hierarchy_max_depth: 3,
+                gltf_extensions: Vec::new(),
+                dependencies: Vec::new(),
+                copyright_metadata: None,
+                license_classification: crate::import_manager::AssetLicenseClassification::UserLocalLicenseUnknown,
+                distributable_in_public_packs: false,
+                issues: Vec::new(),
+                compatibility: crate::import_manager::AssetCompatibilityStatus::Valid,
+                scan_ms: 1.0,
+            }],
+        };
+        let added = register_user_local_inventory(&mut idx, &inv, None);
+        assert_eq!(added, 1);
+
+        let all = idx.search(&VaultQuery {
+            license_filter: Some("USER_LOCAL".to_string()),
+            ..Default::default()
+        });
+        assert_eq!(all.total_matches, 1);
+
+        let public_only = idx.search(&VaultQuery {
+            exclude_unknown_license: true,
+            ..Default::default()
+        });
+        assert_eq!(public_only.total_matches, 0);
+    }
+}
+
+/// Mandato 33 WS05: Registers scanned local user 3D assets into `DragonVaultIndex` under
+/// `USER_LOCAL / LICENSE_UNKNOWN` (strictly non-distributable in public packs) and binds
+/// real rendered 3D model thumbnails from `thumbnail_cache_dir` when present on disk.
+pub fn register_user_local_inventory(
+    index: &mut DragonVaultIndex,
+    inventory: &crate::import_manager::AssetDirectoryInventory,
+    thumbnail_cache_dir: Option<&Path>,
+) -> usize {
+    let mut added = 0usize;
+    for asset in &inventory.assets {
+        if matches!(
+            asset.compatibility,
+            crate::import_manager::AssetCompatibilityStatus::Damaged
+                | crate::import_manager::AssetCompatibilityStatus::Incompatible
+        ) {
+            continue;
+        }
+        let stem = Path::new(&asset.file_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("asset");
+        let slug: String = stem
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let slug = slug.trim_matches('_').to_string();
+        let slug = if slug.is_empty() { "model".to_string() } else { slug };
+        let short_hash: String = asset.blake3_hash.chars().take(12).collect();
+        let id = format!("user.local.model3d.{}_{}", slug, short_hash);
+
+        let category = if asset.skeleton_count > 0 || slug.contains("character") || slug.contains("man") || slug.contains("cyborg") || slug.contains("male") {
+            "Characters"
+        } else if slug.contains("tree") || slug.contains("vegetation") || slug.contains("plant") {
+            "Vegetation"
+        } else if slug.contains("cottage") || slug.contains("house") || slug.contains("building") {
+            "Buildings"
+        } else if slug.contains("ak47") || slug.contains("weapon") || slug.contains("katana") || slug.contains("turret") {
+            "Weapons"
+        } else {
+            "3D Models"
+        };
+
+        let complexity_tag = if asset.triangle_count >= 100_000 {
+            "complexity:high"
+        } else if asset.triangle_count >= 25_000 {
+            "complexity:medium"
+        } else {
+            "complexity:low"
+        };
+
+        let mut tags = vec![
+            "user_local".to_string(),
+            "license_unknown".to_string(),
+            "non_distributable".to_string(),
+            "real_3d_asset".to_string(),
+            complexity_tag.to_string(),
+            asset.format.to_lowercase(),
+        ];
+        if asset.skeleton_count > 0 {
+            tags.push("rigged".to_string());
+        }
+        if asset.animation_count > 0 {
+            tags.push("animated".to_string());
+        }
+
+        let thumb_name = format!("{}_{}.png", slug, short_hash);
+        let (install_loc, thumb_file) = match thumbnail_cache_dir {
+            Some(dir) if dir.join(&thumb_name).is_file() => {
+                (Some(dir.to_path_buf()), Some(thumb_name))
+            }
+            _ => (None, None),
+        };
+
+        let est_vram_mb = (asset.texture_count as f32 * 16.0)
+            + (asset.vertex_count as f32 * 48.0 / (1024.0 * 1024.0));
+        let meta = ContentMetadata {
+            id,
+            content_type: "model3d".to_string(),
+            schema_version: 2,
+            version: SemVer::new(1, 0, 0),
+            revision: 1,
+            cooked_format_version: 2,
+            title: stem.replace('_', " "),
+            short_description: format!(
+                "{} · {} tris · {} mats · {} tex (~{:.1} MB VRAM)",
+                asset.format, asset.triangle_count, asset.material_count, asset.texture_count, est_vram_mb
+            ),
+            description: format!(
+                "User-local 3D asset ({}) — {} meshes, {} verts, {} tris, {} materials, {} textures, {} bones, {} animations. Dimensions: {:.2}x{:.2}x{:.2} m. Excluded from public distributable packs.",
+                asset.file_name,
+                asset.mesh_count,
+                asset.vertex_count,
+                asset.triangle_count,
+                asset.material_count,
+                asset.texture_count,
+                asset.bone_count,
+                asset.animation_count,
+                asset.physical_dimensions_m[0],
+                asset.physical_dimensions_m[1],
+                asset.physical_dimensions_m[2],
+            ),
+            category: category.to_string(),
+            subcategory: "User Local 3D".to_string(),
+            tags,
+            author: "User Local Library".to_string(),
+            publisher: "Local Filesystem (Non-Distributable)".to_string(),
+            license: "USER_LOCAL / LICENSE_UNKNOWN".to_string(),
+            attributions: asset.copyright_metadata.clone().into_iter().collect(),
+            provenance: "user_local_filesystem".to_string(),
+            created_at: "2026-12-10".to_string(),
+            updated_at: "2026-12-10".to_string(),
+            min_engine_version: SemVer::new(0, 2, 0),
+            max_engine_version: None,
+            required_capabilities: vec!["render.vulkan".to_string(), "render.mesh".to_string()],
+            dependencies: Vec::new(),
+            content_hash: asset.blake3_hash.clone(),
+            size_bytes: asset.size_bytes,
+            thumbnail: thumb_file,
+            preview: None,
+            documentation: Some(format!("Source: {}", asset.source_path)),
+            changelog: None,
+            external_refs: asset.dependencies.clone(),
+            install_location: install_loc,
+            source_provider: "user_local".to_string(),
+            payload_path: Some(PathBuf::from(&asset.source_path)),
+            base_asset_id: None,
+        };
+        if index.upsert(meta).is_ok() {
+            added += 1;
+        }
+    }
+    added
 }

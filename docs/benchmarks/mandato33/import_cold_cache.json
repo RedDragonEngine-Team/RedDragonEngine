@@ -1,0 +1,21 @@
+{
+  "total_jobs": 11,
+  "completed_jobs": 11,
+  "skipped_unchanged": 0,
+  "failed_jobs": 0,
+  "cancelled": false,
+  "elapsed_ms": 368.3837,
+  "logs": [
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\Realistic Beech Tree 3D Vegetation.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\ak47fbx.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\hospital_waiting_bench_glb.zip",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\free_male_body_low_poly_fre.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\realistic_man_base_mesh_rigged_and_ready_free.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\sci_fi_turret.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\sm_custom_sneakers_lod0.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\source.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\cyborg_with_thermal_katana.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\free_game_character_ancient.glb",
+    "[OK imported] C:\\Users\\Michele\\Desktop\\Asset 3D\\realistic_wooden_cottage_garden_house_3d_model.glb"
+  ]
+}
