@@ -1,0 +1,346 @@
+use super::{
+    build_environment, capture_raster_png, generate_and_register_official_20_pbr_materials, json,
+    material_pbr_batch, Camera, EngineContext, Entity, PathBuf, ShowcaseApp, Vec3, VulkanRenderer,
+};
+use anyhow::{ensure, Context, Result};
+use engine_render::lighting_library::LightingEnvironmentPreset;
+use engine_render::niagara::VfxController;
+use std::path::Path;
+use winit::dpi::PhysicalSize;
+
+const WARMUP: usize = 180;
+const DT: f32 = 1.0 / 60.0;
+
+pub(super) struct Run {
+    output: PathBuf,
+    pub(super) size: PhysicalSize<u32>,
+    measured_frames: usize,
+    motion: bool,
+}
+
+impl Run {
+    pub(super) fn parse(args: &[String]) -> Result<Self> {
+        let [output, width, height, frames, options @ ..] = args else {
+            anyhow::bail!("Usage: --mandato23 OUTPUT WIDTH HEIGHT MEASURED_FRAMES [motion]");
+        };
+        let motion = match options {
+            [] => false,
+            [flag] if flag == "motion" => true,
+            _ => anyhow::bail!("Expected at most one optional argument: motion"),
+        };
+        let size = PhysicalSize::new(width.parse()?, height.parse()?);
+        ensure!(size.width > 0 && size.height > 0, "Invalid render extent");
+        Ok(Self {
+            output: output.into(),
+            size,
+            measured_frames: frames.parse()?,
+            motion,
+        })
+    }
+
+    pub(super) fn execute(self, app: &mut ShowcaseApp) -> Result<()> {
+        let renderer = app
+            .renderer
+            .as_mut()
+            .context("Vulkan renderer unavailable")?;
+        ensure!(
+            renderer.extent.width == self.size.width && renderer.extent.height == self.size.height,
+            "Vulkan returned {}x{} for a {}x{} capture",
+            renderer.extent.width,
+            renderer.extent.height,
+            self.size.width,
+            self.size.height
+        );
+        std::fs::create_dir_all(&self.output)?;
+        let base_settings = renderer.settings.clone();
+        let mut scenes = Vec::new();
+        let mut textured_materials = None;
+        for (index, name) in [
+            (0, "survival_horror_corridor"),
+            (10, "pbr_material_studio"),
+            (13, "cornell_box"),
+            (3, "palermo_showcase_street"),
+        ] {
+            if index == 10 {
+                let catalog = generate_and_register_official_20_pbr_materials(
+                    &app.ctx,
+                    &PathBuf::from("target/mandato23/reference_materials"),
+                    256,
+                )?;
+                let batch = {
+                    let materials = app.ctx.materials.read();
+                    material_pbr_batch(
+                        catalog
+                            .iter()
+                            .filter_map(|record| materials.get(&record.id)),
+                    )
+                };
+                let upload = renderer
+                    .load_material_pbr_maps_batch_detailed_with_project_root(&batch, None)?;
+                textured_materials = Some(json!({
+                    "requested_materials": batch.len(),
+                    "uploaded_materials": upload.uploaded_materials,
+                    "unresolved_texture_paths": upload.fallback_maps.len()
+                }));
+            }
+            build_environment(&app.ctx, index, &mut app.camera);
+            renderer.settings = base_settings.clone();
+            LightingEnvironmentPreset::NeutralPbrStudio.apply_to(&mut renderer.settings);
+            renderer.settings.auto_exposure = false;
+            renderer.settings.use_physical_camera = false;
+            renderer.settings.exposure = 1.0;
+            renderer.settings.bloom_intensity = 0.0;
+            renderer.settings.render_scale = 1.0;
+            if let Some(light) = app
+                .ctx
+                .world
+                .write()
+                .entities
+                .values_mut()
+                .find(|entity| entity.name == "SkyFill")
+                .and_then(|entity| entity.light.as_mut())
+            {
+                light.cast_shadows = false;
+            }
+            for _ in 0..32 {
+                renderer.render_frame(&app.ctx, &app.camera, None, None, &[], 1.0, DT)?;
+            }
+            let file = format!("{name}.png");
+            capture_raster_png(renderer, &app.ctx, &app.camera, &self.output.join(&file))?;
+            scenes.push(json!({
+                "file": file,
+                "world": app.ctx.world.read().level_name,
+                "position": app.camera.position.to_array(),
+                "target": app.camera.target.to_array(),
+                "exposure": renderer.settings.effective_exposure()
+            }));
+        }
+
+        let mut frames = Vec::with_capacity(self.measured_frames);
+        let mut cpu_ms = Vec::with_capacity(self.measured_frames);
+        let mut gpu_ms = Vec::with_capacity(self.measured_frames);
+        let mut max_device_local = 0;
+        if self.measured_frames > 0 {
+            let position = app.camera.position;
+            let target = app.camera.target;
+            for frame in 0..WARMUP + self.measured_frames {
+                let phase = frame as f32 * DT;
+                let track = Vec3::new(1.2 * phase.sin(), 0.0, -1.0 + phase.cos());
+                app.ctx.profiler.begin_frame();
+                app.camera.position = position + track;
+                app.camera.target = target + track * 0.4;
+                renderer.render_frame(&app.ctx, &app.camera, None, None, &[], 1.0, DT)?;
+                let sample = app.ctx.profiler.end_frame();
+                if frame >= WARMUP {
+                    frames.push(sample.total_frame_ms);
+                    cpu_ms.push(sample.cpu_active_ms);
+                    gpu_ms.push(sample.gpu_frame_ms);
+                    max_device_local =
+                        max_device_local.max(renderer.vram_stats().device_local_bytes);
+                }
+            }
+        }
+        let benchmark = if frames.is_empty() {
+            None
+        } else {
+            frames.sort_by(f64::total_cmp);
+            let average = |samples: &[f64]| samples.iter().sum::<f64>() / samples.len() as f64;
+            let percentile =
+                |fraction: f64| frames[(frames.len() as f64 * fraction).ceil() as usize - 1];
+            let slowest = frames.len().div_ceil(100);
+            Some(json!({
+                "scene": "palermo_showcase_street",
+                "camera_motion": true,
+                "warmup_frames": WARMUP,
+                "measured_frames": frames.len(),
+                "avg_fps": 1000.0 / average(&frames),
+                "frame_avg_ms": average(&frames),
+                "frame_p95_ms": percentile(0.95),
+                "frame_p99_ms": percentile(0.99),
+                "one_percent_low_fps": 1000.0 / average(&frames[frames.len() - slowest..]),
+                "cpu_active_avg_ms": average(&cpu_ms),
+                "gpu_timestamp_avg_ms": average(&gpu_ms),
+                "tracked_device_local_bytes_peak": max_device_local
+            }))
+        };
+        if self.motion {
+            Self::capture_motion(&self.output, renderer, &app.ctx, &mut app.camera)?;
+        }
+        let project_capture = std::env::var_os("RDE_MANDATO23_PALERMO_PROJECT")
+            .map(PathBuf::from)
+            .map(|project| {
+                Self::capture_palermo_project(&self.output, &project, renderer, &app.ctx)
+            })
+            .transpose()?;
+        let output = json!({
+            "gpu": app.gpu_caps,
+            "renderer_gpu": renderer.gpu_name,
+            "hardware_rt_enabled": renderer.rt_hw_enabled,
+            "render_path": "Raster",
+            "lighting_profile": "NeutralPbrStudio",
+            "present_mode": format!("{:?}", renderer.active_present_mode),
+            "internal_resolution": [self.size.width, self.size.height],
+            "output_resolution": [self.size.width, self.size.height],
+            "scenes": scenes,
+            "textured_materials": textured_materials,
+            "palermo_project": project_capture,
+            "benchmark": benchmark
+        });
+        std::fs::write(
+            self.output.join("render.json"),
+            serde_json::to_string_pretty(&output)?,
+        )?;
+        Ok(())
+    }
+
+    fn capture_palermo_project(
+        output: &Path,
+        project: &Path,
+        renderer: &mut VulkanRenderer,
+        ctx: &EngineContext,
+    ) -> Result<serde_json::Value> {
+        let (entities, player) = ShowcaseApp::hydrate_full_metallari_vs_truzzi_world(ctx, project)?;
+        let batch = {
+            let world = ctx.world.read();
+            let materials = ctx.materials.read();
+            let names: std::collections::BTreeSet<_> = world
+                .entities
+                .values()
+                .filter(|entity| entity.active && entity.mesh.is_some())
+                .filter_map(|entity| entity.material.as_deref())
+                .collect();
+            material_pbr_batch(names.into_iter().filter_map(|name| materials.get(name)))
+        };
+        let maps = renderer
+            .load_material_pbr_maps_batch_detailed_with_project_root(&batch, Some(project))?;
+        let camera = Camera {
+            position: player + Vec3::new(0.0, 4.2, 11.5),
+            target: player + Vec3::new(0.0, 2.2, -12.0),
+            ..Default::default()
+        };
+        for _ in 0..32 {
+            renderer.render_frame(ctx, &camera, None, None, &[], 1.0, DT)?;
+        }
+        let file = "metallari_vs_truzzi.png";
+        capture_raster_png(renderer, ctx, &camera, &output.join(file))?;
+        Ok(json!({
+            "file": file,
+            "position": camera.position.to_array(),
+            "target": camera.target.to_array(),
+            "exposure": renderer.settings.effective_exposure(),
+            "entities": entities,
+            "uploaded_materials": maps.uploaded_materials,
+            "unresolved_texture_paths": maps.fallback_maps.len()
+        }))
+    }
+
+    fn capture_motion(
+        output: &Path,
+        renderer: &mut VulkanRenderer,
+        ctx: &EngineContext,
+        camera: &mut Camera,
+    ) -> Result<()> {
+        let output = output.join("motion");
+        std::fs::create_dir_all(&output)?;
+        build_environment(ctx, 0, camera);
+        let assets = Path::new("assets/characters/zombie");
+        let zombie = engine_assets::import_gltf(&assets.join("Zombie.glb"))?;
+        let skeleton = zombie.skeletons.first().context("Zombie skeleton")?;
+        let clips = engine_assets::import_gltf_animations_for_skeleton(
+            &assets.join("ZombieWalk.glb"),
+            skeleton,
+        )?;
+        let walk = clips.first().context("Zombie walk animation")?;
+        ensure!(walk.duration > 0.0, "Empty walk animation");
+        let mut parts = Vec::new();
+        for mesh in zombie
+            .meshes
+            .into_iter()
+            .filter(|mesh| !mesh.skin_weights.is_empty())
+        {
+            let key = format!("mandato23_zombie_{}", parts.len());
+            ctx.asset_registry.write().register_mesh(&key, mesh.clone(), true);
+            let mut actor = Entity::new(&key).with_mesh(&key, "pbr_pelle");
+            actor.transform.position = Vec3::new(0.0, 0.0, 3.5);
+            ctx.world.write().spawn(actor);
+            parts.push((key, mesh));
+        }
+        ensure!(!parts.is_empty(), "No skinned zombie meshes");
+
+        let mut vfx = VfxController::default();
+        let ui = egui::Context::default();
+        let viewport = egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(renderer.extent.width as f32, renderer.extent.height as f32),
+        );
+        let mut pose = Vec::new();
+        let mut captures = Vec::new();
+        let mut particle_peak = 0;
+        for frame in 0..96 {
+            let phase = frame as f32 * DT;
+            camera.position = Vec3::new(0.44 * (phase * 2.8).sin(), 1.58, 8.2 - phase * 0.5);
+            camera.target = Vec3::new(0.0, 1.15, 2.5);
+            walk.sample_pose_into(phase % walk.duration, skeleton, &mut pose);
+            let matrices = skeleton.compute_skin_matrices(&pose);
+            for (key, mesh) in &parts {
+                let vertices = engine_animation::apply_cpu_skinning_vertices(mesh, &matrices);
+                renderer.update_mesh_vertices_in_place(key, &vertices);
+            }
+            if frame % 24 == 0 {
+                vfx.spawn_system_at_location(
+                    "NS_Impact_MetalSparks",
+                    Vec3::new(0.65, 1.15, 3.4),
+                    1.0,
+                    "motion",
+                    None,
+                )
+                .context("Metal sparks emitter")?;
+            }
+            vfx.update(DT, camera.position);
+            particle_peak = particle_peak.max(vfx.total_particles());
+            let forward = (camera.target - camera.position).normalize();
+            let right = forward.cross(Vec3::Y).normalize();
+            let particles = vfx.build_billboard_mesh(right, right.cross(forward));
+            let paint = ui.run(
+                egui::RawInput {
+                    screen_rect: Some(viewport),
+                    time: Some(f64::from(phase)),
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::TopBottomPanel::top("motion_hud").show(ui, |ui| {
+                        ui.label(format!("Survival Horror  ·  {phase:.2} s"));
+                    });
+                },
+            );
+            renderer.update_egui_textures(&paint.textures_delta)?;
+            let primitives = ui.tessellate(paint.shapes, 1.0);
+            if frame > 0 && frame <= 72 && frame % 6 == 0 {
+                let path = output.join(format!("frame-{frame:03}.png"));
+                renderer.request_screenshot_png(ctx, &path)?;
+                captures.push(path);
+            }
+            renderer.render_frame(ctx, camera, None, Some(&particles), &primitives, 1.0, DT)?;
+        }
+        ensure!(particle_peak > 0, "VFX did not emit particles");
+        ensure!(
+            captures.iter().all(|path| path.is_file()),
+            "Missing motion capture"
+        );
+        std::fs::write(
+            output.join("motion.json"),
+            serde_json::to_string_pretty(&json!({
+                "scene": "survival_horror_corridor",
+                "sample_rate_hz": 60,
+                "capture_stride": 6,
+                "frames": captures.len(),
+                "animated_meshes": parts.len(),
+                "animation": "ZombieWalk.glb",
+                "particle_system": "NS_Impact_MetalSparks",
+                "peak_particles": particle_peak,
+                "ui": "egui HUD"
+            }))?,
+        )?;
+        Ok(())
+    }
+}
