@@ -33,6 +33,7 @@ mod texture_coverage;
 pub use engine_assets::texture_path;
 pub mod view_mode;
 pub mod virtual_texture;
+pub mod visual_regression;
 pub mod volumetric;
 pub mod vulkan_helpers;
 pub mod vulkan_renderer;

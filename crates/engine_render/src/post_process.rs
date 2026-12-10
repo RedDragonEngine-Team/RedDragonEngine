@@ -191,11 +191,20 @@ pub struct PostProcessOverrides {
     pub contrast: Option<f32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum PostProcessVolumeShape {
+    #[default]
+    Box,
+    Sphere,
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PostProcessVolume {
     pub name: String,
     pub enabled: bool,
     pub is_unbound_global: bool,
+    #[serde(default)]
+    pub shape: PostProcessVolumeShape,
     pub center: glam::Vec3,
     pub half_extents: glam::Vec3,
     pub blend_distance: f32,
@@ -210,6 +219,7 @@ impl PostProcessVolume {
             name: name.into(),
             enabled: true,
             is_unbound_global: true,
+            shape: PostProcessVolumeShape::Box,
             center: glam::Vec3::ZERO,
             half_extents: glam::Vec3::splat(1.0),
             blend_distance: 2.0,
@@ -231,6 +241,7 @@ impl PostProcessVolume {
             name: name.into(),
             enabled: true,
             is_unbound_global: false,
+            shape: PostProcessVolumeShape::Box,
             center,
             half_extents: half_extents.max(glam::Vec3::splat(0.25)),
             blend_distance: blend_distance.max(0.01),
@@ -248,7 +259,15 @@ impl PostProcessVolume {
         if self.is_unbound_global {
             return self.blend_weight.clamp(0.0, 1.0);
         }
-        let d_out = ((camera_pos - self.center).abs() - self.half_extents).max(glam::Vec3::ZERO).length();
+        let d_out = match self.shape {
+            PostProcessVolumeShape::Box => ((camera_pos - self.center).abs() - self.half_extents)
+                .max(glam::Vec3::ZERO)
+                .length(),
+            PostProcessVolumeShape::Sphere => {
+                let radius = self.half_extents.max_element();
+                ((camera_pos - self.center).length() - radius).max(0.0)
+            }
+        };
         if d_out <= 0.0 {
             return self.blend_weight.clamp(0.0, 1.0);
         }
