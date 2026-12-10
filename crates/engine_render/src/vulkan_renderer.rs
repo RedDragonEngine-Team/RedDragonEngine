@@ -25,6 +25,8 @@ pub mod dragon_fluid_pass;
 pub mod gpu_driven_pass;
 #[path = "vulkan/gpu_vfx_pass.rs"]
 pub mod gpu_vfx_pass;
+#[path = "vulkan/hiz_pass.rs"]
+pub mod hiz_pass;
 #[path = "vulkan/growable_buffer.rs"]
 mod growable_buffer;
 #[path = "vulkan/resource_manager.rs"]
