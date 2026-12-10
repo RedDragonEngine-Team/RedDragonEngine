@@ -1,0 +1,191 @@
+{
+  "gpu": "Intel Iris Xe",
+  "game_before": "6a73aec",
+  "game_after": "4da0272",
+  "integrated_project_settings": {
+    "raster_quality_tier": "IntegratedGpu",
+    "gi_quality": "Low",
+    "gi_ao_strength": 0.35,
+    "bloom_intensity": 0.05,
+    "fog_density": 0.002,
+    "raster_render_scale": 0.85,
+    "raster_target_fps": 30,
+    "raster_detail": {
+      "shadow_quality": "Low",
+      "draw_distance": 0.0,
+      "lod_bias": 0.5,
+      "texture_mip_bias": 0.5,
+      "particles": true,
+      "reflections": false
+    },
+    "raster_aa": "Native"
+  },
+  "captures": {
+    "before": {
+      "window": {
+        "minimized": false,
+        "monitor": "\\\\.\\DISPLAY2",
+        "placement": {
+          "requested": "\\\\.\\DISPLAY2",
+          "actual": "\\\\.\\DISPLAY2",
+          "vscode_found": true
+        },
+        "executable_sha256": "1B52B629551E78347BAD806E0CE26E17E016FB454DD8F328174184BB2437DDB1",
+        "different_images": 4
+      },
+      "view_sha256": {
+        "noce-attraversamento.png": "b1ef541b71d121186c2cc261bf67a062185649c5a8d05a7a51ca298915b54954",
+        "noce-colonna.png": "d07f73b4785c8d737a2c7df94e6c6592dbd8c9ab1bf8f0ca14e8c6c1a92877ec",
+        "noce-fronte-nord.png": "2dc612ff8de5d8f0b507c1693aab4e8f9e86d187cc08b8865c452044c5facbf9",
+        "noce-contesto.png": "a7c2b8bc7541c2d4af3e5ad05e4a62222a4eb5794a49e8d4a63c4ce9030b5389"
+      }
+    },
+    "native": {
+      "window": {
+        "minimized": false,
+        "monitor": "\\\\.\\DISPLAY2",
+        "placement": {
+          "requested": "\\\\.\\DISPLAY2",
+          "actual": "\\\\.\\DISPLAY2",
+          "vscode_found": true
+        },
+        "executable_sha256": "1B52B629551E78347BAD806E0CE26E17E016FB454DD8F328174184BB2437DDB1",
+        "different_images": 4
+      },
+      "view_sha256": {
+        "noce-attraversamento.png": "666230bcc1bbf699ba5452e549181c44248e7c5c756a47017d591dae6da06cb2",
+        "noce-colonna.png": "5dd3b1643c669178b9fba7a96bbd9d7be776b7b5493912432b11ab040f82bda4",
+        "noce-fronte-nord.png": "8e27bbfe20ef484878a5e43905a3a49808212fe7410d1ec65c233a0d11c803db",
+        "noce-contesto.png": "36b27818425443cff0843a52b7fe8f1b2f96663e4932c069d7e0175e43749cae"
+      },
+      "profile": {
+        "idle": {
+          "sample_count": 110,
+          "mean_frame_ms": 44.51490272727273,
+          "p99_ms": 107.9083,
+          "mean_gpu_ms": 42.178912795998926,
+          "mean_draw_calls": 88,
+          "mean_triangles": 3053950.109090909,
+          "peak_process_working_set_bytes": 1644363776,
+          "equivalent_fps": 22.464386952087732
+        },
+        "camera": {
+          "sample_count": 117,
+          "mean_frame_ms": 44.43937777777777,
+          "p99_ms": 91.28500000000001,
+          "mean_gpu_ms": 42.67556074586546,
+          "mean_draw_calls": 88,
+          "mean_triangles": 2851313.0854700855,
+          "peak_process_working_set_bytes": 1644363776,
+          "equivalent_fps": 22.502565292443343
+        },
+        "pie": {
+          "sample_count": 110,
+          "mean_frame_ms": 43.39255090909088,
+          "p99_ms": 48.7945,
+          "mean_gpu_ms": 43.221205857673546,
+          "mean_draw_calls": 89.01818181818182,
+          "mean_triangles": 2828003.290909091,
+          "peak_process_working_set_bytes": 1644363776,
+          "equivalent_fps": 23.045430126821532
+        }
+      },
+      "player_motion": {
+        "actor": "Remy_Player",
+        "before": [
+          -3.5,
+          0.01500248908996582,
+          2.0
+        ],
+        "after": [
+          -3.500014305114746,
+          0.20498204231262207,
+          -1.4421963691711426
+        ],
+        "input": "KeyW",
+        "horizontal_distance_m": 3.4421963692008672
+      }
+    },
+    "integrated": {
+      "window": {
+        "minimized": false,
+        "monitor": "\\\\.\\DISPLAY2",
+        "placement": {
+          "requested": "\\\\.\\DISPLAY2",
+          "actual": "\\\\.\\DISPLAY2",
+          "vscode_found": true
+        },
+        "executable_sha256": "1B52B629551E78347BAD806E0CE26E17E016FB454DD8F328174184BB2437DDB1",
+        "different_images": 4
+      },
+      "view_sha256": {
+        "noce-attraversamento.png": "a12636eca31fce9cc7ebacc818f92679a434e19aeccb5b7b114a6762d3a845db",
+        "noce-colonna.png": "3d1017baedd62d31f478b1062b349d3540654be5e5fab44ac082bb81e876f69a",
+        "noce-fronte-nord.png": "c131d189869804195cee9e3c1afdebfb6fd3a893e67a817d6367f011bbbe74b1",
+        "noce-contesto.png": "99e935b08366e3c56d467353aed0adec9a46d6a813d3d7f4f14c967c67668394"
+      },
+      "profile": {
+        "idle": {
+          "sample_count": 127,
+          "mean_frame_ms": 37.19894251968504,
+          "p99_ms": 124.0126,
+          "mean_gpu_ms": 30.342806837948963,
+          "mean_draw_calls": 88,
+          "mean_triangles": 3053597.6062992127,
+          "peak_process_working_set_bytes": 1699639296,
+          "equivalent_fps": 26.88248461554565
+        },
+        "camera": {
+          "sample_count": 142,
+          "mean_frame_ms": 36.59259014084505,
+          "p99_ms": 171.0852,
+          "mean_gpu_ms": 30.639458979079002,
+          "mean_draw_calls": 88,
+          "mean_triangles": 2851983.4929577466,
+          "peak_process_working_set_bytes": 1699639296,
+          "equivalent_fps": 27.32793705367659
+        },
+        "pie": {
+          "sample_count": 126,
+          "mean_frame_ms": 37.993261904761916,
+          "p99_ms": 134.75,
+          "mean_gpu_ms": 30.002483973205297,
+          "mean_draw_calls": 88.6984126984127,
+          "mean_triangles": 2881333.761904762,
+          "peak_process_working_set_bytes": 1699639296,
+          "equivalent_fps": 26.320456572186664
+        }
+      },
+      "player_motion": {
+        "actor": "Remy_Player",
+        "before": [
+          -3.49996018409729,
+          0.023503899574279785,
+          2.000009059906006
+        ],
+        "after": [
+          -3.49996018409729,
+          0.035405874252319336,
+          2.000009059906006
+        ],
+        "input": "KeyW",
+        "horizontal_distance_m": 0.0
+      },
+      "player_motion_retest": {
+        "actor": "Remy_Player",
+        "before": [
+          -3.5182151794433594,
+          0.024003982543945312,
+          1.6539127826690674
+        ],
+        "after": [
+          -3.912334442138672,
+          0.20508289337158203,
+          1.1149380207061768
+        ],
+        "input": "KeyW",
+        "horizontal_distance_m": 0.667700372368064
+      }
+    }
+  }
+}

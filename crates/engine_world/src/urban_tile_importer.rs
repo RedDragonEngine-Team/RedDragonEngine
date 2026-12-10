@@ -678,10 +678,12 @@ fn build_urban_district(
     props_mesh.material_name = "mat_urban_city_vertex".into();
     if let Some(square) = commercial.as_mut().filter(|_| surface_materials.is_some_and(|m| m.finishes.contains_key("piazza_island"))) {
         if viewer_local_xz[0].hypot(viewer_local_xz[1]) <= radius_m + 35.0 {
+            let mut ground=crate::noce_square::SquareGround::new(&terrain_mesh,&roads_mesh);
             for tile in parsed_tiles {
-                crate::noce_square::survey(&tile["streets"],center_xz,square,&mut props_mesh);
+                crate::noce_square::survey(&tile["streets"],center_xz,square,&mut props_mesh,&ground);
             }
-            crate::noce_square::landmarks(square,&mut props_mesh);
+            ground.register_surfaces(square);
+            crate::noce_square::landmarks(square,&mut props_mesh,&ground);
             props_mesh.recalculate_bounds();
         }
     }

@@ -1,0 +1,596 @@
+{
+  "game_revision": "4da0272",
+  "active_materials": 87,
+  "verified_texture_maps": 261,
+  "coverage_center_xz": [
+    0,
+    0
+  ],
+  "bindings": {
+    "asphalt": [
+      {
+        "actor": "Palermo_Noce_Strade_Asfalto"
+      },
+      {
+        "mesh": "urban_finish_piazza_road",
+        "triangles": 102
+      }
+    ],
+    "awning_noce_stripe": [
+      {
+        "mesh": "urban_finish_piazza_awning",
+        "triangles": 144
+      }
+    ],
+    "balcony": [
+      {
+        "mesh": "urban_balcony_railings",
+        "triangles": 1058976
+      }
+    ],
+    "bench_wood": [
+      {
+        "actor": "Panchina_PiazzaNoce_1"
+      },
+      {
+        "actor": "Panchina_PiazzaNoce_2"
+      }
+    ],
+    "ceramic_maiolica": [
+      {
+        "mesh": "urban_finish_threshold_ceramic",
+        "triangles": 2016
+      }
+    ],
+    "clay_coppi": [
+      {
+        "mesh": "urban_finish_roof_clay",
+        "triangles": 4948
+      }
+    ],
+    "door_apartment": [
+      {
+        "atlas": "entrance_atlas",
+        "cell": 3,
+        "quads": 79
+      }
+    ],
+    "door_glass": [
+      {
+        "atlas": "entrance_atlas",
+        "cell": 2,
+        "quads": 79
+      }
+    ],
+    "door_green": [
+      {
+        "atlas": "entrance_atlas",
+        "cell": 1,
+        "quads": 89
+      }
+    ],
+    "door_walnut": [
+      {
+        "atlas": "entrance_atlas",
+        "cell": 0,
+        "quads": 60
+      }
+    ],
+    "entrance_atlas": [
+      {
+        "mesh": "urban_entrances",
+        "triangles": 978
+      }
+    ],
+    "eroe_capelli": [
+      {
+        "actor": "Remy_Part_4"
+      }
+    ],
+    "eroe_ciglia": [
+      {
+        "actor": "Remy_Part_2"
+      }
+    ],
+    "eroe_iridi": [
+      {
+        "actor": "Remy_Part_3"
+      }
+    ],
+    "eroe_maglia": [
+      {
+        "actor": "Remy_Part_6"
+      }
+    ],
+    "eroe_pantaloni": [
+      {
+        "actor": "Remy_Part_1"
+      }
+    ],
+    "eroe_pelle": [
+      {
+        "actor": "Remy_Part_0"
+      }
+    ],
+    "eroe_scarpe": [
+      {
+        "actor": "Remy_Part_5"
+      }
+    ],
+    "facade_brick": [
+      {
+        "mesh": "urban_facade_5",
+        "triangles": 10104
+      }
+    ],
+    "facade_concrete": [
+      {
+        "mesh": "urban_facade_7",
+        "triangles": 9006
+      }
+    ],
+    "facade_cream": [
+      {
+        "mesh": "urban_facade_0",
+        "triangles": 16598
+      }
+    ],
+    "facade_limestone": [
+      {
+        "mesh": "urban_facade_4",
+        "triangles": 6918
+      }
+    ],
+    "facade_noce_olive": [
+      {
+        "mesh": "urban_finish_piazza_olive_facade",
+        "triangles": 32
+      }
+    ],
+    "facade_ochre": [
+      {
+        "mesh": "urban_facade_3",
+        "triangles": 10066
+      }
+    ],
+    "facade_rose": [
+      {
+        "mesh": "urban_facade_1",
+        "triangles": 7526
+      }
+    ],
+    "facade_sage": [
+      {
+        "mesh": "urban_facade_2",
+        "triangles": 13114
+      }
+    ],
+    "facade_travertine": [
+      {
+        "mesh": "urban_facade_6",
+        "triangles": 7216
+      }
+    ],
+    "gate_garage": [
+      {
+        "atlas": "entrance_atlas",
+        "cell": 7,
+        "quads": 14
+      }
+    ],
+    "gate_iron": [
+      {
+        "atlas": "entrance_atlas",
+        "cell": 6,
+        "quads": 43
+      }
+    ],
+    "limestone": [
+      {
+        "actor": "Edifici_Noce_Crema"
+      },
+      {
+        "mesh": "urban_finish_piazza_monument",
+        "triangles": 1500
+      },
+      {
+        "mesh": "urban_finish_threshold_limestone",
+        "triangles": 1500
+      }
+    ],
+    "metal_iron": [
+      {
+        "actor": "Lampione_PiazzaNoce_2"
+      },
+      {
+        "actor": "Lampione_PiazzaNoce_1"
+      },
+      {
+        "actor": "Lampione_PiazzaNoce_6"
+      },
+      {
+        "actor": "Lampione_PiazzaNoce_5"
+      },
+      {
+        "actor": "Lampione_PiazzaNoce_3"
+      },
+      {
+        "actor": "Lampione_PiazzaNoce_4"
+      }
+    ],
+    "metal_zinc": [
+      {
+        "mesh": "urban_finish_roof_zinc",
+        "triangles": 447
+      }
+    ],
+    "paving": [
+      {
+        "actor": "Piazza_Noce_Terreno_LiDAR"
+      }
+    ],
+    "piazza_square": [
+      {
+        "mesh": "urban_finish_piazza_island",
+        "triangles": 20
+      }
+    ],
+    "plaster": [
+      {
+        "actor": "Edifici_Noce_Ocra"
+      },
+      {
+        "actor": "Edifici_Noce_Terracotta"
+      },
+      {
+        "mesh": "urban_finish_rendered_pilaster",
+        "triangles": 10764
+      }
+    ],
+    "portal_carriage": [
+      {
+        "atlas": "entrance_atlas",
+        "cell": 5,
+        "quads": 49
+      }
+    ],
+    "portal_palazzo": [
+      {
+        "atlas": "entrance_atlas",
+        "cell": 4,
+        "quads": 76
+      }
+    ],
+    "road_basalt": [
+      {
+        "mesh": "urban_finish_piazza_setts",
+        "triangles": 112
+      },
+      {
+        "mesh": "urban_finish_road_setts",
+        "triangles": 20
+      }
+    ],
+    "road_crossing": [
+      {
+        "mesh": "urban_finish_crossing_paint",
+        "triangles": 276
+      }
+    ],
+    "road_lane": [
+      {
+        "mesh": "urban_finish_road_edge_lines",
+        "triangles": 62
+      }
+    ],
+    "road_patched": [
+      {
+        "mesh": "urban_finish_road_repair",
+        "triangles": 258
+      }
+    ],
+    "shop_sign": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 15,
+        "quads": 1
+      }
+    ],
+    "shutter_atlas": [
+      {
+        "mesh": "urban_shop_shutters",
+        "triangles": 86
+      }
+    ],
+    "shutter_graffiti": [
+      {
+        "atlas": "shutter_atlas",
+        "cell": 3,
+        "quads": 10
+      }
+    ],
+    "shutter_noce_brown": [
+      {
+        "mesh": "urban_finish_piazza_roller",
+        "triangles": 432
+      }
+    ],
+    "shutter_ochre": [
+      {
+        "atlas": "shutter_atlas",
+        "cell": 2,
+        "quads": 11
+      }
+    ],
+    "shutter_sage": [
+      {
+        "atlas": "shutter_atlas",
+        "cell": 0,
+        "quads": 16
+      }
+    ],
+    "shutter_steel": [
+      {
+        "atlas": "shutter_atlas",
+        "cell": 1,
+        "quads": 6
+      }
+    ],
+    "sidewalk_concrete": [
+      {
+        "mesh": "urban_raised_sidewalks",
+        "triangles": 23777
+      }
+    ],
+    "sidewalk_curb": [
+      {
+        "mesh": "urban_surveyed_curbs",
+        "triangles": 22110
+      }
+    ],
+    "sidewalk_drain": [
+      {
+        "mesh": "urban_finish_gutter_drain",
+        "triangles": 276
+      }
+    ],
+    "sidewalk_tactile": [
+      {
+        "mesh": "urban_finish_crossing_tactile",
+        "triangles": 276
+      }
+    ],
+    "sign_abbigliamento": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 2,
+        "quads": 7
+      }
+    ],
+    "sign_atlas": [
+      {
+        "mesh": "urban_shop_signs",
+        "triangles": 398
+      }
+    ],
+    "sign_autofficina": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 12,
+        "quads": 13
+      }
+    ],
+    "sign_banca": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 5,
+        "quads": 7
+      }
+    ],
+    "sign_bar": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 1,
+        "quads": 16
+      }
+    ],
+    "sign_caf": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 17,
+        "quads": 8
+      }
+    ],
+    "sign_farmacia": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 6,
+        "quads": 15
+      }
+    ],
+    "sign_ferramenta": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 11,
+        "quads": 8
+      }
+    ],
+    "sign_libreria": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 10,
+        "quads": 9
+      }
+    ],
+    "sign_musica": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 13,
+        "quads": 7
+      }
+    ],
+    "sign_ortofrutta": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 19,
+        "quads": 12
+      }
+    ],
+    "sign_palestra": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 14,
+        "quads": 19
+      }
+    ],
+    "sign_panificio": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 9,
+        "quads": 4
+      }
+    ],
+    "sign_parrucchiere": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 8,
+        "quads": 10
+      }
+    ],
+    "sign_posta": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 16,
+        "quads": 5
+      }
+    ],
+    "sign_ristorante": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 0,
+        "quads": 14
+      }
+    ],
+    "sign_servizi": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 3,
+        "quads": 14
+      }
+    ],
+    "sign_supermercato": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 4,
+        "quads": 9
+      }
+    ],
+    "sign_tabaccheria": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 7,
+        "quads": 10
+      }
+    ],
+    "sign_uffici": [
+      {
+        "atlas": "sign_atlas",
+        "cell": 18,
+        "quads": 11
+      }
+    ],
+    "stone_billiemi": [
+      {
+        "mesh": "urban_finish_threshold_dark_stone",
+        "triangles": 1236
+      }
+    ],
+    "stone_graniglia": [
+      {
+        "mesh": "urban_finish_threshold_terrazzo",
+        "triangles": 1116
+      }
+    ],
+    "storefront_atlas": [
+      {
+        "mesh": "urban_shop_windows",
+        "triangles": 312
+      }
+    ],
+    "storefront_fashion": [
+      {
+        "atlas": "storefront_atlas",
+        "cell": 1,
+        "quads": 15
+      }
+    ],
+    "storefront_food": [
+      {
+        "atlas": "storefront_atlas",
+        "cell": 0,
+        "quads": 40
+      }
+    ],
+    "storefront_retail": [
+      {
+        "atlas": "storefront_atlas",
+        "cell": 3,
+        "quads": 86
+      }
+    ],
+    "storefront_workshop": [
+      {
+        "atlas": "storefront_atlas",
+        "cell": 2,
+        "quads": 15
+      }
+    ],
+    "timber_persiana": [
+      {
+        "mesh": "urban_finish_wood_shutter",
+        "triangles": 5688
+      }
+    ],
+    "timber_walnut": [
+      {
+        "actor": "Prop_HeavyBat"
+      }
+    ],
+    "traffic_signs": [
+      {
+        "mesh": "urban_traffic_sign_faces",
+        "triangles": 848
+      }
+    ],
+    "window": [
+      {
+        "mesh": "urban_window_panes_0",
+        "triangles": 5796
+      }
+    ],
+    "window_aluminium": [
+      {
+        "mesh": "urban_window_panes_4",
+        "triangles": 6048
+      }
+    ],
+    "window_blue": [
+      {
+        "mesh": "urban_window_panes_3",
+        "triangles": 8112
+      }
+    ],
+    "window_sage": [
+      {
+        "mesh": "urban_window_panes_1",
+        "triangles": 3648
+      }
+    ],
+    "window_walnut": [
+      {
+        "mesh": "urban_window_panes_2",
+        "triangles": 5964
+      }
+    ]
+  }
+}

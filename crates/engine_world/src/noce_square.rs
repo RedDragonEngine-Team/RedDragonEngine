@@ -8,6 +8,76 @@ use std::f32::consts::TAU;
 const TREE: Vec2 = Vec2::new(-9.7, 7.2);
 const COLUMN: Vec2 = Vec2::new(4.3, -3.4);
 
+type Triangle = [Vec3; 3];
+
+#[derive(Default)]
+pub(crate) struct SquareGround {
+    terrain: Vec<Triangle>,
+    roads: Vec<Triangle>,
+    island: Vec<Triangle>,
+}
+
+fn local_triangles(mesh: &MeshData) -> impl Iterator<Item = Triangle> + '_ {
+    mesh.indices.chunks_exact(3).filter_map(|ids| {
+        let tri = [ids[0], ids[1], ids[2]].map(|i| Vec3::from(mesh.vertices[i as usize].position));
+        let min = tri[0].min(tri[1]).min(tri[2]);
+        let max = tri[0].max(tri[1]).max(tri[2]);
+        (min.x <= 27. && max.x >= -25. && min.z <= 23. && max.z >= -23.).then_some(tri)
+    })
+}
+
+fn highest(hits: &[Triangle], point: Vec2, fallback: f32) -> f32 {
+    let project = |v: Vec3| Vec2::new(v.x, v.z);
+    hits.iter().fold(fallback, |height, &[a, b, c]| {
+        let ab = project(b - a);
+        let ac = project(c - a);
+        let delta = point - project(a);
+        let det = ab.perp_dot(ac);
+        if det.abs() < 1e-6 {
+            return height;
+        }
+        let u = delta.perp_dot(ac) / det;
+        let v = ab.perp_dot(delta) / det;
+        if u >= -1e-5 && v >= -1e-5 && u + v <= 1.00001 {
+            height.max(a.y + u * (b.y - a.y) + v * (c.y - a.y))
+        } else {
+            height
+        }
+    })
+}
+
+impl SquareGround {
+    pub(crate) fn new(terrain: &MeshData, roads: &MeshData) -> Self {
+        Self {
+            terrain: local_triangles(terrain).collect(),
+            roads: local_triangles(roads).collect(),
+            island: Vec::new(),
+        }
+    }
+    fn terrain(&self, p: Vec2) -> f32 {
+        let height = highest(&self.terrain, p, f32::NEG_INFINITY);
+        if height.is_finite() {
+            height
+        } else {
+            0.0
+        }
+    }
+    fn road(&self, p: Vec2) -> f32 {
+        highest(&self.roads, p, self.terrain(p))
+    }
+    fn floor(&self, p: Vec2) -> f32 {
+        highest(&self.island, p, self.terrain(p) + 0.185)
+    }
+    pub(crate) fn register_surfaces(&mut self, finish: &mut CommercialSurfaces<'_>) {
+        if let Some(road) = finish.finish("piazza_road") {
+            self.roads.extend(local_triangles(road));
+        }
+        if let Some(island) = finish.finish("piazza_island") {
+            self.island.extend(local_triangles(island));
+        }
+    }
+}
+
 pub(crate) fn landmark_tree(x: f32, z: f32) -> bool {
     Vec2::new(x, z).distance(TREE) < 0.6
 }
@@ -17,7 +87,7 @@ fn flat_triangle(
     a: Vec2,
     b: Vec2,
     c: Vec2,
-    y: f32,
+    y: impl Fn(Vec2) -> f32,
     scale: f32,
     color: [f32; 4],
 ) {
@@ -28,7 +98,7 @@ fn flat_triangle(
     let base = mesh.vertices.len() as u32;
     for p in [a, b, c] {
         mesh.vertices.push(Vertex {
-            position: [p.x, y, p.y],
+            position: [p.x, y(p), p.y],
             normal: [0., 1., 0.],
             uv: [p.x / scale, p.y / scale],
             color,
@@ -75,6 +145,7 @@ pub(crate) fn survey(
     origin: [f32; 2],
     finish: &mut CommercialSurfaces<'_>,
     props: &mut MeshData,
+    ground: &SquareGround,
 ) {
     for (key, role, lift, uv_scale) in [
         ("paving", "piazza_island", 0.185, 1.35),
@@ -133,8 +204,18 @@ pub(crate) fn survey(
             };
             for tri in indices.chunks_exact(3) {
                 let local = clip_triangle([points[tri[0]], points[tri[1]], points[tri[2]]]);
-                for tail in local[1.min(local.len())..].windows(2) {
-                    flat_triangle(mesh, local[0], tail[0], tail[1], lift, uv_scale, color);
+                let Some((&first, rest)) = local.split_first() else {
+                    continue;
+                };
+                for tail in rest.windows(2) {
+                    let height = |p| {
+                        if key == "asphalt" {
+                            ground.road(p) + 0.012
+                        } else {
+                            ground.terrain(p) + lift
+                        }
+                    };
+                    flat_triangle(mesh, first, tail[0], tail[1], height, uv_scale, color);
                 }
             }
         }
@@ -163,11 +244,15 @@ fn solid(
     mesh.indices.extend(shape.indices.iter().map(|&i| i + base));
 }
 
-pub(crate) fn landmarks(finish: &mut CommercialSurfaces<'_>, props: &mut MeshData) {
+pub(crate) fn landmarks(
+    finish: &mut CommercialSurfaces<'_>,
+    props: &mut MeshData,
+    ground: &SquareGround,
+) {
     let circle = crate::geometry_core::primitive_cylinder("column", 1., 1., 24, "");
     let ball = MeshData::sphere(1., 8, 12);
     let cube = MeshData::cube(1.);
-    let stone = Vec3::new(COLUMN.x, 0.19, COLUMN.y);
+    let stone = Vec3::new(COLUMN.x, ground.floor(COLUMN), COLUMN.y);
     // Single crossing from the south approach to the island. Its length stays within the surveyed asphalt.
     for stripe in 0..8 {
         let z = 15.0 + stripe as f32 * 0.91;
@@ -176,7 +261,7 @@ pub(crate) fn landmarks(finish: &mut CommercialSurfaces<'_>, props: &mut MeshDat
             Vec2::new(-9.8, z),
             Vec2::new(-6.3, z),
             Vec2::new(-6.3, z + 0.44),
-            0.135,
+            |p| ground.road(p) + 0.025,
             1.,
             [0.83, 0.82, 0.74, 1.],
         );
@@ -185,7 +270,7 @@ pub(crate) fn landmarks(finish: &mut CommercialSurfaces<'_>, props: &mut MeshDat
             Vec2::new(-9.8, z),
             Vec2::new(-6.3, z + 0.44),
             Vec2::new(-9.8, z + 0.44),
-            0.135,
+            |p| ground.road(p) + 0.025,
             1.,
             [0.83, 0.82, 0.74, 1.],
         );
@@ -197,8 +282,8 @@ pub(crate) fn landmarks(finish: &mut CommercialSurfaces<'_>, props: &mut MeshDat
             let b = COLUMN + radial(i + 1) * 2.65;
             let c = COLUMN + radial(i + 1) * 3.35;
             let d = COLUMN + radial(i) * 3.35;
-            flat_triangle(setts, a, b, c, 0.197, 2., [1.; 4]);
-            flat_triangle(setts, a, c, d, 0.197, 2., [1.; 4]);
+            flat_triangle(setts, a, b, c, |p| ground.floor(p) + 0.014, 2., [1.; 4]);
+            flat_triangle(setts, a, c, d, |p| ground.floor(p) + 0.014, 2., [1.; 4]);
         }
     }
     if let Some(monument) = finish.finish("piazza_monument") {
@@ -254,7 +339,7 @@ pub(crate) fn landmarks(finish: &mut CommercialSurfaces<'_>, props: &mut MeshDat
             );
         }
     }
-    let trunk = Vec3::new(TREE.x, 0.18, TREE.y);
+    let trunk = Vec3::new(TREE.x, ground.terrain(TREE) + 0.18, TREE.y);
     let branch = |mesh: &mut MeshData, start: Vec3, end: Vec3, radius| {
         let d = end - start;
         solid(
@@ -277,9 +362,17 @@ pub(crate) fn landmarks(finish: &mut CommercialSurfaces<'_>, props: &mut MeshDat
         branch(props, root, elbow, 0.20);
         branch(props, elbow, top, 0.11);
         let tint = (i % 4) as f32 * 0.018;
+        let mut crown = ball.clone();
+        for vertex in &mut crown.vertices {
+            let p = Vec3::from(vertex.position);
+            let ripple = (p.x * 9. + angle).sin() * (p.z * 8. - angle).cos()
+                + (p.y * 11. + angle).cos() * 0.5;
+            vertex.position = (p * (1. + 0.14 * ripple)).to_array();
+        }
+        crown.recalculate_normals();
         solid(
             props,
-            &ball,
+            &crown,
             top + Vec3::Y * 0.7,
             Vec3::new(2.35, 1.30, 1.96),
             Quat::from_rotation_y(angle),
@@ -287,11 +380,59 @@ pub(crate) fn landmarks(finish: &mut CommercialSurfaces<'_>, props: &mut MeshDat
         );
         solid(
             props,
-            &ball,
+            &crown,
             top + Vec3::Y * 1.52 - radial * 0.85,
             Vec3::new(1.86, 1.05, 1.83),
             Quat::from_rotation_y(angle + 0.7),
             [0.17 + tint, 0.31 + tint, 0.12 + tint, 1.],
         );
+        for tuft in 0..7 {
+            let phase = angle + tuft as f32 * TAU / 7.;
+            let tip = top
+                + Vec3::new(
+                    1.82 * phase.cos(),
+                    0.89 + 0.65 * (phase * 2.).sin(),
+                    1.66 * phase.sin(),
+                );
+            let light = (0.5 + 0.5 * phase.sin()) * 0.055;
+            solid(
+                props,
+                &crown,
+                tip,
+                Vec3::new(0.74, 0.66, 0.83),
+                Quat::from_rotation_y(phase),
+                [
+                    0.12 + tint + light,
+                    0.25 + tint + light,
+                    0.08 + tint + light,
+                    1.,
+                ],
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crossing_tracks_the_highest_overlapping_road_and_the_sloped_ground() {
+        let triangle = |y| {
+            [
+                Vec3::new(-8., y, 14.),
+                Vec3::new(-4., y, 14.),
+                Vec3::new(-8., y + 0.2, 22.),
+            ]
+        };
+        let ground = SquareGround {
+            terrain: vec![triangle(0.16)],
+            roads: vec![triangle(0.20), triangle(0.22)],
+            island: vec![triangle(0.46)],
+        };
+        let p = Vec2::new(-7.5, 18.);
+        assert!((ground.road(p) - 0.32).abs() < 0.0001);
+        assert!((ground.floor(p) - 0.56).abs() < 0.0001);
+        assert_eq!(ground.terrain(Vec2::ZERO), 0.);
     }
 }
