@@ -188,8 +188,13 @@ try {
         try {
             Invoke-EditorTool 'engine.input_inject_synthetic' @{key='KeyW';value=1.0} | Out-Null
             $null = [CaptureWindowPlacement]::PostMessage($hwnd,0x100,[IntPtr]0x57,[IntPtr]0x00110001)
-            Start-Sleep -Milliseconds 850
-            $endPlayer = & $player
+            $deadline = [DateTime]::UtcNow.AddSeconds(4)
+            do {
+                Start-Sleep -Milliseconds 200
+                $endPlayer = & $player
+                $dx = $endPlayer.position[0] - $startPlayer.position[0]
+                $dz = $endPlayer.position[2] - $startPlayer.position[2]
+            } until ($dx*$dx + $dz*$dz -gt 0.25 -or [DateTime]::UtcNow -gt $deadline)
             $motionShot = Join-Path $out 'remy-movimento.png'
             Invoke-EditorTool 'engine.capture_screenshot' @{path=$motionShot} | Out-Null
             $deadline = [DateTime]::UtcNow.AddSeconds(12)
