@@ -68,6 +68,20 @@ pub fn material_pbr_batch<'a>(
 }
 
 impl VulkanRenderer {
+    /// Keep a project's texture descriptions in CPU memory until an active mesh uses them.
+    pub fn queue_scene_material_maps(&mut self, items: Vec<MaterialPbrBatchItem>, project_root: Option<&std::path::Path>) {
+        self.scene_cache.pending_material_maps.clear();
+        for item in items {
+            if item.1.is_some() || item.2.is_some() || item.3.is_some() || item.4.is_some()
+                || self.material_textures.contains_key(&item.0)
+            {
+                self.scene_cache.pending_material_maps.insert(item.0.clone(), item);
+            }
+        }
+        self.scene_cache.material_project_root = project_root.map(std::path::Path::to_path_buf);
+        self.scene_cache.synced_world_instance_id = u64::MAX;
+    }
+
     fn resolve_pbr_samplers(&mut self, states: [Option<MaterialSampler>; 4]) -> Result<[vk::Sampler; 4]> {
         let mut handles = [self.pbr_albedo_sampler; 4];
         for (handle, state) in handles.iter_mut().zip(states) {
@@ -188,7 +202,9 @@ impl VulkanRenderer {
         let img = image::open(path)?.to_rgba8();
         let (w, h) = img.dimensions();
         unsafe {
-            self.device.device_wait_idle()?;
+            if self.material_textures.contains_key(material_name) {
+                self.device.device_wait_idle()?;
+            }
             let reused_ds = if let Some((old_img, old_mem, old_view, old_ds)) = self.material_textures.remove(material_name) {
                 if old_view != vk::ImageView::null() { self.device.destroy_image_view(old_view, None); }
                 if old_img != vk::Image::null() { self.device.destroy_image(old_img, None); }
@@ -398,6 +414,9 @@ impl VulkanRenderer {
             ));
         }
         let uploaded_materials = self.load_resolved_material_pbr_maps_batch(&resolved_items)?;
+        for item in items {
+            self.scene_cache.pending_material_maps.remove(&item.0);
+        }
         let report = PbrTextureBatchReport {
             uploaded_materials,
             fallback_maps,
@@ -498,8 +517,8 @@ impl VulkanRenderer {
             })
             .collect();
 
-        // 3. Synchronize before any upload or descriptor update. This also covers
-        // cached-only batches and descriptor resets when every map now falls back.
+        // Existing descriptor sets may still be bound by an in-flight submission.
+        // First-use sets and newly allocated images cannot be in flight yet.
         let descriptor_work = items.iter().any(|(mat_name, alb, norm, mr, em, _, _, _)| {
             alb.is_some()
                 || norm.is_some()
@@ -508,7 +527,7 @@ impl VulkanRenderer {
                 || self.material_textures.contains_key(mat_name)
         });
         unsafe {
-            if !decoded.is_empty() || descriptor_work {
+            if items.iter().any(|item| self.material_textures.contains_key(&item.0)) {
                 self.device.device_wait_idle()?;
             }
             for (key, tex) in decoded {

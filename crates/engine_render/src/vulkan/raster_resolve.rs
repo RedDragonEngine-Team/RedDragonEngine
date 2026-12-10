@@ -59,6 +59,8 @@ struct Push {
     clip_to_previous: [[f32; 4]; 4],
     viewport: [f32; 4],
     options: [f32; 4],
+    output_viewport: [f32; 4],
+    internal: [f32; 4],
 }
 
 pub(super) struct RasterResolve {
@@ -382,20 +384,29 @@ impl RasterResolve {
         slot: usize,
         frame: u64,
         snap: bool,
+        output_viewport: [f32; 4],
+        internal: vk::Extent2D,
     ) {
         let d = &self.device;
         let prev = self.previous.filter(|p| p.continuous(&current));
         self.stats = crate::view_mode::RasterResolveStats {
-            history_used: mode == RasterAa::Taa && prev.is_some(), ..Default::default()
+            history_used: mode == RasterAa::Taa && prev.is_some(),
+            ..Default::default()
         };
         let push = Push {
             clip_to_previous: (prev.unwrap_or(current).matrix * current.matrix.inverse())
                 .to_cols_array_2d(),
             viewport: current.viewport,
+            output_viewport,
+            internal: [internal.width as f32, internal.height as f32, 0., 0.],
             options: [
                 prev.is_some() as u32 as f32,
                 sharpen.clamp(0.0, 1.0),
-                if mode == RasterAa::Taa { 2. } else { 1. },
+                match mode {
+                    RasterAa::Native => 0.,
+                    RasterAa::Fxaa => 1.,
+                    RasterAa::Taa => 2.,
+                },
                 0.,
             ],
         };
@@ -429,7 +440,7 @@ impl RasterResolve {
             &vk::RenderPassBeginInfo::default()
                 .render_pass(self.motion_pass)
                 .framebuffer(self.motion_fb)
-                .render_area(rect)
+                .render_area(vk::Rect2D::default().extent(internal))
                 .clear_values(&clear),
             vk::SubpassContents::INLINE,
         );

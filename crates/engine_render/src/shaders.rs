@@ -450,7 +450,7 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
     let slope_bias = max(0.0022 * (1.0 - max(dot(normal, sun_dir), 0.0)), 0.0007);
     let ref_z = depth - slope_bias;
     let texel = 1.0 / 2048.0;
-    let quality = scene.gi_px.w;
+    let quality = scene.sky_environment.w;
 
     // Low: single-tap shadow
     if (quality < 0.5) {
@@ -546,7 +546,7 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
     let uv = tile_off + uv01 * 0.5;
     let slope_bias = max(0.0028 * (1.0 - max(dot(normal, ldir), 0.0)), 0.0009);
     let ref_z = depth - slope_bias;
-    let quality = scene.gi_px.w;
+    let quality = scene.sky_environment.w;
     if (quality < 0.5) {
         return textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
     }
@@ -626,7 +626,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let dp2 = dpdy(in.world_pos);
     let duv1 = dpdx(in.uv);
     let duv2 = dpdy(in.uv);
-    let bound_albedo = textureSample(albedo_tex, albedo_sampler, in.uv);
+    let bound_albedo = textureSampleBias(albedo_tex, albedo_sampler, in.uv, scene.ground_environment.w);
     let tex_sample = select(bound_albedo, vec4<f32>(1.0), linear_factors && alpha_params.w < 0.5);
     let raw_albedo = obj_base_color.rgb * in.color.rgb * tex_sample.rgb;
     let surface_alpha = material_surface_alpha(obj_base_color.a, in.color.a, tex_sample.a);
@@ -649,7 +649,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let gi_quality = scene.gi_px.w;
     var n = n_geom;
     if enable_normal_maps && !is_ab_legacy_left {
-        let texel = textureSampleGrad(normal_tex, normal_sampler, in.uv, duv1, duv2).rgb;
+        let mip_scale = exp2(scene.ground_environment.w);
+        let texel = textureSampleGrad(normal_tex, normal_sampler, in.uv, duv1*mip_scale, duv2*mip_scale).rgb;
         let map_normal = decode_material_normal(texel);
         // The flat RGBA8 fallback may round 0.5 to either 127 or 128.
         if any(abs(map_normal.xy) > vec2<f32>(0.004)) {
@@ -658,8 +659,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     // Metallic-Roughness Map (glTF 2.0: G=Roughness, B=Metallic) & Emissive Map
-    let mr_sample = textureSample(mr_tex, mr_sampler, in.uv);
-    let emissive_sample = textureSample(emissive_tex, emissive_sampler, in.uv).rgb;
+    let mr_sample = textureSampleBias(mr_tex, mr_sampler, in.uv, scene.ground_environment.w);
+    let emissive_sample = textureSampleBias(emissive_tex, emissive_sampler, in.uv, scene.ground_environment.w).rgb;
 
     // Convert sRGB albedo to true Linear light space for photorealistic PBR contrast!
     let albedo = material_albedo(obj_base_color.rgb, in.color.rgb, tex_sample.rgb, linear_factors);

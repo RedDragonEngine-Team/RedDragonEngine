@@ -137,6 +137,10 @@ pub struct RenderSettings {
     #[serde(default = "default_one")]
     pub render_scale: f32,
     #[serde(default)]
+    pub raster_target_fps: u32,
+    #[serde(default)]
+    pub raster_detail: engine_core::settings::RasterDetailSettings,
+    #[serde(default)]
     pub physical_camera: PhysicalCameraSettings,
     #[serde(default)]
     pub use_physical_camera: bool,
@@ -194,6 +198,8 @@ impl Default for RenderSettings {
             color_grading: ColorGradingSettings::default(),
             auto_exposure: false,
             render_scale: 1.0,
+            raster_target_fps: 0,
+            raster_detail: Default::default(),
             physical_camera: PhysicalCameraSettings::default(),
             use_physical_camera: false,
             ab_comparison: AbComparisonState::default(),
@@ -244,7 +250,7 @@ impl RenderSettings {
         let mut mask = 0u32;
         if self.normal_maps_enabled { mask |= 1 << 0; }
         if self.contact_shadows_enabled { mask |= 1 << 1; }
-        if self.ssr_enabled { mask |= 1 << 2; }
+        if self.ssr_enabled && self.raster_detail.reflections { mask |= 1 << 2; }
         if self.gi_enabled { mask |= 1 << 3; }
         if self.rt_enabled { mask |= 1 << 4; }
         if self.anti_tiling_enabled { mask |= 1 << 5; }
@@ -258,6 +264,9 @@ impl RenderSettings {
 
     pub fn apply_engine_video_settings(&mut self, settings: &EngineSettings) {
         self.raster_aa = settings.raster_aa;
+        self.render_scale = settings.raster_render_scale;
+        self.raster_target_fps = settings.raster_target_fps;
+        self.raster_detail = settings.raster_detail;
         self.temporal_sharpen = settings.temporal_sharpen.clamp(0.0, 1.0);
         self.gi_intensity = settings.gi_intensity;
         self.gi_quality = settings.gi_quality;

@@ -198,6 +198,7 @@ impl VulkanRenderer {
             if !incremental_ok {
                 // Single-pass full scene & light extraction using cached per-mesh local AABBs (Mandato 11E §3, §5, §14)
                 let mut lights = super::scene_cache::PersistentLightScene::default();
+                let mut material_uploads = Vec::new();
                 let mut seen_meshes: std::collections::HashSet<String> = std::collections::HashSet::with_capacity(32);
                 self.scene_cache.cached_draw_items.clear();
                 self.scene_cache.entity_to_draw_slot.clear();
@@ -376,6 +377,9 @@ impl VulkanRenderer {
                             };
                             seen_meshes.insert(mesh_name.clone());
                             let mat_name = ent.material.as_deref().unwrap_or("default");
+                            if let Some(item) = self.scene_cache.pending_material_maps.remove(mat_name) {
+                                material_uploads.push(item);
+                            }
                             let mat = mats.get(mat_name).or_else(|| mats.get("default"));
                             let (color, pbr_params, emissive_flags, alpha_params, translucent) = match mat {
                                 Some(m) => {
@@ -428,6 +432,15 @@ impl VulkanRenderer {
                                 translucent,
                             });
                         }
+                    }
+                }
+                if !material_uploads.is_empty() {
+                    let root = self.scene_cache.material_project_root.clone();
+                    if let Err(error) = self.load_material_pbr_maps_batch_with_project_root(&material_uploads, root.as_deref()) {
+                        for item in material_uploads {
+                            self.scene_cache.pending_material_maps.insert(item.0.clone(), item);
+                        }
+                        return Err(error);
                     }
                 }
                 // Sync native residency after registry changes. Outstanding submissions can
@@ -565,6 +578,7 @@ impl VulkanRenderer {
             self.apply_skin_uniform(slot)?;
 
             let completed_frame = self.frames[slot].submission_frame;
+            let mut completed_gpu_ms = None;
             self.last_raster_pass_ms = None;
             if completed_frame != 0 && self.timestamp_period_ns > 0.0 {
                 let mut ts = [0u64; 3];
@@ -580,13 +594,15 @@ impl VulkanRenderer {
                 {
                     let ns_per_tick = self.timestamp_period_ns as f64;
                     self.last_gpu_frame_ms = (ts[2].saturating_sub(ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                    completed_gpu_ms = Some(self.last_gpu_frame_ms);
                     self.last_ui_gpu_ms = (ts[2].saturating_sub(ts[1]) as f64 * ns_per_tick) / 1_000_000.0;
                     if self.profile_gpu_passes {
-                        let mut boundaries = [0u64; 4];
+                        let mut boundaries = [0u64; 5];
                         if self.device.get_query_pool_results(
                             self.timestamp_query_pool, query_base + 3, &mut boundaries, vk::QueryResultFlags::TYPE_64,
                         ).is_ok() {
-                            let ticks = [ts[0], boundaries[0], boundaries[1], boundaries[2], boundaries[3], ts[1]];
+                            let ticks = [ts[0], boundaries[0], boundaries[1], boundaries[2], boundaries[3], boundaries[4]];
+                            self.last_raster_resolve_ms = ts[1].saturating_sub(boundaries[4]) as f64 * ns_per_tick / 1_000_000.0;
                             self.last_raster_pass_ms = Some(std::array::from_fn(|i| {
                                 ticks[i + 1].saturating_sub(ticks[i]) as f64 * ns_per_tick / 1_000_000.0
                             }));
@@ -619,11 +635,11 @@ impl VulkanRenderer {
             );
             ctx.profiler.set_ui_gpu_ms(self.last_ui_gpu_ms);
             if let Some(times) = self.last_raster_pass_ms {
-                ctx.profiler.set_raster_pass_ms(times);
+                ctx.profiler.set_raster_pass_ms(times, self.last_raster_resolve_ms);
             }
 
             let mut particle_index_count = 0u32;
-            if let Some(pm) = niagara_mesh {
+            if let Some(pm) = niagara_mesh.filter(|_| self.settings.raster_detail.particles) {
                 if !pm.vertices.is_empty() && !pm.indices.is_empty() {
                     let pvb_bytes = bytemuck::cast_slice(&pm.vertices);
                     let pib_bytes = bytemuck::cast_slice(&pm.indices);
@@ -633,7 +649,7 @@ impl VulkanRenderer {
                 }
             }
             let mut particle_add_index_count = 0u32;
-            if let Some(ref am) = self.vfx_additive_mesh {
+            if let Some(am) = self.vfx_additive_mesh.as_ref().filter(|_| self.settings.raster_detail.particles) {
                 if !am.vertices.is_empty() && !am.indices.is_empty() {
                     let avb_bytes = bytemuck::cast_slice(&am.vertices);
                     let aib_bytes = bytemuck::cast_slice(&am.indices);
@@ -680,13 +696,13 @@ impl VulkanRenderer {
             }
 
             use crate::view_mode::RasterAa;
-            let aa = if self.prerendered_mode || (self.rt_hw_enabled &&
-                self.settings.rtx_production_mode != super::rtx_production::RtxProductionMode::Raster) {
-                RasterAa::Native
-            } else {
-                self.settings.raster_aa
-            };
-            if aa != RasterAa::Native && self.raster_resolve.is_none() && self.raster_resolve_error.is_none() {
+            let raster_3d = !self.prerendered_mode && (!self.rt_hw_enabled ||
+                self.settings.rtx_production_mode == super::rtx_production::RtxProductionMode::Raster);
+            let aa = if raster_3d { self.settings.raster_aa } else { RasterAa::Native };
+            let scale = if raster_3d { self.raster_adaptation.resolution(self.settings.render_scale,
+                self.settings.raster_target_fps, completed_gpu_ms) } else {1.0};
+            let needs_resolve = aa != RasterAa::Native || scale < 1.0;
+            if needs_resolve && self.raster_resolve.is_none() && self.raster_resolve_error.is_none() {
                 match super::raster_resolve::RasterResolve::new(&self.instance, self.physical_device, &self.device,
                     self.swapchain_format, self.extent, &self.swapchain_views, self.pipeline_cache) {
                     Ok(resolve) => self.raster_resolve = Some(resolve),
@@ -696,7 +712,11 @@ impl VulkanRenderer {
                     }
                 }
             }
-            let resolve_enabled = aa != RasterAa::Native && self.raster_resolve.is_some();
+            let resolve_enabled = needs_resolve && self.raster_resolve.is_some();
+            let scale = if resolve_enabled {scale} else {1.0};
+            let internal = vk::Extent2D {width: ((self.extent.width as f32*scale).round() as u32).max(1),
+                height: ((self.extent.height as f32*scale).round() as u32).max(1)};
+            self.raster_internal_extent = internal;
             if !resolve_enabled {
                 if let Some(resolve) = self.raster_resolve.as_mut() {
                     resolve.previous = None;
@@ -739,7 +759,19 @@ impl VulkanRenderer {
             let vp_w = vp_w.max(1.0);
             let vp_h = vp_h.max(1.0);
             let aspect = vp_w / vp_h;
-            let stable_view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
+            let output_viewport = [vp_x,vp_y,vp_w,vp_h];
+            let sx = internal.width as f32/self.extent.width as f32;
+            let sy = internal.height as f32/self.extent.height as f32;
+            let (vp_x,vp_y,vp_w,vp_h) = (vp_x*sx,vp_y*sy,vp_w*sx,vp_h*sy);
+            let mut raster_camera = camera.clone();
+            let cap = self.settings.raster_detail.draw_distance;
+            if raster_3d && cap > raster_camera.near {
+                raster_camera.far = raster_camera.far.min(cap);
+            }
+            let stable_view_proj = raster_camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
+            let lod_distance_scale = (camera.fov_degrees / 60.0).clamp(0.4,2.0)
+                * self.settings.raster_detail.lod_bias.clamp(-2.0,2.0).exp2();
+            let shadow_quality = self.settings.raster_detail.shadow_quality.unwrap_or(self.settings.gi_quality);
             let view_proj = match self.raster_resolve.as_ref() {
                 Some(resolve) if aa == RasterAa::Taa => super::raster_resolve::jitter(stable_view_proj, resolve.sequence, vp_w, vp_h),
                 _ => stable_view_proj,
@@ -754,7 +786,7 @@ impl VulkanRenderer {
             let mut point_spot_rect = [[0.0_f32; 4]; 8];
             let mut local_shadow_vp_mat = [Mat4::IDENTITY; 3];
             let mut local_shadow_idx = [-1.0_f32, -1.0, -1.0, 0.0];
-            let max_local_shadows: usize = match self.settings.gi_quality {
+            let max_local_shadows: usize = match shadow_quality {
                 crate::gi::GiQuality::Low => 1,
                 crate::gi::GiQuality::Medium => 2,
                 crate::gi::GiQuality::High | crate::gi::GiQuality::Ultra => 3,
@@ -865,8 +897,8 @@ impl VulkanRenderer {
                     gi_up.z,
                     if self.settings.gi_enabled { environment.gi_intensity } else { 0.0 },
                 ],
-                sky_environment: [sky_color[0], sky_color[1], sky_color[2], 0.0],
-                ground_environment: [ground_color[0], ground_color[1], ground_color[2], 0.0],
+                sky_environment: [sky_color[0], sky_color[1], sky_color[2], shadow_quality as u32 as f32],
+                ground_environment: [ground_color[0], ground_color[1], ground_color[2], self.settings.raster_detail.texture_mip_bias.clamp(-1.0,3.0)],
                 ground_and_color_levels: [gi_down.x, gi_down.y, gi_down.z, self.settings.color_levels],
                 cam_pos_exp: [
                     camera.position.x,
@@ -930,7 +962,7 @@ impl VulkanRenderer {
                     self.settings.color_grading.gamma[1].max(0.25),
                     self.settings.color_grading.gamma[2].max(0.25),
                     if self.settings.ab_comparison.enabled {
-                        self.extent.width as f32 * self.settings.ab_comparison.divider_01.clamp(0.05, 0.95)
+                        internal.width as f32 * self.settings.ab_comparison.divider_01.clamp(0.05, 0.95)
                     } else {
                         -1.0
                     },
@@ -942,8 +974,8 @@ impl VulkanRenderer {
                     self.settings.ablation_bitmask() as f32,
                 ],
                 rt_and_viewport: [
-                    self.extent.width.max(1) as f32,
-                    self.extent.height.max(1) as f32,
+                    internal.width as f32,
+                    internal.height as f32,
                     if self.settings.rt_enabled { 1.35 } else { 1.0 },
                     if self.settings.rt_enabled { 1.25 } else { 1.0 },
                 ],
@@ -1142,7 +1174,7 @@ impl VulkanRenderer {
                             &self.scene_cache.cached_gpu_objects,
                             &self.scene_cache.cached_indirect_templates,
                             self.scene_cache.gpu_visible_index_slots,
-                            (camera.fov_degrees / 60.0).clamp(0.4, 2.0),
+                            lod_distance_scale,
                             self.scene_cache.gpu_scene_version,
                             &self.scene_cache.dirty_gpu_slots,
                         )
@@ -1179,6 +1211,7 @@ impl VulkanRenderer {
             }
             self.scene_cache.last_shadow_tiles_drawn = 0;
             self.scene_cache.last_shadow_draw_calls = 0;
+            let mut shadow_triangles = 0u64;
             if dirty_tiles.iter().any(|&dirty| dirty) {
                 let mut render_area = vk::Rect2D::default().extent(vk::Extent2D {
                     width: SHADOW_MAP_SIZE,
@@ -1298,11 +1331,12 @@ impl VulkanRenderer {
                                 index_count: gm.index_count,
                                 threshold: 0.0,
                             });
-                            let (calls, _) = super::mesh_clusters::visible_runs(
+                            let (calls, triangle_count) = super::mesh_clusters::visible_runs(
                                 &gm.clusters, sh_lod, &shadow_planes, item.model,
                                 |first, count| self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0),
                             );
                             self.scene_cache.last_shadow_draw_calls += calls;
+                            shadow_triangles += triangle_count;
                         }
                     }
                 }
@@ -1333,6 +1367,7 @@ impl VulkanRenderer {
                 },
             ];
 
+            ctx.profiler.set_shadow_work(shadow_triangles, self.scene_cache.last_shadow_draw_calls);
             let (scene_pass, scene_fb) = match self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
                 Some(resolve) => {
                     resolve.begin_scene(cmd);
@@ -1345,7 +1380,7 @@ impl VulkanRenderer {
                 .framebuffer(scene_fb)
                 .render_area(vk::Rect2D {
                     offset: vk::Offset2D { x: 0, y: 0 },
-                    extent: self.extent,
+                    extent: internal,
                 })
                 .clear_values(&clear_values);
 
@@ -1554,7 +1589,7 @@ impl VulkanRenderer {
                         };
                         self.device.cmd_push_constants(cmd, self.scene_pipeline_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&pc));
                         let distance = item.world_center.distance(cam_pos);
-                        let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
+                        let fov_scale = lod_distance_scale;
                         let previous = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
                         let (chosen, lod_range) = gm.select_lod_with_hysteresis(distance * fov_scale, previous);
                         self.entity_lod_state.insert(item.entity_id, chosen);
@@ -1614,7 +1649,7 @@ impl VulkanRenderer {
                             bytemuck::bytes_of(&pc),
                         );
                         let dist = item.world_center.distance(cam_pos);
-                        let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
+                        let fov_scale = lod_distance_scale;
                         let prev_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
                         let (chosen_lod, lod_range) = gm.select_lod_with_hysteresis(dist * fov_scale, prev_lod);
                         self.entity_lod_state.insert(item.entity_id, chosen_lod);
@@ -1704,6 +1739,9 @@ impl VulkanRenderer {
             }
             ctx.profiler.set_render_batch_stats(draw_calls, triangles, state_binds, culled_entities);
 
+            if self.profile_gpu_passes {
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.timestamp_query_pool, query_base + 7);
+            }
             if let Some(resolve) = self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
                 self.device.cmd_end_render_pass(cmd);
                 let current = super::raster_resolve::HistoryCamera {
@@ -1716,7 +1754,7 @@ impl VulkanRenderer {
                 };
                 resolve.record(cmd, img_idx, aa, current, self.settings.temporal_sharpen,
                     !scene_unchanged, &self.scene_cache.cached_draw_items, &self.mesh_cache, slot,
-                    pose_frame, self.settings.vertex_snap_grid > 1.0);
+                    pose_frame, self.settings.vertex_snap_grid > 1.0, output_viewport, internal);
                 let overlay = vk::RenderPassBeginInfo::default()
                     .render_pass(self.ui_overlay_render_pass).framebuffer(self.framebuffers[img_idx])
                     .render_area(vk::Rect2D::default().extent(self.extent));

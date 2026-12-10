@@ -7,40 +7,7 @@ use crate::gi::GiQuality;
 use crate::view_mode::RenderSettings;
 use serde::{Deserialize, Deserializer, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum QualityTier {
-    VeryLow,
-    Low,
-    Medium,
-    #[default]
-    High,
-    Ultra,
-    Cinematic,
-    Custom,
-}
-
-impl QualityTier {
-    pub const ALL: [Self; 6] = [
-        Self::VeryLow,
-        Self::Low,
-        Self::Medium,
-        Self::High,
-        Self::Ultra,
-        Self::Cinematic,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::VeryLow => "Very Low",
-            Self::Low => "Low",
-            Self::Medium => "Medium",
-            Self::High => "High",
-            Self::Ultra => "Ultra",
-            Self::Cinematic => "Cinematic",
-            Self::Custom => "Custom",
-        }
-    }
-}
+pub use engine_core::settings::QualityTier;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareCapabilityProfile {
@@ -124,7 +91,21 @@ impl Default for AdaptiveQualityController {
 
 impl AdaptiveQualityController {
     pub fn apply_tier(tier: QualityTier, settings: &mut RenderSettings) {
+        if tier != QualityTier::Custom {settings.raster_target_fps = 0; settings.raster_detail = Default::default();}
         match tier {
+            QualityTier::IntegratedGpu => {
+                settings.gi_quality = GiQuality::Low;
+                settings.gi_ao_strength = 0.35;
+                settings.bloom_intensity = 0.05;
+                settings.fog_density = 0.002;
+                settings.render_scale = 0.85;
+                settings.raster_target_fps = 30;
+                settings.raster_detail.shadow_quality = Some(GiQuality::Low);
+                settings.raster_detail.lod_bias = 0.5;
+                settings.raster_detail.texture_mip_bias = 0.5;
+                settings.raster_detail.reflections = false;
+                settings.raster_aa = crate::view_mode::RasterAa::Native;
+            }
             QualityTier::VeryLow | QualityTier::Low => {
                 settings.gi_quality = GiQuality::Low;
                 settings.gi_ao_strength = 0.35;
@@ -159,6 +140,27 @@ impl AdaptiveQualityController {
 
     /// Evaluates frame telemetry with hysteresis + cooldown to avoid quality ping-ponging.
     pub fn step(&mut self, gpu_frame_ms: f32, settings: &mut RenderSettings) {
+        self.step_impl(gpu_frame_ms, Some(settings));
+    }
+
+    /// The raster resolution controller can change sampling independently of GI.
+    pub fn resolution(&mut self, max_scale: f32, target: u32, gpu_ms: Option<f64>) -> f32 {
+        let max_scale = if max_scale.is_finite() {max_scale.clamp(0.5,1.0)} else {1.0};
+        if target == 0 || !self.auto_enabled || self.max_render_scale != max_scale || self.target_fps != target {
+            self.auto_enabled = target != 0;
+            self.target_fps = target;
+            self.max_render_scale = max_scale;
+            self.min_render_scale = 0.5;
+            self.current_render_scale = max_scale;
+            self.cooldown_frames = 8;
+        }
+        if let Some(ms) = gpu_ms.filter(|ms| ms.is_finite() && *ms > 0.0) {
+            self.step_impl(ms as f32,None);
+        }
+        self.current_render_scale
+    }
+
+    fn step_impl(&mut self, gpu_frame_ms: f32, mut settings: Option<&mut RenderSettings>) {
         if !self.auto_enabled || self.target_fps == 0 || !gpu_frame_ms.is_finite() {
             return;
         }
@@ -166,14 +168,15 @@ impl AdaptiveQualityController {
             self.cooldown_frames -= 1;
             return;
         }
+        if self.decisions_log.len() >= 128 {self.decisions_log.drain(..32);}
         let target_ms = 1000.0 / self.target_fps as f32;
         if gpu_frame_ms > target_ms * 1.15 {
             // Over budget: gently step down render scale first, then GI quality
             if self.current_render_scale > self.min_render_scale + 0.02 {
                 self.current_render_scale = (self.current_render_scale - 0.05).max(self.min_render_scale);
-                settings.render_scale = self.current_render_scale;
+                if let Some(settings) = settings.as_deref_mut() { settings.render_scale = self.current_render_scale; }
                 self.decisions_log.push(format!("GPU {:.2}ms > {:.2}ms -> scale {:.2}", gpu_frame_ms, target_ms, self.current_render_scale));
-            } else if settings.gi_quality != GiQuality::Low {
+            } else if let Some(settings) = settings.as_deref_mut().filter(|s| s.gi_quality != GiQuality::Low) {
                 settings.gi_quality = match settings.gi_quality {
                     GiQuality::Ultra => GiQuality::High,
                     GiQuality::High => GiQuality::Medium,
@@ -184,7 +187,7 @@ impl AdaptiveQualityController {
             self.cooldown_frames = 30;
         } else if gpu_frame_ms < target_ms * 0.72 && self.current_render_scale < self.max_render_scale - 0.02 {
             self.current_render_scale = (self.current_render_scale + 0.05).min(self.max_render_scale);
-            settings.render_scale = self.current_render_scale;
+            if let Some(settings) = settings.as_deref_mut() { settings.render_scale = self.current_render_scale; }
             self.decisions_log.push(format!("Headroom {:.2}ms -> scale {:.2}", gpu_frame_ms, self.current_render_scale));
             self.cooldown_frames = 45;
         }
@@ -194,6 +197,18 @@ impl AdaptiveQualityController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_scale_ignores_gpu_pressure_and_dynamic_scale_has_a_dead_band() {
+        let mut controller = AdaptiveQualityController::default();
+        for _ in 0..100 { assert_eq!(controller.resolution(0.75,0,Some(90.0)),0.75); }
+        for _ in 0..40 { assert_eq!(controller.resolution(0.85,30,Some(33.0)),0.85); }
+        let lower = controller.resolution(0.85,30,Some(48.0));
+        assert!(lower < 0.85);
+        for _ in 0..30 { assert_eq!(controller.resolution(0.85,30,Some(10.0)),lower); }
+        assert!(controller.resolution(0.85,30,Some(10.0)) > lower);
+        assert_eq!(controller.resolution(1.0,0,None),1.0);
+    }
 
     #[test]
     fn adaptive_target_accepts_custom_rates_and_reads_legacy_settings() {

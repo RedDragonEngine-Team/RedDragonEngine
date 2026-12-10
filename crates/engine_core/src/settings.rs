@@ -139,6 +139,62 @@ pub enum RasterAa {
     Taa,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum QualityTier {
+    IntegratedGpu,
+    VeryLow,
+    Low,
+    Medium,
+    #[default]
+    High,
+    Ultra,
+    Cinematic,
+    Custom,
+}
+
+impl QualityTier {
+    pub const ALL: [Self; 8] = [
+        Self::IntegratedGpu,
+        Self::VeryLow,
+        Self::Low,
+        Self::Medium,
+        Self::High,
+        Self::Ultra,
+        Self::Cinematic,
+        Self::Custom,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::IntegratedGpu => "Integrated GPU",
+            Self::VeryLow => "Very Low",
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+            Self::Ultra => "Ultra",
+            Self::Cinematic => "Cinematic",
+            Self::Custom => "Custom",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RasterDetailSettings {
+    pub shadow_quality: Option<GiQuality>,
+    /// Zero uses the camera's authored far plane.
+    pub draw_distance: f32,
+    pub lod_bias: f32,
+    pub texture_mip_bias: f32,
+    pub particles: bool,
+    pub reflections: bool,
+}
+impl Default for RasterDetailSettings {
+    fn default() -> Self {
+        Self {shadow_quality: None, draw_distance:0.0, lod_bias:0.0, texture_mip_bias:0.0, particles:true, reflections:true}
+    }
+}
+
 /// Complete serializable Engine & Project Settings asset (`Saved/engine_settings.json`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -172,6 +228,11 @@ pub struct EngineSettings {
     pub vignette: f32,
     pub fog_density: f32,
     pub raster_aa: RasterAa,
+    pub raster_quality_tier: QualityTier,
+    pub raster_detail: RasterDetailSettings,
+    pub raster_render_scale: f32,
+    /// Zero fixes the scale. A positive value enables GPU-time based resolution adjustment.
+    pub raster_target_fps: u32,
     pub temporal_sharpen: f32,
     pub rtx_height_fog_enabled: bool,
     #[serde(flatten, deserialize_with = "deserialize_engine_video_effects")]
@@ -232,6 +293,10 @@ impl Default for EngineSettings {
             vignette: 0.22,
             fog_density: 0.008,
             raster_aa: RasterAa::Native,
+            raster_quality_tier: QualityTier::Custom,
+            raster_detail: Default::default(),
+            raster_render_scale: 1.0,
+            raster_target_fps: 0,
             temporal_sharpen: 0.0,
             rtx_height_fog_enabled: false,
             video_effects: VideoEffects::default(),

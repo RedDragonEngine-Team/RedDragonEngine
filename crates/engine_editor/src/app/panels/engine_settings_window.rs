@@ -107,7 +107,7 @@ impl EditorApp {
         let path = self.current_project.saved_dir().join("engine_settings.json");
         match self.engine_settings.save_to_file(&path) {
             Ok(()) => {
-                let interaction_path = self.current_project.content_dir().join("Physics").join("MaterialInteractions.json");
+                let interaction_path = self.current_project.content_dir().join("Physics").join(engine_physics::materials::MaterialInteractionMatrix::PROJECT_FILENAME);
                 let interaction_save = std::fs::create_dir_all(interaction_path.parent().unwrap_or(&self.current_project.content_dir()))
                     .and_then(|_| {
                         let text = self.physics.material_interactions.to_json().map_err(std::io::Error::other)?;
@@ -524,6 +524,7 @@ fn draw_rendering_tab(
 ) -> bool {
     use engine_render::gi::GiQuality;
     use engine_render::nextgen_pipeline::BiomeRenderProfile;
+    let initial_tier = s.raster_quality_tier;
     let mut dirty = false;
     ui.heading("Rendering, GI e atmosfera");
     ui.separator();
@@ -638,6 +639,78 @@ fn draw_rendering_tab(
         dirty |= ui.add(egui::Slider::new(&mut s.vignette, 0.0..=1.0)).changed();
         ui.end_row();
 
+        use engine_render::adaptive_quality::{AdaptiveQualityController, QualityTier};
+        ui.label("Raster quality profile");
+        egui::ComboBox::from_id_salt("raster_quality").selected_text(s.raster_quality_tier.label()).show_ui(ui, |ui| {
+            for tier in QualityTier::ALL {
+                if ui.selectable_value(&mut s.raster_quality_tier,tier,tier.label()).changed() {
+                    if tier != QualityTier::Custom {
+                        let mut preset = RenderSettings::default();
+                        preset.apply_engine_video_settings(s);
+                        AdaptiveQualityController::apply_tier(tier,&mut preset);
+                        s.gi_quality = preset.gi_quality;
+                        s.gi_ao_strength = preset.gi_ao_strength;
+                        s.fog_density = preset.fog_density;
+                        s.bloom_intensity = preset.bloom_intensity;
+                        s.raster_render_scale = preset.render_scale.clamp(0.5,1.0);
+                        s.raster_target_fps = preset.raster_target_fps;
+                        s.raster_detail = preset.raster_detail;
+                        s.raster_aa = preset.raster_aa;
+                    }
+                    dirty = true;
+                }
+            }
+        });
+        ui.end_row();
+        ui.label("Internal resolution scale");
+        if ui.add(egui::Slider::new(&mut s.raster_render_scale,0.5..=1.0).fixed_decimals(2)).changed() {
+            s.raster_quality_tier = QualityTier::Custom;
+            dirty = true;
+        }
+        ui.end_row();
+        ui.label("Dynamic resolution");
+        let mut dynamic = s.raster_target_fps != 0;
+        if ui.checkbox(&mut dynamic,"Adapt to GPU time").changed() {
+            s.raster_target_fps = if dynamic {30} else {0};
+            s.raster_quality_tier = QualityTier::Custom;
+            dirty = true;
+        }
+        ui.end_row();
+        if dynamic {
+            ui.label("GPU target FPS");
+            if ui.add(egui::DragValue::new(&mut s.raster_target_fps).range(15..=240)).changed() {
+                s.raster_quality_tier = QualityTier::Custom;
+                dirty = true;
+            }
+            ui.end_row();
+        }
+
+        ui.label("Raster shadows");
+        egui::ComboBox::from_id_salt("raster_shadows").selected_text(
+            s.raster_detail.shadow_quality.map(|q|format!("{q:?}")).unwrap_or_else(||"Match GI".into())
+        ).show_ui(ui,|ui|{
+            dirty |= ui.selectable_value(&mut s.raster_detail.shadow_quality,None,"Match GI").changed();
+            for q in engine_core::settings::GiQuality::ALL {
+                dirty |= ui.selectable_value(&mut s.raster_detail.shadow_quality,Some(q),format!("{q:?}")).changed();
+            }
+        });
+        ui.end_row();
+        ui.label("Draw distance (0 = camera)");
+        dirty |= ui.add(egui::DragValue::new(&mut s.raster_detail.draw_distance).speed(1.0).range(0.0..=100000.0)).changed();
+        ui.end_row();
+        ui.label("LOD bias");
+        dirty |= ui.add(egui::Slider::new(&mut s.raster_detail.lod_bias,-2.0..=2.0)).changed();
+        ui.end_row();
+        ui.label("Texture mip bias");
+        dirty |= ui.add(egui::Slider::new(&mut s.raster_detail.texture_mip_bias,-1.0..=3.0)).changed();
+        ui.end_row();
+        ui.label("Raster effects");
+        ui.horizontal(|ui|{
+            dirty |= ui.checkbox(&mut s.raster_detail.particles,"Particles").changed();
+            dirty |= ui.checkbox(&mut s.raster_detail.reflections,"Reflections").changed();
+        });
+        ui.end_row();
+
         ui.label("Raster anti-aliasing");
         use engine_core::settings::RasterAa;
         let aa_label = |mode| match mode {
@@ -664,6 +737,9 @@ fn draw_rendering_tab(
 
         dirty |= draw_video_effect_controls(ui, &mut s.video_effects);
     });
+    if dirty && s.raster_quality_tier == initial_tier {
+        s.raster_quality_tier = engine_core::settings::QualityTier::Custom;
+    }
     dirty
 }
 
@@ -768,7 +844,7 @@ fn draw_physics_tab(
 
     ui.add_space(12.0);
     ui.strong("Physical Material Interaction Asset");
-    ui.label("Le regole agiscono sui contatti PIE e sono salvate in Content/Physics/MaterialInteractions.json.");
+    ui.label("Le regole agiscono sui contatti PIE e sono salvate in Content/Physics/ContactMaterialInteractions.json.");
     let mut dirty = false;
     ui.horizontal(|ui| {
         ui.label("Material A");

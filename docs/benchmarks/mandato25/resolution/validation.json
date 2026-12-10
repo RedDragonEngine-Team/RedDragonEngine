@@ -1,0 +1,141 @@
+{
+  "cases": [
+    {
+      "aa": "Native",
+      "case": "native-fixed",
+      "gpu_ms_median": 13.313749674957275,
+      "gpu_ms_p95": 16.76994750724411,
+      "internal_sizes": [
+        [
+          0,
+          [
+            1280,
+            720
+          ]
+        ]
+      ],
+      "maximum_scale": 1.0,
+      "samples": 64,
+      "target_fps": 0
+    },
+    {
+      "aa": "Native",
+      "case": "spatial-fixed",
+      "gpu_ms_median": 9.081770611610413,
+      "gpu_ms_p95": 12.43609344638443,
+      "internal_sizes": [
+        [
+          0,
+          [
+            960,
+            540
+          ]
+        ]
+      ],
+      "maximum_scale": 0.75,
+      "samples": 64,
+      "target_fps": 0
+    },
+    {
+      "aa": "Fxaa",
+      "case": "fxaa-scaled",
+      "gpu_ms_median": 10.051874754592896,
+      "gpu_ms_p95": 12.531197610729217,
+      "internal_sizes": [
+        [
+          0,
+          [
+            960,
+            540
+          ]
+        ]
+      ],
+      "maximum_scale": 0.75,
+      "samples": 64,
+      "target_fps": 0
+    },
+    {
+      "aa": "Taa",
+      "case": "taa-scaled",
+      "gpu_ms_median": 10.219843500492097,
+      "gpu_ms_p95": 12.551405943569183,
+      "internal_sizes": [
+        [
+          0,
+          [
+            960,
+            540
+          ]
+        ]
+      ],
+      "maximum_scale": 0.75,
+      "samples": 64,
+      "target_fps": 0
+    },
+    {
+      "aa": "Native",
+      "case": "adaptive-stress",
+      "gpu_ms_median": 12.458124695846557,
+      "gpu_ms_p95": 16.61260376108551,
+      "internal_sizes": [
+        [
+          0,
+          [
+            1280,
+            720
+          ]
+        ],
+        [
+          8,
+          [
+            1216,
+            684
+          ]
+        ],
+        [
+          39,
+          [
+            1152,
+            648
+          ]
+        ],
+        [
+          70,
+          [
+            1088,
+            612
+          ]
+        ]
+      ],
+      "maximum_scale": 1.0,
+      "samples": 64,
+      "target_fps": 240
+    },
+    {
+      "aa": "Native",
+      "case": "integrated",
+      "gpu_ms_median": 13.80213507970047,
+      "gpu_ms_p95": 15.063385048908234,
+      "internal_sizes": [
+        [
+          0,
+          [
+            1088,
+            612
+          ]
+        ]
+      ],
+      "maximum_scale": 0.8500000238418579,
+      "samples": 64,
+      "target_fps": 30
+    }
+  ],
+  "gpu": "Intel(R) Iris(R) Xe Graphics",
+  "hud_comparison": "identical first 16 output rows",
+  "output": [
+    1280,
+    720
+  ],
+  "validation_layer": true,
+  "warmup": 32
+}

@@ -219,7 +219,7 @@ struct UiTexture {
 }
 
 pub const MAX_FRAMES_IN_FLIGHT: usize = 3;
-const FRAME_TIMESTAMP_COUNT: u32 = 7;
+const FRAME_TIMESTAMP_COUNT: u32 = 8;
 
 /// Per-frame-in-flight synchronization and dynamic-geometry ring slot (Mandato 11 P2).
 /// Immutable GPU assets (pipelines, static meshes, textures, samplers) are shared across all slots.
@@ -273,6 +273,8 @@ pub struct VulkanRenderer {
     ui_overlay_render_pass: vk::RenderPass,
     raster_resolve: Option<raster_resolve::RasterResolve>,
     raster_resolve_error: Option<String>,
+    raster_adaptation: crate::adaptive_quality::AdaptiveQualityController,
+    pub raster_internal_extent: vk::Extent2D,
     framebuffers: Vec<vk::Framebuffer>,
 
     command_pool: vk::CommandPool,
@@ -345,6 +347,7 @@ pub struct VulkanRenderer {
     pub profile_gpu_passes: bool,
     /// GPU milliseconds for setup/culling, shadows, sky, scene geometry and particles.
     pub last_raster_pass_ms: Option<[f64; 5]>,
+    pub last_raster_resolve_ms: f64,
     pub last_fence_wait_ms: f64,
     pub last_acquire_wait_ms: f64,
     pub last_present_wait_ms: f64,
@@ -1066,6 +1069,8 @@ impl VulkanRenderer {
                 ui_overlay_render_pass,
                 raster_resolve: None,
                 raster_resolve_error: None,
+                raster_adaptation: Default::default(),
+                raster_internal_extent: extent,
                 framebuffers,
                 command_pool,
                 frames,
@@ -1123,6 +1128,7 @@ impl VulkanRenderer {
                 last_ui_gpu_ms: 0.0,
                 profile_gpu_passes: std::env::var("RDE_PROFILE_GPU_PASSES").as_deref() == Ok("1"),
                 last_raster_pass_ms: None,
+                last_raster_resolve_ms: 0.0,
                 last_fence_wait_ms: 0.0,
                 last_acquire_wait_ms: 0.0,
                 last_present_wait_ms: 0.0,

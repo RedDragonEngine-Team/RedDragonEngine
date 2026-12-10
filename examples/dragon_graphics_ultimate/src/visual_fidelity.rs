@@ -21,6 +21,7 @@ pub(super) struct Run {
     measured_frames: usize,
     motion: bool,
     temporal: bool,
+    resolution: bool,
     geometry: Option<super::geometry_benchmark::Case>,
 }
 
@@ -31,10 +32,10 @@ impl Run {
         };
         let (motion, geometry) = match options {
             [] => (false, None),
-            [flag] if flag == "temporal" => (false, None),
+            [flag] if flag == "temporal" || flag == "resolution" => (false, None),
             [flag] if flag == "motion" => (true, None),
             [flag, count, layout] if flag == "geometry" => (false, Some(super::geometry_benchmark::Case::parse(count, layout)?)),
-            _ => anyhow::bail!("Expected motion, temporal, or geometry TRIANGLES aggregate|separate|instanced"),
+            _ => anyhow::bail!("Expected motion, temporal, resolution, or geometry TRIANGLES aggregate|separate|instanced"),
         };
         let size = PhysicalSize::new(width.parse()?, height.parse()?);
         ensure!(size.width > 0 && size.height > 0, "Invalid render extent");
@@ -45,6 +46,7 @@ impl Run {
             measured_frames: frames.parse()?,
             motion,
             temporal: matches!(options, [flag] if flag == "temporal"),
+            resolution: matches!(options, [flag] if flag == "resolution"),
             geometry,
         })
     }
@@ -63,6 +65,12 @@ impl Run {
             self.size.height
         );
         std::fs::create_dir_all(&self.output)?;
+        renderer.settings.raster_target_fps = 0;
+        renderer.settings.render_scale = 1.0;
+        renderer.settings.raster_aa = engine_render::view_mode::RasterAa::Native;
+        if self.resolution {
+            return self.capture_resolution(renderer,&app.ctx,&mut app.camera);
+        }
         if self.temporal {
             return self.capture_temporal(renderer, &app.ctx, &mut app.camera);
         }
@@ -323,6 +331,62 @@ impl Run {
             "uploaded_materials": maps.uploaded_materials,
             "unresolved_texture_paths": maps.fallback_maps.len()
         }))
+    }
+
+    fn capture_resolution(&self, renderer: &mut VulkanRenderer, ctx: &EngineContext, camera: &mut Camera) -> Result<()> {
+        use engine_render::view_mode::RasterAa;
+        build_environment(ctx, 3, camera);
+        let ui = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.size.width as f32,self.size.height as f32));
+        let base = renderer.settings.clone();
+        let mut cases=Vec::new();
+        let mut native_hud=None;
+        for (name,aa,scale,target) in [
+            ("native-fixed",RasterAa::Native,1.0,0), ("spatial-fixed",RasterAa::Native,0.75,0),
+            ("fxaa-scaled",RasterAa::Fxaa,0.75,0), ("taa-scaled",RasterAa::Taa,0.75,0),
+            ("adaptive-stress",RasterAa::Native,1.0,240), ("integrated",RasterAa::Native,0.85,30),
+        ] {
+            renderer.settings = base.clone();
+            if name == "integrated" {
+                use engine_render::adaptive_quality::{AdaptiveQualityController,QualityTier};
+                AdaptiveQualityController::apply_tier(QualityTier::IntegratedGpu,&mut renderer.settings);
+            }
+            renderer.settings.raster_aa=aa;
+            renderer.settings.render_scale=scale;
+            renderer.settings.raster_target_fps=target;
+            let path=self.output.join(format!("{name}.png"));
+            if path.exists(){std::fs::remove_file(&path)?;}
+            let mut timings=Vec::new();
+            let mut extents=Vec::new();
+            let n=self.measured_frames.max(32);
+            for frame in 0..(32+n+5) {
+                let paint=ui.run(egui::RawInput{screen_rect:Some(screen),..Default::default()},|ui|{
+                    egui::TopBottomPanel::top("resolution-hud").show(ui,|ui|{ui.label("DragonGraphics  |  Resolution");});
+                });
+                renderer.update_egui_textures(&paint.textures_delta)?;
+                let primitives=ui.tessellate(paint.shapes,1.0);
+                if frame==32+n { renderer.request_screenshot_png(ctx,&path)?; }
+                renderer.render_frame(ctx,camera,None,None,&primitives,1.0,0.0)?;
+                ensure!(renderer.raster_resolve_error().is_none(),"{:?}",renderer.raster_resolve_error());
+                let size=renderer.raster_internal_extent;
+                let dims=[size.width,size.height];
+                if extents.last().is_none_or(|(_,prev)| *prev!=dims) { extents.push((frame,dims)); }
+                if (32..32+n).contains(&frame) {timings.push(renderer.last_gpu_frame_ms);}
+            }
+            ensure!(target!=0 || extents.len()==1,"Fixed benchmark changed resolution");
+            ensure!(timings.iter().all(|n| n.is_finite() && *n>0.0),"Missing GPU timestamps");
+            let img=image::open(path)?.into_rgb8();
+            let hud=image::imageops::crop_imm(&img,0,0,img.width(),16).to_image();
+            if let Some(expected)=&native_hud {ensure!(*expected==hud,"Scaled mode changed the opaque HUD");}else{native_hud=Some(hud);}
+            timings.sort_by(f64::total_cmp);
+            cases.push(json!({"case":name,"maximum_scale":scale,"target_fps":target,"aa":aa,"samples":n,
+                "gpu_ms_median":timings[n/2],"gpu_ms_p95":timings[n*95/100],"internal_sizes":extents}));
+        }
+        std::fs::write(self.output.join("resolution.json"),serde_json::to_string_pretty(&json!({
+            "gpu":renderer.gpu_name, "output":[self.size.width,self.size.height], "warmup":32,
+            "validation_layer":renderer.validation_layers_active,"hud_comparison":"identical first 16 output rows","cases":cases
+        }))?)?;
+        Ok(())
     }
 
     fn capture_temporal(&self, renderer: &mut VulkanRenderer, ctx: &EngineContext, camera: &mut Camera) -> Result<()> {
