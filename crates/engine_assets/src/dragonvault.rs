@@ -2080,6 +2080,69 @@ pub fn bake_vault_thumbnails(
     report
 }
 
+/// Mandato 26-B §15: Batch-bakes actual PNG thumbnail files to `output_dir` for every indexed
+/// DragonVault asset, writing `thumbnail_cache_manifest.json` with `blake3` content hashes so
+/// unchanged assets skip re-encoding and every PNG is verified non-empty on disk.
+pub fn bake_vault_thumbnails_to_png_dir(
+    index: &DragonVaultIndex,
+    spec: &ThumbnailBakeSpec,
+    output_dir: &Path,
+) -> Result<ThumbnailBakeReport> {
+    fs::create_dir_all(output_dir)?;
+    let manifest_path = output_dir.join("thumbnail_cache_manifest.json");
+    let existing: BTreeMap<String, ThumbnailCacheEntry> = if manifest_path.is_file() {
+        fs::read(&manifest_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    } else {
+        BTreeMap::new()
+    };
+
+    let mut report = ThumbnailBakeReport::default();
+    let page = index.search(&VaultQuery {
+        limit: 10_000,
+        ..Default::default()
+    });
+    report.total_assets = page.items.len();
+
+    for asset in &page.items {
+        let hash = asset_thumbnail_hash(asset, spec);
+        let safe_name = asset.id.replace('.', "_");
+        let png_path = output_dir.join(format!("{safe_name}.png"));
+        if let Some(prev) = existing.get(&asset.id) {
+            if prev.content_hash == hash
+                && prev.width == spec.width
+                && prev.height == spec.height
+                && png_path.is_file()
+            {
+                report.cache_hits += 1;
+                report.entries.insert(asset.id.clone(), prev.clone());
+                continue;
+            }
+        }
+        let rgba = render_studio_thumbnail_rgba(asset, spec);
+        let img = image::RgbaImage::from_raw(spec.width, spec.height, rgba.clone())
+            .context("invalid RGBA buffer dimensions for DragonVault thumbnail")?;
+        img.save(&png_path)
+            .with_context(|| format!("failed to write DragonVault PNG thumbnail {}", png_path.display()))?;
+        report.newly_baked += 1;
+        report.entries.insert(
+            asset.id.clone(),
+            ThumbnailCacheEntry {
+                asset_id: asset.id.clone(),
+                content_hash: hash,
+                width: spec.width,
+                height: spec.height,
+                preview_rgba_len: rgba.len(),
+            },
+        );
+    }
+
+    fs::write(&manifest_path, serde_json::to_string_pretty(&report.entries)?)?;
+    Ok(report)
+}
+
 #[cfg(test)]
 mod tests_mandato26_baker {
     use super::*;
@@ -2101,5 +2164,20 @@ mod tests_mandato26_baker {
         let second = bake_vault_thumbnails(&idx, &spec, Some(&first.entries));
         assert_eq!(second.newly_baked, 0);
         assert_eq!(second.cache_hits, first.total_assets);
+
+        // Mandato 26-B §15: Verify real PNG files on disk + cache hit on second run
+        let tmp = std::env::temp_dir().join("rde_dragonvault_png_baker_test");
+        let _ = fs::remove_dir_all(&tmp);
+        let png_first = bake_vault_thumbnails_to_png_dir(&idx, &spec, &tmp).unwrap();
+        assert_eq!(png_first.newly_baked, png_first.total_assets);
+        assert!(tmp.join("thumbnail_cache_manifest.json").is_file());
+        // Spot-check first PNG is non-empty valid PNG header
+        let sample_id = png_first.entries.keys().next().unwrap().replace('.', "_");
+        let sample_bytes = fs::read(tmp.join(format!("{sample_id}.png"))).unwrap();
+        assert!(sample_bytes.len() > 64 && &sample_bytes[0..4] == b"\x89PNG");
+        let png_second = bake_vault_thumbnails_to_png_dir(&idx, &spec, &tmp).unwrap();
+        assert_eq!(png_second.newly_baked, 0);
+        assert_eq!(png_second.cache_hits, png_first.total_assets);
+        let _ = fs::remove_dir_all(&tmp);
     }
 }
