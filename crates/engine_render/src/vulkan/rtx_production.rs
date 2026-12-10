@@ -1614,6 +1614,12 @@ pub struct PersistentRtxEngine {
     hdri_image: Option<RtTextureImage>,
     accel: Option<PersistentAccel>,
     targets: Option<PersistentFrameTargets>,
+    /// Mandato 34 WS11/WS28: O(1) scene revision key `(world_id, world_rev, entity_count, mat_rev, mesh_ver)`
+    /// avoiding per-frame full-world FNV hashing in `compute_scene_signature`.
+    cached_scene_key: Option<(u64, u64, usize, u64, u64)>,
+    /// Mandato 34 WS11/WS28: when false, only the 6 ping-pong history/gbuffer bindings are updated per frame
+    /// instead of rewriting all 24 descriptor writes (including the 128-image bindless array).
+    descriptors_dirty: bool,
     frame_index: u32,
     prev_view_proj: Mat4,
     prev_cam_pos: Vec3,
@@ -1734,6 +1740,8 @@ impl PersistentRtxEngine {
             hdri_image: None,
             accel: None,
             targets: None,
+            cached_scene_key: None,
+            descriptors_dirty: true,
             frame_index: 0,
             prev_view_proj: Mat4::IDENTITY,
             prev_cam_pos: Vec3::ZERO,
@@ -1805,6 +1813,7 @@ impl PersistentRtxEngine {
             allocation: RtTextureAllocation::Dedicated(image, memory, view),
             size_bytes: bytes,
         });
+        self.descriptors_dirty = true;
         self.reset_temporal_history();
         Ok((dst_w, dst_h))
     }
@@ -1815,6 +1824,7 @@ impl PersistentRtxEngine {
             unsafe { old.free(device, mem) };
         }
         self.texture_views[RT_HDRI_TEXTURE_SLOT as usize] = self.fallback_texture_view;
+        self.descriptors_dirty = true;
         self.reset_temporal_history();
     }
 
@@ -1916,6 +1926,7 @@ impl PersistentRtxEngine {
         };
         self.targets = Some(targets);
         self.frame_index = 0;
+        self.descriptors_dirty = true;
         Ok(())
     }
 
@@ -1948,6 +1959,8 @@ impl PersistentRtxEngine {
         if let Some(hdri) = &self.hdri_image {
             self.texture_views[RT_HDRI_TEXTURE_SLOT as usize] = hdri.view();
         }
+        self.cached_scene_key = None;
+        self.descriptors_dirty = true;
         self.reset_temporal_history();
         bytes
     }
@@ -1965,14 +1978,26 @@ impl PersistentRtxEngine {
         ctx: &EngineContext,
         force_rebuild: bool,
     ) -> Result<bool> {
+        let rev_key = {
+            let w = ctx.world.read();
+            let m = ctx.materials.read();
+            let r = ctx.asset_registry.read();
+            (w.instance_id(), w.effective_scene_revision(), w.entities.len(), m.revision(), r.mesh_version())
+        };
+        if !force_rebuild && self.accel.is_some() && self.cached_scene_key == Some(rev_key) {
+            return Ok(false); // O(1) steady-state cache hit! Zero entity traversal!
+        }
         let sig = Self::compute_scene_signature(ctx);
         if !force_rebuild {
             if let Some(ref a) = self.accel {
                 if a.scene_sig == sig {
+                    self.cached_scene_key = Some(rev_key);
                     return Ok(false); // Steady-state cache hit! ZERO rebuild!
                 }
             }
         }
+        self.cached_scene_key = Some(rev_key);
+        self.descriptors_dirty = true;
         let as_loader = ash::khr::acceleration_structure::Device::new(instance, device);
         if let Some(old) = self.accel.take() {
             unsafe {
@@ -2573,56 +2598,69 @@ impl PersistentRtxEngine {
         let (hist_in, hist_out) = if ping { (targets.history_a.buffer, targets.history_b.buffer) } else { (targets.history_b.buffer, targets.history_a.buffer) };
         let (gb_curr, gb_prev) = if ping { (targets.gbuf_a.buffer, targets.gbuf_b.buffer) } else { (targets.gbuf_b.buffer, targets.gbuf_a.buffer) };
 
-        let tlas_arr = [accel.tlas];
-        let mut as_write = vk::WriteDescriptorSetAccelerationStructureKHR::default().acceleration_structures(&tlas_arr);
-        let bi_p = [vk::DescriptorBufferInfo::default().buffer(self.params_buf.buffer).range(vk::WHOLE_SIZE)];
-        let bi_t = [vk::DescriptorBufferInfo::default().buffer(accel.tris_buf.buffer).range(vk::WHOLE_SIZE)];
-        let bi_hdr = [vk::DescriptorBufferInfo::default().buffer(targets.hdr_fp16.buffer).range(vk::WHOLE_SIZE)];
-        let bi_alb = [vk::DescriptorBufferInfo::default().buffer(targets.albedo_fp16.buffer).range(vk::WHOLE_SIZE)];
         let bi_gc = [vk::DescriptorBufferInfo::default().buffer(gb_curr).range(vk::WHOLE_SIZE)];
         let bi_gp = [vk::DescriptorBufferInfo::default().buffer(gb_prev).range(vk::WHOLE_SIZE)];
-        let bi_pos = [vk::DescriptorBufferInfo::default().buffer(targets.hit_positions.buffer).range(vk::WHOLE_SIZE)];
-        let bi_rc = [vk::DescriptorBufferInfo::default().buffer(self.ray_counter_buf.buffer).range(vk::WHOLE_SIZE)];
         let bi_hi = [vk::DescriptorBufferInfo::default().buffer(hist_in).range(vk::WHOLE_SIZE)];
         let bi_ho = [vk::DescriptorBufferInfo::default().buffer(hist_out).range(vk::WHOLE_SIZE)];
-        let bi_den = [vk::DescriptorBufferInfo::default().buffer(targets.denoised_fp16.buffer).range(vk::WHOLE_SIZE)];
-        let bi_out = [vk::DescriptorBufferInfo::default().buffer(targets.bgra_out.buffer).range(vk::WHOLE_SIZE)];
-        let rt_texture_infos: Vec<vk::DescriptorImageInfo> = self.texture_views.iter()
-            .map(|&view| vk::DescriptorImageInfo::default().image_view(view).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))
-            .collect();
-        let rt_sampler_info = self.sampler_descriptors.map(|sampler|
-            vk::DescriptorImageInfo::default().sampler(sampler)
-        );
+        if self.descriptors_dirty {
+            let tlas_arr = [accel.tlas];
+            let mut as_write = vk::WriteDescriptorSetAccelerationStructureKHR::default().acceleration_structures(&tlas_arr);
+            let bi_p = [vk::DescriptorBufferInfo::default().buffer(self.params_buf.buffer).range(vk::WHOLE_SIZE)];
+            let bi_t = [vk::DescriptorBufferInfo::default().buffer(accel.tris_buf.buffer).range(vk::WHOLE_SIZE)];
+            let bi_hdr = [vk::DescriptorBufferInfo::default().buffer(targets.hdr_fp16.buffer).range(vk::WHOLE_SIZE)];
+            let bi_alb = [vk::DescriptorBufferInfo::default().buffer(targets.albedo_fp16.buffer).range(vk::WHOLE_SIZE)];
+            let bi_pos = [vk::DescriptorBufferInfo::default().buffer(targets.hit_positions.buffer).range(vk::WHOLE_SIZE)];
+            let bi_rc = [vk::DescriptorBufferInfo::default().buffer(self.ray_counter_buf.buffer).range(vk::WHOLE_SIZE)];
+            let bi_den = [vk::DescriptorBufferInfo::default().buffer(targets.denoised_fp16.buffer).range(vk::WHOLE_SIZE)];
+            let bi_out = [vk::DescriptorBufferInfo::default().buffer(targets.bgra_out.buffer).range(vk::WHOLE_SIZE)];
+            let rt_texture_infos: Vec<vk::DescriptorImageInfo> = self.texture_views.iter()
+                .map(|&view| vk::DescriptorImageInfo::default().image_view(view).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))
+                .collect();
+            let rt_sampler_info = self.sampler_descriptors.map(|sampler|
+                vk::DescriptorImageInfo::default().sampler(sampler)
+            );
 
-        let mut w0 = vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(0).descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR).descriptor_count(1);
-        w0.p_next = &mut as_write as *mut _ as *const std::ffi::c_void;
-        let writes = [
-            w0,
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_t),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_rc),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(8).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT).image_info(&rt_texture_infos),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&rt_sampler_info),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hi),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gp),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_ho),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_out),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
-        ];
-        unsafe { device.update_descriptor_sets(&writes, &[]) };
+            let mut w0 = vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(0).descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR).descriptor_count(1);
+            w0.p_next = &mut as_write as *mut _ as *const std::ffi::c_void;
+            let writes = [
+                w0,
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_t),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_rc),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(8).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT).image_info(&rt_texture_infos),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&rt_sampler_info),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hi),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gp),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_ho),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_out),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
+            ];
+            unsafe { device.update_descriptor_sets(&writes, &[]) };
+            self.descriptors_dirty = false;
+        } else {
+            let ping_writes = [
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hi),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gp),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_ho),
+                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
+            ];
+            unsafe { device.update_descriptor_sets(&ping_writes, &[]) };
+        }
 
         let gx = width.div_ceil(8);
         let gy = height.div_ceil(8);

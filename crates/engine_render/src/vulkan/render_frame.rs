@@ -393,12 +393,32 @@ impl VulkanRenderer {
                                 Some(m) => {
                                     let sm = match m.shading_model {
                                         engine_core::material::MaterialShadingModel::DefaultLit => {
-                                            if m.pbr_ext.clearcoat > 0.05 { 2.0 } else { 0.0 }
+                                            let has_sheen = m.pbr_ext.sheen_color[0]
+                                                .max(m.pbr_ext.sheen_color[1])
+                                                .max(m.pbr_ext.sheen_color[2])
+                                                > 0.05;
+                                            if m.pbr_ext.transmission > 0.05 {
+                                                10.0 // Refractive dielectric / glass
+                                            } else if m.pbr_ext.clearcoat > 0.05 && m.pbr_ext.iridescence > 0.05 {
+                                                12.0 // Multilayer automotive pearl clearcoat + iridescence
+                                            } else if m.pbr_ext.clearcoat > 0.05 {
+                                                2.0 // ClearCoat
+                                            } else if m.pbr_ext.iridescence > 0.05 {
+                                                9.0 // Thin-film iridescence
+                                            } else if m.pbr_ext.anisotropy.abs() > 0.05 {
+                                                7.0 // Anisotropic brushed metal / hair
+                                            } else if has_sheen {
+                                                8.0 // Charlie velvet/cloth sheen
+                                            } else {
+                                                0.0
+                                            }
                                         }
                                         engine_core::material::MaterialShadingModel::Unlit => 1.0,
-                                        engine_core::material::MaterialShadingModel::ClearCoat => 2.0,
-                                        engine_core::material::MaterialShadingModel::Subsurface
-                                        | engine_core::material::MaterialShadingModel::TwoSidedFoliage => 3.0,
+                                        engine_core::material::MaterialShadingModel::ClearCoat => {
+                                            if m.pbr_ext.iridescence > 0.05 { 12.0 } else { 2.0 }
+                                        }
+                                        engine_core::material::MaterialShadingModel::Subsurface => 3.0,
+                                        engine_core::material::MaterialShadingModel::TwoSidedFoliage => 11.0,
                                         engine_core::material::MaterialShadingModel::StylizedAnime => 4.0,
                                         engine_core::material::MaterialShadingModel::SkyDome => 5.0,
                                     };
@@ -1319,7 +1339,7 @@ impl VulkanRenderer {
                     let mut last_shadow_vb: Option<vk::Buffer> = None;
                     for item in &self.scene_cache.cached_draw_items {
                         let masked = item.alpha_params[1] > 0.5;
-                        if item.emissive_flags[3] >= 4.5 || (!masked && item.color[3] < 0.05) {
+                        if (item.emissive_flags[3] >= 4.5 && item.emissive_flags[3] <= 6.5) || (!masked && item.color[3] < 0.05) {
                             continue;
                         }
                         if !sphere_in_frustum(&shadow_planes, item.world_center, item.world_radius) {

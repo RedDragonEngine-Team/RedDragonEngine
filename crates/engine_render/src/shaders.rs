@@ -353,7 +353,9 @@ fn ign_noise(pixel: vec2<f32>) -> f32 {
 
 fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>, clip_xy: vec2<f32>) -> vec2<f32> {
     // Tile 0 of the 2x2 2048x2048 Shadow Atlas: UV in [0.0..0.5, 0.0..0.5]
-    let bias_pos = world_pos + normal * 0.016;
+    // Mandato 34 WS13: slope-adaptive normal-offset bias (tight contact shadows + zero grazing acne).
+    let ndl_s = clamp(dot(normal, sun_dir), 0.0, 1.0);
+    let bias_pos = world_pos + normal * (0.010 + 0.028 * (1.0 - ndl_s));
     let light_clip = scene.light_view_proj * vec4<f32>(bias_pos, 1.0);
     let ndc = light_clip.xyz / max(light_clip.w, 0.0001);
     let uv01 = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
@@ -798,18 +800,39 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // Physical Cook-Torrance GGX Microfacet Direct Sun Lighting + Kaplanyan Specular Anti-Aliasing (§9)
     // Human skin (shading_model == 3 Subsurface) uses dielectric F0 = 0.028 (IOR ~1.40) and natural micro-roughness floor!
     let is_skin = shading_model == 3u;
+    let is_aniso = shading_model == 7u;
+    let is_sheen = shading_model == 8u;
+    let is_iridescent = shading_model == 9u || shading_model == 12u;
+    let is_transmissive = shading_model == 10u;
+    let is_foliage = shading_model == 11u;
     let base_rough = select(roughness, max(roughness, 0.58), is_skin);
     let dndu = dpdx(n);
     let dndv = dpdy(n);
     let spec_aa_var = min(0.25 * (dot(dndu, dndu) + dot(dndv, dndv)), 0.16);
     let eff_roughness = clamp(sqrt(base_rough * base_rough + spec_aa_var), 0.045, 1.0);
-    let f0 = select(mix(vec3<f32>(0.04), base_albedo, metallic), vec3<f32>(0.028), is_skin);
+    let base_f0 = select(mix(vec3<f32>(0.04), base_albedo, metallic), vec3<f32>(0.028), is_skin);
+    // Mandato 34 WS07: Airy thin-film iridescence modulates specular F0 live in Raster (shading_model 9/12).
+    let irid_tint = eval_thin_film_iridescence(ndv, 420.0, 1.38);
+    let f0 = select(base_f0, mix(base_f0, irid_tint, 0.55), is_iridescent);
     let f_sun = f_schlick(hdv, f0);
-    let d_term = d_ggx(ndh, eff_roughness);
+    // Mandato 34 WS07: Anisotropic GGX NDF (Burley / Disney) live in Raster (shading_model 7).
+    var d_term = d_ggx(ndh, eff_roughness);
+    if (is_aniso) {
+        let up_t = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(n.y) > 0.95);
+        let t_vec = normalize(cross(up_t, n));
+        let b_vec = cross(n, t_vec);
+        d_term = d_ggx_aniso(ndh, dot(t_vec, h), dot(b_vec, h), eff_roughness, 0.72);
+    }
     let g_term = g_smith(ndv, max(ndl, 0.001), eff_roughness);
     // Mandato 31 WS07: Turquin / Karis analytical multi-scattering energy conservation (`E_ss + E_ms <= 1.0`)
     let ms_comp = turquin_multiscatter_comp(ndv, eff_roughness, f0);
-    let spec_sun = ((d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001)) * ms_comp;
+    var spec_sun = ((d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001)) * ms_comp;
+    // Mandato 34 WS07: Estevez & Kulla Charlie sheen lobe live in Raster for velvet/cloth (shading_model 8).
+    if (is_sheen) {
+        let sheen_d = d_charlie_sheen(ndh, clamp(eff_roughness * 0.75, 0.15, 0.85));
+        let sheen_vis = 1.0 / max(4.0 * (ndl + ndv - ndl * ndv), 0.05);
+        spec_sun = spec_sun + mix(base_albedo, vec3<f32>(1.0), 0.45) * (sheen_d * sheen_vis * 0.35);
+    }
     let kd_sun = (vec3<f32>(1.0) - f_sun) * (1.0 - metallic);
     var diff_sun = kd_sun * base_albedo * (1.0 / PI) * ndl;
 
@@ -822,6 +845,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let back_scatter = pow(max(dot(v, -l), 0.0), 3.0) * vec3<f32>(0.92, 0.28, 0.18) * 0.22;
         diff_sun = kd_sun * base_albedo * (1.0 / PI) * (vec3<f32>(wrap) + sss_warm + back_scatter);
     }
+    // Mandato 34 WS18: Dedicated TwoSidedFoliage backlit subsurface leaf transmission (shading_model == 11).
+    if (is_foliage) {
+        let raw_ndl = dot(n, l);
+        let wrap_leaf = max((raw_ndl + 0.35) / 1.35, 0.0);
+        let trans_lobe = pow(max(dot(v, -l), 0.0), 4.0) * 0.65 + max(-raw_ndl, 0.0) * 0.28;
+        let leaf_tint = base_albedo * vec3<f32>(1.15, 1.35, 0.72);
+        diff_sun = kd_sun * (base_albedo * wrap_leaf + leaf_tint * trans_lobe) * (1.0 / PI);
+    }
 
     let tm_id = u32(floor(max(scene.sun_color_sh.w, 0.0) / 10.0));
     let sun_casts_sh = (scene.sun_color_sh.w - f32(tm_id) * 10.0) > 0.5;
@@ -833,8 +864,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let sun_radiance = sun_col * scene.sun_dir_int.w * PI * 1.15 * horizon_fade;
     var direct = (diff_sun + spec_sun * ndl) * sun_radiance * shadow_vis;
 
-    // ClearCoat secondary dielectric GGX lobe (shading_model == 2)
-    if (shading_model == 2u) {
+    // ClearCoat secondary dielectric GGX lobe (shading_model == 2 or 12)
+    if (shading_model == 2u || shading_model == 12u) {
         let coat = clear_coat_specular(ndh, hdv, ndv, max(ndl, 0.001));
         direct = direct + coat * ndl * sun_radiance * shadow_vis;
     }
@@ -1106,7 +1137,18 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let rt_refl_mult = select(max(scene.rt_and_viewport.z, 0.5), 1.0, env_on);
     let ibl_scale = select(clamp(scene.sky_gi.w, 0.0, 2.0), 1.0, env_on);
     let ibl_spec_raw = ibl_env * env_brdf * ibl_scale * spec_occ * rt_refl_mult;
-    let ibl_spec = select(vec3<f32>(0.0), ibl_spec_raw, enable_environment_reflections && !is_ab_legacy_left);
+    // Mandato 34 WS07/WS14: Refractive transmission IBL fallback in Raster (Snell refract into bound HDRI/env).
+    var trans_ibl = vec3<f32>(0.0);
+    if (is_transmissive && enable_environment_reflections && !is_ab_legacy_left) {
+        let refr_dir = refract(-v, n, 1.0 / 1.50);
+        let refr_env = select(
+            evaluate_hdr_ibl_env(refr_dir, eff_roughness * 0.35, l, srgb_to_linear(scene.sun_color_sh.xyz), scene.sun_dir_int.w, srgb_to_linear(scene.sky_environment.xyz), srgb_to_linear(scene.ground_environment.xyz)),
+            env_specular(refr_dir, eff_roughness * 0.35) * scene.env_params.y * scene.env_params2.y,
+            env_on,
+        );
+        trans_ibl = refr_env * mix(vec3<f32>(1.0), base_albedo, 0.35) * (vec3<f32>(1.0) - f_ibl);
+    }
+    let ibl_spec = select(vec3<f32>(0.0), ibl_spec_raw + trans_ibl, enable_environment_reflections && !is_ab_legacy_left);
 
     // Subtle World-Space Stochastic Anti-Tiling micro-variation on large textured surfaces
     var anti_tile_mod = 1.0;

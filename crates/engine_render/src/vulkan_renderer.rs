@@ -497,6 +497,22 @@ impl VulkanRenderer {
         })
     }
 
+    /// Mandato 34 WS27: computes the active [`VramBudgetProfile`] from the live `VK_EXT_memory_budget`
+    /// DEVICE_LOCAL heap (falls back to `VkPhysicalDeviceMemoryProperties` heap size if extension absent).
+    pub fn vram_budget_profile(&self) -> VramBudgetProfile {
+        let budget_bytes = self
+            .query_memory_budget()
+            .map(|h| h.iter().filter(|x| x.device_local).map(|x| x.budget_bytes).sum::<u64>())
+            .unwrap_or_else(|| unsafe {
+                let props = self.instance.get_physical_device_memory_properties(self.physical_device);
+                (0..props.memory_heap_count as usize)
+                    .filter(|&i| props.memory_heaps[i].flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+                    .map(|i| props.memory_heaps[i].size)
+                    .sum()
+            });
+        VramBudgetProfile::from_device_local_bytes(budget_bytes)
+    }
+
     pub fn raster_resolve_stats(&self) -> crate::view_mode::RasterResolveStats {
         self.raster_resolve.as_ref().map(|r| r.stats).unwrap_or_default()
     }
@@ -2621,6 +2637,64 @@ pub struct SceneReleaseReport {
     pub mesh_bytes: u64,
     /// RTX BLAS/TLAS/triangle buffer bytes released.
     pub accel_bytes: u64,
+}
+
+/// Mandato 34 WS27: adaptive VRAM budget tier derived from real `VK_EXT_memory_budget` (or physical heap size)
+/// with mandatory OS headroom (never consumes 100% of physical VRAM).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum VramTier {
+    Tier4Gb,
+    Tier6Gb,
+    Tier8Gb,
+    Tier12Gb,
+    Tier16Gb,
+    Tier16PlusGb,
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct VramBudgetProfile {
+    pub tier: VramTier,
+    /// Total budget reported by OS/heap (MiB).
+    pub reported_budget_mib: u64,
+    /// Safe engine ceiling after reserving >=15% OS headroom (MiB).
+    pub engine_ceiling_mib: u64,
+    pub texture_pool_mib: u64,
+    pub geometry_pool_mib: u64,
+    pub rtx_accel_pool_mib: u64,
+    pub max_texture_dim: u32,
+    pub recommended_4k_allowed: bool,
+}
+
+impl VramBudgetProfile {
+    pub fn from_device_local_bytes(budget_bytes: u64) -> Self {
+        let mib = budget_bytes / (1024 * 1024);
+        // Reserve 15% (minimum 512 MiB) for WDDM / OS compositor / other apps.
+        let headroom = (mib * 15 / 100).max(512).min(mib / 2);
+        let ceiling = mib.saturating_sub(headroom);
+        let (tier, max_tex, allow_4k) = if mib <= 4_608 {
+            (VramTier::Tier4Gb, 1024, false)
+        } else if mib <= 6_656 {
+            (VramTier::Tier6Gb, 2048, false)
+        } else if mib <= 9_216 {
+            (VramTier::Tier8Gb, 2048, false)
+        } else if mib <= 13_312 {
+            (VramTier::Tier12Gb, 4096, true)
+        } else if mib <= 17_408 {
+            (VramTier::Tier16Gb, 4096, true)
+        } else {
+            (VramTier::Tier16PlusGb, 8192, true)
+        };
+        Self {
+            tier,
+            reported_budget_mib: mib,
+            engine_ceiling_mib: ceiling,
+            texture_pool_mib: ceiling * 45 / 100,
+            geometry_pool_mib: ceiling * 20 / 100,
+            rtx_accel_pool_mib: ceiling * 25 / 100,
+            max_texture_dim: max_tex,
+            recommended_4k_allowed: allow_4k,
+        }
+    }
 }
 
 /// Mandato 34 WS27: one Vulkan memory heap as reported by `VK_EXT_memory_budget`.

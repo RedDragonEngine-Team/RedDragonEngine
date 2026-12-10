@@ -1141,6 +1141,387 @@ impl ShowcaseApp {
         Ok(())
     }
 
+    /// WS32: Builds and renders all 10 curated Dragon Graphics Showcase vertical slices (1080p Raster + RTX)
+    /// using `D:\materiale-per-engine` (read-only) + licence-verified CC0/Khronos assets where user categories are absent.
+    pub fn run_mandato34_showcase(&mut self, tag: &str) -> anyhow::Result<()> {
+        let user = self.m34_user_dir()?;
+        let out = PathBuf::from(OUT_ROOT).join(tag);
+        let shots = out.join("slices");
+        std::fs::create_dir_all(&shots)?;
+        let kh = PathBuf::from(PACK_ROOT).join("khronos_gltf");
+        let ph = PathBuf::from(PACK_ROOT).join("polyhaven_models");
+        let mut results = Vec::new();
+
+        for idx in 0..10usize {
+            let mut cam = Camera::default();
+            let mut hdri_file: Option<PathBuf> = None;
+            let mut hdri_int = 1.0f32;
+            let mut hdri_rot = 0.0f32;
+            let mut fog_density = 0.004f32;
+            let mut tonemap = ToneMapperKind::AgX;
+
+            let (slug, provenance, man) = match idx {
+                0 => {
+                    let m = build_interior(&self.ctx, &user, &mut cam);
+                    ("01_architectural_interior", "USER_LOCAL (modernlivingroom.glb)", m)
+                }
+                1 => {
+                    let t0 = Instant::now();
+                    ensure_m34_materials(&self.ctx);
+                    let pbr = register_polyhaven_pbr_materials(&self.ctx);
+                    let mut m = SceneManifest { name: "02_automotive_studio".into(), ..Default::default() };
+                    let mut w = World::new("M34_02_AutoStudio");
+                    let floor = if pbr.iter().any(|x| x == "ph_marble_01") { "ph_marble_01" } else { "m34_studio_floor" };
+                    boxe(&mut w, "MarbleFloor", "cube", floor, Vec3::new(0.0, -0.05, 0.0), Vec3::new(16.0, 0.1, 14.0));
+                    boxe(&mut w, "CalibGray", "sphere", "m34_gray18", Vec3::new(-2.8, 0.3, 1.6), Vec3::splat(0.6));
+                    boxe(&mut w, "CalibChrome", "sphere", "m34_chrome", Vec3::new(2.8, 0.3, 1.6), Vec3::splat(0.6));
+                    spawn(&self.ctx, &mut w, &mut m, "m34_auto_toycar", Some(kh.join("ToyCar.glb")), Vec3::new(-0.6, 0.0, 0.2), -32.0, 1.45);
+                    spawn(&self.ctx, &mut w, &mut m, "m34_auto_truck", Some(kh.join("CesiumMilkTruck.glb")), Vec3::new(2.0, 0.0, -1.6), -140.0, 2.3);
+                    light(&mut w, "KeySun", Vec3::new(-3.0, 5.0, 4.0), Quat::from_euler(glam::EulerRot::YXZ, 0.5, -0.7, 0.0), LightKind::Directional, [1.0, 0.97, 0.93], 3.4, 50.0, true);
+                    cam.position = Vec3::new(-2.4, 1.6, 4.8);
+                    cam.target = Vec3::new(0.2, 0.8, -0.3);
+                    finalize(&self.ctx, w, &mut m, t0);
+                    hdri_file = find_user_file(&user, "docklands_02_4k.exr");
+                    ("02_automotive_studio", "CC0/Khronos (ToyCar, CesiumMilkTruck, PH marble) + USER_LOCAL EXR", m)
+                }
+                2 => {
+                    let m = build_characters(&self.ctx, &user, &mut cam);
+                    {
+                        let mut w = self.ctx.world.write();
+                        let ids: Vec<_> = w.entities.keys().copied().collect();
+                        for id in ids {
+                            if let Some(e) = w.get_mut(id) {
+                                if e.name == "Cyclorama" { e.active = false; }
+                            }
+                        }
+                    }
+                    hdri_file = find_user_file(&user, "bellapais_abbey_cloister_4k.exr");
+                    ("03_character_portrait_studio", "USER_LOCAL (fsb_operator, base_mesh, sword_08, bellapais EXR)", m)
+                }
+                3 => {
+                    let mut m = build_village(&self.ctx, &user, &mut cam);
+                    {
+                        let mut w = self.ctx.world.write();
+                        for (i, (rel, pos, h)) in [
+                            ("anthurium_botany_01/anthurium_botany_01.gltf", Vec3::new(-3.5, 0.0, 6.2), 1.2),
+                            ("calathea_orbifolia_01/calathea_orbifolia_01.gltf", Vec3::new(3.8, 0.0, 6.0), 1.1),
+                            ("celandine_01/celandine_01.gltf", Vec3::new(0.5, 0.0, 7.0), 0.7),
+                            ("dead_quiver_trunk/dead_quiver_trunk.gltf", Vec3::new(10.0, 0.0, -2.0), 4.2),
+                        ].into_iter().enumerate() {
+                            let p = ph.join(rel);
+                            if p.is_file() {
+                                let _ = spawn_real_gltf_asset(&self.ctx, &mut w, &format!("m34_forest_veg_{i}"), &p, pos, 40.0 * i as f32, h, Some(engine_core::material::MaterialShadingModel::TwoSidedFoliage));
+                            }
+                        }
+                        m.entities = w.entities.len();
+                    }
+                    hdri_file = find_user_file(&user, "valley_of_desolation_4k.exr");
+                    fog_density = 0.012;
+                    ("04_forest_and_nature", "USER_LOCAL (Cozy Stone Village House, valley EXR) + CC0 Poly Haven foliage/rocks", m)
+                }
+                4 => {
+                    let t0 = Instant::now();
+                    ensure_m34_materials(&self.ctx);
+                    let pbr = register_polyhaven_pbr_materials(&self.ctx);
+                    let mut m = SceneManifest { name: "05_urban_environment".into(), ..Default::default() };
+                    let mut w = World::new("M34_05_Urban");
+                    let road = if pbr.iter().any(|x| x == "ph_asphalt_wet") { "ph_asphalt_wet" } else { "m34_studio_floor" };
+                    let walk = if pbr.iter().any(|x| x == "ph_cobblestone_floor_05") { "ph_cobblestone_floor_05" } else { "m34_gray18" };
+                    boxe(&mut w, "Road", "cube", road, Vec3::new(0.0, -0.05, 5.0), Vec3::new(40.0, 0.1, 10.0));
+                    boxe(&mut w, "Sidewalk", "cube", walk, Vec3::new(0.0, 0.04, -4.0), Vec3::new(40.0, 0.18, 12.0));
+                    spawn(&self.ctx, &mut w, &mut m, "m34_urb_house", find_user_file(&user, "Cozy Stone Village House.glb"), Vec3::new(0.0, 0.12, -5.0), 0.0, 0.0);
+                    spawn(&self.ctx, &mut w, &mut m, "m34_urb_truck", Some(kh.join("CesiumMilkTruck.glb")), Vec3::new(5.5, 0.0, 5.2), -160.0, 2.4);
+                    spawn(&self.ctx, &mut w, &mut m, "m34_urb_car", Some(kh.join("ToyCar.glb")), Vec3::new(-4.5, 0.0, 6.2), 20.0, 1.4);
+                    light(&mut w, "Sun", Vec3::new(14.0, 18.0, 14.0), Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.6, 0.0), LightKind::Directional, [1.0, 0.94, 0.84], 4.2, 120.0, true);
+                    light(&mut w, "Street1", Vec3::new(-6.0, 3.8, 2.5), Quat::IDENTITY, LightKind::Point, [1.0, 0.80, 0.52], 18.0, 16.0, false);
+                    light(&mut w, "Street2", Vec3::new(6.0, 3.8, 2.5), Quat::IDENTITY, LightKind::Point, [1.0, 0.80, 0.52], 18.0, 16.0, false);
+                    cam.position = Vec3::new(-9.0, 3.0, 14.0);
+                    cam.target = Vec3::new(0.0, 2.0, -2.0);
+                    finalize(&self.ctx, w, &mut m, t0);
+                    hdri_file = find_user_file(&user, "docklands_02_4k.exr");
+                    ("05_urban_environment", "USER_LOCAL (Cozy Stone Village House, docklands EXR) + CC0/Khronos vehicles & PBR", m)
+                }
+                5 => {
+                    let t0 = Instant::now();
+                    ensure_m34_materials(&self.ctx);
+                    {
+                        let mut mats = self.ctx.materials.write();
+                        let mut water = Material::preset("m34_water_mirror", PhysicalSurfaceType::Water);
+                        water.base_color = [0.06, 0.22, 0.28, 0.82];
+                        water.linear_color_factors = true;
+                        water.metallic = 0.0;
+                        water.roughness = 0.04;
+                        water.pbr_ext.transmission = 0.78;
+                        water.pbr_ext.ior = 1.333;
+                        mats.insert(water);
+                        let mut glass = Material::preset("m34_crystal_glass", PhysicalSurfaceType::Glass);
+                        glass.base_color = [0.90, 0.96, 1.0, 0.45];
+                        glass.linear_color_factors = true;
+                        glass.roughness = 0.03;
+                        glass.pbr_ext.transmission = 0.94;
+                        glass.pbr_ext.ior = 1.52;
+                        mats.insert(glass);
+                    }
+                    let mut m = SceneManifest { name: "06_water_and_reflections".into(), ..Default::default() };
+                    let mut w = World::new("M34_06_Water");
+                    boxe(&mut w, "PoolBed", "cube", "m34_gray18", Vec3::new(0.0, -0.5, 0.0), Vec3::new(18.0, 0.2, 18.0));
+                    boxe(&mut w, "WaterSurface", "cube", "m34_water_mirror", Vec3::new(0.0, 0.0, 0.0), Vec3::new(18.0, 0.04, 18.0));
+                    boxe(&mut w, "GlassOrb", "sphere", "m34_crystal_glass", Vec3::new(-1.3, 0.55, 0.4), Vec3::splat(1.1));
+                    boxe(&mut w, "ChromeOrb", "sphere", "m34_chrome", Vec3::new(1.3, 0.55, 0.4), Vec3::splat(1.1));
+                    spawn(&self.ctx, &mut w, &mut m, "m34_water_dragon", Some(kh.join("DragonAttenuation.glb")), Vec3::new(0.0, 0.04, -0.6), 25.0, 1.35);
+                    spawn(&self.ctx, &mut w, &mut m, "m34_water_sword", find_user_file(&user, "sword_08.glb"), Vec3::new(0.0, 0.05, 1.3), 75.0, 1.0);
+                    light(&mut w, "Sun", Vec3::new(8.0, 10.0, 8.0), Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.55, 0.0), LightKind::Directional, [1.0, 0.92, 0.80], 4.0, 80.0, true);
+                    cam.position = Vec3::new(0.0, 1.65, 4.4);
+                    cam.target = Vec3::new(0.0, 0.65, 0.0);
+                    finalize(&self.ctx, w, &mut m, t0);
+                    hdri_file = find_user_file(&user, "sundowner_overlook_4k.exr");
+                    ("06_water_and_reflections", "USER_LOCAL (sword_08, sundowner EXR) + Khronos DragonAttenuation + refractive PBR", m)
+                }
+                6 => {
+                    let t0 = Instant::now();
+                    ensure_m34_materials(&self.ctx);
+                    {
+                        let mut mats = self.ctx.materials.write();
+                        let mut neon = Material::preset("m34_neon_cyan", PhysicalSurfaceType::Custom);
+                        neon.base_color = [0.05, 0.85, 1.0, 1.0];
+                        neon.emissive = [0.1, 0.9, 1.0];
+                        neon.emissive_strength = 6.0;
+                        mats.insert(neon);
+                        let mut amber = Material::preset("m34_neon_amber", PhysicalSurfaceType::Custom);
+                        amber.base_color = [1.0, 0.55, 0.1, 1.0];
+                        amber.emissive = [1.0, 0.52, 0.12];
+                        amber.emissive_strength = 6.0;
+                        mats.insert(amber);
+                    }
+                    let mut m = SceneManifest { name: "07_night_lighting_stress".into(), ..Default::default() };
+                    let mut w = World::new("M34_07_NightStress");
+                    boxe(&mut w, "NightFloor", "cube", "m34_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(22.0, 0.1, 22.0));
+                    spawn(&self.ctx, &mut w, &mut m, "m34_night_op", find_user_file(&user, "fsb_operator.glb"), Vec3::new(-0.9, 0.0, 0.0), 15.0, 1.82);
+                    spawn(&self.ctx, &mut w, &mut m, "m34_night_base", find_user_file(&user, "base_mesh.glb"), Vec3::new(0.9, 0.0, 0.0), -15.0, 1.78);
+                    // 8 dynamic multi-color lights + emissive pylons
+                    let colors = [[1.0, 0.35, 0.15], [0.15, 0.75, 1.0], [1.0, 0.85, 0.35], [0.85, 0.25, 1.0], [0.2, 1.0, 0.5], [1.0, 0.25, 0.45], [0.35, 0.65, 1.0], [1.0, 0.65, 0.25]];
+                    for i in 0..8usize {
+                        let a = (i as f32) * std::f32::consts::TAU / 8.0;
+                        let p = Vec3::new(a.cos() * 4.2, 2.2, a.sin() * 4.2);
+                        light(&mut w, &format!("NightLight_{i}"), p, Quat::IDENTITY, LightKind::Point, colors[i], 14.0, 12.0, i < 3);
+                        boxe(&mut w, &format!("Pylon_{i}"), "cube", if i % 2 == 0 { "m34_neon_cyan" } else { "m34_neon_amber" }, Vec3::new(p.x, 1.1, p.z), Vec3::new(0.18, 2.2, 0.18));
+                    }
+                    light(&mut w, "MoonDim", Vec3::new(8.0, 12.0, 8.0), Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.7, 0.0), LightKind::Directional, [0.35, 0.48, 0.78], 0.35, 60.0, true);
+                    cam.position = Vec3::new(0.0, 1.8, 6.2);
+                    cam.target = Vec3::new(0.0, 1.0, 0.0);
+                    finalize(&self.ctx, w, &mut m, t0);
+                    hdri_file = find_user_file(&user, "aarfontein_dawn_4k.exr");
+                    hdri_int = 0.22;
+                    fog_density = 0.018;
+                    ("07_night_lighting_stress", "USER_LOCAL (fsb_operator, base_mesh, aarfontein EXR) + 8 dynamic lights", m)
+                }
+                7 => {
+                    let m = build_massive(&self.ctx, &user, &mut cam, 5_000_000);
+                    hdri_file = find_user_file(&user, "bellapais_abbey_ruins_4k.exr");
+                    ("08_massive_geometry_streaming", "USER_LOCAL (all 5 GLBs instanced >5M tris, bellapais ruins EXR)", m)
+                }
+                8 => {
+                    let t0 = Instant::now();
+                    ensure_m34_materials(&self.ctx);
+                    let mut m = SceneManifest { name: "09_anime_and_stylized".into(), ..Default::default() };
+                    let mut w = World::new("M34_09_Anime");
+                    boxe(&mut w, "AnimeFloor", "cube", "m34_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(14.0, 0.1, 12.0));
+                    if let Some(p) = find_user_file(&user, "base_mesh.glb") {
+                        if let Ok(st) = spawn_real_gltf_asset(&self.ctx, &mut w, "m34_anime_hero", &p, Vec3::new(-0.7, 0.0, 0.0), 14.0, 1.8, Some(engine_core::material::MaterialShadingModel::StylizedAnime)) {
+                            m.unique_source_triangles += st.triangles;
+                            m.models.push(st);
+                        }
+                    }
+                    let fox = kh.join("Fox.glb");
+                    if fox.is_file() {
+                        if let Ok(st) = spawn_real_gltf_asset(&self.ctx, &mut w, "m34_anime_fox", &fox, Vec3::new(1.1, 0.0, 0.4), -35.0, 0.95, Some(engine_core::material::MaterialShadingModel::StylizedAnime)) {
+                            m.unique_source_triangles += st.triangles;
+                            m.models.push(st);
+                        }
+                    }
+                    light(&mut w, "AnimeKey", Vec3::new(3.0, 4.0, 3.0), Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.5, 0.0), LightKind::Directional, [1.0, 0.96, 0.90], 4.0, 40.0, true);
+                    cam.position = Vec3::new(0.1, 1.25, 3.8);
+                    cam.target = Vec3::new(0.1, 0.95, 0.0);
+                    finalize(&self.ctx, w, &mut m, t0);
+                    tonemap = ToneMapperKind::Artistic;
+                    hdri_file = find_user_file(&user, "sundowner_overlook_4k.exr");
+                    ("09_anime_and_stylized", "USER_LOCAL (base_mesh cel-shaded, sundowner EXR) + Khronos Fox", m)
+                }
+                _ => {
+                    let t0 = Instant::now();
+                    ensure_m34_materials(&self.ctx);
+                    let mut m = SceneManifest { name: "10_pbr_material_laboratory".into(), ..Default::default() };
+                    let mut w = World::new("M34_10_PbrLab");
+                    boxe(&mut w, "LabFloor", "cube", "m34_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(16.0, 0.1, 12.0));
+                    // 5x2 Roughness x Metallic sweep + 6 specialized BRDF spheres (ClearCoat, Aniso, Sheen, Iridescence, Glass, Pearl)
+                    {
+                        let mut mats = self.ctx.materials.write();
+                        for r_i in 0..5usize {
+                            for m_i in 0..2usize {
+                                let name = format!("m34_lab_r{r_i}_m{m_i}");
+                                let mut mat = Material::preset(&name, PhysicalSurfaceType::Metal);
+                                mat.base_color = if m_i == 1 { [0.95, 0.78, 0.36, 1.0] } else { [0.75, 0.16, 0.14, 1.0] };
+                                mat.linear_color_factors = true;
+                                mat.metallic = m_i as f32;
+                                mat.roughness = 0.08 + r_i as f32 * 0.22;
+                                mats.insert(mat);
+                            }
+                        }
+                        let mut cc = Material::preset("m34_lab_clearcoat", PhysicalSurfaceType::Metal);
+                        cc.base_color = [0.72, 0.06, 0.08, 1.0]; cc.linear_color_factors = true; cc.metallic = 0.35; cc.roughness = 0.25; cc.pbr_ext.clearcoat = 1.0; mats.insert(cc);
+                        let mut an = Material::preset("m34_lab_aniso", PhysicalSurfaceType::Iron);
+                        an.base_color = [0.85, 0.86, 0.88, 1.0]; an.linear_color_factors = true; an.metallic = 1.0; an.roughness = 0.28; an.pbr_ext.anisotropy = 0.85; mats.insert(an);
+                        let mut sh = Material::preset("m34_lab_sheen", PhysicalSurfaceType::Fabric);
+                        sh.base_color = [0.22, 0.08, 0.38, 1.0]; sh.linear_color_factors = true; sh.metallic = 0.0; sh.roughness = 0.72; sh.pbr_ext.sheen_color = [0.85, 0.72, 1.0]; mats.insert(sh);
+                        let mut ir = Material::preset("m34_lab_irid", PhysicalSurfaceType::Metal);
+                        ir.base_color = [0.18, 0.22, 0.26, 1.0]; ir.linear_color_factors = true; ir.metallic = 0.85; ir.roughness = 0.14; ir.pbr_ext.iridescence = 1.0; mats.insert(ir);
+                        let mut gl = Material::preset("m34_lab_glass", PhysicalSurfaceType::Glass);
+                        gl.base_color = [0.92, 0.98, 1.0, 0.35]; gl.linear_color_factors = true; gl.metallic = 0.0; gl.roughness = 0.03; gl.pbr_ext.transmission = 0.95; gl.pbr_ext.ior = 1.52; mats.insert(gl);
+                        let mut pr = Material::preset("m34_lab_pearl", PhysicalSurfaceType::Metal);
+                        pr.base_color = [0.06, 0.24, 0.52, 1.0]; pr.linear_color_factors = true; pr.metallic = 0.65; pr.roughness = 0.18; pr.pbr_ext.clearcoat = 1.0; pr.pbr_ext.iridescence = 0.85; mats.insert(pr);
+                    }
+                    for r_i in 0..5usize {
+                        for m_i in 0..2usize {
+                            boxe(&mut w, &format!("Sweep_{r_i}_{m_i}"), "sphere", &format!("m34_lab_r{r_i}_m{m_i}"), Vec3::new((r_i as f32 - 2.0) * 1.05, 0.5 + m_i as f32 * 1.1, -1.2), Vec3::splat(0.75));
+                        }
+                    }
+                    let specials = ["m34_lab_clearcoat", "m34_lab_aniso", "m34_lab_sheen", "m34_lab_irid", "m34_lab_glass", "m34_lab_pearl"];
+                    for (i, mat_n) in specials.iter().enumerate() {
+                        boxe(&mut w, &format!("Special_{i}"), "sphere", mat_n, Vec3::new((i as f32 - 2.5) * 1.05, 0.45, 0.7), Vec3::splat(0.75));
+                    }
+                    light(&mut w, "LabKey", Vec3::new(3.0, 5.0, 4.0), Quat::from_euler(glam::EulerRot::YXZ, -0.5, -0.6, 0.0), LightKind::Directional, [1.0, 0.96, 0.92], 3.8, 40.0, true);
+                    cam.position = Vec3::new(0.0, 1.75, 5.4);
+                    cam.target = Vec3::new(0.0, 0.85, -0.2);
+                    finalize(&self.ctx, w, &mut m, t0);
+                    hdri_file = find_user_file(&user, "sundowner_overlook_4k.exr");
+                    ("10_pbr_material_laboratory", "Engine PBR Calibration Grid (16 BRDF lobes) + USER_LOCAL EXR", m)
+                }
+            };
+
+            let _ = self.m34_release_after_build();
+            self.m34_apply_quality();
+            if let Some(r) = self.renderer.as_mut() {
+                r.settings.tone_mapper = tonemap;
+                r.settings.fog_density = fog_density;
+            }
+            if let Some(ref hf) = hdri_file {
+                let rep = self.renderer.as_mut().unwrap().load_hdri_environment(hf, hdri_rot, hdri_int, true)?;
+                if idx != 6 {
+                    self.m34_apply_sun_from_report(&rep, hdri_rot.to_radians());
+                }
+            } else if let Some(r) = self.renderer.as_mut() {
+                r.clear_hdri_environment();
+            }
+            let ras_png = shots.join(format!("{slug}_raster_1080p.png"));
+            let ras = self.m34_offscreen(&cam, 1920, 1080, 6, Some(&ras_png))?;
+            let rtx_png = shots.join(format!("{slug}_rtx_1080p.png"));
+            let rtx = if idx == 7 {
+                json!({"skipped": "5M massive geometry benchmarked in scale ladder"})
+            } else {
+                self.m34_rtx(&cam, 1920, 1080, 16, RayBudgetPreset::Balanced, Some(&rtx_png))?
+            };
+            eprintln!("[M34][showcase {}/10] {}: raster {:.2} ms | rtx {:?}", idx + 1, slug, ras["gpu"]["avg_ms"].as_f64().unwrap_or(0.0), rtx["gpu"]["avg_ms"].as_f64());
+            results.push(json!({
+                "index": idx + 1, "slug": slug, "provenance": provenance,
+                "manifest": man, "raster": ras, "rtx": rtx,
+            }));
+        }
+        if let Some(r) = self.renderer.as_mut() {
+            r.clear_hdri_environment();
+        }
+        std::fs::write(out.join("showcase_10_slices.json"), serde_json::to_string_pretty(&json!({"slices": results}))?)?;
+        Ok(())
+    }
+
+    /// WS34 + WS35: Shared-World Path Tracer Convergence (64 / 128 / 256 SPP) vs Raster HDRI IBL vs Hardware RTX,
+    /// with PSNR, SSIM, RMSE and amplified RGB difference heatmaps.
+    pub fn run_mandato34_pathtracer(&mut self, tag: &str) -> anyhow::Result<()> {
+        let user = self.m34_user_dir()?;
+        let out = PathBuf::from(OUT_ROOT).join(tag);
+        std::fs::create_dir_all(&out)?;
+        ensure_m34_materials(&self.ctx);
+        let mut cam = Camera::default();
+        {
+            let mut w = World::new("M34_SharedPTReference");
+            boxe(&mut w, "Floor", "cube", "m34_gray18", Vec3::new(0.0, -0.1, 0.0), Vec3::new(10.0, 0.2, 10.0));
+            boxe(&mut w, "Wall", "cube", "m34_cyclorama", Vec3::new(0.0, 2.0, -2.6), Vec3::new(10.0, 4.0, 0.2));
+            boxe(&mut w, "GrayBall", "sphere", "m34_gray18", Vec3::new(-1.1, 0.55, 0.0), Vec3::splat(1.1));
+            boxe(&mut w, "ChromeBall", "sphere", "m34_chrome", Vec3::new(0.0, 0.55, 0.0), Vec3::splat(1.1));
+            {
+                let mut mats = self.ctx.materials.write();
+                let mut red = Material::preset("m34_pt_red", PhysicalSurfaceType::Plastic);
+                red.base_color = [0.78, 0.10, 0.08, 1.0]; red.linear_color_factors = true; red.roughness = 0.22;
+                mats.insert(red);
+            }
+            boxe(&mut w, "RedBall", "sphere", "m34_pt_red", Vec3::new(1.1, 0.55, 0.0), Vec3::splat(1.1));
+            light(&mut w, "Key", Vec3::new(2.5, 3.6, 2.8), Quat::IDENTITY, LightKind::Point, [1.0, 0.94, 0.86], 18.0, 20.0, true);
+            *self.ctx.world.write() = w;
+            cam.position = Vec3::new(0.0, 1.25, 3.4);
+            cam.target = Vec3::new(0.0, 0.58, 0.0);
+        }
+        let _ = self.m34_release_after_build();
+        self.m34_apply_quality();
+        let hdri = find_user_file(&user, "bellapais_abbey_cloister_4k.exr");
+        if let Some(ref hf) = hdri {
+            let _ = self.renderer.as_mut().unwrap().load_hdri_environment(hf, 0.0, 1.0, false)?;
+        }
+        let p_ras = out.join("ref_raster_512.png");
+        let p_rtx = out.join("ref_rtx_512.png");
+        let _ = self.m34_offscreen(&cam, 512, 512, 4, Some(&p_ras))?;
+        let _ = self.m34_rtx(&cam, 512, 512, 24, RayBudgetPreset::HighQuality, Some(&p_rtx))?;
+        if let Some(r) = self.renderer.as_mut() {
+            r.clear_hdri_environment();
+        }
+        let mut pt = engine_render::path_tracer::build_pt_scene_from_world(&self.ctx, &cam, 16_384);
+        if let Some(ref hf) = hdri {
+            let _ = pt.load_hdri(hf, 0.0, 1.0);
+        }
+        let mut spp_runs = Vec::new();
+        let mut p_pt_last = out.join("ref_pt_256spp_512.png");
+        for spp in [64u32, 128, 256] {
+            let p = out.join(format!("ref_pt_{spp}spp_512.png"));
+            let t0 = Instant::now();
+            pt.render_to_png(&p, 512, 512, spp, 5, 1.05, ToneMapperKind::AgX)?;
+            let sec = t0.elapsed().as_secs_f64();
+            eprintln!("[M34][pathtracer] {spp} SPP -> {sec:.2} s");
+            spp_runs.push(json!({"spp": spp, "elapsed_s": sec, "png": p.to_string_lossy().replace('\\', "/")}));
+            p_pt_last = p;
+        }
+        let metrics_and_diff = |a_path: &Path, b_path: &Path, diff_path: &Path| -> anyhow::Result<Value> {
+            let a = image::open(a_path)?.into_rgba8();
+            let b = image::open(b_path)?.into_rgba8();
+            let psnr = engine_render::image_metrics::compute_psnr_rgba8(a.as_raw(), b.as_raw());
+            let ssim = engine_render::image_metrics::compute_ssim_rgba8(a.as_raw(), b.as_raw());
+            let mut mse = 0.0f64;
+            let mut diff_buf = vec![0u8; a.as_raw().len()];
+            for i in (0..a.as_raw().len()).step_by(4) {
+                let mut dmax = 0u8;
+                for c in 0..3 {
+                    let d = (a.as_raw()[i + c] as i32 - b.as_raw()[i + c] as i32).unsigned_abs() as u8;
+                    mse += (d as f64 / 255.0).powi(2);
+                    dmax = dmax.max(d);
+                    diff_buf[i + c] = d.saturating_mul(4);
+                }
+                diff_buf[i + 3] = 255;
+            }
+            let rmse = (mse / ((a.width() * a.height() * 3) as f64)).sqrt();
+            image::save_buffer_with_format(diff_path, &diff_buf, a.width(), a.height(), image::ColorType::Rgba8, image::ImageFormat::Png)?;
+            Ok(json!({"psnr_db": psnr, "ssim": ssim, "rmse": rmse, "diff_heatmap": diff_path.to_string_lossy().replace('\\', "/")}))
+        };
+        let p64 = out.join("ref_pt_64spp_512.png");
+        let p128 = out.join("ref_pt_128spp_512.png");
+        let rep = json!({
+            "spp_runs": spp_runs,
+            "convergence_64_vs_256": metrics_and_diff(&p64, &p_pt_last, &out.join("diff_pt64_vs_pt256.png"))?,
+            "convergence_128_vs_256": metrics_and_diff(&p128, &p_pt_last, &out.join("diff_pt128_vs_pt256.png"))?,
+            "rtx_vs_pt256": metrics_and_diff(&p_rtx, &p_pt_last, &out.join("diff_rtx_vs_pt256.png"))?,
+            "raster_vs_pt256": metrics_and_diff(&p_ras, &p_pt_last, &out.join("diff_raster_vs_pt256.png"))?,
+            "raster_vs_rtx": metrics_and_diff(&p_ras, &p_rtx, &out.join("diff_raster_vs_rtx.png"))?,
+        });
+        std::fs::write(out.join("pathtracer_validation.json"), serde_json::to_string_pretty(&rep)?)?;
+        Ok(())
+    }
+
     /// WS04: triangle ladder with real assets.
     pub fn run_mandato34_scale(&mut self, tag: &str) -> anyhow::Result<()> {
         let user = self.m34_user_dir()?;
@@ -1213,6 +1594,8 @@ impl ShowcaseApp {
             "hdri" => self.run_mandato34_hdri(&tag),
             "validate" => self.run_mandato34_validate(&tag),
             "soak" => self.run_mandato34_soak(&tag, minutes),
+            "showcase" => self.run_mandato34_showcase(&tag),
+            "pathtracer" => self.run_mandato34_pathtracer(&tag),
             other => anyhow::bail!("unknown --mandato34 command '{other}'"),
         }
     }
