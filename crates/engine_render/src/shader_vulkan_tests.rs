@@ -1,5 +1,4 @@
-//! Headless numerical check of the shared GGX distribution, not the full BRDF.
-//! Run with `cargo test -p engine_render --lib shared_d_ggx_on_vulkan -- --ignored --nocapture`.
+//! Opt-in headless numerical checks for production WGSL helpers.
 
 use crate::shaders::{compile_wgsl_to_spirv, ShaderStage};
 use crate::vulkan_helpers::{create_buffer, destroy_buffer, upload_to_buffer};
@@ -98,10 +97,14 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 "#,
     );
+    run_storage_compute(source, samples)
+}
+
+pub(crate) fn run_storage_compute<T: bytemuck::Pod>(source: &str, samples: &mut [T]) -> Result<()> {
     let spv = compile_wgsl_to_spirv(source, "main", ShaderStage::Compute)?;
 
     unsafe {
-        let entry = ash::Entry::load().context("load Vulkan for the d_ggx check")?;
+        let entry = ash::Entry::load().context("load Vulkan for the numerical check")?;
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_1);
         let instance = entry.create_instance(
             &vk::InstanceCreateInfo::default().application_info(&app),
@@ -113,7 +116,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 }
 
-unsafe fn dispatch(instance: &ash::Instance, spv: &[u32], samples: &mut [[f32; 3]]) -> Result<()> {
+unsafe fn dispatch<T: bytemuck::Pod>(instance: &ash::Instance, spv: &[u32], samples: &mut [T]) -> Result<()> {
     let (pd, props, family) = instance
         .enumerate_physical_devices()?
         .into_iter()
@@ -135,9 +138,9 @@ unsafe fn dispatch(instance: &ash::Instance, spv: &[u32], samples: &mut [[f32; 3
             vk::PhysicalDeviceType::CPU => 0,
             _ => 1,
         })
-        .context("no Vulkan 1.1+ compute device for the d_ggx check")?;
+        .context("no Vulkan 1.1+ compute device for the numerical check")?;
     println!(
-        "d_ggx Vulkan device: {} ({:?})",
+        "numerical check Vulkan device: {} ({:?})",
         CStr::from_ptr(props.device_name.as_ptr()).to_string_lossy(),
         props.device_type
     );
@@ -276,7 +279,7 @@ unsafe fn dispatch(instance: &ash::Instance, spv: &[u32], samples: &mut [[f32; 3
 
         let mapped = device.map_memory(storage.memory, 0, size, vk::MemoryMapFlags::empty())?;
         std::ptr::copy_nonoverlapping(
-            mapped.cast::<[f32; 3]>(),
+            mapped.cast::<T>(),
             samples.as_mut_ptr(),
             samples.len(),
         );

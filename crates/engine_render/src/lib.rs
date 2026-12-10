@@ -35,4 +35,4 @@ pub mod vulkan_helpers;
 pub mod vulkan_renderer;
 
 #[cfg(test)]
-mod ggx_vulkan_test;
+mod shader_vulkan_tests;
