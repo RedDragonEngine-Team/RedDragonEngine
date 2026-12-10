@@ -526,3 +526,98 @@ pub fn cull_foliage_grid_1m(
     }
     (lod0, lod_mid, culled)
 }
+
+// ============================================================================
+// 5. MANDATO 31 WS15 — DRAGONWORLD CONTINUOUS CLIPMAP MORPHING, HIERARCHICAL
+//    3-FREQUENCY VEGETATION WIND, SEASONAL BIOMES & 2M-INSTANCE CULLING
+// ============================================================================
+
+/// Computes continuous Geometry Clipmap vertex morph factor `[0.0 .. 1.0]` across the outer 20%
+/// transition band of ring `level`, eliminating terrain LOD ring popping (`WS15`).
+#[inline]
+pub fn evaluate_clipmap_morph_weight(local_xz: [f32; 2], ring_half_extent_m: f32) -> f32 {
+    let max_coord = local_xz[0].abs().max(local_xz[1].abs());
+    let start = ring_half_extent_m.max(1.0) * 0.80;
+    let span = (ring_half_extent_m.max(1.0) * 0.20).max(1e-3);
+    ((max_coord - start) / span).clamp(0.0, 1.0)
+}
+
+/// Evaluates 3-frequency hierarchical vegetation wind displacement (`Trunk Sway + Branch Oscillation + Leaf Flutter`) (`WS15`).
+pub fn evaluate_hierarchical_vegetation_wind(
+    world_pos: Vec3,
+    vertex_height_01: f32,
+    branch_mask_01: f32,
+    leaf_edge_01: f32,
+    wind_dir_xz: [f32; 2],
+    wind_speed_mps: f32,
+    time_s: f32,
+) -> Vec3 {
+    let wdir = Vec3::new(wind_dir_xz[0], 0.0, wind_dir_xz[1]).normalize_or_zero();
+    let gust = (wind_speed_mps / 12.0).clamp(0.0, 2.5);
+    let phase_world = world_pos.x * 0.17 + world_pos.z * 0.13;
+
+    // 1. Low-frequency trunk bend (quadratic with normalized height)
+    let trunk_amp = vertex_height_01.clamp(0.0, 1.0).powi(2) * gust * 0.28;
+    let trunk = wdir * (trunk_amp * (0.65 + 0.35 * (time_s * 1.35 + phase_world).sin()));
+
+    // 2. Mid-frequency secondary branch sway
+    let branch_amp = branch_mask_01.clamp(0.0, 1.0) * gust * 0.09;
+    let branch = Vec3::new(
+        (time_s * 4.2 + phase_world * 2.3).sin() * branch_amp,
+        (time_s * 3.6 + phase_world * 1.9).cos() * branch_amp * 0.4,
+        (time_s * 4.5 + phase_world * 2.1).cos() * branch_amp,
+    );
+
+    // 3. High-frequency leaf flutter
+    let flutter_amp = leaf_edge_01.clamp(0.0, 1.0) * gust * 0.035;
+    let flutter = Vec3::new(
+        (time_s * 13.5 + world_pos.x * 7.1).sin() * flutter_amp,
+        (time_s * 15.2 + world_pos.y * 9.3).cos() * flutter_amp,
+        (time_s * 12.8 + world_pos.z * 6.7).sin() * flutter_amp,
+    );
+    trunk + branch + flutter
+}
+
+/// Evaluates seasonal foliage & ground palette interpolation (`season_01`: `0.0` Spring, `0.25` Summer, `0.55` Autumn, `0.85` Winter) (`WS15`).
+pub fn evaluate_seasonal_foliage_albedo(season_01: f32) -> (Vec3, f32) {
+    let s = season_01.rem_euclid(1.0);
+    let spring = Vec3::new(0.32, 0.62, 0.20);
+    let summer = Vec3::new(0.18, 0.46, 0.14);
+    let autumn = Vec3::new(0.76, 0.34, 0.09);
+    let winter = Vec3::new(0.84, 0.88, 0.92);
+    if s < 0.25 {
+        (spring.lerp(summer, s / 0.25), 0.0)
+    } else if s < 0.55 {
+        (summer.lerp(autumn, (s - 0.25) / 0.30), 0.0)
+    } else if s < 0.85 {
+        let t = (s - 0.55) / 0.30;
+        (autumn.lerp(winter, t), t)
+    } else {
+        let t = (s - 0.85) / 0.15;
+        (winter.lerp(spring, t), 1.0 - t)
+    }
+}
+
+#[cfg(test)]
+mod tests_mandato31_world {
+    use super::*;
+
+    #[test]
+    fn mandato31_clipmap_morph_hierarchical_wind_seasons_and_2m_foliage_cull() {
+        assert_eq!(evaluate_clipmap_morph_weight([10.0, 10.0], 100.0), 0.0);
+        assert!((evaluate_clipmap_morph_weight([90.0, 0.0], 100.0) - 0.5).abs() < 1e-4);
+        assert_eq!(evaluate_clipmap_morph_weight([100.0, 0.0], 100.0), 1.0);
+
+        let w = evaluate_hierarchical_vegetation_wind(Vec3::new(4.0, 2.0, 1.0), 0.9, 0.7, 0.8, [1.0, 0.0], 14.0, 1.5);
+        assert!(w.length() > 0.05 && w.is_finite());
+
+        let (autumn_col, snow_a) = evaluate_seasonal_foliage_albedo(0.55);
+        let (_, snow_w) = evaluate_seasonal_foliage_albedo(0.85);
+        assert!(autumn_col.x > autumn_col.y && snow_a < 0.05 && snow_w > 0.95);
+
+        let cfg = FoliageShadingConfig::default();
+        let (lod0, lod_mid, culled) = cull_foliage_grid_1m(&cfg, 2000, 1000, 2.2, Vec3::ZERO);
+        assert_eq!(lod0 + lod_mid + culled, 2_000_000);
+        assert!(lod0 > 0 && culled > 1_850_000);
+    }
+}

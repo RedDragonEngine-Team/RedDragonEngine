@@ -1197,3 +1197,45 @@ fn mandato31_visbuffer_decode_on_vulkan() -> Result<()> {
     println!("Mandato 31 VisBuffer Decode GPU readback PASS: {:?}", px[0].out_pos_mat);
     Ok(())
 }
+
+/// Mandato 31 WS14: Real Vulkan GPU compute readback verification of in-workgroup Bitonic
+/// Back-to-Front Depth Sorting for translucent DragonFX particles on RTX 5060 Ti.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato31_dragonfx_bitonic_depth_sort_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct DepthIndexPair {
+        depth: f32,
+        particle_idx: u32,
+        _pad0: u32,
+        _pad1: u32,
+    }
+
+    let raw_depths = [4.2f32, 19.5, 0.8, 12.1, 31.0, 2.5, 15.0, 7.7, 25.4, 1.1, 9.9, 44.2, 6.0, 18.2, 3.3, 28.9];
+    let mut pairs: Vec<DepthIndexPair> = raw_depths
+        .iter()
+        .enumerate()
+        .map(|(i, &d)| DepthIndexPair {
+            depth: d,
+            particle_idx: i as u32,
+            _pad0: 0,
+            _pad1: 0,
+        })
+        .collect();
+    let wgsl = crate::niagara::dragonfx_ultra::DRAGONFX_BITONIC_SORT_WGSL
+        .replace("fn dragonfx_bitonic_sort_main", "fn main");
+    run_storage_compute(&wgsl, &mut pairs)?;
+    for win in pairs.windows(2) {
+        assert!(
+            win[0].depth >= win[1].depth,
+            "Bitonic GPU depth sort must order back-to-front descending: {} < {}",
+            win[0].depth,
+            win[1].depth
+        );
+    }
+    assert_eq!(pairs[0].particle_idx, 11); // 44.2m farthest first
+    assert_eq!(pairs[15].particle_idx, 2); // 0.8m closest last
+    println!("Mandato 31 DragonFX Bitonic GPU Depth Sort PASS: farthest={:.1}m -> nearest={:.1}m", pairs[0].depth, pairs[15].depth);
+    Ok(())
+}

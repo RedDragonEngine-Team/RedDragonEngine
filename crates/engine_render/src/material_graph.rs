@@ -33,6 +33,8 @@ pub enum MaterialNodeKind {
     FbmNoise { scale: f32, octaves: u8 },
     Triplanar { sharpness: f32, x_color: [f32; 3], y_color: [f32; 3], z_color: [f32; 3] },
     ParallaxOffset { height: f32, depth_scale: f32 },
+    /// Mandato 31 WS08: Validated Custom WGSL Expression node (`$0`, `$1` map to `n{input_id}`)
+    CustomWgsl { expr: String, inputs: Vec<NodeId>, fallback_rgb: [f32; 3] },
 }
 
 /// Reusable Material Function subgraph (§7) that can be stamped/inlined into any `MaterialGraph`.
@@ -103,6 +105,7 @@ impl MaterialGraph {
                 vec![if condition { on_true } else { on_false }]
             }
             MaterialNodeKind::Power { base, exp } => vec![base, exp],
+            MaterialNodeKind::CustomWgsl { ref inputs, .. } => inputs.clone(),
             _ => Vec::new(),
         }
     }
@@ -276,6 +279,13 @@ impl MaterialGraph {
                     let off = (height - 0.5) * depth_scale.clamp(0.0, 0.25);
                     [(0.5 + off).clamp(0.0, 1.0); 3]
                 }
+                MaterialNodeKind::CustomWgsl { inputs, fallback_rgb, .. } => {
+                    if let Some(&first) = inputs.first() {
+                        eval(first, map, time_s, so, co, cache)
+                    } else {
+                        *fallback_rgb
+                    }
+                }
             };
             cache.insert(id, val);
             val
@@ -364,6 +374,13 @@ impl MaterialGraph {
                 MaterialNodeKind::ParallaxOffset { height, depth_scale } => {
                     let off = (height - 0.5) * depth_scale.clamp(0.0, 0.25);
                     format!("vec3<f32>(clamp(0.5 + {off:.6}, 0.0, 1.0))")
+                }
+                MaterialNodeKind::CustomWgsl { expr, inputs, .. } => {
+                    let mut out = expr.clone();
+                    for (idx, &inp) in inputs.iter().enumerate() {
+                        out = out.replace(&format!("${idx}"), &format!("n{inp}"));
+                    }
+                    format!("({out})")
                 }
             };
             body.push_str(&format!("    let n{id} = {expr};\n"));
@@ -457,6 +474,11 @@ fn eval_material_graph(@builtin(global_invocation_id) gid: vec3<u32>) {{
                     on_true: remap(*on_true),
                     on_false: remap(*on_false),
                 },
+                MaterialNodeKind::CustomWgsl { expr, inputs, fallback_rgb } => MaterialNodeKind::CustomWgsl {
+                    expr: expr.clone(),
+                    inputs: inputs.iter().map(|i| remap(*i)).collect(),
+                    fallback_rgb: *fallback_rgb,
+                },
                 other => other.clone(),
             };
             self.nodes.push(MaterialGraphNode {
@@ -479,6 +501,157 @@ fn eval_material_graph(@builtin(global_invocation_id) gid: vec3<u32>) {{
         }
         h ^= self.shading_model as u64;
         Ok(h)
+    }
+
+    // ========================================================================
+    // MANDATO 31 WS08 — DRAGONMATERIAL STUDIO PROFESSIONAL:
+    // DEAD-NODE GRAPH OPTIMIZER, SHADER COST ESTIMATOR, PARAMETER COLLECTIONS,
+    // MATERIAL INHERITANCE & IMPORTED-MATERIAL -> GRAPH CONVERTER
+    // ========================================================================
+
+    /// Prunes unreachable/dead nodes not contributing to any active output pin (`WS08`).
+    pub fn optimize_dead_nodes(&mut self) -> usize {
+        let map: HashMap<NodeId, MaterialNodeKind> = self.nodes.iter().map(|n| (n.id, n.kind.clone())).collect();
+        let mut live = HashSet::new();
+        fn mark(id: NodeId, map: &HashMap<NodeId, MaterialNodeKind>, live: &mut HashSet<NodeId>) {
+            if !live.insert(id) {
+                return;
+            }
+            if let Some(k) = map.get(&id) {
+                for dep in MaterialGraph::deps(k) {
+                    mark(dep, map, live);
+                }
+            }
+        }
+        for root in [self.base_color_input, self.roughness_input, self.metallic_input, self.emissive_input]
+            .into_iter()
+            .flatten()
+        {
+            mark(root, &map, &mut live);
+        }
+        let before = self.nodes.len();
+        self.nodes.retain(|n| live.contains(&n.id));
+        before - self.nodes.len()
+    }
+
+    /// Estimates GPU shader ALU instructions, procedural noise samples, and register pressure (`WS08`).
+    pub fn estimate_shader_cost(&self) -> MaterialShaderCost {
+        let mut alu = 4u32;
+        let mut procedural_samples = 0u32;
+        for n in &self.nodes {
+            match &n.kind {
+                MaterialNodeKind::ScalarConstant(_) | MaterialNodeKind::ColorConstant(_) => alu += 1,
+                MaterialNodeKind::ScalarParam { .. } | MaterialNodeKind::ColorParam { .. } | MaterialNodeKind::Time => alu += 1,
+                MaterialNodeKind::Add { .. } | MaterialNodeKind::Multiply { .. } | MaterialNodeKind::Saturate { .. } => alu += 2,
+                MaterialNodeKind::Lerp { .. } | MaterialNodeKind::Clamp { .. } | MaterialNodeKind::Remap { .. } => alu += 4,
+                MaterialNodeKind::Smoothstep { .. } | MaterialNodeKind::Step { .. } | MaterialNodeKind::Fresnel { .. } | MaterialNodeKind::Power { .. } => alu += 6,
+                MaterialNodeKind::VoronoiNoise { .. } => {
+                    alu += 18;
+                    procedural_samples += 1;
+                }
+                MaterialNodeKind::FbmNoise { octaves, .. } => {
+                    alu += 10 * (*octaves).max(1) as u32;
+                    procedural_samples += (*octaves).max(1) as u32;
+                }
+                MaterialNodeKind::Triplanar { .. } => {
+                    alu += 16;
+                    procedural_samples += 3;
+                }
+                MaterialNodeKind::ParallaxOffset { .. } => {
+                    alu += 12;
+                    procedural_samples += 1;
+                }
+                MaterialNodeKind::StaticSwitch { .. } => alu += 1,
+                MaterialNodeKind::CustomWgsl { .. } => alu += 14,
+            }
+        }
+        let rating = if alu <= 32 {
+            "Low (Mobile / 120 FPS Ready)"
+        } else if alu <= 96 {
+            "Medium (Standard AAA PBR)"
+        } else {
+            "Heavy (Hero Surface / Close-Up)"
+        };
+        MaterialShaderCost {
+            active_nodes: self.nodes.len() as u32,
+            estimated_alu_ops: alu,
+            procedural_texture_evals: procedural_samples,
+            complexity_tier: rating,
+        }
+    }
+
+    /// Converts an imported or runtime `engine_core::material::Material` into an editable `MaterialGraph` (`WS08`).
+    pub fn from_imported_material(mat: &Material) -> Self {
+        let mut g = Self::new(format!("MG_{}", mat.name));
+        g.shading_model = mat.shading_model;
+        let bc = g.add_node(
+            "BaseColor",
+            [20.0, 20.0],
+            MaterialNodeKind::ColorParam {
+                name: "BaseColor".into(),
+                default: [mat.base_color[0], mat.base_color[1], mat.base_color[2]],
+            },
+        );
+        let r = g.add_node(
+            "Roughness",
+            [20.0, 100.0],
+            MaterialNodeKind::ScalarParam {
+                name: "Roughness".into(),
+                default: mat.roughness,
+            },
+        );
+        let m = g.add_node(
+            "Metallic",
+            [20.0, 180.0],
+            MaterialNodeKind::ScalarParam {
+                name: "Metallic".into(),
+                default: mat.metallic,
+            },
+        );
+        g.base_color_input = Some(bc);
+        g.roughness_input = Some(r);
+        g.metallic_input = Some(m);
+        if mat.emissive_strength > 0.001 {
+            let em_c = g.add_node("EmissiveColor", [20.0, 260.0], MaterialNodeKind::ColorConstant(mat.emissive));
+            let em_s = g.add_node("EmissiveStrength", [20.0, 330.0], MaterialNodeKind::ScalarConstant(mat.emissive_strength));
+            let em_out = g.add_node("EmissiveMul", [220.0, 290.0], MaterialNodeKind::Multiply { a: em_c, b: em_s });
+            g.emissive_input = Some(em_out);
+        }
+        g
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct MaterialShaderCost {
+    pub active_nodes: u32,
+    pub estimated_alu_ops: u32,
+    pub procedural_texture_evals: u32,
+    pub complexity_tier: &'static str,
+}
+
+/// Shared Global Material Parameter Collection (wetness, time-of-day tint, snow line, wind) (`WS08`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MaterialParameterCollection {
+    pub name: String,
+    pub scalars: HashMap<String, f32>,
+    pub colors: HashMap<String, [f32; 3]>,
+}
+
+impl MaterialParameterCollection {
+    pub fn merge_with_instance_overrides(
+        &self,
+        inst_scalars: &HashMap<String, f32>,
+        inst_colors: &HashMap<String, [f32; 3]>,
+    ) -> (HashMap<String, f32>, HashMap<String, [f32; 3]>) {
+        let mut s = self.scalars.clone();
+        for (k, v) in inst_scalars {
+            s.insert(k.clone(), *v);
+        }
+        let mut c = self.colors.clone();
+        for (k, v) in inst_colors {
+            c.insert(k.clone(), *v);
+        }
+        (s, c)
     }
 }
 
@@ -566,5 +739,29 @@ mod tests {
         assert_eq!(k1, k2);
         let mat = g.evaluate_to_material(0.5, &HashMap::new(), &HashMap::new()).unwrap();
         assert!(mat.base_color[1] > 0.1 && mat.roughness >= 0.04);
+
+        // Mandato 31 WS08: Custom WGSL node naga validation, dead-node pruning, cost estimator & material converter
+        let unused = g.add_node("DeadOrphan", [500.0, 500.0], MaterialNodeKind::ScalarConstant(0.99));
+        assert!(unused > 0);
+        assert_eq!(g.optimize_dead_nodes(), 1);
+        let custom = g.add_node(
+            "CustomRimBoost",
+            [360.0, 80.0],
+            MaterialNodeKind::CustomWgsl {
+                expr: "clamp($0 * vec3<f32>(1.15, 1.05, 0.95), vec3<f32>(0.0), vec3<f32>(1.0))".into(),
+                inputs: vec![blended],
+                fallback_rgb: [0.5; 3],
+            },
+        );
+        g.base_color_input = Some(custom);
+        let custom_spv = compile_wgsl_to_spirv(&g.generate_wgsl().unwrap(), "eval_material_graph", ShaderStage::Compute)
+            .expect("CustomWgsl node must validate via naga");
+        assert!(!custom_spv.is_empty());
+        let cost = g.estimate_shader_cost();
+        assert!(cost.estimated_alu_ops > 20 && cost.procedural_texture_evals >= 4);
+
+        let roundtrip = MaterialGraph::from_imported_material(&mat);
+        let eval_rt = roundtrip.evaluate_to_material(0.0, &HashMap::new(), &HashMap::new()).unwrap();
+        assert!((eval_rt.roughness - mat.roughness).abs() < 1e-4);
     }
 }

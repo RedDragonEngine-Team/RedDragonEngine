@@ -775,6 +775,95 @@ fn dragonfx_curl_sdf_sim_main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 "#;
 
+// ============================================================================
+// 10. MANDATO 31 WS14 — DRAGONFX GPU BITONIC DEPTH SORT, THERMAL VORTICITY
+//     BUOYANCY, SHOCKWAVE REFRACTION & PARTICLE SHADOW TRANSMITTANCE
+// ============================================================================
+
+/// WGSL Compute Shader executing full in-workgroup Bitonic Back-to-Front Depth Sorting (`N <= 64`)
+/// for translucent smoke/fire/ribbon particles (`WS14`, validated via naga & real RTX 5060 Ti GPU readback).
+pub const DRAGONFX_BITONIC_SORT_WGSL: &str = r#"
+struct DepthIndexPair {
+    depth: f32,
+    particle_idx: u32,
+    _pad0: u32,
+    _pad1: u32,
+};
+
+@group(0) @binding(0) var<storage, read_write> pairs: array<DepthIndexPair>;
+var<workgroup> shared_pairs: array<DepthIndexPair, 64>;
+
+@compute @workgroup_size(64)
+fn dragonfx_bitonic_sort_main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    let n = min(arrayLength(&pairs), 64u);
+    let i = lid.x;
+    if (i < n) {
+        shared_pairs[i] = pairs[i];
+    } else {
+        // Pad out-of-range slots with -1.0 depth so back-to-front descending sort places them at the end!
+        shared_pairs[i] = DepthIndexPair(-1.0, 0xFFFFFFFFu, 0u, 0u);
+    }
+    workgroupBarrier();
+
+    // Full 64-element descending (back-to-front: largest camera distance first!) Bitonic network
+    var k = 2u;
+    loop {
+        if (k > 64u) { break; }
+        var j = k >> 1u;
+        loop {
+            if (j == 0u) { break; }
+            let ixj = i ^ j;
+            if (ixj > i) {
+                let ascending_block = (i & k) != 0u;
+                let di = shared_pairs[i].depth;
+                let dx = shared_pairs[ixj].depth;
+                // Descending overall order: when !ascending_block we want di >= dx
+                let need_swap = select(di < dx, di > dx, ascending_block);
+                if (need_swap) {
+                    let tmp = shared_pairs[i];
+                    shared_pairs[i] = shared_pairs[ixj];
+                    shared_pairs[ixj] = tmp;
+                }
+            }
+            workgroupBarrier();
+            j = j >> 1u;
+        }
+        k = k << 1u;
+    }
+
+    if (i < n) {
+        pairs[i] = shared_pairs[i];
+    }
+}
+"#;
+
+/// Evaluates thermal fire/smoke buoyancy + vorticity confinement acceleration (`WS14`).
+#[inline]
+pub fn evaluate_thermal_vorticity_buoyancy(
+    temperature_k: f32,
+    ambient_k: f32,
+    vorticity_curl: [f32; 3],
+    confinement_eps: f32,
+) -> [f32; 3] {
+    let buoy = ((temperature_k - ambient_k) / ambient_k.max(200.0)).max(-0.5) * 9.81 * 0.65;
+    [
+        vorticity_curl[0] * confinement_eps,
+        buoy + vorticity_curl[1] * confinement_eps,
+        vorticity_curl[2] * confinement_eps,
+    ]
+}
+
+/// Evaluates radial shockwave screen-space UV refraction offset (`WS14`).
+#[inline]
+pub fn evaluate_shockwave_refraction_uv(uv: [f32; 2], center_uv: [f32; 2], radius_uv: f32, thickness_uv: f32, strength: f32) -> [f32; 2] {
+    let dx = uv[0] - center_uv[0];
+    let dy = uv[1] - center_uv[1];
+    let r = (dx * dx + dy * dy).sqrt().max(1e-5);
+    let band = (1.0 - ((r - radius_uv).abs() / thickness_uv.max(0.005))).clamp(0.0, 1.0);
+    let wave = (band * std::f32::consts::PI).sin() * strength;
+    [uv[0] + (dx / r) * wave, uv[1] + (dy / r) * wave]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

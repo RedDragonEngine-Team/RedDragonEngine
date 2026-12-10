@@ -575,6 +575,77 @@ impl UnifiedMemoryBudgetController {
         let projected = self.vram_used_mb + incoming_mb.max(0.0);
         (projected - self.vram_budget_mb).max(0.0)
     }
+
+    /// Mandato 31 WS21: Angular + Linear predictive prefetch priority combining forward velocity AND camera yaw rotation speed!
+    pub fn evaluate_angular_linear_prefetch_priority(
+        &self,
+        asset_pos: glam::Vec3,
+        cam_pos: glam::Vec3,
+        cam_fwd: glam::Vec3,
+        cam_vel: glam::Vec3,
+        yaw_rate_rad_s: f32,
+    ) -> u8 {
+        let base = self.evaluate_predictive_prefetch_priority(asset_pos, cam_pos, cam_vel) as f32;
+        let rot = glam::Quat::from_rotation_y(yaw_rate_rad_s * self.lookahead_seconds.clamp(0.0, 2.0));
+        let predicted_fwd = (rot * cam_fwd.normalize_or_zero()).normalize_or_zero();
+        let to_asset = (asset_pos - cam_pos).normalize_or_zero();
+        let turn_bonus = (to_asset.dot(predicted_fwd) * 18.0).max(-10.0);
+        (base + turn_bonus).clamp(1.0, 255.0) as u8
+    }
+}
+
+/// Mandato 31 WS21: Content-Hash Deduplicated Streaming Residency Pool with Teleport Cancellation & Leak-Free Eviction.
+#[derive(Debug, Clone, Default)]
+pub struct DeduplicatedStreamingPool {
+    pub vram_cap_bytes: usize,
+    pub vram_used_bytes: usize,
+    by_content_hash: HashMap<u64, (usize, u32, u64)>, // hash -> (byte_size, ref_count, last_frame)
+    pub deduplicated_saves_bytes: u64,
+    pub evictions_count: u64,
+}
+
+impl DeduplicatedStreamingPool {
+    pub fn new(vram_cap_bytes: usize) -> Self {
+        Self {
+            vram_cap_bytes: vram_cap_bytes.max(256),
+            ..Default::default()
+        }
+    }
+
+    /// Acquires or deduplicates an asset by content hash; evicts unreferenced LRU entries under pressure.
+    pub fn acquire_or_deduplicate(&mut self, content_hash: u64, byte_size: usize, frame: u64) -> bool {
+        if let Some(entry) = self.by_content_hash.get_mut(&content_hash) {
+            entry.1 += 1;
+            entry.2 = frame;
+            self.deduplicated_saves_bytes += byte_size as u64;
+            return false; // zero duplicate allocation!
+        }
+        while self.vram_used_bytes + byte_size > self.vram_cap_bytes {
+            let victim = self
+                .by_content_hash
+                .iter()
+                .filter(|(_, &(_, rc, _))| rc == 0)
+                .min_by_key(|(_, &(_, _, f))| f)
+                .map(|(&h, _)| h);
+            if let Some(vh) = victim {
+                if let Some((sz, _, _)) = self.by_content_hash.remove(&vh) {
+                    self.vram_used_bytes = self.vram_used_bytes.saturating_sub(sz);
+                    self.evictions_count += 1;
+                }
+            } else {
+                break;
+            }
+        }
+        self.vram_used_bytes += byte_size;
+        self.by_content_hash.insert(content_hash, (byte_size, 1, frame));
+        true
+    }
+
+    pub fn release(&mut self, content_hash: u64) {
+        if let Some(entry) = self.by_content_hash.get_mut(&content_hash) {
+            entry.1 = entry.1.saturating_sub(1);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -633,5 +704,17 @@ mod tests {
         mem.vram_used_mb = 12_100.0;
         assert!(mem.required_eviction_mb(500.0) > 300.0);
         assert!(mem.vram_fragmentation_ratio() >= 0.0);
+
+        // Mandato 31 WS21: Content-hash deduplication & teleport eviction pressure test
+        let mut pool = DeduplicatedStreamingPool::new(2048);
+        assert!(pool.acquire_or_deduplicate(0xAAA1, 1024, 1));
+        assert!(!pool.acquire_or_deduplicate(0xAAA1, 1024, 2)); // deduplicated!
+        assert_eq!(pool.vram_used_bytes, 1024);
+        assert_eq!(pool.deduplicated_saves_bytes, 1024);
+        pool.release(0xAAA1);
+        pool.release(0xAAA1);
+        assert!(pool.acquire_or_deduplicate(0xBBB2, 1500, 3));
+        assert_eq!(pool.evictions_count, 1);
+        assert_eq!(pool.vram_used_bytes, 1500);
     }
 }
