@@ -57,3 +57,19 @@ $profiles=@(
 foreach ($p in $profiles) {
     [PalermoSurfaceMaps]::Build($dir,$p[0],$p[1],$p[2],$p[3],$p[4])
 }
+$extraProfiles = @{
+    sign=@(.045,.42,.09,0); shutter=@(1.05,.60,.24,.14); storefront=@(.14,.37,.21,0)
+    timber=@(.95,.65,.16,0); metal=@(.75,.55,.30,.70); stone=@(1.15,.74,.19,0)
+    ceramic=@(.65,.39,.17,0); clay=@(.85,.89,.12,0); road=@(1.35,.86,.18,0); sidewalk=@(1.45,.78,.2,0)
+    facade=@(1.02,.85,.16,0); window=@(.15,.36,.25,0)
+    door=@(.55,.57,.16,0); portal=@(.80,.68,.16,0); gate=@(.60,.54,.23,.18)
+}
+foreach ($file in (Get-ChildItem -LiteralPath $dir -Filter '*_basecolor.png')) {
+    $id=$file.BaseName -replace '_basecolor$',''
+    $prefix=$id.Split('_')[0]
+    if ($extraProfiles.ContainsKey($prefix) -and $id -ne 'window' -and -not $id.EndsWith('_atlas')) {
+        $p=$extraProfiles[$prefix]
+        if ($id -eq 'sidewalk_drain') { $p=@(1.1,.65,.20,.64) }
+        [PalermoSurfaceMaps]::Build($dir,$id,$p[0],$p[1],$p[2],$p[3])
+    }
+}
