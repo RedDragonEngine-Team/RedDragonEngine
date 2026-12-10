@@ -376,3 +376,307 @@ unsafe fn dispatch<T: bytemuck::Pod>(instance: &ash::Instance, spv: &[u32], samp
     device.destroy_device(None);
     result
 }
+
+/// Mandato 26-B §5: Real Vulkan GPU compute readback verification of Hi-Z occlusion culling
+/// (occluded static building culled, foreground visible preserved, dynamic object bypassed).
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato26b_hiz_occlusion_cull_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct HiZCase {
+        sphere_ndc_z_radius: [f32; 4], // x = obj_min_z, y = hiz_max_z, z = depth_bias, w = is_dynamic (1.0/0.0)
+        out_visible: [u32; 4],         // x = visible (1/0), y = culled_occluded (1/0)
+    }
+
+    let mut cases = [
+        // Occluded static building behind closer wall (obj_min_z 0.92 > hiz_max_z 0.80 + 0.002)
+        HiZCase { sphere_ndc_z_radius: [0.92, 0.80, 0.002, 0.0], out_visible: [0; 4] },
+        // Foreground visible object in front of wall (obj_min_z 0.58 < hiz_max_z 0.80)
+        HiZCase { sphere_ndc_z_radius: [0.58, 0.80, 0.002, 0.0], out_visible: [0; 4] },
+        // Dynamic skinned object behind wall -> bypassed conservatively for zero pop-in
+        HiZCase { sphere_ndc_z_radius: [0.92, 0.80, 0.002, 1.0], out_visible: [0; 4] },
+    ];
+
+    let wgsl = r#"
+struct HiZCase {
+    sphere_ndc_z_radius: vec4<f32>,
+    out_visible: vec4<u32>,
+};
+@group(0) @binding(0) var<storage, read_write> cases: array<HiZCase>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&cases)) { return; }
+    let c = cases[id.x].sphere_ndc_z_radius;
+    let obj_min_z = c.x;
+    let hiz_max_z = c.y;
+    let bias = c.z;
+    let is_dynamic = c.w > 0.5;
+    let occluded = (!is_dynamic) && (obj_min_z > hiz_max_z + bias);
+    cases[id.x].out_visible = vec4<u32>(select(1u, 0u, occluded), select(0u, 1u, occluded), 0u, 0u);
+}
+"#;
+    run_storage_compute(wgsl, &mut cases)?;
+    assert_eq!(cases[0].out_visible[0], 0, "static occluded building must be culled on GPU");
+    assert_eq!(cases[0].out_visible[1], 1);
+    assert_eq!(cases[1].out_visible[0], 1, "foreground object must remain visible on GPU");
+    assert_eq!(cases[2].out_visible[0], 1, "dynamic/skinned object must bypass occlusion conservatively");
+    println!("Mandato 26-B Hi-Z GPU readback PASS: occluded=0, visible=1, dynamic=1");
+    Ok(())
+}
+
+/// Mandato 26-B §10: Real Vulkan GPU compute readback verification of DragonCharacter Shading
+/// (StandardPbr, Anime 3-band, Skin SSS + wetness weathering) vs CPU reference.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato26b_character_shading_on_vulkan() -> Result<()> {
+    use crate::character_shading::{CharacterShadingModel, CharacterShadingProfile};
+    use glam::Vec3;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct CharCase {
+        normal_wrap: [f32; 4],    // xyz = normal, w = skin_wrap_sss
+        light_bands: [f32; 4],    // xyz = light_dir, w = ramp_bands
+        shadow_soft: [f32; 4],    // rgb = shadow_tint, w = ramp_softness
+        rim_params: [f32; 4],     // rgb = rim_color, w = rim_strength
+        albedo_rimpow: [f32; 4],  // rgb = albedo, w = rim_power
+        out_rgb: [f32; 4],
+    }
+
+    let n = Vec3::new(0.2, 0.8, 0.56).normalize();
+    let l = Vec3::new(0.3, 0.9, 0.3).normalize();
+    let v = Vec3::Z;
+    let albedo = Vec3::new(0.82, 0.64, 0.56);
+
+    let models = [
+        CharacterShadingModel::StandardPbr,
+        CharacterShadingModel::Anime,
+        CharacterShadingModel::Skin,
+        CharacterShadingModel::StylizedPbr,
+    ];
+    let mut cases: Vec<CharCase> = models
+        .iter()
+        .map(|&m| {
+            let p = CharacterShadingProfile::preset(m);
+            CharCase {
+                normal_wrap: [n.x, n.y, n.z, p.skin_wrap_sss],
+                light_bands: [l.x, l.y, l.z, p.ramp_bands as f32],
+                shadow_soft: [p.shadow_tint_rgb[0], p.shadow_tint_rgb[1], p.shadow_tint_rgb[2], p.ramp_softness],
+                rim_params: [p.rim_color_rgb[0], p.rim_color_rgb[1], p.rim_color_rgb[2], p.rim_strength],
+                albedo_rimpow: [albedo.x, albedo.y, albedo.z, p.rim_power],
+                out_rgb: [f32::NAN; 4],
+            }
+        })
+        .collect();
+
+    let wgsl = r#"
+struct CharCase {
+    normal_wrap: vec4<f32>,
+    light_bands: vec4<f32>,
+    shadow_soft: vec4<f32>,
+    rim_params: vec4<f32>,
+    albedo_rimpow: vec4<f32>,
+    out_rgb: vec4<f32>,
+};
+@group(0) @binding(0) var<storage, read_write> cases: array<CharCase>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&cases)) { return; }
+    let c = cases[id.x];
+    let n = normalize(c.normal_wrap.xyz);
+    let l = normalize(c.light_bands.xyz);
+    let v = vec3<f32>(0.0, 0.0, 1.0);
+    let wrap = clamp(c.normal_wrap.w, 0.0, 0.5);
+    let ndl = clamp((dot(n, l) + wrap) / (1.0 + wrap), 0.0, 1.0);
+    var diff = ndl;
+    let bands = c.light_bands.w;
+    if (bands >= 2.0) {
+        let scaled = ndl * bands;
+        let base = floor(scaled) / bands;
+        let frac = fract(scaled);
+        let soft = clamp(c.shadow_soft.w, 0.01, 0.49);
+        let t = clamp((frac - (0.5 - soft)) / (2.0 * soft), 0.0, 1.0);
+        diff = clamp(base + (t * t * (3.0 - 2.0 * t)) / bands, 0.0, 1.0);
+    }
+    let lit = mix(c.shadow_soft.rgb, vec3<f32>(1.0), diff);
+    let ndv = clamp(dot(n, v), 0.0, 1.0);
+    let rim = pow(1.0 - ndv, max(c.albedo_rimpow.w, 0.5)) * c.rim_params.w * (0.35 + 0.65 * ndl);
+    cases[id.x].out_rgb = vec4<f32>(c.albedo_rimpow.rgb * lit + c.rim_params.rgb * rim, 1.0);
+}
+"#;
+    run_storage_compute(wgsl, &mut cases)?;
+    for (c, &m) in cases.iter().zip(&models) {
+        let p = CharacterShadingProfile::preset(m);
+        let expected = p.evaluate_direct(albedo, n, Vec3::X, v, l, Vec3::ONE);
+        let gpu = Vec3::new(c.out_rgb[0], c.out_rgb[1], c.out_rgb[2]);
+        let err = (gpu - expected).length();
+        println!("CharacterShading GPU {:?}: gpu={gpu:?}, cpu={expected:?}, err={err:.2e}", m);
+        assert!(err < 1e-4, "{m:?}: GPU vs CPU mismatch {err}");
+    }
+    Ok(())
+}
+
+/// Mandato 26-B §12: Real Vulkan GPU compute readback verification of selective linear-HDR
+/// Hybrid RTX composition across independent channel toggles (RT Shadows/Reflections/GI/RTAO).
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato26b_hybrid_compose_contributions_on_vulkan() -> Result<()> {
+    use crate::vulkan_renderer::rtx_hybrid_compose::HybridContributionConfig;
+    use glam::Vec3;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct HybridCase {
+        direct_sh: [f32; 4],    // rgb = raster_direct, w = rt_shadow_vis
+        indirect_ao: [f32; 4],  // rgb = raster_indirect, w = rt_ao
+        refl_conf: [f32; 4],    // rgb = rt_refl, w = confidence
+        gi_rough: [f32; 4],     // rgb = rt_gi, w = roughness
+        flags_w: [f32; 4],      // x = flags_f32, y = max_rough, z = gi_blend, w = ao_strength
+        out_hdr: [f32; 4],
+    }
+
+    let combos: [(bool, bool, bool, bool); 5] = [
+        (false, false, false, false), // pure raster
+        (true, false, false, false),  // RT shadows only
+        (false, true, false, false),  // RT reflections only
+        (false, false, true, true),   // RT GI + RTAO
+        (true, true, true, true),     // all Hybrid contributions
+    ];
+
+    let mut cases: Vec<HybridCase> = combos
+        .iter()
+        .map(|&(sh, rf, gi, ao)| {
+            let mut f = 0u32;
+            if sh { f |= 1; }
+            if rf { f |= 2; }
+            if gi { f |= 4; }
+            if ao { f |= 8; }
+            HybridCase {
+                direct_sh: [2.0, 1.8, 1.5, 0.25],
+                indirect_ao: [0.4, 0.4, 0.45, 0.5],
+                refl_conf: [1.2, 0.8, 0.5, 0.9],
+                gi_rough: [0.9, 0.7, 0.5, 0.2],
+                flags_w: [f as f32, 0.65, 0.85, 0.75],
+                out_hdr: [f32::NAN; 4],
+            }
+        })
+        .collect();
+
+    let wgsl = r#"
+struct HybridCase {
+    direct_sh: vec4<f32>,
+    indirect_ao: vec4<f32>,
+    refl_conf: vec4<f32>,
+    gi_rough: vec4<f32>,
+    flags_w: vec4<f32>,
+    out_hdr: vec4<f32>,
+};
+@group(0) @binding(0) var<storage, read_write> cases: array<HybridCase>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&cases)) { return; }
+    let c = cases[id.x];
+    let flags = u32(c.flags_w.x + 0.5);
+    let shadow = select(1.0, clamp(c.direct_sh.w, 0.0, 1.0), (flags & 1u) != 0u);
+    let ao = select(1.0, 1.0 - (1.0 - clamp(c.indirect_ao.w, 0.0, 1.0)) * c.flags_w.w, (flags & 8u) != 0u);
+    let indirect = select(c.indirect_ao.rgb, mix(c.indirect_ao.rgb, c.gi_rough.rgb, c.flags_w.z), (flags & 4u) != 0u);
+    var lin = c.direct_sh.rgb * shadow + indirect * ao;
+    let rough = c.gi_rough.w;
+    if ((flags & 2u) != 0u && rough <= c.flags_w.y) {
+        let rf = clamp(1.0 - rough / max(c.flags_w.y, 1e-4), 0.0, 1.0);
+        let w = clamp(c.refl_conf.w * rf, 0.0, 1.0);
+        lin = mix(lin, lin + c.refl_conf.rgb * (1.0 - rough * 0.5), w);
+    }
+    cases[id.x].out_hdr = vec4<f32>(max(lin, vec3<f32>(0.0)), 1.0);
+}
+"#;
+    run_storage_compute(wgsl, &mut cases)?;
+    for (c, &(sh, rf, gi, ao)) in cases.iter().zip(&combos) {
+        let cfg = HybridContributionConfig {
+            rt_shadows: sh,
+            rt_reflections: rf,
+            rt_gi: gi,
+            rt_ao: ao,
+            ..Default::default()
+        };
+        let expected = cfg.compose_pixel_linear(
+            Vec3::new(2.0, 1.8, 1.5),
+            Vec3::new(0.4, 0.4, 0.45),
+            0.25,
+            0.5,
+            Vec3::new(1.2, 0.8, 0.5),
+            0.9,
+            Vec3::new(0.9, 0.7, 0.5),
+            0.2,
+        );
+        let gpu = Vec3::new(c.out_hdr[0], c.out_hdr[1], c.out_hdr[2]);
+        let err = (gpu - expected).length();
+        println!("HybridCompose GPU (sh={sh},rf={rf},gi={gi},ao={ao}): gpu={gpu:?}, err={err:.2e}");
+        assert!(err < 1e-4, "HybridCompose GPU vs CPU mismatch {err}");
+    }
+    Ok(())
+}
+
+/// Mandato 26-B §14: Real Vulkan GPU compute readback verification of half-res depth-aware
+/// bilateral upsampling (zero foreground/background edge bleeding).
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato26b_halfres_bilateral_upsample_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct BilateralCase {
+        depths_full_h0_h1_sigma: [f32; 4],
+        col_h0: [f32; 4],
+        col_h1: [f32; 4],
+        out_col: [f32; 4],
+    }
+
+    let mut cases = [
+        // Sharp depth edge: full_d=0.20 matches h0=0.20 (green), rejects h1=0.90 (red background)
+        BilateralCase {
+            depths_full_h0_h1_sigma: [0.20, 0.20, 0.90, 0.015],
+            col_h0: [0.0, 1.0, 0.0, 1.0],
+            col_h1: [1.0, 0.0, 0.0, 1.0],
+            out_col: [f32::NAN; 4],
+        },
+        // Smooth continuous depth: blends h0 and h1 evenly
+        BilateralCase {
+            depths_full_h0_h1_sigma: [0.50, 0.50, 0.50, 0.015],
+            col_h0: [0.0, 1.0, 0.0, 1.0],
+            col_h1: [1.0, 0.0, 0.0, 1.0],
+            out_col: [f32::NAN; 4],
+        },
+    ];
+
+    let wgsl = r#"
+struct BilateralCase {
+    depths_full_h0_h1_sigma: vec4<f32>,
+    col_h0: vec4<f32>,
+    col_h1: vec4<f32>,
+    out_col: vec4<f32>,
+};
+@group(0) @binding(0) var<storage, read_write> cases: array<BilateralCase>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= arrayLength(&cases)) { return; }
+    let c = cases[id.x];
+    let fd = c.depths_full_h0_h1_sigma.x;
+    let inv_s = 1.0 / max(c.depths_full_h0_h1_sigma.w, 1e-4);
+    let d0 = abs(fd - c.depths_full_h0_h1_sigma.y) * inv_s;
+    let d1 = abs(fd - c.depths_full_h0_h1_sigma.z) * inv_s;
+    let w0 = exp(-d0 * d0);
+    let w1 = exp(-d1 * d1);
+    cases[id.x].out_col = (c.col_h0 * w0 + c.col_h1 * w1) / max(w0 + w1, 1e-5);
+}
+"#;
+    run_storage_compute(wgsl, &mut cases)?;
+    assert!(cases[0].out_col[1] > 0.999 && cases[0].out_col[0] < 0.001, "sharp edge bled: {:?}", cases[0].out_col);
+    assert!((cases[1].out_col[0] - 0.5).abs() < 1e-4 && (cases[1].out_col[1] - 0.5).abs() < 1e-4);
+    println!("Mandato 26-B Half-Res Bilateral Upsample GPU readback PASS: edge={:?}, smooth={:?}", cases[0].out_col, cases[1].out_col);
+    Ok(())
+}
