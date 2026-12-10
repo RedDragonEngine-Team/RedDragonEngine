@@ -180,7 +180,7 @@ struct ProdTriGpu {
     p2: [f32; 4],
     albedo_met: [f32; 4],
     emissive_rough: [f32; 4],
-    inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clear coat enabled, w = linear color flag and four packed sampler indices
+    inst_mat: [u32; 4], // x = entity index (one-based), y = pattern, z = clear coat, w = linear flags and packed samplers
     tex_indices: [u32; 4], // albedo, normal, metallic-roughness (G/B), emissive
 }
 
@@ -309,10 +309,10 @@ struct ProdParams {
 @group(0) @binding(2) var<storage, read> tris: array<ProdTri>;
 // Packed FP16 HDR (8 bytes/pixel via pack2x16float — 50% VRAM bandwidth of FP32!)
 @group(0) @binding(3) var<storage, read_write> hdr_fp16_out: array<vec2<u32>>;
-// G-Buffer: xyz = world normal, w = hit distance (-1 on miss)
-@group(0) @binding(4) var<storage, read_write> gbuf_curr: array<vec4<f32>>;
-// World hit position + entity ID (for exact motion-vector temporal reprojection!)
-@group(0) @binding(5) var<storage, read_write> pos_id_curr: array<vec4<f32>>;
+// Packed shading normal, ray range (-1 on a miss), and entity index.
+@group(0) @binding(4) var<storage, read_write> gbuf_curr: array<vec4<u32>>;
+// World hit position for camera reprojection and fog.
+@group(0) @binding(5) var<storage, read_write> hit_positions: array<vec4<f32>>;
 // GPU Atomic Ray Counter (actual hardware rays executed — never a theoretical guess!)
 @group(0) @binding(6) var<storage, read_write> ray_counter: array<atomic<u32>>;
 // Albedo Modulation Buffer (FP16 packed: rgb = linear albedo, a = 1.0 if demodulated, 0.0 if direct)
@@ -845,8 +845,8 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     let hit = query_intersection(ray_orig, ray_dir, 0.005, 500.0, RAY_FLAG_NONE, 0.0, primary_ray_spread);
 
     if (hit.kind == 0u) {
-        gbuf_curr[idx] = vec4<f32>(0.0, 0.0, 0.0, -1.0);
-        pos_id_curr[idx] = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+        gbuf_curr[idx] = svgf_pack_surface(vec3<f32>(0.0), -1.0, 0u);
+        hit_positions[idx] = vec4<f32>(0.0, 0.0, 0.0, 0.0);
         hdr_fp16_out[idx] = pack_hdr16(eval_physical_sky(ray_dir));
         albedo_fp16_out[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
         atomicAdd(&ray_counter[0], local_rays);
@@ -859,12 +859,11 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     var n = normalize(tri.n0.xyz * w0 + tri.n1.xyz * b.x + tri.n2.xyz * b.y);
     if (dot(n, ray_dir) > 0.0) { n = -n; }
     let hit_pos = ray_orig + ray_dir * hit.t;
-    gbuf_curr[idx] = vec4<f32>(n, hit.t);
-    pos_id_curr[idx] = vec4<f32>(hit_pos, f32(tri.inst_mat.x & 65535u));
+    hit_positions[idx] = vec4<f32>(hit_pos, 0.0);
 
     let material = sample_rt_material(tri, b, n, hit.t * primary_ray_spread);
     n = material.normal;
-    gbuf_curr[idx] = vec4<f32>(n, hit.t);
+    gbuf_curr[idx] = svgf_pack_surface(n, hit.t, tri.inst_mat.x);
     var albedo = material.albedo;
     var roughness = material.roughness;
     // Apply procedural detail ONLY on untextured surfaces (never superimpose procedural grid over real textures!)
@@ -945,7 +944,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     atomicAdd(&ray_counter[0], local_rays);
 }
-"#, include_str!("../material_brdf.wgsl"), include_str!("../material_alpha.wgsl"), include_str!("../material_normal.wgsl"));
+"#, include_str!("../material_brdf.wgsl"), include_str!("../material_alpha.wgsl"), include_str!("../material_normal.wgsl"), include_str!("svgf_reprojection.wgsl"));
 
 const PROD_TEMPORAL_SVGF_WGSL: &str = concat!(include_str!("svgf_reprojection.wgsl"), r#"
 struct ProdParams {
@@ -980,10 +979,10 @@ struct ProdParams {
 
 @group(0) @binding(0) var<storage, read> params: ProdParams;
 @group(0) @binding(1) var<storage, read> hdr_curr: array<vec2<u32>>;
-@group(0) @binding(2) var<storage, read> gbuf_curr: array<vec4<f32>>;
-@group(0) @binding(3) var<storage, read> pos_id_curr: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read> gbuf_curr: array<vec4<u32>>;
+@group(0) @binding(3) var<storage, read> hit_positions: array<vec4<f32>>;
 @group(0) @binding(4) var<storage, read> history_in: array<vec2<u32>>;
-@group(0) @binding(5) var<storage, read> gbuf_prev: array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read> gbuf_prev: array<vec4<u32>>;
 @group(0) @binding(6) var<storage, read_write> history_out: array<vec2<u32>>;
 @group(0) @binding(7) var<storage, read_write> denoised_out: array<vec2<u32>>;
 
@@ -1006,10 +1005,11 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.y * w + gid.x;
     let curr_c = unpack_hdr16_w(hdr_curr[idx]).xyz;
     let curr_g = gbuf_curr[idx];
+    let cd = svgf_surface_range(curr_g);
     let frame_idx = params.dims_flags.z;
     let enable_temporal = (params.dims_flags.w & 16u) != 0u;
 
-    if (!enable_temporal || !svgf_valid_range(curr_g.w)) {
+    if (!enable_temporal || !svgf_valid_range(cd)) {
         let pk = pack_hdr16_w(curr_c, 1.0);
         history_out[idx] = pk;
         denoised_out[idx] = pk;
@@ -1017,14 +1017,13 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // DragonDenoise 2.0 (§7): Multi-Scale Edge-Aware À-Trous Wavelet (step 1 + step 2) + Firefly Rejection!
-    let cn = curr_g.xyz;
-    let cd = curr_g.w;
+    let cn = svgf_surface_normal(curr_g);
     let cl = dot(curr_c, vec3<f32>(0.2126, 0.7152, 0.0722));
     var spatial_sum = curr_c;
     var spatial_w = 1.0;
     var m1 = curr_c;
     var m2 = curr_c * curr_c;
-    var n_cnt = 1.0;
+    var moments_w = 1.0;
     // Pass A: tight 3x3 (step = 1) for variance & firefly statistics
     for (var dy: i32 = -1; dy <= 1; dy = dy + 1) {
         for (var dx: i32 = -1; dx <= 1; dx = dx + 1) {
@@ -1033,19 +1032,22 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             let ny = clamp(i32(gid.y) + dy, 0, i32(h) - 1);
             let nidx = u32(ny) * w + u32(nx);
             let ng = gbuf_curr[nidx];
-            if (ng.w < 0.0) { continue; }
+            if (!svgf_same_entity(curr_g, ng)) { continue; }
+            let neighbor_depth = svgf_surface_range(ng);
+            if (!svgf_valid_range(neighbor_depth)) { continue; }
             let nc = unpack_hdr16_w(hdr_curr[nidx]).xyz;
-            let nw = pow(max(dot(cn, ng.xyz), 0.0), 28.0);
-            let dw = exp(-abs(cd - ng.w) / max(cd * 0.06, 0.04));
+            let nw = pow(max(dot(cn, svgf_surface_normal(ng)), 0.0), 28.0);
+            let dw = exp(-abs(cd - neighbor_depth) / max(cd * 0.06, 0.04));
             let nl = dot(nc, vec3<f32>(0.2126, 0.7152, 0.0722));
             let lw = exp(-abs(cl - nl) / max(cl * 0.85 + 0.25, 0.25));
             let kw = select(0.5, 0.25, dx != 0 && dy != 0);
-            let wt = nw * dw * lw * kw;
+            let geometry_w = nw * dw * kw;
+            let wt = geometry_w * lw;
             spatial_sum = spatial_sum + nc * wt;
             spatial_w = spatial_w + wt;
-            m1 = m1 + nc;
-            m2 = m2 + nc * nc;
-            n_cnt = n_cnt + 1.0;
+            m1 = m1 + nc * geometry_w;
+            m2 = m2 + nc * nc * geometry_w;
+            moments_w = moments_w + geometry_w;
         }
     }
     // Pass B: wide À-Trous ring (step = 2) for smooth shadow/GI irradiance without blurring edges!
@@ -1056,10 +1058,12 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             let ny = clamp(i32(gid.y) + dy * 2, 0, i32(h) - 1);
             let nidx = u32(ny) * w + u32(nx);
             let ng = gbuf_curr[nidx];
-            if (ng.w < 0.0) { continue; }
+            if (!svgf_same_entity(curr_g, ng)) { continue; }
+            let neighbor_depth = svgf_surface_range(ng);
+            if (!svgf_valid_range(neighbor_depth)) { continue; }
             let nc = unpack_hdr16_w(hdr_curr[nidx]).xyz;
-            let nw = pow(max(dot(cn, ng.xyz), 0.0), 32.0);
-            let dw = exp(-abs(cd - ng.w) / max(cd * 0.05, 0.04));
+            let nw = pow(max(dot(cn, svgf_surface_normal(ng)), 0.0), 32.0);
+            let dw = exp(-abs(cd - neighbor_depth) / max(cd * 0.05, 0.04));
             let nl = dot(nc, vec3<f32>(0.2126, 0.7152, 0.0722));
             let lw = exp(-abs(cl - nl) / max(cl * 0.65 + 0.20, 0.20));
             let wt = nw * dw * lw * 0.32;
@@ -1067,8 +1071,8 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             spatial_w = spatial_w + wt;
         }
     }
-    let mean = m1 / n_cnt;
-    let sigma = sqrt(max(m2 / n_cnt - mean * mean, vec3<f32>(0.0)));
+    let mean = m1 / moments_w;
+    let sigma = sqrt(max(m2 / moments_w - mean * mean, vec3<f32>(0.0)));
     // Variance-guided firefly outlier suppression on spatial result (§8)
     let filtered = clamp(spatial_sum / max(spatial_w, 0.0001), max(mean - sigma * 2.2, vec3<f32>(0.0)), mean + sigma * 2.2);
 
@@ -1076,7 +1080,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     var accum = filtered;
     var hist_len = 1.0;
     if (frame_idx > 0u) {
-        let hit_pos = pos_id_curr[idx].xyz;
+        let hit_pos = hit_positions[idx].xyz;
         let prev_clip = params.prev_view_proj * vec4<f32>(hit_pos, 1.0);
         if (svgf_valid_range(prev_clip.w) && prev_clip.w > 0.001) {
             let prev_pixel = svgf_ndc_to_pixel(prev_clip.xy / prev_clip.w, vec2<u32>(w, h));
@@ -1085,8 +1089,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             if (prev_u >= 0.0 && prev_u < f32(w) && prev_v >= 0.0 && prev_v < f32(h)) {
                 let pidx = u32(prev_v) * w + u32(prev_u);
                 let pg = gbuf_prev[pidx];
-                let normal_ok = dot(cn, pg.xyz) > 0.88;
-                if (normal_ok && svgf_history_depth_matches(hit_pos, params.prev_cam_pos.xyz, pg.w)) {
+                if (svgf_history_matches(curr_g, pg, cn, hit_pos, params.prev_cam_pos.xyz)) {
                     let prev_hw = unpack_hdr16_w(history_in[pidx]);
                     let prev_c = prev_hw.xyz;
                     hist_len = min(max(prev_hw.w, 1.0) + 1.0, 48.0);
@@ -1143,8 +1146,8 @@ struct ProdParams {
 @group(0) @binding(1) var<storage, read> hdr_in: array<vec2<u32>>;
 @group(0) @binding(2) var<storage, read_write> rgba_out: array<u32>;
 @group(0) @binding(3) var<storage, read> albedo_in: array<vec2<u32>>;
-@group(0) @binding(4) var<storage, read> gbuf_curr: array<vec4<f32>>;
-@group(0) @binding(5) var<storage, read> pos_id_curr: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read> gbuf_curr: array<vec4<u32>>;
+@group(0) @binding(5) var<storage, read> hit_positions: array<vec4<f32>>;
 
 fn unpack_hdr16(p: vec2<u32>) -> vec3<f32> {
     let rg = unpack2x16float(p.x);
@@ -1165,10 +1168,10 @@ fn sample_resolve_hdr(idx: u32) -> vec3<f32> {
     let density = params.spot_dir_fog.w;
     if (density <= 0.0) { return radiance; }
 
-    let hit_dist = gbuf_curr[idx].w;
+    let hit_dist = svgf_surface_range(gbuf_curr[idx]);
     if (hit_dist <= 0.0) { return radiance; }
     let cam_pos = params.cam_pos.xyz;
-    let ray_dir = (pos_id_curr[idx].xyz - cam_pos) / hit_dist;
+    let ray_dir = (hit_positions[idx].xyz - cam_pos) / hit_dist;
     let fog_dist = min(hit_dist, 140.0);
     let end_y = cam_pos.y + ray_dir.y * fog_dist;
     let optical_length = fog_height_optical_length(cam_pos.y, end_y, fog_dist, 0.045);
@@ -1264,7 +1267,7 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let b8 = u32(clamp(col.b * 255.0 + 0.5, 0.0, 255.0));
     rgba_out[idx] = b8 | (g8 << 8u) | (r8 << 16u) | (255u << 24u);
 }
-"#, include_str!("../atmosphere_fog.wgsl"));
+"#, include_str!("../atmosphere_fog.wgsl"), include_str!("svgf_reprojection.wgsl"));
 
 unsafe fn bda(device: &ash::Device, buf: vk::Buffer) -> u64 {
     device.get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buf))
@@ -1348,7 +1351,7 @@ struct PersistentFrameTargets {
     history_b: AllocatedBuffer,
     gbuf_a: AllocatedBuffer,
     gbuf_b: AllocatedBuffer,
-    pos_id: AllocatedBuffer,
+    hit_positions: AllocatedBuffer,
     denoised_fp16: AllocatedBuffer,
     bgra_out: AllocatedBuffer, // DEVICE_LOCAL | TRANSFER_SRC | STORAGE_BUFFER
     vram_bytes: u64,
@@ -1573,7 +1576,7 @@ impl PersistentRtxEngine {
         if let Some(old) = self.targets.take() {
             unsafe {
                 device.device_wait_idle()?;
-                for b in [old.hdr_fp16, old.albedo_fp16, old.history_a, old.history_b, old.gbuf_a, old.gbuf_b, old.pos_id, old.denoised_fp16, old.bgra_out] {
+                for b in [old.hdr_fp16, old.albedo_fp16, old.history_a, old.history_b, old.gbuf_a, old.gbuf_b, old.hit_positions, old.denoised_fp16, old.bgra_out] {
                     mem.free_buffer_immediate(device, b);
                 }
             }
@@ -1593,7 +1596,7 @@ impl PersistentRtxEngine {
                 history_b: mem.create_device_local_empty_buffer(device, "prod_hist_b", fp16_bytes, su)?,
                 gbuf_a: mem.create_device_local_empty_buffer(device, "prod_gbuf_a", vec4_bytes, su)?,
                 gbuf_b: mem.create_device_local_empty_buffer(device, "prod_gbuf_b", vec4_bytes, su)?,
-                pos_id: mem.create_device_local_empty_buffer(device, "prod_pos_id", vec4_bytes, su)?,
+                hit_positions: mem.create_device_local_empty_buffer(device, "prod_hit_positions", vec4_bytes, su)?,
                 denoised_fp16: mem.create_device_local_empty_buffer(device, "prod_den_fp16", fp16_bytes, su)?,
                 bgra_out: mem.create_device_local_empty_buffer(device, "prod_bgra_out", bgra_bytes, su | vk::BufferUsageFlags::TRANSFER_SRC)?,
                 vram_bytes: fp16_bytes * 5 + vec4_bytes * 3 + bgra_bytes,
@@ -1832,7 +1835,8 @@ impl PersistentRtxEngine {
             let model = w.world_matrix(eid);
             let nmat = Mat3::from_mat4(model).inverse().transpose();
             let pat = material_pattern_id(ent.material.as_deref());
-            let eh = eid.as_u128() as u32;
+            // These indices remain unique for the lifetime of the acceleration structure.
+            // Building a new structure resets history before the indices can be reused.
             ent_count += 1;
             for ti in mesh_ref.indices.chunks_exact(3) {
                 let (i0, i1, i2) = (ti[0] as usize, ti[1] as usize, ti[2] as usize);
@@ -1872,7 +1876,7 @@ impl PersistentRtxEngine {
                     p2: [p2.x, p2.y, p2.z, 0.0],
                     albedo_met: [albedo_factor[0], albedo_factor[1], albedo_factor[2], met],
                     emissive_rough: [em[0], em[1], em[2], rough],
-                    inst_mat: [eh, pat, u32::from(clear_coat), u32::from(linear_factors) | sampler_bits],
+                    inst_mat: [ent_count, pat, u32::from(clear_coat), u32::from(linear_factors) | sampler_bits],
                     tex_indices: material_tex_indices,
                 });
             }
@@ -2202,7 +2206,7 @@ impl PersistentRtxEngine {
         let bi_alb = [vk::DescriptorBufferInfo::default().buffer(targets.albedo_fp16.buffer).range(vk::WHOLE_SIZE)];
         let bi_gc = [vk::DescriptorBufferInfo::default().buffer(gb_curr).range(vk::WHOLE_SIZE)];
         let bi_gp = [vk::DescriptorBufferInfo::default().buffer(gb_prev).range(vk::WHOLE_SIZE)];
-        let bi_pos = [vk::DescriptorBufferInfo::default().buffer(targets.pos_id.buffer).range(vk::WHOLE_SIZE)];
+        let bi_pos = [vk::DescriptorBufferInfo::default().buffer(targets.hit_positions.buffer).range(vk::WHOLE_SIZE)];
         let bi_rc = [vk::DescriptorBufferInfo::default().buffer(self.ray_counter_buf.buffer).range(vk::WHOLE_SIZE)];
         let bi_hi = [vk::DescriptorBufferInfo::default().buffer(hist_in).range(vk::WHOLE_SIZE)];
         let bi_ho = [vk::DescriptorBufferInfo::default().buffer(hist_out).range(vk::WHOLE_SIZE)];
@@ -2548,7 +2552,7 @@ impl PersistentRtxEngine {
             }
         }
         if let Some(old) = self.targets.take() {
-            for b in [old.hdr_fp16, old.albedo_fp16, old.history_a, old.history_b, old.gbuf_a, old.gbuf_b, old.pos_id, old.denoised_fp16, old.bgra_out] {
+            for b in [old.hdr_fp16, old.albedo_fp16, old.history_a, old.history_b, old.gbuf_a, old.gbuf_b, old.hit_positions, old.denoised_fp16, old.bgra_out] {
                 mem.free_buffer_immediate(device, b);
             }
         }
@@ -2745,6 +2749,60 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         crate::shader_vulkan_tests::run_storage_compute(source, &mut samples)?;
         for ((name, _, _, _, expected), [_, [_, _, _, accepted]]) in cases.into_iter().zip(samples) {
             assert_eq!(accepted, expected, "{name}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires a Vulkan 1.1+ compute device"]
+    fn svgf_reprojection_surface_on_vulkan() -> anyhow::Result<()> {
+        let source = concat!(include_str!("svgf_reprojection.wgsl"), r#"
+struct Sample {
+    current: vec4<u32>,
+    previous: vec4<u32>,
+    result: vec4<u32>,
+}
+@group(0) @binding(0) var<storage, read_write> samples: array<Sample>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if id.x >= arrayLength(&samples) { return; }
+    let c = samples[id.x].current;
+    let p = samples[id.x].previous;
+    let source_normal = normalize(vec3<f32>(0.31, -0.82, 0.48));
+    let prev_normal = select(source_normal, -source_normal, p.z == 1u);
+    let packed = svgf_pack_surface(source_normal, bitcast<f32>(c.y), c.x);
+    let history = svgf_pack_surface(prev_normal, bitcast<f32>(p.y), p.x);
+    let normal = svgf_surface_normal(packed);
+    let same_entity = svgf_same_entity(packed, history);
+    let hit = vec3<f32>(0.0, 0.0, -bitcast<f32>(c.y));
+    let accepted = svgf_history_matches(packed, history, normal, hit, vec3<f32>(0.0));
+    samples[id.x].result = vec4<u32>(
+        select(0u, 1u, same_entity),
+        select(0u, 1u, accepted),
+        select(0u, 1u, distance(normal, source_normal) < 0.00005),
+        bitcast<u32>(svgf_surface_range(packed)),
+    );
+}
+"#);
+        let range = 5.123456f32;
+        let cases = [
+            ("same entity", 65_537, 65_537, range, 0, [1, 1]),
+            ("distinct entities with matching low bits", 65_537, 1, range, 0, [0, 0]),
+            ("full width of entity index", u32::MAX, u32::MAX, range, 0, [1, 1]),
+            ("miss", 0, 0, -1.0, 0, [0, 0]),
+            ("same entity, different depth", 1, 1, range + 1.0, 0, [1, 0]),
+            ("same entity, opposing surface", 1, 1, range, 1, [1, 0]),
+        ];
+        let mut samples = cases.map(|(_, id, previous_id, previous_range, flip_normal, _)| {
+            [
+                [id, range.to_bits(), 0, 0],
+                [previous_id, previous_range.to_bits(), flip_normal, 0],
+                [0; 4],
+            ]
+        });
+        crate::shader_vulkan_tests::run_storage_compute(source, &mut samples)?;
+        for ((name, _, _, _, _, [same_entity, accepts_history]), [_, _, result]) in cases.into_iter().zip(samples) {
+            assert_eq!(result, [same_entity, accepts_history, 1, range.to_bits()], "{name}");
         }
         Ok(())
     }
