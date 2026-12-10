@@ -1,4 +1,4 @@
-param([string]$Pack = (Join-Path $PSScriptRoot '../content/MaterialPacks/PalermoAnime'))
+param([string]$Pack = (Join-Path $PSScriptRoot '../content/MaterialPacks/PalermoAnime'), [string[]]$Only)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 # Build linear tangent-space normals (+V follows upward texture coordinates)
@@ -55,6 +55,7 @@ $profiles=@(
     @('shop_sign',.05,.39,.07,0), @('bench_wood',1.12,.66,.23,0)
 )
 foreach ($p in $profiles) {
+    if ($Only -and $p[0] -notin $Only) { continue }
     [PalermoSurfaceMaps]::Build($dir,$p[0],$p[1],$p[2],$p[3],$p[4])
 }
 $extraProfiles = @{
@@ -63,9 +64,11 @@ $extraProfiles = @{
     ceramic=@(.65,.39,.17,0); clay=@(.85,.89,.12,0); road=@(1.35,.86,.18,0); sidewalk=@(1.45,.78,.2,0)
     facade=@(1.02,.85,.16,0); window=@(.15,.36,.25,0)
     door=@(.55,.57,.16,0); portal=@(.80,.68,.16,0); gate=@(.60,.54,.23,.18)
+    piazza=@(1.40,.85,.13,0); awning=@(.03,.93,.01,0)
 }
 foreach ($file in (Get-ChildItem -LiteralPath $dir -Filter '*_basecolor.png')) {
     $id=$file.BaseName -replace '_basecolor$',''
+    if ($Only -and $id -notin $Only) { continue }
     $prefix=$id.Split('_')[0]
     if ($extraProfiles.ContainsKey($prefix) -and $id -ne 'window' -and -not $id.EndsWith('_atlas')) {
         $p=$extraProfiles[$prefix]
