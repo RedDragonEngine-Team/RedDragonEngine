@@ -2012,6 +2012,34 @@ impl EditorApp {
                                                     }
                                                 },
                                             );
+                                            draw_menu_submenu(
+                                                ui,
+                                                MenuIcon::LabVisual,
+                                                Color32::from_rgb(255, 158, 61),
+                                                "DragonGraphics Reference Looks",
+                                                |ui| {
+                                                    use engine_render::lighting_library::LightingEnvironmentPreset;
+                                                    configure_dropdown_ui(ui, 240.0, 280.0);
+                                                    for (label, preset, bloom) in [
+                                                        ("Neutral Physical", LightingEnvironmentPreset::NeutralPbrStudio, 0.0),
+                                                        ("Cinematic Anime", LightingEnvironmentPreset::CinematicAnimeDay, 0.12),
+                                                        ("Cinematic Realistic", LightingEnvironmentPreset::IndustrialCinematic, 0.06),
+                                                    ] {
+                                                        if draw_menu_row(
+                                                            ui,
+                                                            MenuIcon::LabVisual,
+                                                            Color32::from_rgb(255, 158, 61),
+                                                            label,
+                                                            None,
+                                                            "",
+                                                        ) {
+                                                            preset.apply_to(&mut r.settings);
+                                                            r.settings.bloom_intensity = bloom;
+                                                            ui.close_menu();
+                                                        }
+                                                    }
+                                                },
+                                            );
                                             let ab_on = r.settings.ab_comparison.enabled;
                                             if draw_menu_row(
                                                 ui,
