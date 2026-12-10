@@ -216,6 +216,7 @@ struct RuntimeCapture {
     view: CaptureView,
     file: PathBuf,
     frames: u8,
+    posed_player_parts: usize,
 }
 
 struct RuntimeCity {
@@ -603,7 +604,9 @@ impl StandaloneGame {
         let mut remy_parts = Vec::new();
         if let Some(ref rdir) = remy_dir {
             if ctx.world.read().find_by_name("Remy_Player").is_some() {
-                if let Ok(bundle) = import_gltf(&rdir.join("Remy.glb")) {
+                if let Ok(bundle) = import_gltf(&rdir.join("Remy.glb")).inspect_err(|error| {
+                    ctx.logger.warn("Animation", format!("Could not load packaged player rig: {error:#}"));
+                }) {
                     {
                         let mut mats = ctx.materials.write();
                         for m in &bundle.materials {
@@ -650,6 +653,7 @@ impl StandaloneGame {
                             reg.register_mutable_mesh(md.name.clone(), md.clone());
                             remy_parts.push((key, md));
                         }
+                        ctx.logger.info("Animation", format!("Loaded player rig: {} parts, {} bones, {} clips", remy_parts.len(), skel.bones.len(), remy_clips.len()));
                         remy_skel = Some(skel);
                         remy_sm = Some(sm);
                     }
@@ -1412,14 +1416,15 @@ impl ApplicationHandler for StandaloneGame {
                                 );
                                 let skin_mats = skel.compute_skin_matrices(&pose);
                                 if let Some(r) = self.renderer.as_mut() {
-                                    // Mandato 11C §6: GPU vertex-shader skinning via binding 8; only fall back to CPU skinning on error (never both!)
-                                    if r.upload_skin_matrices(&skin_mats, true).is_err() {
-                                        for (mname, base_md) in &self.remy_parts {
-                                            if let Some(output) = r.pending_skin_vertices(mname, base_md.vertices.len()) {
-                                                engine_animation::skin_vertices_into(base_md, &skin_mats, output);
-                                            }
+                                    // The draw binds each part's mutable vertex buffer, just like the editor.
+                                    let mut posed_parts = 0;
+                                    for (name, mesh) in &self.remy_parts {
+                                        if let Some(output) = r.pending_skin_vertices(name, mesh.vertices.len()) {
+                                            engine_animation::skin_vertices_into(mesh, &skin_mats, output);
+                                            posed_parts += 1;
                                         }
                                     }
+                                    if let Some(capture) = self.capture.as_mut() { capture.posed_player_parts = posed_parts; }
                                 }
                                 player_pose = Some(pose);
                             }
@@ -2190,7 +2195,7 @@ fn main() -> anyhow::Result<()> {
             && view.position.is_finite() && view.target.is_finite()
             && view.position.distance_squared(view.target) > 1e-8 && (1.0..179.0).contains(&view.fov), "Invalid capture camera");
         let pending = output.with_extension(format!("{}.pending.png", std::process::id()));
-        capture = Some((RuntimeCapture { view, file: pending, frames: 0 }, output));
+        capture = Some((RuntimeCapture { view, file: pending, frames: 0, posed_player_parts: 0 }, output));
     }
     let scene_path = args.next()
         .map(PathBuf::from)
@@ -2226,6 +2231,7 @@ fn main() -> anyhow::Result<()> {
             println!("Standalone capture on {}: {} draw calls, {} triangles, {:.2} ms GPU",
                 renderer.gpu_name, frame.draw_calls, frame.triangles, frame.gpu_frame_ms);
         }
+        println!("Animated player mesh parts: {}", app.capture.as_ref().unwrap().posed_player_parts);
         drop(app.renderer.take());
         let pending = &app.capture.as_ref().unwrap().file;
         image::image_dimensions(pending)?;
