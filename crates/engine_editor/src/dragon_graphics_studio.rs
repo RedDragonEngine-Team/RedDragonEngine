@@ -15,60 +15,89 @@
 //!    100M source-triangle Cluster DAG cut simulator, and `UnifiedMemoryBudgetController` VRAM/RAM telemetry.
 
 use egui::{Color32, RichText};
+use engine_assets::opt_analyzer::GuidedImportPreset;
 use engine_core::material::MaterialShadingModel;
 use engine_core::world::{Entity, EntityId, LightComponent, LightKind, Transform};
 use engine_core::EngineContext;
-use engine_render::character_shading::CharacterShadingModel;
-use engine_render::color_grading::{PhysicalCameraSettings, ToneMapperKind};
+use engine_render::adaptive_quality::{FramePassBudgetsMs, ResolutionTargetClass};
+use engine_render::character_shading::{
+    evaluate_eye_cornea_iris_parallax, evaluate_hair_scattering, evaluate_preintegrated_skin_sss,
+    CharacterShadingModel, GameplaySurfaceEvent, SurfaceDynamicsState,
+};
+use engine_render::color_grading::{
+    ColorGradingLut3D, ColorGradingPreset, PhysicalCameraSettings, ToneMapperKind,
+};
+use engine_render::ddgi::CascadedDdgiHierarchy;
 use engine_render::decals::{DecalSurfacePreset, DragonDecalPool};
 use engine_render::lighting_presets::{CinematicMoodPreset, DynamicWeatherController, WeatherState};
-use engine_render::material_graph::{MaterialGraph, MaterialNodeKind};
+use engine_render::material_graph::{MaterialGraph, MaterialGraphNode, MaterialNodeKind};
 use engine_render::meshlets::{evaluate_virtual_geometry_dag_cut, ClusterDagNodePod};
+use engine_render::niagara::dragonfx_ultra::{
+    DynamicVfxBudgetController, EffectTypeCategory, MultiEmitterGpuArena,
+};
+use engine_render::path_tracer::{build_cornell_box_scene, PtCameraMediumConfig, PtProgressiveAccumulator};
 use engine_render::post_process::{
     evaluate_post_process_volumes, PostProcessOverrides, PostProcessVolume, PostProcessVolumeShape,
 };
 use engine_render::shaders::{compile_wgsl_to_spirv, ShaderStage};
-use engine_render::stylized_anime::evaluate_sdf_face_shadow;
+use engine_render::stylized_anime::{evaluate_anime_artistic_surface, evaluate_sdf_face_shadow};
 use engine_render::view_mode::RenderSettings;
-use engine_render::volumetric::VolumetricCloudConfig;
+use engine_render::virtual_texture::{
+    benchmark_massive_2k_4k_8k_virtual_texturing, resolve_udim_tile,
+};
+use engine_render::volumetric::{DynamicWeatherFront, PhysicalAtmosphereSkyLut, VolumetricCloudConfig};
 use engine_render::vulkan_renderer::async_upload::UnifiedMemoryBudgetController;
 use engine_render::water::{
-    evaluate_phillips_fft_tile, generate_water_grid_mesh, DragonWaterPreset, PhillipsSpectrumConfig,
+    evaluate_phillips_fft_tile, generate_water_grid_mesh, DragonWaterPreset, MultiCascadeOceanConfig,
+    PhillipsSpectrumConfig,
 };
 use engine_world::visual_fidelity_presets::{
-    generate_geometry_clipmap_ring_mesh, WorldOriginRebaser,
+    cull_foliage_grid_1m, evaluate_clipmap_morph_weight, evaluate_seasonal_foliage_albedo,
+    FoliageShadingConfig, generate_geometry_clipmap_ring_mesh, WorldOriginRebaser,
 };
 use glam::{DVec3, Quat, Vec3};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StudioTab {
     MaterialGraph,
-    AtmosphereLighting,
-    WaterTerrainWorld,
+    VfxStudioProfiler,
+    LightingDdgiStudio,
+    AtmosphereWeatherFronts,
+    WaterMultiCascadeStudio,
+    TerrainBiomesWorld,
     CharacterAnimeDecals,
+    VirtualTextureUdimStudio,
     PostProcessCinematics,
     RenderGraphMemory,
 }
 
 impl StudioTab {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 10] = [
         Self::MaterialGraph,
-        Self::AtmosphereLighting,
-        Self::WaterTerrainWorld,
+        Self::VfxStudioProfiler,
+        Self::LightingDdgiStudio,
+        Self::AtmosphereWeatherFronts,
+        Self::WaterMultiCascadeStudio,
+        Self::TerrainBiomesWorld,
         Self::CharacterAnimeDecals,
+        Self::VirtualTextureUdimStudio,
         Self::PostProcessCinematics,
         Self::RenderGraphMemory,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::MaterialGraph => "1. Material Graph 2.0",
-            Self::AtmosphereLighting => "2. Atmosphere & GI",
-            Self::WaterTerrainWorld => "3. Water & Clipmap World",
-            Self::CharacterAnimeDecals => "4. Character, Anime & Decals",
-            Self::PostProcessCinematics => "5. PostProcess & Camera",
-            Self::RenderGraphMemory => "6. RenderGraph & VRAM",
+            Self::MaterialGraph => "1. Material Studio",
+            Self::VfxStudioProfiler => "2. VFX Studio & Profiler",
+            Self::LightingDdgiStudio => "3. Lighting & DDGI",
+            Self::AtmosphereWeatherFronts => "4. Atmosphere & Fronts",
+            Self::WaterMultiCascadeStudio => "5. Water 3-Cascade",
+            Self::TerrainBiomesWorld => "6. Terrain & Biomes",
+            Self::CharacterAnimeDecals => "7. Character, Anime & Surface",
+            Self::VirtualTextureUdimStudio => "8. Virtual Texture & UDIM",
+            Self::PostProcessCinematics => "9. Cinematics, LUT & PathTracer",
+            Self::RenderGraphMemory => "10. Frame Debugger & VRAM",
         }
     }
 }
@@ -76,31 +105,54 @@ impl StudioTab {
 pub struct DragonGraphicsStudioState {
     pub open: bool,
     pub tab: StudioTab,
-    // 1. Material Graph 2.0 + Undo/Redo
+    // Global WS24 UX: Search, Favorites, JSON Preset Import/Export
+    pub global_search: String,
+    pub favorite_tabs: BTreeSet<StudioTab>,
+    pub exported_preset_json: String,
+    // 1. Material Graph Studio + Copy/Paste + Custom WGSL + Undo/Redo
     pub graph: MaterialGraph,
     pub graph_undo: Vec<MaterialGraph>,
     pub graph_redo: Vec<MaterialGraph>,
+    pub clipboard_node: Option<MaterialGraphNode>,
+    pub custom_wgsl_draft: String,
     pub compiled_spirv_words: usize,
     pub last_compile_status: String,
     pub preview_time_s: f32,
-    // 2. Atmosphere, Weather & Clouds
-    pub weather: DynamicWeatherController,
-    pub clouds: VolumetricCloudConfig,
-    pub mood_idx: usize,
+    // 2. VFX Studio & Profiler
+    pub vfx_arena: MultiEmitterGpuArena,
+    pub vfx_budget: DynamicVfxBudgetController,
+    pub vfx_sim_gpu_ms: f32,
+    pub vfx_temperature_k: f32,
+    // 3. Lighting & Cascaded DDGI Studio
+    pub cascaded_ddgi: CascadedDdgiHierarchy,
     pub restir_enabled: bool,
     pub vsm_enabled: bool,
-    // 3. Water, Clipmap & World Origin Rebasing
+    // 4. Atmosphere, Weather & Moving Fronts
+    pub weather: DynamicWeatherController,
+    pub weather_front: DynamicWeatherFront,
+    pub clouds: VolumetricCloudConfig,
+    pub mood_idx: usize,
+    // 5. Water 3-Cascade Studio
     pub water_preset_idx: usize,
     pub phillips: PhillipsSpectrumConfig,
+    pub multi_ocean: MultiCascadeOceanConfig,
+    // 6. Terrain, Clipmap & Seasonal Biomes
     pub rebaser: WorldOriginRebaser,
     pub simulated_global_km: [f64; 2],
-    // 4. Character, Anime & Decals
+    pub season_01: f32,
+    // 7. Character, Anime, Surface Dynamics & Decals
     pub char_model_idx: usize,
     pub sdf_light_dot: f32,
     pub sdf_softness: f32,
+    pub manga_hatching: f32,
+    pub surface_dynamics: SurfaceDynamicsState,
     pub decal_pool: DragonDecalPool,
     pub selected_decal_idx: usize,
-    // 5. PostProcess & Physical Camera
+    // 8. Virtual Texture, UDIM & Guided Import Pipeline
+    pub udim_uv: [f32; 2],
+    pub vt_cache_budget_mb: usize,
+    pub import_preset_idx: usize,
+    // 9. PostProcess, 3D LUT, Physical Camera & Reference PathTracer
     pub pp_volumes: Vec<PostProcessVolume>,
     pub new_vol_sphere: bool,
     pub new_vol_radius: f32,
@@ -112,7 +164,11 @@ pub struct DragonGraphicsStudioState {
     pub focus_dist_m: f32,
     pub subject_dist_m: f32,
     pub tonemapper: ToneMapperKind,
-    // 6. RenderGraph, 100M DAG & Memory Budget
+    pub lut_preset_idx: usize,
+    pub pt_accum: PtProgressiveAccumulator,
+    pub pt_aperture: f32,
+    // 10. RenderGraph, Pass Budgets, 250M DAG & Memory Budget
+    pub budget_target_idx: usize,
     pub dag_max_error_px: f32,
     pub dag_instance_count: usize,
     pub mem_budget: UnifiedMemoryBudgetController,
@@ -157,29 +213,55 @@ impl Default for DragonGraphicsStudioState {
         graph.metallic_input = Some(met);
         graph.emissive_input = Some(emis);
 
+        let mut favs = BTreeSet::new();
+        favs.insert(StudioTab::MaterialGraph);
+        favs.insert(StudioTab::RenderGraphMemory);
+
+        let mut vfx_arena = MultiEmitterGpuArena::new(1_000_000);
+        let _ = vfx_arena.allocate_emitter(16_384, 0x101, 1);
+        let _ = vfx_arena.allocate_emitter(8_192, 0x102, 2);
+
         let mut st = Self {
             open: false,
             tab: StudioTab::MaterialGraph,
+            global_search: String::new(),
+            favorite_tabs: favs,
+            exported_preset_json: String::new(),
             graph,
             graph_undo: Vec::new(),
             graph_redo: Vec::new(),
+            clipboard_node: None,
+            custom_wgsl_draft: "clamp($0 * vec3<f32>(1.12, 1.04, 0.96), vec3<f32>(0.0), vec3<f32>(1.0))".into(),
             compiled_spirv_words: 0,
             last_compile_status: String::new(),
             preview_time_s: 1.0,
-            weather: DynamicWeatherController::default(),
-            clouds: VolumetricCloudConfig::default(),
-            mood_idx: 0,
+            vfx_arena,
+            vfx_budget: DynamicVfxBudgetController::default(),
+            vfx_sim_gpu_ms: 1.45,
+            vfx_temperature_k: 1200.0,
+            cascaded_ddgi: CascadedDdgiHierarchy::around_camera(Vec3::ZERO),
             restir_enabled: true,
             vsm_enabled: true,
+            weather: DynamicWeatherController::default(),
+            weather_front: DynamicWeatherFront::default(),
+            clouds: VolumetricCloudConfig::default(),
+            mood_idx: 0,
             water_preset_idx: 0,
             phillips: PhillipsSpectrumConfig::default(),
+            multi_ocean: MultiCascadeOceanConfig::default(),
             rebaser: WorldOriginRebaser::new(2048.0),
             simulated_global_km: [125.4, -84.2],
+            season_01: 0.28,
             char_model_idx: 0,
             sdf_light_dot: 0.65,
             sdf_softness: 0.08,
+            manga_hatching: 0.35,
+            surface_dynamics: SurfaceDynamicsState::default(),
             decal_pool: DragonDecalPool::default(),
             selected_decal_idx: 2,
+            udim_uv: [1.35, 0.65],
+            vt_cache_budget_mb: 128,
+            import_preset_idx: 0,
             pp_volumes: vec![PostProcessVolume::global("PPV_GlobalDefault", 0, PostProcessOverrides::default())],
             new_vol_sphere: true,
             new_vol_radius: 18.0,
@@ -191,10 +273,14 @@ impl Default for DragonGraphicsStudioState {
             focus_dist_m: 3.5,
             subject_dist_m: 12.0,
             tonemapper: ToneMapperKind::AgX,
+            lut_preset_idx: 2,
+            pt_accum: PtProgressiveAccumulator::new(64, 64),
+            pt_aperture: 0.03,
+            budget_target_idx: 2,
             dag_max_error_px: 1.5,
-            dag_instance_count: 2000,
+            dag_instance_count: 5000,
             mem_budget: UnifiedMemoryBudgetController::default(),
-            status_banner: "DragonGraphics Ultra Studio pronto (Mandato 30 — tutti i sottosistemi collegati live).".into(),
+            status_banner: "DragonGraphics AAA Studio (Mandato 31 — 10 moduli operativi live connessi alla GPU).".into(),
         };
         st.recompile_material_graph();
         st
@@ -245,15 +331,48 @@ impl DragonGraphicsStudioState {
             return;
         }
         let mut open = self.open;
-        egui::Window::new("🐉 DragonGraphics Ultra Studio (Mandato 30)")
+        egui::Window::new("🐉 DragonGraphics AAA Studio Suite (Mandato 31 — 10 Studios)")
             .open(&mut open)
-            .default_size([860.0, 580.0])
+            .default_size([960.0, 650.0])
             .resizable(true)
             .show(ui_ctx, |ui| {
+                // Global UX Bar: Search, Favorite Pinning, JSON Preset Export/Import
+                ui.horizontal(|ui| {
+                    ui.label("🔍 Filtro:");
+                    ui.add(egui::TextEdit::singleline(&mut self.global_search).desired_width(170.0));
+                    let is_fav = self.favorite_tabs.contains(&self.tab);
+                    if ui.button(if is_fav { "★ Preferito" } else { "☆ Fissa Tab" }).clicked() {
+                        if is_fav {
+                            self.favorite_tabs.remove(&self.tab);
+                        } else {
+                            self.favorite_tabs.insert(self.tab);
+                        }
+                    }
+                    if ui.button("📤 Esporta Preset JSON").clicked() {
+                        if let Ok(js) = serde_json::to_string_pretty(&self.graph) {
+                            self.exported_preset_json = js;
+                            self.status_banner = format!("✓ Esportato MaterialGraph '{}' in JSON ({} bytes)", self.graph.name, self.exported_preset_json.len());
+                        }
+                    }
+                    if !self.exported_preset_json.is_empty() && ui.button("📥 Importa Preset JSON").clicked() {
+                        if let Ok(parsed) = serde_json::from_str::<MaterialGraph>(&self.exported_preset_json) {
+                            self.snapshot_graph();
+                            self.graph = parsed;
+                            self.recompile_material_graph();
+                            self.status_banner = "✓ Preset MaterialGraph importato e ricompilato in SPIR-V!".into();
+                        }
+                    }
+                });
+
+                let q = self.global_search.trim().to_ascii_lowercase();
                 ui.horizontal_wrapped(|ui| {
                     for t in StudioTab::ALL {
+                        if !q.is_empty() && !t.label().to_ascii_lowercase().contains(&q) {
+                            continue;
+                        }
                         let sel = self.tab == t;
-                        if ui.selectable_label(sel, RichText::new(t.label()).strong()).clicked() {
+                        let star = if self.favorite_tabs.contains(&t) { "★ " } else { "" };
+                        if ui.selectable_label(sel, RichText::new(format!("{star}{}", t.label())).strong()).clicked() {
                             self.tab = t;
                         }
                     }
@@ -262,9 +381,13 @@ impl DragonGraphicsStudioState {
 
                 egui::ScrollArea::vertical().show(ui, |ui| match self.tab {
                     StudioTab::MaterialGraph => self.draw_material_graph_tab(ui, ctx, selected_entity),
-                    StudioTab::AtmosphereLighting => self.draw_atmosphere_tab(ui, ctx),
-                    StudioTab::WaterTerrainWorld => self.draw_water_world_tab(ui, ctx, camera_pos),
+                    StudioTab::VfxStudioProfiler => self.draw_vfx_studio_tab(ui, ctx, camera_pos),
+                    StudioTab::LightingDdgiStudio => self.draw_lighting_ddgi_tab(ui),
+                    StudioTab::AtmosphereWeatherFronts => self.draw_atmosphere_tab(ui, ctx),
+                    StudioTab::WaterMultiCascadeStudio => self.draw_water_world_tab(ui, ctx, camera_pos),
+                    StudioTab::TerrainBiomesWorld => self.draw_terrain_biomes_tab(ui, ctx),
                     StudioTab::CharacterAnimeDecals => self.draw_char_anime_decal_tab(ui, ctx, selected_entity, camera_pos),
+                    StudioTab::VirtualTextureUdimStudio => self.draw_vt_udim_tab(ui),
                     StudioTab::PostProcessCinematics => self.draw_postprocess_tab(ui, camera_pos),
                     StudioTab::RenderGraphMemory => self.draw_rendergraph_memory_tab(ui, camera_pos),
                 });
@@ -334,6 +457,65 @@ impl DragonGraphicsStudioState {
                 self.graph.add_node("Parallax", [80.0, 240.0], MaterialNodeKind::ParallaxOffset { height: 0.65, depth_scale: 0.08 });
                 self.recompile_material_graph();
             }
+            if ui.button("+ Custom WGSL").clicked() {
+                self.snapshot_graph();
+                let src = self.graph.base_color_input.into_iter().collect();
+                let cid = self.graph.add_node(
+                    "CustomWGSL",
+                    [280.0, 60.0],
+                    MaterialNodeKind::CustomWgsl {
+                        expr: self.custom_wgsl_draft.clone(),
+                        inputs: src,
+                        fallback_rgb: [0.8, 0.8, 0.8],
+                    },
+                );
+                self.graph.base_color_input = Some(cid);
+                self.recompile_material_graph();
+            }
+            if ui.button("✂ Ottimizza Nodi Orfani").clicked() {
+                self.snapshot_graph();
+                let pruned = self.graph.optimize_dead_nodes();
+                self.recompile_material_graph();
+                self.status_banner = format!("✓ Rimossi {pruned} nodi morti dal MaterialGraph.");
+            }
+            if let Some(last) = self.graph.nodes.last().cloned() {
+                if ui.button("📋 Copia Ultimo Nodo").clicked() {
+                    self.clipboard_node = Some(last);
+                }
+            }
+            if let Some(cp) = self.clipboard_node.clone() {
+                if ui.button("📌 Incolla Nodo").clicked() {
+                    self.snapshot_graph();
+                    self.graph.add_node(format!("{}_Copy", cp.label), [cp.position[0] + 30.0, cp.position[1] + 30.0], cp.kind);
+                    self.recompile_material_graph();
+                }
+            }
+            if let Some(eid) = selected_entity {
+                if ui.button("📥 Converti Materiale Actor -> Graph").clicked() {
+                    let maybe_mat = ctx
+                        .world
+                        .read()
+                        .get(eid)
+                        .and_then(|e| e.material.clone())
+                        .and_then(|mname| ctx.materials.read().get(&mname).cloned());
+                    if let Some(m) = maybe_mat {
+                        self.snapshot_graph();
+                        self.graph = MaterialGraph::from_imported_material(&m);
+                        self.recompile_material_graph();
+                        self.status_banner = format!("✓ Convertito materiale '{}' in MaterialGraph editabile!", m.name);
+                    }
+                }
+            }
+        });
+
+        let cost = self.graph.estimate_shader_cost();
+        ui.horizontal(|ui| {
+            ui.label("Custom WGSL ($0 = BaseColor):");
+            ui.add(egui::TextEdit::singleline(&mut self.custom_wgsl_draft).desired_width(320.0));
+            ui.monospace(format!(
+                "Costo Shader: {} ALU · {} Noise/Tex · [{}]",
+                cost.estimated_alu_ops, cost.procedural_texture_evals, cost.complexity_tier
+            ));
         });
 
         ui.add_space(4.0);
@@ -437,6 +619,50 @@ impl DragonGraphicsStudioState {
         }
     }
 
+    fn draw_vfx_studio_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext, camera_pos: Vec3) {
+        ui.heading("DragonFX Production VFX Studio & GPU Particle Profiler (WS14)");
+        ui.horizontal(|ui| {
+            ui.add(egui::Slider::new(&mut self.vfx_sim_gpu_ms, 0.2..=12.0).text("Costo VFX GPU Simulato (ms)"));
+            ui.add(egui::Slider::new(&mut self.vfx_temperature_k, 300.0..=3200.0).text("Temperatura Plume (K)"));
+        });
+        let tier = self.vfx_budget.update(self.vfx_sim_gpu_ms);
+        let hero_tier = self.vfx_budget.effective_tier_for(EffectTypeCategory::HeroAbility);
+        let batches = self.vfx_arena.grouped_dispatch_batches();
+        ui.monospace(format!(
+            "Multi-Emitter GPU Arena: {} particelle attive · {} batch pipeline/materiale\nTier Ambient Dinamico: {:?} · Tier HeroAbility Protetto: {:?} · Bitonic GPU Depth-Sort: ATTIVO",
+            self.vfx_arena.total_active_particles(),
+            batches.len(),
+            tier,
+            hero_tier
+        ));
+        if ui.button("🔥 Alloca Nuovo Emitter 32k Particelle nell'Arena & Spawna Actor").clicked() {
+            if let Some(slice) = self.vfx_arena.allocate_emitter(32_768, 0x204, 3) {
+                ctx.world.write().spawn(
+                    Entity::new(format!("DragonFX_Emitter_{}", slice.emitter_handle))
+                        .with_class("NiagaraActor")
+                        .with_transform(Transform::from_xyz(camera_pos.x, camera_pos.y, camera_pos.z - 5.0)),
+                );
+                self.status_banner = format!("✓ Allocato emitter #{} (32,768 particelle compact 32B)!", slice.emitter_handle);
+            }
+        }
+    }
+
+    fn draw_lighting_ddgi_tab(&mut self, ui: &mut egui::Ui) {
+        ui.heading("DragonLighting Photorealistic GI — Cascaded DDGI, ReSTIR & VSM (WS03 / WS06)");
+        ui.checkbox(&mut self.restir_enabled, "ReSTIR DI + GI Reservoir Reuse con Visibility Validation (anti-light-leaking)");
+        ui.checkbox(&mut self.vsm_enabled, "Virtual Shadow Maps (VSM Multi-Light Atlas + Foliage/Hair Transmittance + Temporal Filter)");
+        ui.monospace(format!(
+            "Cascate DDGI Attive:\n  • Near: {:?} probes @ {:.1}m spacing (hysteresis {:.2})\n  • Mid:  {:?} probes @ {:.1}m spacing\n  • Far:  {:?} probes @ {:.1}m spacing",
+            self.cascaded_ddgi.near.dims, self.cascaded_ddgi.near.spacing.x, self.cascaded_ddgi.near.hysteresis,
+            self.cascaded_ddgi.mid.dims, self.cascaded_ddgi.mid.spacing.x,
+            self.cascaded_ddgi.far.dims, self.cascaded_ddgi.far.spacing.x,
+        ));
+        if ui.button("⚡ Notifica Modifica Scena Dinamica (Invalidazione Reattiva GI)").clicked() {
+            self.cascaded_ddgi.notify_dynamic_scene_change();
+            self.status_banner = "✓ Cascaded DDGI impostato in modalità reattiva rapida (4 frame hysteresis=0.25)!".into();
+        }
+    }
+
     fn draw_atmosphere_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext) {
         ui.heading("DragonAtmosphere Ultra & Dynamic Global Illumination");
         ui.add(egui::Slider::new(&mut self.weather.time_of_day_hours, 0.0..=24.0).text("Ora Solare (0..24h)"));
@@ -498,6 +724,23 @@ impl DragonGraphicsStudioState {
         }
 
         ui.add_space(6.0);
+        ui.separator();
+        ui.label(RichText::new("Fronti Meteorologici Sinottici in Movimento & Sky-View LUT (WS10)").strong());
+        ui.horizontal(|ui| {
+            ui.add(egui::Slider::new(&mut self.weather_front.storm_severity_01, 0.0..=1.0).text("Severità Fronte"));
+            ui.add(egui::Slider::new(&mut self.weather_front.temperature_c, -15.0..=38.0).text("Temp (°C)"));
+            if ui.button("⏩ Avanza Fronte +5s").clicked() {
+                self.weather_front.tick(5.0);
+            }
+        });
+        let (fcov, frain, fsnow, flight) = self.weather_front.evaluate_local_conditions([0.0, 0.0]);
+        let sky_lut = PhysicalAtmosphereSkyLut::bake(Vec3::new(0.2, 0.85, 0.3).normalize(), 2.4, Vec3::splat(0.22));
+        let zenith = sky_lut.sample_direction(Vec3::Y);
+        ui.monospace(format!(
+            "Condizioni Fronte @ Origine: Cloud={fcov:.2} · Rain={frain:.2} · Snow={fsnow:.2} · LightningHDR={flight:.2}\nHillaire Sky-View LUT Zenith RGB: ({:.3}, {:.3}, {:.3})",
+            zenith.x, zenith.y, zenith.z
+        ));
+
         ui.label("Preset Cinematografici Rapidi:");
         ui.horizontal_wrapped(|ui| {
             for (idx, preset) in CinematicMoodPreset::ALL.iter().enumerate() {
@@ -522,7 +765,11 @@ impl DragonGraphicsStudioState {
         ui.add(egui::Slider::new(&mut self.phillips.choppiness_lambda, 0.0..=1.5).text("FFT Choppiness λ"));
         let sample_tile = evaluate_phillips_fft_tile(&self.phillips, 8, 1.0);
         let max_wave_y = sample_tile.iter().map(|v| v[1].abs()).fold(0.0f32, f32::max);
-        ui.label(format!("Ampiezza spettrale FFT calcolata (tile 8×8): ±{max_wave_y:.3} m"));
+        let (_, crest_foam) = self.multi_ocean.evaluate_multicascade_tile_with_foam(8, 1.5, None, 0.016);
+        let max_foam = crest_foam.iter().copied().fold(0.0f32, f32::max);
+        ui.label(format!(
+            "Ampiezza 3-Cascade FFT (Swell 256m + Chop 32m + Capillary 4m): ±{max_wave_y:.3} m · Picco Schiuma Jacobiana = {max_foam:.2}"
+        ));
 
         if ui.button("🌊 Spawna Superficie Acqua LOD0 nella Scena").clicked() {
             let preset = DragonWaterPreset::ALL[self.water_preset_idx];
@@ -546,8 +793,18 @@ impl DragonGraphicsStudioState {
             );
             self.status_banner = format!("✓ Superficie DragonWater '{preset:?}' (LOD0 64×64) aggiunta alla scena!");
         }
+    }
 
-        ui.separator();
+    fn draw_terrain_biomes_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext) {
+        ui.heading("DragonWorld — Clipmap Morphing, 2M Procedural Biomes & Origin Rebasing (WS15)");
+        ui.add(egui::Slider::new(&mut self.season_01, 0.0..=0.99).text("Stagione (0=Primavera, 0.25=Estate, 0.55=Autunno, 0.85=Inverno)"));
+        let (foliage_col, snow_cover) = evaluate_seasonal_foliage_albedo(self.season_01);
+        let morph = evaluate_clipmap_morph_weight([88.0, 12.0], 100.0);
+        let (lod0, lod_mid, culled) = cull_foliage_grid_1m(&FoliageShadingConfig::default(), 200, 100, 3.0, Vec3::ZERO);
+        ui.monospace(format!(
+            "Albedo Stagionale Foglie: ({:.2}, {:.2}, {:.2}) · Copertura Neve: {:.0}% · Clipmap Morph @ 88m: {:.2}\nBioma Campione (20k istanze live): LOD0={lod0} · LOD1..3={lod_mid} · Frustum/Dist Culled={culled}",
+            foliage_col.x, foliage_col.y, foliage_col.z, snow_cover * 100.0, morph
+        ));
         ui.label(RichText::new("Large-World Coordinates (`DVec3`) & Geometry Clipmap Terrain").strong());
         ui.horizontal(|ui| {
             ui.add(egui::Slider::new(&mut self.simulated_global_km[0], -500.0..=500.0).text("Global X (km)"));
@@ -596,8 +853,53 @@ impl DragonGraphicsStudioState {
         });
         ui.add(egui::Slider::new(&mut self.sdf_light_dot, -1.0..=1.0).text("Anime SDF Face Light Azimuth (dot)"));
         ui.add(egui::Slider::new(&mut self.sdf_softness, 0.01..=0.30).text("Anime SDF Face Softness"));
+        ui.add(egui::Slider::new(&mut self.manga_hatching, 0.0..=1.0).text("Manga Cross-Hatching Density"));
         let sdf_lit = evaluate_sdf_face_shadow(0.55, self.sdf_light_dot, self.sdf_softness);
-        ui.label(format!("Fattore illuminazione facciale SDF calcolato (guancia campione 0.55): {sdf_lit:.3}"));
+        let (art_rgb, crease) = evaluate_anime_artistic_surface(
+            (self.sdf_light_dot * 0.5 + 0.5).clamp(0.0, 1.0),
+            0.34,
+            [0.35, 0.42],
+            [[0.18, 0.12, 0.28], [0.48, 0.36, 0.54], [0.85, 0.70, 0.68], [1.0, 0.94, 0.90]],
+            self.manga_hatching,
+            0.5,
+        );
+        let eye_sample = evaluate_eye_cornea_iris_parallax([0.1, 0.08], Vec3::Z, Vec3::Z, Vec3::new(0.2, 0.4, 0.89).normalize(), Vec3::new(0.2, 0.55, 0.82), 0.14);
+        let skin_sss = evaluate_preintegrated_skin_sss(Vec3::Z, Vec3::X, 0.6, Vec3::new(0.86, 0.68, 0.58));
+        let hair_trt = evaluate_hair_scattering(Vec3::Y, Vec3::Z, Vec3::Z, Vec3::new(0.0, 0.4, 0.91).normalize(), Vec3::new(0.36, 0.18, 0.08), 0.35);
+        ui.monospace(format!(
+            "SDF Face={sdf_lit:.2} · Anime Ramp=({:.2},{:.2},{:.2}) Crease={crease:.2}\nEye Cornea/Iris=({:.2},{:.2},{:.2}) · Skin SSS Terminator=({:.2},{:.2},{:.2}) · Hair R+TRT=({:.2},{:.2},{:.2})",
+            art_rgb[0], art_rgb[1], art_rgb[2],
+            eye_sample.x, eye_sample.y, eye_sample.z,
+            skin_sss.x, skin_sss.y, skin_sss.z,
+            hair_trt.x, hair_trt.y, hair_trt.z
+        ));
+
+        ui.separator();
+        ui.label(RichText::new("DragonSurface Dynamics — Wetness, Snow, Burn, Mud & Drying (WS16)").strong());
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("🌧 Pioggia +2s").clicked() {
+                self.surface_dynamics.apply_event(GameplaySurfaceEvent::RainExposure { intensity: 0.9, dt_s: 2.0 });
+            }
+            if ui.button("❄ Neve +2s").clicked() {
+                self.surface_dynamics.apply_event(GameplaySurfaceEvent::Snowfall { rate: 0.85, normal_up_dot: 1.0, dt_s: 2.0 });
+            }
+            if ui.button("🔥 Bruciatura").clicked() {
+                self.surface_dynamics.apply_event(GameplaySurfaceEvent::ThermalBurn { heat_01: 0.65 });
+            }
+            if ui.button("☀ Asciuga +10s (26°C)").clicked() {
+                self.surface_dynamics.tick_drying_and_aging(10.0, 26.0, 0.9);
+            }
+        });
+        let resolved_surf = self.surface_dynamics.resolve_material(Vec3::splat(0.55), 0.72, 0.15);
+        ui.monospace(format!(
+            "Wet={:.2} Puddle={:.2} Snow={:.2} Burn={:.2} -> Resolved Rough={:.3}, ClearCoat={:.2}",
+            self.surface_dynamics.wetness,
+            self.surface_dynamics.puddle_depth,
+            self.surface_dynamics.snow_accumulation,
+            self.surface_dynamics.burn_scorch,
+            resolved_surf.roughness,
+            resolved_surf.clear_coat
+        ));
 
         if let Some(eid) = selected_entity {
             if ui.button("👤 Applica Modello Character Shading all'Actor Selezionato").clicked() {
@@ -635,6 +937,40 @@ impl DragonGraphicsStudioState {
             let id = self.decal_pool.spawn(preset.instantiate(pos, Quat::IDENTITY));
             self.status_banner = format!("✓ Spawna Decal #{id} ({preset:?}) in ({:.1}, {:.1}, {:.1})", pos.x, pos.y, pos.z);
         }
+    }
+
+    fn draw_vt_udim_tab(&mut self, ui: &mut egui::Ui) {
+        ui.heading("DragonTexture Virtualization, UDIM & Guided Asset Pipeline (WS09 / WS22)");
+        ui.horizontal(|ui| {
+            ui.add(egui::Slider::new(&mut self.udim_uv[0], 0.0..=9.99).text("UDIM U"));
+            ui.add(egui::Slider::new(&mut self.udim_uv[1], 0.0..=4.99).text("UDIM V"));
+            ui.add(egui::Slider::new(&mut self.vt_cache_budget_mb, 32..=512).text("Physical VT Cache (MB)"));
+        });
+        let (udim_tile, local_uv) = resolve_udim_tile(self.udim_uv[0], self.udim_uv[1]);
+        let vt_bench = benchmark_massive_2k_4k_8k_virtual_texturing(self.vt_cache_budget_mb);
+        ui.monospace(format!(
+            "UDIM Resolved Tile: {udim_tile} · Local UV: ({:.3}, {:.3}) · Border Padding: 4px Anisotropic Safe\n128-Texture 2K/4K/8K Virtualization: {:.1} MB virtuali -> {:.1} MB BC7 fisici ({:.0}× VRAM saving, Hit-Rate {:.1}%)",
+            local_uv[0], local_uv[1],
+            vt_bench.virtual_uncompressed_mb,
+            vt_bench.physical_cache_vram_mb,
+            vt_bench.vram_savings_ratio,
+            vt_bench.steady_state_hit_rate * 100.0
+        ));
+        ui.separator();
+        ui.label(RichText::new("Guided Asset Import & Cooking Pipeline (WS22)").strong());
+        ui.horizontal_wrapped(|ui| {
+            for (i, p) in GuidedImportPreset::ALL.iter().enumerate() {
+                if ui.selectable_label(self.import_preset_idx == i, format!("{p:?}")).clicked() {
+                    self.import_preset_idx = i;
+                }
+            }
+        });
+        let plan = GuidedImportPreset::ALL[self.import_preset_idx].build_plan("SM_HeroAsset", 64_000, 4096);
+        ui.monospace(format!(
+            "Import Plan {:?}: Meshlets={} · QEM LODs={} · Impostor={} · VT={} · Format={} · DDC={}",
+            plan.preset, plan.generate_meshlets, plan.qem_lod_levels, plan.bake_octahedral_impostor,
+            plan.enable_virtual_texturing, plan.recommended_bcn_format, plan.incremental_ddc_key_hex
+        ));
     }
 
     fn draw_postprocess_tab(&mut self, ui: &mut egui::Ui, camera_pos: Vec3) {
@@ -699,18 +1035,74 @@ impl DragonGraphicsStudioState {
             coc,
             mb
         ));
+
+        ui.separator();
+        ui.label(RichText::new("3D Color Grading LUT (16³ Trilinear) & Progressive MIS PathTracer (WS05 / WS19)").strong());
+        ui.horizontal_wrapped(|ui| {
+            for (i, p) in ColorGradingPreset::ALL.iter().enumerate() {
+                if ui.selectable_label(self.lut_preset_idx == i, p.label()).clicked() {
+                    self.lut_preset_idx = i;
+                }
+            }
+        });
+        let lut = ColorGradingLut3D::from_grading_settings(
+            "StudioLUT",
+            16,
+            &ColorGradingPreset::ALL[self.lut_preset_idx].to_settings(),
+        );
+        let graded_mid = lut.sample_trilinear([0.5, 0.45, 0.4]);
+        ui.horizontal(|ui| {
+            ui.add(egui::Slider::new(&mut self.pt_aperture, 0.0..=0.12).text("PathTracer DoF Aperture"));
+            if ui.button("🔬 Accumula +4 SPP MIS PathTracer (Cornell Box)").clicked() {
+                let scene = build_cornell_box_scene();
+                let spp = self.pt_accum.accumulate_step(
+                    &scene,
+                    PtCameraMediumConfig {
+                        aperture_radius: self.pt_aperture,
+                        focus_distance: 5.0,
+                        ..Default::default()
+                    },
+                    4,
+                    4,
+                );
+                self.status_banner = format!("✓ PathTracer progressivo aggiornato: {spp} SPP accumulati (MIS + NEE + DoF)!");
+            }
+        });
+        ui.monospace(format!(
+            "3D LUT Sample(0.50,0.45,0.40) -> ({:.3}, {:.3}, {:.3}) · PathTracer Progressive SPP = {}",
+            graded_mid[0], graded_mid[1], graded_mid[2], self.pt_accum.accumulated_spp
+        ));
     }
 
     fn draw_rendergraph_memory_tab(&mut self, ui: &mut egui::Ui, camera_pos: Vec3) {
-        ui.heading("RenderGraph Producer/Consumer Diagnostics, 100M Geometry DAG & VRAM Budget");
+        ui.heading("RenderGraph Frame Debugger, GPU Pass Budgets, 250M Geometry DAG & VRAM (WS02 / WS20 / WS27)");
         ui.label(
             "Pipeline GPU-to-GPU Certificata: hiz_visibility -> cs_cull_compact (@binding(4)) · ssr_out -> raster_resolve (@binding(4)) · hybrid_hdr_out -> raster_resolve (@binding(5)) · vfx_upsampled -> raster_resolve (@binding(6)) · unused_produced_resources = []",
         );
+        let targets = [
+            ResolutionTargetClass::Hd1080p120Fps,
+            ResolutionTargetClass::Qhd1440p90Fps,
+            ResolutionTargetClass::Uhd4kReconstructed60Fps,
+            ResolutionTargetClass::Uhd4kNative45Fps,
+        ];
+        ui.horizontal_wrapped(|ui| {
+            for (i, tc) in targets.iter().enumerate() {
+                if ui.selectable_label(self.budget_target_idx == i, format!("{tc:?}")).clicked() {
+                    self.budget_target_idx = i;
+                }
+            }
+        });
+        let b = FramePassBudgetsMs::for_target(targets[self.budget_target_idx]);
+        ui.monospace(format!(
+            "Budget GPU per Pass ({:?} — Totale {:.2} ms):\n  Shadow/VSM {:.2}ms · GI/ReSTIR {:.2}ms · Main/RTX {:.2}ms · SVGF/TSR {:.2}ms · VFX {:.2}ms · Post {:.2}ms",
+            b.target_class, b.total_frame_ms, b.shadow_vsm_ms, b.gi_ddgi_restir_ms,
+            b.main_shading_or_rtx_ms, b.temporal_denoise_tsr_ms, b.vfx_particles_ms, b.post_tonemap_ms
+        ));
         ui.separator();
-        ui.label(RichText::new("DragonGeometry Ultra — Simulatore Taglio DAG 100M+ Triangoli").strong());
+        ui.label(RichText::new("DragonGeometry Production — Simulatore Taglio DAG 250M+ Triangoli & VisBuffer").strong());
         ui.horizontal(|ui| {
             ui.add(egui::Slider::new(&mut self.dag_max_error_px, 0.5..=6.0).text("Max Screen-Space Error (px)"));
-            ui.add(egui::Slider::new(&mut self.dag_instance_count, 100..=4000).text("Istanze (×50k source tris)"));
+            ui.add(egui::Slider::new(&mut self.dag_instance_count, 100..=6000).text("Istanze (×50k source tris)"));
         });
         let dag = [
             ClusterDagNodePod {
@@ -773,6 +1165,7 @@ mod tests {
     #[test]
     fn dragon_graphics_studio_default_graph_compiles_to_spirv() {
         let st = DragonGraphicsStudioState::default();
+        assert_eq!(StudioTab::ALL.len(), 10);
         assert!(st.compiled_spirv_words > 0, "Studio MaterialGraph failed SPIR-V compile: {}", st.last_compile_status);
     }
 }
