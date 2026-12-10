@@ -59,6 +59,21 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::
     Ok(())
 }
 
+pub(super) fn register_streamed_surfaces(ctx: &engine_core::EngineContext, surfaces: Vec<MeshData>) {
+    for mesh in surfaces {
+        let name = mesh.name.clone();
+        let material = mesh.material_name.clone();
+        ctx.insert_mesh(name.clone(), mesh);
+        let mut world = ctx.world.write();
+        if !world.entities.values().any(|e| e.mesh.as_deref() == Some(&name)) {
+            let visual_only = matches!(name.as_str(), "urban_shop_signs" | "urban_shop_windows" | "urban_shop_shutters" | "urban_entrances");
+            let mut entity = Entity::new(name.clone()).with_mesh(name, material).with_tag("CityLayer");
+            if visual_only { entity = entity.with_tag("NoCollision"); }
+            world.spawn(entity);
+        }
+    }
+}
+
 pub(super) fn register_urban_detail_mesh(ctx: &engine_core::EngineContext, mesh: MeshData, entity_name: &str) {
     let mesh_name = mesh.name.clone();
     let visible = !mesh.vertices.is_empty() && !mesh.indices.is_empty();
@@ -1431,6 +1446,7 @@ impl EditorApp {
                         rad,
                         max_b,
                     );
+                    streamer.surface_materials = engine_world::urban_surfaces::UrbanSurfaceMaterials::from_config(&cfg, &manifest.project_dir());
                     if streamer.enabled {
                         let total_indexed = streamer.indexed_tiles.len();
                         if let Ok(district) = streamer.stream_around([0.0, 0.0]) {
@@ -1445,6 +1461,7 @@ impl EditorApp {
                                 reg.register_mesh(bm.name.clone(), bm, false);
                             }
                             drop(reg);
+                            register_streamed_surfaces(&self.ctx, district.surface_meshes);
                             register_urban_detail_mesh(&self.ctx, district.props_mesh, "Urban_Tile_Props");
                             register_urban_detail_mesh(&self.ctx, district.fences_mesh, "Urban_Tile_Fences");
                             if has_arch_mesh {

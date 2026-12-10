@@ -212,16 +212,6 @@ impl EditorApp {
 
     /// Steps the entire per-frame PIE, Editor Camera, Physics, AI, Blueprints & Skeletal Skinning loop.
     pub(crate) fn step_pie_and_simulation(&mut self, dt: f32) {
-        // Gather world AABB obstacles with entity-count cache (avoids rebuilding static obstacle list every frame!)
-        if self.pie_active || (self.playing && !self.zombie_enemies.is_empty()) {
-            let ent_len = self.ctx.world.read().entities.len();
-            if self.cached_obstacles_entity_count != ent_len {
-                self.cached_obstacles =
-                    CharacterCollider::gather_world_obstacles(&self.ctx.world.read(), &self.ctx.asset_registry.read());
-                self.cached_obstacles_entity_count = ent_len;
-            }
-        }
-
         let remake_inv_paused = (self.pie_active
             && self.horror_weapon_enabled
             && self.active_widget_name == "WBP_Inventory")
@@ -433,6 +423,7 @@ impl EditorApp {
             };
             match prepared {
                 Ok(Some(district)) => {
+                    self.invalidate_collision_cache();
                     let center = self.city_streamer.last_stream_local_xz;
                     let mut invalid_names = vec![
                         district.terrain_mesh.name.clone(),
@@ -442,6 +433,8 @@ impl EditorApp {
                         district.fences_mesh.name.clone(),
                         district.arch_components_mesh.name.clone(),
                     ];
+                    invalid_names.extend(district.surface_meshes.iter().map(|mesh| mesh.name.clone()));
+                    super::project_io::register_streamed_surfaces(&self.ctx, district.surface_meshes);
                     let props_mesh = district.props_mesh;
                     let fences_mesh = district.fences_mesh;
                     {
@@ -507,6 +500,16 @@ impl EditorApp {
                 || (viewer_xz[1] - center[1]).abs() > terrain_half_extent)
             {
                 return;
+            }
+        }
+
+        // Streamed meshes can change their bounds while keeping the same entities.
+        if self.pie_active || (self.playing && !self.zombie_enemies.is_empty()) {
+            let world = self.ctx.world.read();
+            if self.cached_obstacles_entity_count != world.entities.len() {
+                self.cached_obstacles =
+                    CharacterCollider::gather_world_obstacles(&world, &self.ctx.asset_registry.read());
+                self.cached_obstacles_entity_count = world.entities.len();
             }
         }
 
