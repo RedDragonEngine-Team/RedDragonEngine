@@ -281,6 +281,7 @@ impl EditorApp {
         self.bt_editor = crate::behavior_tree_editor::BehaviorTreeEditorState::default();
         self.engine_settings = engine_core::settings::EngineSettings::default();
         self.atmosphere_director = Default::default();
+        self.preview_biome_fog = false;
         self.apply_engine_settings_live();
         self.content_folders.clear();
         self.selected_folder = "All Content".into();
@@ -616,6 +617,7 @@ impl EditorApp {
         let _ = copy_dir_recursive(&old_content, &next_manifest.content_dir());
         self.project_name = clean_name;
         self.current_project = next_manifest;
+        self.preview_biome_fog = false;
         self.content_folders = self.current_project.list_content_folders();
         self.save_current_project();
     }

@@ -1227,7 +1227,26 @@ impl ApplicationHandler for EditorApp {
                     if let Err(e) = r.update_egui_textures(&full_out.textures_delta) {
                         self.ctx.logger.error("Vulkan", format!("egui texture error: {}", e));
                     }
-                    if let Err(e) = r.render_frame(&self.ctx, &self.camera, Some(phys_vp), vfx_alpha_mesh.as_ref(), &prims, ppp, dt) {
+                    // Keep the preview out of shared renderer state between frames, including PIE transitions.
+                    let previous_fog_density = super::panels::engine_settings_window::apply_biome_fog_preview(
+                        &mut r.settings,
+                        &self.atmosphere_director,
+                        self.preview_biome_fog,
+                        self.pie_active,
+                    );
+                    let result = r.render_frame(
+                        &self.ctx,
+                        &self.camera,
+                        Some(phys_vp),
+                        vfx_alpha_mesh.as_ref(),
+                        &prims,
+                        ppp,
+                        dt,
+                    );
+                    if let Some(density) = previous_fog_density {
+                        r.settings.fog_density = density;
+                    }
+                    if let Err(e) = result {
                         self.ctx.logger.error("Vulkan", format!("render_frame error: {}", e));
                     }
                 }

@@ -39,6 +39,10 @@ Evidenze originali: [metriche](benchmarks/mandato22_03/fog_metrics.json), [Lit O
 
 [Metriche RTX](benchmarks/mandato22_03/rtx/rtx_fog_metrics.json) · [OFF](benchmarks/mandato22_03/rtx/rtx_fog_off.png) · [ZERO](benchmarks/mandato22_03/rtx/rtx_fog_zero.png) · [ON](benchmarks/mandato22_03/rtx/rtx_fog_on.png).
 
+### Anteprima editor
+
+**Preview biome fog** applica la densità del bioma solo durante il frame del viewport editor. Non viene salvata, si sospende durante PIE e si azzera al cambio progetto. Il preset del bioma non sostituisce la densità salvata mentre l'anteprima è attiva; gli altri effetti preesistenti del preset non cambiano. Il test dell'editor verifica densità, impostazioni serializzate, gate RTX e sospensione/ripresa PIE. Non è stata ancora eseguita una prova interattiva del pannello con salvataggio e riapertura.
+
 ## Matrice delle sezioni 1-9
 
 | Sez. | Area | Stato ed evidenza |
@@ -55,6 +59,6 @@ Evidenze originali: [metriche](benchmarks/mandato22_03/fog_metrics.json), [Lit O
 
 ## Ripresa operativa
 
-1. Definire chi possiede i parametri atmosferici tra editor, impostazioni del progetto e stato clima. Verificare che i controlli live non cambino il valore salvato senza un'azione esplicita.
+1. Distinguere anche gli altri parametri live dallo stato clima e dalle impostazioni del progetto. Convalidare dal pannello il flusso anteprima, PIE, salvataggio e riapertura senza perdita dei valori.
 2. Estendere le fixture con pendenze e distanze attorno al cap, passaggio dal resolve live con UI, bloom e temporale, e validazione in gioco. Tenere RTX opt-in finché non è verificato il preset legacy.
 3. Stabilire la baseline fisica del cielo e confrontarne la risposta separatamente da GI e riflessi prima di introdurre LUT o nuvole volumetriche.
