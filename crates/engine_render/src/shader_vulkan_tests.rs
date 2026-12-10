@@ -680,3 +680,55 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     println!("Mandato 26-B Half-Res Bilateral Upsample GPU readback PASS: edge={:?}, smooth={:?}", cases[0].out_col, cases[1].out_col);
     Ok(())
 }
+
+/// Mandato 27 §20: Real Vulkan GPU compute readback verification of DragonWater
+/// (Gerstner wave displacement + Schlick Fresnel + Beer-Lambert absorption + shoreline foam).
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato27_dragon_water_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct WaterSample {
+        xz_depth_time: [f32; 4],
+        view_ior: [f32; 4],
+        sky_refl: [f32; 4],
+        out_rgb_y: [f32; 4],
+    }
+
+    let mut samples = [
+        // Shallow shoreline (foam dominant)
+        WaterSample {
+            xz_depth_time: [2.0, 1.0, 0.05, 1.0],
+            view_ior: [0.0, 1.0, 0.0, 1.333],
+            sky_refl: [0.4, 0.7, 1.0, 1.0],
+            out_rgb_y: [f32::NAN; 4],
+        },
+        // Deep ocean grazing view (strong Fresnel reflection)
+        WaterSample {
+            xz_depth_time: [2.0, 1.0, 25.0, 1.0],
+            view_ior: [0.0, 0.08, 0.996, 1.333],
+            sky_refl: [0.4, 0.7, 1.0, 1.0],
+            out_rgb_y: [f32::NAN; 4],
+        },
+        // Deep ocean top-down view (low Fresnel, deep blue absorption)
+        WaterSample {
+            xz_depth_time: [2.0, 1.0, 25.0, 1.0],
+            view_ior: [0.0, 1.0, 0.0, 1.333],
+            sky_refl: [0.4, 0.7, 1.0, 1.0],
+            out_rgb_y: [f32::NAN; 4],
+        },
+    ];
+    let wgsl = crate::water::DRAGON_WATER_WGSL.replace("fn dragon_water_main", "fn main");
+    run_storage_compute(&wgsl, &mut samples)?;
+    // Shoreline foam brighter than deep top-down
+    assert!(samples[0].out_rgb_y[0] > samples[2].out_rgb_y[0] + 0.5, "shoreline foam missing: {:?}", samples[0].out_rgb_y);
+    // Grazing Fresnel reflection brighter than top-down deep water
+    assert!(samples[1].out_rgb_y[2] > samples[2].out_rgb_y[2] + 0.3, "grazing Fresnel missing: {:?}", samples[1].out_rgb_y);
+    // Non-zero Gerstner wave height
+    assert!(samples[0].out_rgb_y[3].is_finite() && samples[0].out_rgb_y[3].abs() > 0.01);
+    println!(
+        "Mandato 27 DragonWater GPU readback PASS: shore={:?}, grazing={:?}, deep={:?}",
+        samples[0].out_rgb_y, samples[1].out_rgb_y, samples[2].out_rgb_y
+    );
+    Ok(())
+}

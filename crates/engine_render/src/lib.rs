@@ -13,6 +13,7 @@ pub mod ibl;
 pub mod image_metrics;
 pub mod lighting_library;
 pub mod lighting_presets;
+pub mod material_graph;
 pub mod meshlets;
 pub mod nextgen_pipeline;
 pub mod niagara;
@@ -35,6 +36,7 @@ pub mod virtual_texture;
 pub mod volumetric;
 pub mod vulkan_helpers;
 pub mod vulkan_renderer;
+pub mod water;
 
 #[cfg(test)]
 mod shader_vulkan_tests;

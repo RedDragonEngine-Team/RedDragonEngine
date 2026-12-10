@@ -179,6 +179,123 @@ fn fs_post(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// Mandato 27 §17: Post Process Volume with Global/Local bounds, Priority, Blend Distance,
+/// Blend Weight, and selective parameter overrides applied cleanly to `RenderSettings`.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct PostProcessOverrides {
+    pub exposure: Option<f32>,
+    pub bloom_intensity: Option<f32>,
+    pub fog_density: Option<f32>,
+    pub tone_mapper: Option<crate::color_grading::ToneMapperKind>,
+    pub vibrance: Option<f32>,
+    pub contrast: Option<f32>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PostProcessVolume {
+    pub name: String,
+    pub enabled: bool,
+    pub is_unbound_global: bool,
+    pub center: glam::Vec3,
+    pub half_extents: glam::Vec3,
+    pub blend_distance: f32,
+    pub blend_weight: f32,
+    pub priority: i32,
+    pub overrides: PostProcessOverrides,
+}
+
+impl PostProcessVolume {
+    pub fn global(name: impl Into<String>, priority: i32, overrides: PostProcessOverrides) -> Self {
+        Self {
+            name: name.into(),
+            enabled: true,
+            is_unbound_global: true,
+            center: glam::Vec3::ZERO,
+            half_extents: glam::Vec3::splat(1.0),
+            blend_distance: 2.0,
+            blend_weight: 1.0,
+            priority,
+            overrides,
+        }
+    }
+
+    pub fn local_box(
+        name: impl Into<String>,
+        center: glam::Vec3,
+        half_extents: glam::Vec3,
+        blend_distance: f32,
+        priority: i32,
+        overrides: PostProcessOverrides,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            enabled: true,
+            is_unbound_global: false,
+            center,
+            half_extents: half_extents.max(glam::Vec3::splat(0.25)),
+            blend_distance: blend_distance.max(0.01),
+            blend_weight: 1.0,
+            priority,
+            overrides,
+        }
+    }
+
+    /// Computes smooth `[0..1]` influence weight at `camera_pos`.
+    pub fn weight_at(&self, camera_pos: glam::Vec3) -> f32 {
+        if !self.enabled || self.blend_weight <= 0.0 {
+            return 0.0;
+        }
+        if self.is_unbound_global {
+            return self.blend_weight.clamp(0.0, 1.0);
+        }
+        let d_out = ((camera_pos - self.center).abs() - self.half_extents).max(glam::Vec3::ZERO).length();
+        if d_out <= 0.0 {
+            return self.blend_weight.clamp(0.0, 1.0);
+        }
+        let t = (1.0 - d_out / self.blend_distance.max(0.01)).clamp(0.0, 1.0);
+        (t * t * (3.0 - 2.0 * t)) * self.blend_weight.clamp(0.0, 1.0)
+    }
+}
+
+/// Evaluates an ordered stack of `PostProcessVolume`s (lowest priority to highest) onto `RenderSettings`.
+pub fn evaluate_post_process_volumes(
+    volumes: &[PostProcessVolume],
+    camera_pos: glam::Vec3,
+    settings: &mut crate::view_mode::RenderSettings,
+) {
+    let mut order: Vec<usize> = (0..volumes.len()).collect();
+    order.sort_by_key(|&i| volumes[i].priority);
+    for idx in order {
+        let v = &volumes[idx];
+        let w = v.weight_at(camera_pos);
+        if w <= 1e-4 {
+            continue;
+        }
+        if let Some(exp) = v.overrides.exposure {
+            settings.exposure = settings.exposure + (exp - settings.exposure) * w;
+        }
+        if let Some(bloom) = v.overrides.bloom_intensity {
+            settings.bloom_intensity = settings.bloom_intensity + (bloom - settings.bloom_intensity) * w;
+        }
+        if let Some(fog) = v.overrides.fog_density {
+            settings.fog_density = settings.fog_density + (fog - settings.fog_density) * w;
+        }
+        if let Some(vib) = v.overrides.vibrance {
+            settings.color_grading.vibrance =
+                settings.color_grading.vibrance + (vib - settings.color_grading.vibrance) * w;
+        }
+        if let Some(con) = v.overrides.contrast {
+            settings.color_grading.contrast =
+                settings.color_grading.contrast + (con - settings.color_grading.contrast) * w;
+        }
+        if w >= 0.5 {
+            if let Some(tm) = v.overrides.tone_mapper {
+                settings.tone_mapper = tm;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,5 +306,42 @@ mod tests {
         let vs = compile_wgsl_to_spirv(POST_FX_WGSL, "vs_post", naga::ShaderStage::Vertex).unwrap();
         let fs = compile_wgsl_to_spirv(POST_FX_WGSL, "fs_post", naga::ShaderStage::Fragment).unwrap();
         assert!(!vs.is_empty() && !fs.is_empty());
+    }
+
+    #[test]
+    fn post_process_volume_priority_and_blend_distance() {
+        let global = PostProcessVolume::global(
+            "Global",
+            0,
+            PostProcessOverrides {
+                exposure: Some(1.0),
+                bloom_intensity: Some(0.2),
+                ..Default::default()
+            },
+        );
+        let cave = PostProcessVolume::local_box(
+            "Cave",
+            glam::Vec3::new(10.0, 0.0, 0.0),
+            glam::Vec3::splat(3.0),
+            4.0,
+            10,
+            PostProcessOverrides {
+                exposure: Some(2.0),
+                bloom_intensity: Some(0.8),
+                ..Default::default()
+            },
+        );
+        let mut s_far = crate::view_mode::RenderSettings::default();
+        evaluate_post_process_volumes(&[cave.clone(), global.clone()], glam::Vec3::ZERO, &mut s_far);
+        assert!((s_far.exposure - 1.0).abs() < 1e-4);
+
+        let mut s_mid = crate::view_mode::RenderSettings::default();
+        evaluate_post_process_volumes(&[cave.clone(), global.clone()], glam::Vec3::new(5.0, 0.0, 0.0), &mut s_mid);
+        assert!(s_mid.exposure > 1.2 && s_mid.exposure < 1.8);
+
+        let mut s_in = crate::view_mode::RenderSettings::default();
+        evaluate_post_process_volumes(&[cave, global], glam::Vec3::new(10.0, 0.0, 0.0), &mut s_in);
+        assert!((s_in.exposure - 2.0).abs() < 1e-4);
+        assert!((s_in.bloom_intensity - 0.8).abs() < 1e-4);
     }
 }
