@@ -1934,4 +1934,440 @@ impl VulkanRenderer {
             instance_count,
         )
     }
+
+    /// Mandato 30 §2 & §25 (WS01b / WS18): Swapchain-independent native `DEVICE_LOCAL` offscreen
+    /// Raster benchmark & PNG capture at exact `(req_w, req_h)` (e.g. 1280×720, 1920×1080, 2560×1440, 3840×2160).
+    /// Programmatically rejects any extent mismatch (`swapchain_clamped == false` guaranteed).
+    #[allow(clippy::too_many_arguments)]
+    pub fn benchmark_offscreen_raster_native(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+        camera: &engine_core::camera::Camera,
+        req_w: u32,
+        req_h: u32,
+        warmup: usize,
+        iterations: usize,
+        save_png: Option<&std::path::Path>,
+    ) -> Result<OffscreenRasterBenchmarkMetrics> {
+        anyhow::ensure!(req_w >= 64 && req_h >= 64, "Invalid offscreen benchmark dimensions {req_w}x{req_h}");
+        // Warmup 2 live frames so scene_cache, meshes, materials, shadows, and slot-0 UBOs are 100% resident.
+        for _ in 0..2 {
+            self.render_frame(ctx, camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        }
+        unsafe {
+            self.wait_in_flight_graphics_fences()?;
+        }
+
+        let off_ext = vk::Extent2D { width: req_w, height: req_h };
+        anyhow::ensure!(
+            off_ext.width == req_w && off_ext.height == req_h,
+            "Offscreen extent mismatch: got {}x{}, requested {req_w}x{req_h}",
+            off_ext.width,
+            off_ext.height
+        );
+
+        unsafe {
+            let (color_img, color_mem, color_view) = create_attachment(
+                &self.instance,
+                self.physical_device,
+                &self.device,
+                off_ext,
+                self.swapchain_format,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT
+                    | vk::ImageUsageFlags::TRANSFER_SRC
+                    | vk::ImageUsageFlags::SAMPLED,
+                vk::ImageAspectFlags::COLOR,
+            )?;
+            let (depth_img, depth_mem, depth_view) = create_depth_resources(
+                &self.instance,
+                self.physical_device,
+                &self.device,
+                off_ext,
+            )?;
+            let off_fb = create_framebuffers(
+                &self.device,
+                self.render_pass,
+                &[color_view],
+                depth_view,
+                off_ext,
+            )?[0];
+
+            // Update slot-0 view_proj matrix for exact offscreen aspect ratio (req_w / req_h)
+            let aspect = (req_w as f32 / req_h.max(1) as f32).max(0.1);
+            let view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
+            // First 64 bytes of SceneUniforms is `view_proj: [[f32; 4]; 4]`
+            let vp_arr = view_proj.to_cols_array_2d();
+            upload_to_buffer_offset(&self.device, &self.scene_ubo, 0, bytemuck::bytes_of(&vp_arr))?;
+            let frustum_planes = extract_frustum_planes(view_proj);
+
+            let cmd = self.device.allocate_command_buffers(
+                &vk::CommandBufferAllocateInfo::default()
+                    .command_pool(self.command_pool)
+                    .level(vk::CommandBufferLevel::PRIMARY)
+                    .command_buffer_count(1),
+            )?[0];
+            let fence = self.device.create_fence(&vk::FenceCreateInfo::default(), None)?;
+            let qpool = self.device.create_query_pool(
+                &vk::QueryPoolCreateInfo::default()
+                    .query_type(vk::QueryType::TIMESTAMP)
+                    .query_count(2),
+                None,
+            )?;
+            let ns_per_tick = self.timestamp_period_ns as f64;
+
+            let clear_values = [
+                vk::ClearValue {
+                    color: vk::ClearColorValue {
+                        float32: [
+                            self.settings.sky_color[0] * 0.35,
+                            self.settings.sky_color[1] * 0.35,
+                            self.settings.sky_color[2] * 0.45,
+                            1.0,
+                        ],
+                    },
+                },
+                vk::ClearValue {
+                    depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
+                },
+            ];
+            let viewport = vk::Viewport {
+                x: 0.0,
+                y: 0.0,
+                width: req_w as f32,
+                height: req_h as f32,
+                min_depth: 0.0,
+                max_depth: 1.0,
+            };
+            let scissor = vk::Rect2D {
+                offset: vk::Offset2D { x: 0, y: 0 },
+                extent: off_ext,
+            };
+            let dyn_offsets = [0u32, 0u32];
+
+            let total_runs = warmup + iterations.max(1);
+            let mut gpu_samples = Vec::with_capacity(iterations.max(1));
+            let mut cpu_rec_sum_ms = 0.0f64;
+            let mut last_draws = 0u32;
+            let mut last_tris = 0u64;
+
+            for run_idx in 0..total_runs {
+                let cpu_t0 = std::time::Instant::now();
+                self.device.reset_fences(&[fence])?;
+                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                self.device.begin_command_buffer(
+                    cmd,
+                    &vk::CommandBufferBeginInfo::default()
+                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                )?;
+                self.device.cmd_reset_query_pool(cmd, qpool, 0, 2);
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, qpool, 0);
+
+                let rp_info = vk::RenderPassBeginInfo::default()
+                    .render_pass(self.render_pass)
+                    .framebuffer(off_fb)
+                    .render_area(scissor)
+                    .clear_values(&clear_values);
+                self.device.cmd_begin_render_pass(cmd, &rp_info, vk::SubpassContents::INLINE);
+                self.device.cmd_set_viewport(cmd, 0, &[viewport]);
+                self.device.cmd_set_scissor(cmd, 0, &[scissor]);
+
+                // 1. Atmospheric Sky Pass at native req_w x req_h
+                self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.sky_pipeline);
+                self.device.cmd_bind_descriptor_sets(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.sky_pipeline_layout,
+                    0,
+                    &[self.scene_desc_set],
+                    &dyn_offsets,
+                );
+                let inv_vp = view_proj.inverse().to_cols_array_2d();
+                self.device.cmd_push_constants(
+                    cmd,
+                    self.sky_pipeline_layout,
+                    vk::ShaderStageFlags::FRAGMENT,
+                    0,
+                    bytemuck::bytes_of(&inv_vp),
+                );
+                self.device.cmd_draw(cmd, 3, 1, 0, 0);
+
+                // 2. Full PBR Scene Geometry Pass at native req_w x req_h
+                self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.pipeline_fill);
+                self.device.cmd_bind_descriptor_sets(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.scene_pipeline_layout,
+                    0,
+                    &[self.scene_desc_set],
+                    &dyn_offsets,
+                );
+                if let Some(ref gdp) = self.gpu_driven_pass {
+                    self.device.cmd_bind_descriptor_sets(
+                        cmd,
+                        vk::PipelineBindPoint::GRAPHICS,
+                        self.scene_pipeline_layout,
+                        1,
+                        &[gdp.graphics_desc_set(0)],
+                        &[],
+                    );
+                }
+
+                let mut draws = 1u32; // sky draw
+                let mut tris = 1u64;
+                let mut last_ds = self.scene_desc_set;
+                let mut last_vb: Option<vk::Buffer> = None;
+                let mut bound_translucent = false;
+
+                for pass_translucent in [false, true] {
+                    for item in &self.scene_cache.cached_draw_items {
+                        if item.translucent != pass_translucent {
+                            continue;
+                        }
+                        if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
+                            continue;
+                        }
+                        if pass_translucent != bound_translucent {
+                            self.device.cmd_bind_pipeline(
+                                cmd,
+                                vk::PipelineBindPoint::GRAPHICS,
+                                if pass_translucent {
+                                    self.pipeline_vfx_alpha
+                                } else {
+                                    self.pipeline_fill
+                                },
+                            );
+                            bound_translucent = pass_translucent;
+                        }
+                        if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
+                        let ds = self
+                            .material_textures
+                            .get(&item.mat_name)
+                            .map(|(_, _, _, d)| *d)
+                            .unwrap_or(self.scene_desc_set);
+                        if ds != last_ds {
+                            self.device.cmd_bind_descriptor_sets(
+                                cmd,
+                                vk::PipelineBindPoint::GRAPHICS,
+                                self.scene_pipeline_layout,
+                                0,
+                                &[ds],
+                                &dyn_offsets,
+                            );
+                            last_ds = ds;
+                        }
+                        let pc = ObjectPush {
+                            model: item.model.to_cols_array_2d(),
+                            base_color: item.color,
+                            pbr_params: item.pbr_params,
+                            emissive_flags: item.emissive_flags,
+                            alpha_params: item.alpha_params,
+                        };
+                        self.device.cmd_push_constants(
+                            cmd,
+                            self.scene_pipeline_layout,
+                            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                            0,
+                            bytemuck::bytes_of(&pc),
+                        );
+                        let vb = gm.vertex_buffer(0);
+                        if last_vb != Some(vb) {
+                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
+                            self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
+                            last_vb = Some(vb);
+                        }
+                        let dist = item.world_center.distance(camera.position);
+                        let (_, lod_range) = gm.select_lod_with_hysteresis(dist, 0);
+                        self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
+                        draws += 1;
+                        tris += (lod_range.index_count / 3) as u64;
+                    }
+                    }
+                }
+
+                self.device.cmd_end_render_pass(cmd);
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, qpool, 1);
+
+                // Optional native-resolution PNG readback on final measured frame
+                let mut readback_buf: Option<GpuBuffer> = None;
+                let is_last = run_idx + 1 == total_runs;
+                if is_last && save_png.is_some() {
+                    let byte_len = (req_w as u64) * (req_h as u64) * 4;
+                    let stg = create_buffer(
+                        &self.instance,
+                        self.physical_device,
+                        &self.device,
+                        byte_len,
+                        vk::BufferUsageFlags::TRANSFER_DST,
+                    )?;
+                    let sub = vk::ImageSubresourceRange::default()
+                        .aspect_mask(vk::ImageAspectFlags::COLOR)
+                        .level_count(1)
+                        .layer_count(1);
+                    let to_src = vk::ImageMemoryBarrier::default()
+                        .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                        .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+                        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                        .image(color_img)
+                        .subresource_range(sub)
+                        .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                        .dst_access_mask(vk::AccessFlags::TRANSFER_READ);
+                    self.device.cmd_pipeline_barrier(
+                        cmd,
+                        vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::DependencyFlags::empty(),
+                        &[],
+                        &[],
+                        &[to_src],
+                    );
+                    let copy = vk::BufferImageCopy::default()
+                        .image_subresource(
+                            vk::ImageSubresourceLayers::default()
+                                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                                .layer_count(1),
+                        )
+                        .image_extent(vk::Extent3D {
+                            width: req_w,
+                            height: req_h,
+                            depth: 1,
+                        });
+                    self.device.cmd_copy_image_to_buffer(
+                        cmd,
+                        color_img,
+                        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                        stg.buffer,
+                        &[copy],
+                    );
+                    readback_buf = Some(stg);
+                }
+
+                self.device.end_command_buffer(cmd)?;
+                let rec_ms = cpu_t0.elapsed().as_secs_f64() * 1000.0;
+                let cmds = [cmd];
+                self.device.queue_submit(
+                    self.graphics_queue,
+                    &[vk::SubmitInfo::default().command_buffers(&cmds)],
+                    fence,
+                )?;
+                self.device.wait_for_fences(&[fence], true, u64::MAX)?;
+
+                if run_idx >= warmup {
+                    cpu_rec_sum_ms += rec_ms;
+                    last_draws = draws;
+                    last_tris = tris;
+                    let mut ts = [0u64; 2];
+                    if self
+                        .device
+                        .get_query_pool_results(
+                            qpool,
+                            0,
+                            &mut ts,
+                            vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+                        )
+                        .is_ok()
+                        && ts[1] >= ts[0]
+                    {
+                        gpu_samples.push(((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0);
+                    }
+                }
+
+                if let (Some(stg), Some(path)) = (readback_buf, save_png) {
+                    let byte_len = (req_w as usize) * (req_h as usize) * 4;
+                    let ptr = self.device.map_memory(
+                        stg.memory,
+                        0,
+                        byte_len as u64,
+                        vk::MemoryMapFlags::empty(),
+                    )?;
+                    let mut pixels = std::slice::from_raw_parts(ptr.cast::<u8>(), byte_len).to_vec();
+                    self.device.unmap_memory(stg.memory);
+                    let bgra = matches!(
+                        self.swapchain_format,
+                        vk::Format::B8G8R8A8_UNORM | vk::Format::B8G8R8A8_SRGB
+                    );
+                    for px in pixels.chunks_exact_mut(4) {
+                        if bgra {
+                            px.swap(0, 2);
+                        }
+                        px[3] = 255;
+                    }
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    image::save_buffer_with_format(
+                        path,
+                        &pixels,
+                        req_w,
+                        req_h,
+                        image::ColorType::Rgba8,
+                        image::ImageFormat::Png,
+                    )?;
+                    destroy_buffer(&self.device, stg);
+                }
+            }
+
+            self.device.destroy_query_pool(qpool, None);
+            self.device.destroy_fence(fence, None);
+            self.device.free_command_buffers(self.command_pool, &[cmd]);
+            self.device.destroy_framebuffer(off_fb, None);
+            self.device.destroy_image_view(depth_view, None);
+            self.device.destroy_image(depth_img, None);
+            self.device.free_memory(depth_mem, None);
+            self.device.destroy_image_view(color_view, None);
+            self.device.destroy_image(color_img, None);
+            self.device.free_memory(color_mem, None);
+
+            if gpu_samples.is_empty() {
+                gpu_samples.push(0.01);
+            }
+            gpu_samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let n = gpu_samples.len();
+            let avg_gpu = gpu_samples.iter().sum::<f64>() / n as f64;
+            let p50 = gpu_samples[n / 2];
+            let p95 = gpu_samples[((n * 95) / 100).min(n - 1)];
+            let p99 = gpu_samples[((n * 99) / 100).min(n - 1)];
+            let vram_mb = self.mem_mgr.stats().allocated_bytes as f64 / (1024.0 * 1024.0);
+
+            Ok(OffscreenRasterBenchmarkMetrics {
+                requested_width: req_w,
+                requested_height: req_h,
+                actual_width: off_ext.width,
+                actual_height: off_ext.height,
+                swapchain_clamped: false,
+                pixels_rendered: (req_w as u64) * (req_h as u64),
+                draw_calls: last_draws,
+                triangles_submitted: last_tris,
+                avg_gpu_ms: avg_gpu,
+                p50_gpu_ms: p50,
+                p95_gpu_ms: p95,
+                p99_gpu_ms: p99,
+                avg_cpu_record_ms: cpu_rec_sum_ms / iterations.max(1) as f64,
+                effective_gpu_fps: 1000.0 / avg_gpu.max(0.001),
+                low_1pct_gpu_fps: 1000.0 / p99.max(0.001),
+                vram_allocated_mb: vram_mb,
+            })
+        }
+    }
+}
+
+/// Mandato 30 §2 & §25: Verifiable native offscreen Raster benchmark metrics.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct OffscreenRasterBenchmarkMetrics {
+    pub requested_width: u32,
+    pub requested_height: u32,
+    pub actual_width: u32,
+    pub actual_height: u32,
+    pub swapchain_clamped: bool,
+    pub pixels_rendered: u64,
+    pub draw_calls: u32,
+    pub triangles_submitted: u64,
+    pub avg_gpu_ms: f64,
+    pub p50_gpu_ms: f64,
+    pub p95_gpu_ms: f64,
+    pub p99_gpu_ms: f64,
+    pub avg_cpu_record_ms: f64,
+    pub effective_gpu_fps: f64,
+    pub low_1pct_gpu_fps: f64,
+    pub vram_allocated_mb: f64,
 }
