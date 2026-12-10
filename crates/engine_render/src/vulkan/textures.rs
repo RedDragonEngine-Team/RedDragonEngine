@@ -139,12 +139,20 @@ impl VulkanRenderer {
     /// Mandato 34 WS25/WS27: full scene unload — managed textures + material descriptor recycling,
     /// unreferenced GPU meshes and the RTX acceleration structures of the previous scene.
     pub fn release_scene_gpu_resources(&mut self, ctx: &engine_core::EngineContext) -> SceneReleaseReport {
+        unsafe {
+            let _ = self.device.device_wait_idle();
+        }
         self.clear_managed_textures();
         let (meshes, mesh_bytes) = self.evict_unreferenced_gpu_meshes(ctx);
         let accel_bytes = match self.prod_rtx.as_mut() {
             Some(p) => p.release_scene_accel(&self.instance, &self.device, &mut self.mem_mgr),
             None => 0,
         };
+        // WS42 fix: drain deferred GPU deletion queues immediately after device_wait_idle() so evicted
+        // meshes & BCn images return to gpu-allocator before the next scene uploads (no 2x VRAM spike).
+        unsafe {
+            self.mem_mgr.drain_deferred(&self.device, u64::MAX);
+        }
         self.reset_rtx_temporal_history();
         SceneReleaseReport { meshes_evicted: meshes, mesh_bytes, accel_bytes }
     }
@@ -169,6 +177,21 @@ impl VulkanRenderer {
             }
             if ds != vk::DescriptorSet::null() {
                 self.recycled_material_ds.push(ds);
+            }
+        }
+        // WS42 CRITICAL fix: pre_plate_cache descriptor sets reference depth textures stored in
+        // extra_pbr_textures; clear pre_plate_cache first so no descriptor can reference a freed view.
+        for (_, (img, mem, view, _ds)) in self.pre_plate_cache.drain() {
+            unsafe {
+                if view != vk::ImageView::null() {
+                    self.device.destroy_image_view(view, None);
+                }
+                if img != vk::Image::null() {
+                    self.device.destroy_image(img, None);
+                }
+                if mem != vk::DeviceMemory::null() {
+                    self.device.free_memory(mem, None);
+                }
             }
         }
         // Mandato 34 WS25/WS27: also free non-BCn extra PBR maps (normal/MR/emissive/alpha fallbacks)

@@ -753,7 +753,15 @@ fn read_ddc(path: &Path) -> Result<(HdriImage, u32, u32)> {
     let rd = |o: usize| u32::from_le_bytes([hdr[o], hdr[o + 1], hdr[o + 2], hdr[o + 3]]);
     anyhow::ensure!(rd(8) == HDRI_DDC_VERSION, "stale HDRI DDC version");
     let (w, h, sw, sh) = (rd(12), rd(16), rd(20), rd(24));
-    let n = (w as usize) * (h as usize);
+    anyhow::ensure!(w > 0 && h > 0 && w <= 16384 && h <= 16384, "invalid HDRI DDC dimensions {w}x{h}");
+    let n = (w as usize)
+        .checked_mul(h as usize)
+        .ok_or_else(|| anyhow::anyhow!("HDRI DDC dimension overflow"))?;
+    let expected_len = 28u64
+        .checked_add((n as u64).saturating_mul(12))
+        .ok_or_else(|| anyhow::anyhow!("HDRI DDC byte length overflow"))?;
+    let actual_len = f.metadata()?.len();
+    anyhow::ensure!(actual_len == expected_len, "truncated/corrupt HDRI DDC size {actual_len} != {expected_len}");
     let mut pixels = vec![[0.0f32; 3]; n];
     f.read_exact(bytemuck::cast_slice_mut(&mut pixels))?;
     anyhow::ensure!(pixels.iter().all(|p| p.iter().all(|c| c.is_finite())), "corrupt HDRI DDC payload");

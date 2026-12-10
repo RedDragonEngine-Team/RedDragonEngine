@@ -1,0 +1,40 @@
+﻿=== cargo fmt --all -- --check (exit 1) ===
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:39:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:64:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:81:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:97:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:112:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:236:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:249:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:272:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:418:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:447:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\agent_tools.rs:455:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:13:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:20:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:39:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:46:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:50:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:71:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:84:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:121:
+Diff in \\?\C:\Users\Marco\RedDragonEngine\crates\engine_ai\src\animation_tools.rs:131:
+fmt_diff_files=9266
+=== cargo check --workspace --all-targets (exit 101) ===
+error[E0599]: no variant, associated function, or constant named `Aces` found for enum `ToneMapperKind` in the current scope
+error: could not compile `engine_editor` (bin "engine-editor") due to 1 previous error
+error: could not compile `engine_editor` (bin "engine-editor" test) due to 1 previous error
+=== cargo test --release --workspace (exit 101) ===
+error[E0599]: no variant, associated function, or constant named `Aces` found for enum `ToneMapperKind` in the current scope
+error: could not compile `engine_editor` (bin "engine-editor" test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+=== cargo test --release -p engine_render -- --ignored (exit 0) ===
+     Running unittests src\lib.rs (target\release\build\engine_render/1e5881e7b4b6ecca\out\engine_render-1e5881e7b4b6ecca.exe)
+running 24 tests
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 114 filtered out; finished in 1.59s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== cargo clippy --workspace (exit 101) ===
+clippy_warnings=304
+error[E0599]: no variant, associated function, or constant named `Aces` found for enum `engine_render::color_grading::ToneMapperKind` in the current scope
+error: could not compile `engine_editor` (bin "engine-editor") due to 1 previous error; 3 warnings emitted

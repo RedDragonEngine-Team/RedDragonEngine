@@ -452,8 +452,12 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
         material_uv_sets.push(selected_uv.unwrap_or(0));
 
         // Parse glTF 2.0 KHR PBR & Texture Transform extensions from raw JSON (`WS03`)
+        let mut is_unlit = false;
         if let Some(raw_mat) = raw_materials.and_then(|arr| arr.get(i)) {
             if let Some(exts) = raw_mat.get("extensions").and_then(|e| e.as_object()) {
+                if exts.contains_key("KHR_materials_unlit") {
+                    is_unlit = true;
+                }
                 if let Some(es) = exts.get("KHR_materials_emissive_strength").and_then(|v| v.get("emissiveStrength")).and_then(|v| v.as_f64()) {
                     m.emissive_strength = es as f32;
                 }
@@ -560,6 +564,9 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
             };
             m.roughness = pbr.roughness_factor();
         }
+        if is_unlit {
+            m.shading_model = engine_core::material::MaterialShadingModel::Unlit;
+        }
         materials.push(m);
     }
 
@@ -617,8 +624,14 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
             let joints: Vec<usize> = skin.joints().map(|n| n.index()).collect();
             let max_ibm_t = ibms.iter().map(|m| m.w_axis.truncate().length()).fold(0.0f32, f32::max);
             let max_joint_t = joints.iter().map(|&n| world_mat_of(n).w_axis.truncate().length()).fold(0.0f32, f32::max);
-            let degenerate_collapsed_rig = max_ibm_t > 1.0 && max_joint_t < 1e-3;
-            if !degenerate_collapsed_rig && !joints.is_empty() {
+            let degenerate_collapsed_rig = max_ibm_t > 0.05 && max_joint_t < 1e-3;
+            if degenerate_collapsed_rig {
+                warnings.push(format!(
+                    "Skin {} appears to have collapsed identity joint nodes with non-zero inverse bind matrices (max_ibm_t={:.3}); skipping rest-pose LBS bake",
+                    skin.index(),
+                    max_ibm_t
+                ));
+            } else if !joints.is_empty() {
                 let mats = joints
                     .iter()
                     .enumerate()
@@ -639,8 +652,8 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
         }
     }
     let instanceable = |m: &Mat4| -> bool {
-        // Positive determinant and no shear: exactly representable by an entity TRS transform.
-        if m.determinant() <= 0.0 {
+        // Positive finite determinant and no shear: exactly representable by an entity TRS transform.
+        if !(m.determinant() > 0.0 && m.is_finite()) {
             return false;
         }
         let (s, r, t) = m.to_scale_rotation_translation();
@@ -732,10 +745,23 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 // Rest-pose skinning source data (joints/weights) when baking skinned meshes.
                 let rest_skin: Option<(Vec<[u16; 4]>, Vec<[f32; 4]>)> = rest_mats.and_then(|_| {
                     match (reader.read_joints(0), reader.read_weights(0)) {
-                        (Some(j), Some(w)) => Some((j.into_u16().collect(), w.into_f32().collect())),
+                        (Some(j), Some(w)) => {
+                            let jv: Vec<[u16; 4]> = j.into_u16().collect();
+                            let wv: Vec<[f32; 4]> = w.into_f32().collect();
+                            if !jv.is_empty() && !wv.is_empty() {
+                                Some((jv, wv))
+                            } else {
+                                None
+                            }
+                        }
                         _ => None,
                     }
                 });
+                let mut rest_skin_mats_per_vert: Vec<Mat4> = Vec::new();
+                let mut rest_neg_det_count: usize = 0;
+                if rest_skin.is_some() {
+                    rest_skin_mats_per_vert.reserve(positions.len());
+                }
                 let vertices: Vec<Vertex> = (0..positions.len())
                     .map(|i| {
                         let mut color = colors.as_ref().and_then(|c| c.get(i).copied()).unwrap_or([1.0; 4]);
@@ -756,6 +782,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                             if m == Mat4::ZERO {
                                 m = Mat4::IDENTITY;
                             }
+                            if m.determinant() < 0.0 {
+                                rest_neg_det_count += 1;
+                            }
+                            rest_skin_mats_per_vert.push(m);
                             pos = m.transform_point3(pos);
                             norm = m.inverse().transpose().transform_vector3(norm).normalize_or_zero();
                             if norm.length_squared() < 1e-6 {
@@ -791,7 +821,8 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                     .read_indices()
                     .map(|idx| idx.into_u32().collect())
                     .unwrap_or_else(|| (0..vertices.len() as u32).collect());
-                let rest_mirror = rest_skin.is_some() && rest_mats.is_some_and(|m| m[0].determinant() < 0.0);
+                let rest_mirror = !rest_skin_mats_per_vert.is_empty()
+                    && rest_neg_det_count * 2 > rest_skin_mats_per_vert.len();
                 if flip_winding || rest_mirror {
                     for tri in indices.chunks_exact_mut(3) {
                         tri.swap(1, 2);
@@ -827,8 +858,13 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 // Import explicit glTF TANGENT attribute or generate MikkTSpace tangents (`WS04`)
                 if let Some(tan_it) = reader.read_tangents() {
                     md.tangents = tan_it
-                        .map(|t| {
-                            if apply_xform {
+                        .enumerate()
+                        .map(|(i, t)| {
+                            if let Some(sm) = rest_skin_mats_per_vert.get(i) {
+                                let tv = sm.transform_vector3(Vec3::new(t[0], t[1], t[2])).normalize_or_zero();
+                                let w_sign = if sm.determinant() < 0.0 { -t[3] } else { t[3] };
+                                [tv.x, tv.y, tv.z, w_sign]
+                            } else if apply_xform {
                                 let tv = world_mat.transform_vector3(Vec3::new(t[0], t[1], t[2])).normalize_or_zero();
                                 let w_sign = if flip_winding { -t[3] } else { t[3] };
                                 [tv.x, tv.y, tv.z, w_sign]

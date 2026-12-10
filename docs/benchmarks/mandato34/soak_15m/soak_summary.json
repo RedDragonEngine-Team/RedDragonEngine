@@ -1,0 +1,20 @@
+{
+  "elapsed_s": 912.5915497,
+  "errors": 17,
+  "frames": 76440,
+  "hdri_loads": 82,
+  "host_end": {
+    "clock_gr_mhz": 1830.0,
+    "gpu_mem_used_mib": 9126.0,
+    "gpu_util_pct": 0.0,
+    "nvidia_smi": "0, 9126, 52, 1830, 59.82, P0",
+    "power_w": 59.82,
+    "process_working_set_mib": 740.8828125,
+    "temp_c": 52.0
+  },
+  "nan_inf_pixels": 0,
+  "requested_minutes": 15.0,
+  "resizes": 294,
+  "scene_switches": 49,
+  "validation_layers_active": false
+}

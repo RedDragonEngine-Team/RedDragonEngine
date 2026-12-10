@@ -2729,3 +2729,34 @@ pub struct OffscreenRasterBenchmarkMetrics {
     pub low_1pct_gpu_fps: f64,
     pub vram_allocated_mb: f64,
 }
+
+#[cfg(test)]
+mod m34_vram_tier_tests {
+    use super::*;
+
+    #[test]
+    fn vram_budget_profiles_cover_all_six_tiers_with_os_headroom() {
+        let gib = 1024u64 * 1024 * 1024;
+        let cases = [
+            (4 * gib, VramTier::Tier4Gb, 1024, false),
+            (6 * gib, VramTier::Tier6Gb, 2048, false),
+            (8 * gib, VramTier::Tier8Gb, 2048, false),
+            (12 * gib, VramTier::Tier12Gb, 4096, true),
+            (16 * gib, VramTier::Tier16Gb, 4096, true),
+            (24 * gib, VramTier::Tier16PlusGb, 8192, true),
+        ];
+        for (bytes, expected_tier, expected_dim, expected_4k) in cases {
+            let p = VramBudgetProfile::from_device_local_bytes(bytes);
+            assert_eq!(p.tier, expected_tier);
+            assert_eq!(p.max_texture_dim, expected_dim);
+            assert_eq!(p.recommended_4k_allowed, expected_4k);
+            // Must always reserve >=15% OS headroom
+            assert!(
+                p.engine_ceiling_mib * 100 <= p.reported_budget_mib * 85 + 100,
+                "OS headroom violated for {:?}",
+                p
+            );
+            assert!(p.texture_pool_mib + p.geometry_pool_mib + p.rtx_accel_pool_mib <= p.engine_ceiling_mib);
+        }
+    }
+}
