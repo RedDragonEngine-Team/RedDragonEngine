@@ -1268,8 +1268,11 @@ impl VulkanRenderer {
                                 index_count: gm.index_count,
                                 threshold: 0.0,
                             });
-                            self.device.cmd_draw_indexed(cmd, sh_lod.index_count, 1, sh_lod.first_index, 0, 0);
-                            self.scene_cache.last_shadow_draw_calls += 1;
+                            let (calls, _) = super::mesh_clusters::visible_runs(
+                                &gm.clusters, sh_lod, &shadow_planes, item.model,
+                                |first, count| self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0),
+                            );
+                            self.scene_cache.last_shadow_draw_calls += calls;
                         }
                     }
                 }
@@ -1525,9 +1528,13 @@ impl VulkanRenderer {
                             last_bound_vb = Some(vb);
                             state_binds += 1;
                         }
-                        self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
-                        draw_calls += 1;
-                        triangles += (lod_range.index_count / 3) as u64;
+                        let clusters = if self.settings.vertex_snap_grid > 0.0 { &[][..] } else { gm.clusters.as_slice() };
+                        let (calls, submitted) = super::mesh_clusters::visible_runs(
+                            clusters, lod_range, &frustum_planes, item.model,
+                            |first, count| self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0),
+                        );
+                        draw_calls += calls;
+                        triangles += submitted;
                     }
                 }
             } else {
@@ -1582,9 +1589,13 @@ impl VulkanRenderer {
                             last_bound_vb = Some(vb);
                             state_binds += 1;
                         }
-                        self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
-                        draw_calls += 1;
-                        triangles += (lod_range.index_count / 3) as u64;
+                        let clusters = if self.settings.vertex_snap_grid > 0.0 { &[][..] } else { gm.clusters.as_slice() };
+                        let (calls, submitted) = super::mesh_clusters::visible_runs(
+                            clusters, lod_range, &frustum_planes, item.model,
+                            |first, count| self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0),
+                        );
+                        draw_calls += calls;
+                        triangles += submitted;
                     }
                 }
             }

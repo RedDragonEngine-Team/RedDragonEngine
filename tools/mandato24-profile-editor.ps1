@@ -92,6 +92,9 @@ try {
     $process.Refresh()
     if (-not $process.HasExited) {
         $null = $process.CloseMainWindow()
-        if (-not $process.WaitForExit(3000)) { Stop-Process -Id $process.Id }
+        if (-not $process.WaitForExit(3000)) {
+            $process.Kill()
+            $process.WaitForExit()
+        }
     }
 }
