@@ -675,18 +675,13 @@ impl EditorApp {
             let mat_names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
             for mname in mat_names {
                 let lower = mname.to_lowercase();
-                let prefix = if lower.contains("body") {
-                    Some("Remy_Body")
-                } else if lower.contains("top") {
-                    Some("Remy_Top")
-                } else if lower.contains("bottom") {
-                    Some("Remy_Bottom")
-                } else if lower.contains("shoe") {
-                    Some("Remy_Shoes")
-                } else if lower.contains("hair") {
-                    Some("Remy_Hair")
-                } else {
-                    None
+                let prefix = match lower.as_str() {
+                    "bodymat" | "remy_body_mat" => Some("Remy_Body"),
+                    "topmat" | "remy_top_mat" => Some("Remy_Top"),
+                    "bottommat" | "remy_bottom_mat" => Some("Remy_Bottom"),
+                    "shoesmat" | "remy_shoes_mat" => Some("Remy_Shoes"),
+                    "hairmat" | "remy_hair_mat" => Some("Remy_Hair"),
+                    _ => None,
                 };
                 if let Some(pref) = prefix {
                     let diff = dir.join(format!("{}_Diffuse.png", pref));
