@@ -344,4 +344,185 @@ mod tests {
         assert!(kit.tire_rubber.roughness >= 0.8);
         assert!(kit.headlight_emissive.emissive_hdr[0] > 5.0);
     }
+
+    #[test]
+    fn world_origin_rebasing_clipmaps_splatting_and_1m_foliage_cull() {
+        let mut rebaser = WorldOriginRebaser::new(2048.0);
+        let cam_local = rebaser.update_camera(glam::DVec3::new(125_000.5, 42.0, -88_400.25));
+        assert!(cam_local.length() < 1e-4, "camera must rebase to near-zero local f32 origin");
+        let actor_local = rebaser.world_to_local_f32(glam::DVec3::new(125_010.5, 44.0, -88_395.25));
+        assert!((actor_local.x - 10.0).abs() < 1e-3 && (actor_local.z - 5.0).abs() < 1e-3);
+
+        let ring0 = generate_geometry_clipmap_ring_mesh(0, 1.0, 16);
+        let ring2 = generate_geometry_clipmap_ring_mesh(2, 1.0, 16);
+        assert!(!ring0.indices.is_empty() && !ring2.indices.is_empty());
+
+        // Steep cliff favors rock (channel 1), high altitude favors snow (channel 2)
+        let cliff_w = evaluate_terrain_splat_weights(120.0, 0.25, 0.0);
+        let snow_w = evaluate_terrain_splat_weights(1800.0, 0.95, 0.0);
+        assert!(cliff_w[1] > 0.65, "steep slope must select rock: {cliff_w:?}");
+        assert!(snow_w[2] > 0.65, "high elevation must select snow: {snow_w:?}");
+
+        // 1,000,000 foliage instances distance/LOD classification + player bending interaction field
+        let cfg = FoliageShadingConfig::default();
+        let bend = cfg.evaluate_interaction_bend(Vec3::new(0.4, 0.0, 0.0), Vec3::ZERO, 1.5, 1.0);
+        assert!(bend.x > 0.1 && bend.y < 0.0);
+        let (lod0, lod_mid, culled) = cull_foliage_grid_1m(&cfg, 1000, 1000, 2.5, Vec3::ZERO);
+        assert_eq!(lod0 + lod_mid + culled, 1_000_000);
+        assert!(lod0 > 0 && lod_mid > 0 && culled > 900_000);
+    }
+}
+
+// ============================================================================
+// 4. MANDATO 30 §13 & §14 — LARGE-WORLD ORIGIN REBASING (DVec3), GEOMETRY
+//    CLIPMAP TERRAIN RINGS, SLOPE/HEIGHT SPLATTING & 1M FOLIAGE INTERACTION
+// ============================================================================
+
+/// Camera-centric Large-World Coordinate (`DVec3`) Origin Rebaser (§13) eliminating float32
+/// vertex jitter at planetary / 100km+ world coordinates.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct WorldOriginRebaser {
+    pub origin_world_d: glam::DVec3,
+    pub rebase_threshold_m: f64,
+    pub rebase_count: u64,
+}
+
+impl WorldOriginRebaser {
+    pub fn new(rebase_threshold_m: f64) -> Self {
+        Self {
+            origin_world_d: glam::DVec3::ZERO,
+            rebase_threshold_m: rebase_threshold_m.max(256.0),
+            rebase_count: 0,
+        }
+    }
+
+    /// Updates the camera's double-precision world position, shifting `origin_world_d` whenever
+    /// local camera offset exceeds `rebase_threshold_m`, and returns the precision-safe local `Vec3`.
+    pub fn update_camera(&mut self, camera_world_d: glam::DVec3) -> Vec3 {
+        if camera_world_d.distance(self.origin_world_d) >= self.rebase_threshold_m {
+            self.origin_world_d = camera_world_d;
+            self.rebase_count += 1;
+        }
+        self.world_to_local_f32(camera_world_d)
+    }
+
+    #[inline]
+    pub fn world_to_local_f32(&self, world_d: glam::DVec3) -> Vec3 {
+        let d = world_d - self.origin_world_d;
+        Vec3::new(d.x as f32, d.y as f32, d.z as f32)
+    }
+}
+
+/// Generates a Geometry Clipmap Terrain LOD mesh (`level == 0` solid inner square; `level > 0` hollow ring).
+pub fn generate_geometry_clipmap_ring_mesh(level: u8, base_cell_m: f32, grid_n: u32) -> MeshData {
+    let n = grid_n.clamp(8, 128) & !1;
+    let cell = base_cell_m.max(0.25) * (1u32 << level.min(8)) as f32;
+    let half = (n as f32) * 0.5;
+    let inner_quarter = (n / 4) as i32;
+    let half_i = (n / 2) as i32;
+
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    let row_stride = n + 1;
+    for gz in 0..=n {
+        for gx in 0..=n {
+            let px = (gx as f32 - half) * cell;
+            let pz = (gz as f32 - half) * cell;
+            vertices.push(Vertex {
+                position: [px, 0.0, pz],
+                normal: [0.0, 1.0, 0.0],
+                uv: [gx as f32 / n as f32, gz as f32 / n as f32],
+                color: [1.0; 4],
+            });
+        }
+    }
+    for gz in 0..n {
+        for gx in 0..n {
+            let cx = gx as i32 - half_i;
+            let cz = gz as i32 - half_i;
+            if level > 0
+                && cx >= -inner_quarter
+                && cx < inner_quarter
+                && cz >= -inner_quarter
+                && cz < inner_quarter
+            {
+                continue; // Hollow interior covered by finer `level - 1` clipmap!
+            }
+            let i00 = gz * row_stride + gx;
+            let i10 = i00 + 1;
+            let i01 = i00 + row_stride;
+            let i11 = i01 + 1;
+            indices.extend_from_slice(&[i00, i01, i10, i10, i01, i11]);
+        }
+    }
+    MeshData::new(format!("clipmap_ring_L{level}"), vertices, indices)
+}
+
+/// Evaluates normalized 4-layer terrain material splatting weights `[grass, rock_cliff, snow_peak, wet_mud]`
+/// driven by elevation, surface slope (`normal_y`), and weather wetness (§13).
+pub fn evaluate_terrain_splat_weights(height_m: f32, normal_y: f32, wetness: f32) -> [f32; 4] {
+    let slope = 1.0 - normal_y.clamp(0.0, 1.0);
+    let rock = ((slope - 0.25) / 0.30).clamp(0.0, 1.0);
+    let snow = ((height_m - 900.0) / 450.0).clamp(0.0, 1.0) * (1.0 - rock * 0.65);
+    let mud = wetness.clamp(0.0, 1.0) * (1.0 - ((height_m - 60.0) / 120.0).clamp(0.0, 1.0)) * (1.0 - rock);
+    let grass = (1.0 - rock - snow - mud).max(0.02);
+    let sum = (grass + rock + snow + mud).max(1e-5);
+    [grass / sum, rock / sum, snow / sum, mud / sum]
+}
+
+impl FoliageShadingConfig {
+    /// Evaluates dynamic foliage bending away from a character/vehicle interaction sphere (§14).
+    pub fn evaluate_interaction_bend(
+        &self,
+        plant_pos: Vec3,
+        interactor_pos: Vec3,
+        radius_m: f32,
+        height_weight: f32,
+    ) -> Vec3 {
+        let delta = Vec3::new(plant_pos.x - interactor_pos.x, 0.0, plant_pos.z - interactor_pos.z);
+        let d = delta.length();
+        let r = radius_m.max(0.1);
+        if d >= r || height_weight <= 0.0 {
+            return Vec3::ZERO;
+        }
+        let push = (1.0 - d / r).powi(2) * height_weight.clamp(0.0, 1.0) * 0.65;
+        let dir = if d > 1e-4 { delta / d } else { Vec3::X };
+        Vec3::new(dir.x * push, -push * 0.35, dir.z * push)
+    }
+}
+
+/// Evaluates distance & hierarchical LOD culling across a procedural grid (e.g., 1,000 × 1,000 = 1,000,000 instances),
+/// returning `(lod0_count, lod1_to_3_count, culled_count)`.
+pub fn cull_foliage_grid_1m(
+    cfg: &FoliageShadingConfig,
+    cols: u32,
+    rows: u32,
+    spacing_m: f32,
+    cam_pos: Vec3,
+) -> (u32, u32, u32) {
+    let (mut lod0, mut lod_mid, mut culled) = (0u32, 0u32, 0u32);
+    let half_x = cols as f32 * 0.5 * spacing_m;
+    let half_z = rows as f32 * 0.5 * spacing_m;
+    let d0_sq = cfg.lod_distances_m[0] * cfg.lod_distances_m[0];
+    let d3_sq = cfg.lod_distances_m[3] * cfg.lod_distances_m[3];
+    for r in 0..rows {
+        let dz = (r as f32 * spacing_m - half_z) - cam_pos.z;
+        let dz2 = dz * dz;
+        if dz2 > d3_sq {
+            culled += cols;
+            continue;
+        }
+        for c in 0..cols {
+            let dx = (c as f32 * spacing_m - half_x) - cam_pos.x;
+            let d2 = dx * dx + dz2;
+            if d2 > d3_sq {
+                culled += 1;
+            } else if d2 <= d0_sq {
+                lod0 += 1;
+            } else {
+                lod_mid += 1;
+            }
+        }
+    }
+    (lod0, lod_mid, culled)
 }

@@ -233,6 +233,36 @@ impl PhysicalCameraSettings {
         let max_lum = 1.2 * self.ev100().exp2();
         (1.0 / max_lum.max(1e-4)).clamp(0.01, 32.0)
     }
+
+    /// Mandato 30 §18 (WS12): Thin-lens physical Bokeh Circle-of-Confusion radius in pixels
+    /// (`sensor_height_mm = 24.0` full-frame 35mm standard).
+    pub fn circle_of_confusion_px(
+        &self,
+        focal_length_mm: f32,
+        focus_distance_m: f32,
+        subject_depth_m: f32,
+        viewport_height_px: f32,
+    ) -> f32 {
+        let f = focal_length_mm.max(8.0) * 0.001;
+        let n = self.aperture_fstop.max(0.95);
+        let s1 = focus_distance_m.max(f + 0.05);
+        let s2 = subject_depth_m.max(0.05);
+        let aperture_d = f / n;
+        let coc_m = (aperture_d * (s2 - s1).abs() / s2) * (f / (s1 - f).max(1e-4));
+        let sensor_h_m = 0.024;
+        ((coc_m / sensor_h_m) * viewport_height_px * 0.5).clamp(0.0, 32.0)
+    }
+
+    /// Mandato 30 §18: Physical shutter-angle motion blur velocity scale (`shutter_speed_s * current_fps`).
+    pub fn shutter_motion_blur_scale(&self, current_fps: f32) -> f32 {
+        (self.shutter_speed_s.max(1e-5) * current_fps.clamp(15.0, 360.0)).clamp(0.0, 1.5)
+    }
+}
+
+/// Mandato 30 §18: Horizontal anamorphic lens-flare tap weights (`5` symmetric taps).
+pub fn anamorphic_streak_weights(squeeze_ratio: f32) -> [f32; 5] {
+    let s = squeeze_ratio.clamp(1.0, 2.5);
+    [0.08 * s, 0.22 * s, 0.40, 0.22 * s, 0.08 * s]
 }
 
 /// Exact IEC 61966-2-1 sRGB -> Linear conversion.
@@ -454,6 +484,10 @@ mod tests {
         }
         let cam = PhysicalCameraSettings::default();
         assert!(cam.ev100() > 8.0 && cam.exposure_multiplier() > 0.0);
+        assert!(cam.circle_of_confusion_px(50.0, 3.0, 3.0, 1080.0) < 1e-4);
+        assert!(cam.circle_of_confusion_px(85.0, 2.0, 25.0, 1080.0) > 2.0);
+        assert!(cam.shutter_motion_blur_scale(60.0) > 0.2);
+        assert_eq!(anamorphic_streak_weights(2.0).len(), 5);
         assert_eq!(ColorGradingPreset::ALL.len(), 10);
     }
 
