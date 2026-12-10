@@ -1,0 +1,150 @@
+{
+  "project": "MetallariVsTruzzi",
+  "district": "Palermo La Noce",
+  "scope": "CPU tile preparation and polling, before mesh upload and collision world update",
+  "concurrent_activity": "Other release builds were running",
+  "runs": [
+    {
+      "indexed_tiles": 1000,
+      "mode": "sync-uncached",
+      "samples": [
+        {
+          "buildings": 2200,
+          "center_xz": [
+            300.0,
+            0.0
+          ],
+          "max_tick_ms": 886.4360999999999,
+          "ready_ms": 886.4364,
+          "roads": 349,
+          "ticks": 1,
+          "tiles": 15,
+          "triangles": 2182530
+        },
+        {
+          "buildings": 2200,
+          "center_xz": [
+            600.0,
+            0.0
+          ],
+          "max_tick_ms": 1196.3881000000001,
+          "ready_ms": 1196.3881999999999,
+          "roads": 348,
+          "ticks": 1,
+          "tiles": 15,
+          "triangles": 1772691
+        },
+        {
+          "buildings": 2200,
+          "center_xz": [
+            600.0,
+            300.0
+          ],
+          "max_tick_ms": 1010.2438000000001,
+          "ready_ms": 1010.2439999999999,
+          "roads": 339,
+          "ticks": 1,
+          "tiles": 14,
+          "triangles": 1704619
+        },
+        {
+          "buildings": 2200,
+          "center_xz": [
+            300.0,
+            300.0
+          ],
+          "max_tick_ms": 979.6037,
+          "ready_ms": 979.6039,
+          "roads": 345,
+          "ticks": 1,
+          "tiles": 14,
+          "triangles": 1672136
+        },
+        {
+          "buildings": 2200,
+          "center_xz": [
+            0.0,
+            0.0
+          ],
+          "max_tick_ms": 687.6268,
+          "ready_ms": 687.6271,
+          "roads": 374,
+          "ticks": 1,
+          "tiles": 14,
+          "triangles": 2304387
+        }
+      ]
+    },
+    {
+      "indexed_tiles": 1000,
+      "mode": "background",
+      "samples": [
+        {
+          "buildings": 2200,
+          "center_xz": [
+            300.0,
+            0.0
+          ],
+          "max_tick_ms": 0.2731,
+          "ready_ms": 958.6328,
+          "roads": 349,
+          "ticks": 81,
+          "tiles": 15,
+          "triangles": 2182530
+        },
+        {
+          "buildings": 2200,
+          "center_xz": [
+            600.0,
+            0.0
+          ],
+          "max_tick_ms": 0.4362,
+          "ready_ms": 484.7606,
+          "roads": 348,
+          "ticks": 34,
+          "tiles": 15,
+          "triangles": 1772691
+        },
+        {
+          "buildings": 2200,
+          "center_xz": [
+            600.0,
+            300.0
+          ],
+          "max_tick_ms": 0.0621,
+          "ready_ms": 351.1956,
+          "roads": 339,
+          "ticks": 114,
+          "tiles": 14,
+          "triangles": 1704619
+        },
+        {
+          "buildings": 2200,
+          "center_xz": [
+            300.0,
+            300.0
+          ],
+          "max_tick_ms": 0.0467,
+          "ready_ms": 692.8579,
+          "roads": 345,
+          "ticks": 82,
+          "tiles": 14,
+          "triangles": 1672136
+        },
+        {
+          "buildings": 2200,
+          "center_xz": [
+            0.0,
+            0.0
+          ],
+          "max_tick_ms": 0.1881,
+          "ready_ms": 913.184,
+          "roads": 374,
+          "ticks": 79,
+          "tiles": 14,
+          "triangles": 2304387
+        }
+      ]
+    }
+  ]
+}

@@ -63,7 +63,6 @@ fn main() -> Result<()> {
     if mode == "inspect" {
         let district = index.stream_around([0.0, 0.0])?;
         let surfaces: Vec<_> = district.surface_meshes.iter().map(|mesh| {
-            let face = mesh.vertices.first();
             let grid = match mesh.name.as_str() {
                 "urban_shop_signs" => Some([4,5]),
                 "urban_entrances" => Some([4,2]),
@@ -71,20 +70,23 @@ fn main() -> Result<()> {
                 _ => None,
             };
             let mut cells = std::collections::BTreeMap::new();
-            let mut landmark = None;
+            let mut fronts = std::collections::BTreeMap::new();
             if let Some([columns,rows]) = grid {
                 for quad in mesh.vertices.chunks_exact(4) {
                     let cell = (quad[0].uv[0] * columns as f32) as usize
                         + columns * (quad[0].uv[1] * rows as f32) as usize;
                     *cells.entry(cell).or_insert(0_u32) += 1;
-                    if columns == 4 && cell == 15 {
-                        let center = quad.iter().map(|v| glam::Vec3::from_array(v.position)).sum::<glam::Vec3>() / 4.0;
-                        landmark = Some(json!({"center":center.to_array(),"normal":quad[0].normal}));
+                    let center = quad.iter().map(|v| glam::Vec3::from_array(v.position)).sum::<glam::Vec3>() / 4.0;
+                    let d = center.x.hypot(center.z);
+                    let entry = fronts.entry(cell).or_insert((f32::INFINITY, serde_json::Value::Null));
+                    if d < entry.0 {
+                        *entry = (d, json!({"center":center.to_array(),"normal":quad[0].normal}));
                     }
                 }
             }
-            json!({"cells": cells, "landmark":landmark,"mesh": mesh.name, "material": mesh.material_name, "triangles": mesh.triangle_count(),
-                "center": mesh.aabb().center().to_array(), "first_face_normal": face.map(|v| v.normal),
+            json!({"cells": cells, "nearest_fronts":fronts,"mesh": mesh.name, "material": mesh.material_name,
+                "triangles": mesh.triangle_count(),
+                "center": mesh.aabb().center().to_array(), "first_face_normal": mesh.vertices.first().map(|v| v.normal),
                 "first_uv": mesh.vertices.iter().take(4).map(|v| v.uv).collect::<Vec<_>>()})
         }).collect();
         println!(
