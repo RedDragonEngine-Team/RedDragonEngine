@@ -892,17 +892,19 @@ struct DepthIndexPair {
 };
 
 @group(0) @binding(0) var<storage, read_write> pairs: array<DepthIndexPair>;
-var<workgroup> shared_pairs: array<DepthIndexPair, 64>;
+// Keep the workgroup type distinct from the explicitly laid out storage struct.
+var<workgroup> shared_pairs: array<vec4<u32>, 64>;
 
 @compute @workgroup_size(64)
 fn dragonfx_bitonic_sort_main(@builtin(local_invocation_id) lid: vec3<u32>) {
     let n = min(arrayLength(&pairs), 64u);
     let i = lid.x;
     if (i < n) {
-        shared_pairs[i] = pairs[i];
+        let pair = pairs[i];
+        shared_pairs[i] = vec4<u32>(bitcast<u32>(pair.depth), pair.particle_idx, pair._pad0, pair._pad1);
     } else {
         // Pad out-of-range slots with -1.0 depth so back-to-front descending sort places them at the end!
-        shared_pairs[i] = DepthIndexPair(-1.0, 0xFFFFFFFFu, 0u, 0u);
+        shared_pairs[i] = vec4<u32>(bitcast<u32>(-1.0f), 0xFFFFFFFFu, 0u, 0u);
     }
     workgroupBarrier();
 
@@ -916,8 +918,8 @@ fn dragonfx_bitonic_sort_main(@builtin(local_invocation_id) lid: vec3<u32>) {
             let ixj = i ^ j;
             if (ixj > i) {
                 let ascending_block = (i & k) != 0u;
-                let di = shared_pairs[i].depth;
-                let dx = shared_pairs[ixj].depth;
+                let di = bitcast<f32>(shared_pairs[i].x);
+                let dx = bitcast<f32>(shared_pairs[ixj].x);
                 // Descending overall order: when !ascending_block we want di >= dx
                 let need_swap = select(di < dx, di > dx, ascending_block);
                 if (need_swap) {
@@ -933,7 +935,8 @@ fn dragonfx_bitonic_sort_main(@builtin(local_invocation_id) lid: vec3<u32>) {
     }
 
     if (i < n) {
-        pairs[i] = shared_pairs[i];
+        let pair = shared_pairs[i];
+        pairs[i] = DepthIndexPair(bitcast<f32>(pair.x), pair.y, pair.z, pair.w);
     }
 }
 "#;
