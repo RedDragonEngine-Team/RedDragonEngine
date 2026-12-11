@@ -1,0 +1,33 @@
+# Mandato 36 — Execution Tracker
+
+Status as of 2026-12-11. Work is in progress; states describe verified work only.
+
+## Baseline and current milestone
+
+- Starting commit: `1381a9e1238d794292d32f3ec57a60376253e79f` (`main`, equal to `origin/main` at audit).
+- Initial working tree: clean except for the pre-existing untracked `Saved/DragonVault/` and `docs/docs-35-mandato.zip`.
+- M35 continuation verified against `docs/MANDATO_35_PREVIOUS_COMMIT_VERIFICATION.md` and the M35 reports.
+- M35 optimizations and the separate `Metallari vs Truzzi` game repository remain outside the changes in this milestone.
+- Local modifications made for M36 are limited to reusable engine code and evidence under `docs/`.
+
+## Verified workstreams
+
+| Workstream | State | Evidence |
+|---|---|---|
+| WS00 — repository continuity and baseline | `IMPLEMENTED_AND_TESTED` | `MANDATO_36_INITIAL_AUDIT.md` |
+| WS02 — hardware and storage inventory | `IMPLEMENTED` | `MANDATO_36_INITIAL_AUDIT.md`; Vulkan and memory details are recorded with capture limits |
+| WS03 — refreshed asset inventory | `IMPLEMENTED_AND_TESTED` | `benchmarks/mandato36/Assets/user_asset_inventory_m36.json`, `MANDATO_36_ASSET_INVENTORY.md` |
+| WS05 — Binary FBX animation-only import fallback and temporary conversion output | `IMPLEMENTED_AND_TESTED` | `engine_assets::fbx_stl_loader`; real-asset fixture test recorded in `MANDATO_36_CHARACTER_IMPORT_REPORT.md` |
+| WS06 — skeleton validation diagnostics | `IMPLEMENTED_AND_TESTED` | `engine_assets::interchange::validate_skeleton`; regression test covers duplicate names, cycles and non-finite inverse bind data |
+| WS74 — automated baseline | `IMPLEMENTED_AND_TESTED` | `benchmarks/mandato36/Validation/cargo_test_workspace.log`: 715 passed, 0 failed, 25 ignored; workspace debug profile. `engine_assets`: 53 passed. |
+| WS07–WS13 — AA quality and temporal validation | `NOT_IMPLEMENTED` | Audit remains to be completed before changing the raster resolve path |
+| WS14–WS19 — virtual geometry, visibility, texture streaming and dynamic RTX | `PARTIAL` | Existing M35 systems audited; no M36 completion claim |
+| WS20–WS79 — character, animation, tools, demos and extended validation | `PARTIAL` | Existing M35 systems and newly found FBX workload are being assessed; no production validation claim |
+
+## Constraints and next actions
+
+- `D:\\materiale-per-engine` is an input-only asset source. The inventory reads and hashes files without editing them; engine conversion output now goes under the system temporary directory.
+- Do not commit `Saved/DragonVault/`, the M35 zip, or user-owned assets.
+- Next: classify representative FBX model and animation families, validate native FBX support boundaries, then continue milestone 1 with clip and skinning diagnostics before advancing to rendering changes.
+- Required final reports and GPU/runtime validation are not complete. No soak-test or end-to-end status is claimed here.
+- `cargo fmt --all -- --check` and `git diff --check` pass. Targeted Clippy completed successfully; it reports pre-existing warnings across `engine_core`, `engine_animation` and `engine_assets`, with no warning in the new FBX importer path or the new skeleton diagnostic block.

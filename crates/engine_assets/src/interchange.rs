@@ -840,7 +840,65 @@ pub fn validate_skeleton(skel: &engine_animation::Skeleton, max_bones: usize) ->
             skel.name
         ));
     }
+    if root_count > 1 {
+        warnings.push(format!(
+            "Skeleton '{}' has {root_count} root bones; verify that the hierarchy is intentional",
+            skel.name
+        ));
+    }
+    if !skel
+        .root_transform
+        .to_cols_array()
+        .iter()
+        .all(|v| v.is_finite())
+    {
+        warnings.push(format!(
+            "Skeleton '{}' root transform contains NaN or Infinity",
+            skel.name
+        ));
+    }
+    let mut names = std::collections::HashSet::new();
     for (idx, b) in skel.bones.iter().enumerate() {
+        if b.name.trim().is_empty() {
+            warnings.push(format!(
+                "Skeleton '{}' bone {idx} has an empty name",
+                skel.name
+            ));
+        } else if !names.insert(b.name.to_lowercase()) {
+            warnings.push(format!(
+                "Skeleton '{}' contains duplicate bone name '{}' (case-insensitive)",
+                skel.name, b.name
+            ));
+        }
+        let transform = b.local_bind_pose;
+        if !transform.translation.is_finite()
+            || !transform.rotation.is_finite()
+            || !transform.scale.is_finite()
+        {
+            warnings.push(format!(
+                "Skeleton '{}' bone '{}' bind pose contains NaN or Infinity",
+                skel.name, b.name
+            ));
+        }
+        let rotation_len = transform.rotation.length_squared();
+        if rotation_len.is_finite() && (rotation_len - 1.0).abs() > 0.02 {
+            warnings.push(format!(
+                "Skeleton '{}' bone '{}' bind rotation is not normalized",
+                skel.name, b.name
+            ));
+        }
+        let inverse_bind = b.inverse_bind_matrix.to_cols_array();
+        if !inverse_bind.iter().all(|v| v.is_finite()) {
+            warnings.push(format!(
+                "Skeleton '{}' bone '{}' inverse bind matrix contains NaN or Infinity",
+                skel.name, b.name
+            ));
+        } else if b.inverse_bind_matrix.determinant().abs() < 1e-10 {
+            warnings.push(format!(
+                "Skeleton '{}' bone '{}' inverse bind matrix is singular",
+                skel.name, b.name
+            ));
+        }
         if let Some(p) = b.parent {
             if p >= skel.bones.len() || p == idx {
                 warnings.push(format!(
@@ -848,6 +906,21 @@ pub fn validate_skeleton(skel: &engine_animation::Skeleton, max_bones: usize) ->
                     skel.name, b.name, p
                 ));
             }
+        }
+        let mut current = b.parent;
+        let mut visited = std::collections::HashSet::new();
+        while let Some(parent) = current {
+            if parent >= skel.bones.len() {
+                break;
+            }
+            if !visited.insert(parent) || parent == idx {
+                warnings.push(format!(
+                    "Skeleton '{}' hierarchy cycle reaches bone '{}'",
+                    skel.name, b.name
+                ));
+                break;
+            }
+            current = skel.bones[parent].parent;
         }
     }
     warnings
@@ -907,6 +980,37 @@ impl ImportPreset {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skeleton_validation_reports_cycles_duplicate_names_and_non_finite_bind_data() {
+        use engine_animation::{Bone, BoneTransform, Skeleton};
+        use glam::{Mat4, Quat, Vec3};
+
+        let bone = |name: &str, parent| Bone {
+            name: name.into(),
+            parent,
+            local_bind_pose: BoneTransform {
+                translation: Vec3::ZERO,
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            },
+            inverse_bind_matrix: Mat4::IDENTITY,
+        };
+        let mut skeleton = Skeleton {
+            name: "broken-rig".into(),
+            bones: vec![bone("Root", Some(1)), bone("root", Some(0))],
+            root_transform: Mat4::IDENTITY,
+        };
+        skeleton.bones[1].inverse_bind_matrix.x_axis.x = f32::NAN;
+
+        let warnings = validate_skeleton(&skeleton, 256);
+        assert!(warnings.iter().any(|w| w.contains("duplicate bone name")));
+        assert!(warnings.iter().any(|w| w.contains("hierarchy cycle")));
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("inverse bind matrix contains NaN")));
+        assert!(warnings.iter().any(|w| w.contains("no root bone")));
+    }
 
     #[test]
     fn test_coordinate_normalization_blender_zup_cm_to_rh_yup_m() {

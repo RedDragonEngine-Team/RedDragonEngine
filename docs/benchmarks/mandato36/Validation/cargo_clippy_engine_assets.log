@@ -1,0 +1,577 @@
+cargo : warning: usage of `contains_key` followed by `insert` on a `HashMap`
+In riga:2 car:177
++ ... EXITCODE }; cargo clippy --offline -p engine_assets --all-targets *>  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: usage ... on a `HashMap`:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+   --> crates\engine_core\src\asset_governance.rs:927:13
+    |
+927 | /             if !self.tracked.contains_key(&rec.guid) {
+928 | |                 let mtime = file_mtime_ns(&full);
+929 | |                 self.tracked
+930 | |                     .insert(rec.guid, (full, mtime, rec.content_hash_hex.clone()));
+931 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#map_entry
+    = note: `#[warn(clippy::map_entry)]` on by default
+help: try
+    |
+927 ~             self.tracked.entry(rec.guid).or_insert_with(|| {
+928 +                 let mtime = file_mtime_ns(&full);
+929 +                 (full, mtime, rec.content_hash_hex.clone())
+930 +             });
+    |
+
+warning: usage of `bool::then` in `filter_map`
+   --> crates\engine_core\src\asset_registry.rs:379:34
+    |
+379 |           self.name_to_mesh.iter().filter_map(|(name, &handle)| {
+    |  __________________________________^
+380 | |             name.starts_with(ENTITY_MESH_VARIANT_PREFIX)
+381 | |                 .then(|| (name.as_str(), self.meshes[handle].data.as_ref()))
+382 | |         })
+    | |__________^ help: use `filter` then `map` instead: `filter(|&(name, &handle)|
+name.starts_with(ENTITY_MESH_VARIANT_PREFIX)).map(|(name, &handle)| (name.as_str(),
+self.meshes[handle].data.as_ref()))`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#filter_map_bool_then
+    = note: `#[warn(clippy::filter_map_bool_then)]` on by default
+
+warning: consider using `sort_by_key`
+   --> crates\engine_core\src\asset_registry.rs:637:9
+    |
+637 |         costly.sort_by(|a, b| b.1.cmp(&a.1));
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unnecessary_sort_by
+    = note: `#[warn(clippy::unnecessary_sort_by)]` on by default
+help: try
+    |
+637 -         costly.sort_by(|a, b| b.1.cmp(&a.1));
+637 +         costly.sort_by_key(|a| std::cmp::Reverse(a.1));
+    |
+
+warning: large size difference between variants
+   --> crates\engine_core\src\command.rs:175:1
+    |
+175 | /  pub enum UndoDelta {
+176 | |      Despawn(EntityId),
+177 | |      RestoreEntity(Entity),
+    | |      --------------------- the largest variant contains at least 576 bytes
+178 | |/     RestoreTransform {
+179 | ||         entity_id: EntityId,
+180 | ||         previous: Transform,
+181 | ||         next: Transform,
+182 | ||     },
+    | ||_____- the second-largest variant contains at least 112 bytes
+...   |
+193 | |      Batch(Vec<UndoDelta>),
+194 | |  }
+    | |__^ the entire enum is at least 576 bytes
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#large_enum_variant
+    = note: `#[warn(clippy::large_enum_variant)]` on by default
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the
+enum
+    |
+177 -     RestoreEntity(Entity),
+177 +     RestoreEntity(Box<Entity>),
+    |
+
+warning: this `impl` can be derived
+   --> crates\engine_core\src\command.rs:204:1
+    |
+204 | / impl Default for CommandProcessor {
+205 | |     fn default() -> Self {
+206 | |         Self {
+207 | |             budget: CommandBudget::default(),
+...   |
+213 | | }
+    | |_^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#derivable_impls
+    = note: `#[warn(clippy::derivable_impls)]` on by default
+help: replace the manual implementation with a derive attribute
+    |
+197 + #[derive(Default)]
+198 | pub struct CommandProcessor {
+    |
+
+warning: manually filling a slice
+   --> crates\engine_core\src\ecs.rs:218:9
+    |
+218 | /         for ct in &mut self.changed_ticks {
+219 | |             *ct = tick;
+220 | |         }
+    | |_________^ help: try: `&mut self.changed_ticks.fill(tick);`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_slice_fill
+    = note: `#[warn(clippy::manual_slice_fill)]` on by default
+
+warning: trait `ErasedComponentColumn` has a `len` method but no (possibly inherited) `is_empty` method
+   --> crates\engine_core\src\ecs.rs:235:1
+    |
+235 | / pub trait ErasedComponentColumn: Send + Sync {
+236 | |     fn as_any(&self) -> &dyn Any;
+237 | |     fn as_any_mut(&mut self) -> &mut dyn Any;
+238 | |     fn remove_entity(&mut self, entity: EntityId);
+239 | |     fn len(&self) -> usize;
+240 | |     fn sync_to_json_bag(&self, entities: &mut std::collections::BTreeMap<EntityId, Entity>);
+241 | | }
+    | |_^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#len_without_is_empty
+    = note: `#[warn(clippy::len_without_is_empty)]` on by default
+
+warning: large size difference between variants
+   --> crates\engine_core\src\ecs.rs:397:1
+    |
+397 | / pub enum DeferredWorldOp {
+398 | |     Spawn(Entity),
+    | |     ------------- the largest variant contains at least 576 bytes
+399 | |     Despawn(EntityId),
+400 | |     SetTransform(EntityId, Transform),
+...   |
+404 | |     InsertJsonComponent(EntityId, String, Value),
+    | |     -------------------------------------------- the second-largest variant contains at least 72 bytes
+405 | |     Custom(Box<dyn FnOnce(&mut World, &mut SceneChangeTracker) + Send + Sync>),
+406 | | }
+    | |_^ the entire enum is at least 576 bytes
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#large_enum_variant
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the
+enum
+    |
+398 -     Spawn(Entity),
+398 +     Spawn(Box<Entity>),
+    |
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> crates\engine_core\src\ecs.rs:405:12
+    |
+405 |     Custom(Box<dyn FnOnce(&mut World, &mut SceneChangeTracker) + Send + Sync>),
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
+    = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: manual implementation of `.is_multiple_of()`
+   --> crates\engine_core\src\ecs.rs:736:21
+    |
+736 |                     frame_number % period == 0
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `frame_number.is_multiple_of(period)`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_is_multiple_of
+    = note: `#[warn(clippy::manual_is_multiple_of)]` on by default
+
+warning: this `impl` can be derived
+   --> crates\engine_core\src\input.rs:337:1
+    |
+337 | / impl Default for ActionLifecycleState {
+338 | |     fn default() -> Self {
+339 | |         Self::Idle
+340 | |     }
+341 | | }
+    | |_^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#derivable_impls
+help: replace the manual implementation with a derive attribute and mark the default variant
+    |
+172 + #[derive(Default)]
+173 | pub enum ActionLifecycleState {
+174 ~     #[default]
+175 ~     Idle,
+    |
+
+warning: consider using `sort_by_key`
+   --> crates\engine_core\src\input.rs:432:9
+    |
+432 | /         p.active_contexts
+433 | |             .sort_by(|a, b| b.priority.cmp(&a.priority));
+    | |________________________________________________________^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unnecessary_sort_by
+help: try
+    |
+433 -             .sort_by(|a, b| b.priority.cmp(&a.priority));
+433 +             .sort_by_key(|a| std::cmp::Reverse(a.priority));
+    |
+
+warning: draining all elements of a collection into a new collection of the same type
+   --> crates\engine_core\src\level_streaming.rs:378:42
+    |
+378 |         let spawned_ids: Vec<EntityId> = sub.spawned_entities.drain(..).collect();
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use `mem::take` to avoid
+creating a new allocation: `std::mem::take(&mut sub.spawned_entities)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#drain_collect
+    = note: `#[warn(clippy::drain_collect)]` on by default
+
+warning: draining all elements of a collection into a new collection of the same type
+   --> crates\engine_core\src\level_streaming.rs:419:40
+    |
+419 |         let cmds: Vec<StreamCommand> = self.pending_stream_cmds.drain(..).collect();
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use `mem::take` to
+avoid creating a new allocation: `std::mem::take(&mut self.pending_stream_cmds)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#drain_collect
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_core\src\mesh.rs:226:33
+    |
+226 |         for tri in self.indices.chunks_exact(3) {
+    |                                 ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<3>().0`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+    = note: `#[warn(clippy::chunks_exact_to_as_chunks)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+  --> crates\engine_core\src\project.rs:18:19
+   |
+18 |     static CACHE: OnceLock<Mutex<HashMap<PathBuf, (Instant, Vec<String>)>>> = OnceLock::new();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> crates\engine_core\src\streaming.rs:248:10
+    |
+248 |     ) -> (Vec<(i32, i32)>, Vec<(i32, i32)>) {
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
+
+warning: the following explicit lifetimes could be elided: 'a
+   --> crates\engine_core\src\world.rs:746:22
+    |
+746 |     fn find_matching<'a>(
+    |                      ^^
+747 |         &self,
+748 |         entities: &'a BTreeMap<EntityId, Entity>,
+    |                    ^^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_lifetimes
+    = note: `#[warn(clippy::needless_lifetimes)]` on by default
+help: elide the lifetimes
+    |
+746 ~     fn find_matching(
+747 |         &self,
+748 ~         entities: &BTreeMap<EntityId, Entity>,
+    |
+
+warning: manual implementation of an assign operation
+    --> crates\engine_core\src\world.rs:1488:17
+     |
+1488 |                 mat = mat * e.transform.matrix();
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace it with: `mat *= e.transform.matrix()`
+     |
+     = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#assign_op_pattern
+     = note: `#[warn(clippy::assign_op_pattern)]` on by default
+
+warning: `engine_core` (lib) generated 19 warnings (run `cargo clippy --fix --lib -p engine_core -- ` to apply 11
+suggestions)
+warning: the loop variable `mid_idx` is only used to index `src`
+   --> crates\engine_animation\src\compression.rs:315:24
+    |
+315 |         for mid_idx in (anchor_idx + 1)..cand_idx {
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+note: for this index operation
+   --> crates\engine_animation\src\compression.rs:316:23
+    |
+316 |             let km = &src[mid_idx];
+    |                       ^^^^^^^^^^^^
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator
+    |
+315 -         for mid_idx in (anchor_idx + 1)..cand_idx {
+315 +         for <item> in src.iter().take(cand_idx).skip((anchor_idx + 1)) {
+    |
+
+warning: manual implementation of `.is_multiple_of()`
+   --> crates\engine_animation\src\lod_scheduler.rs:135:12
+    |
+135 |         if self.frame_counter % stride == 0 {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `self.frame_counter.is_multiple_of(stride)`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_is_multiple_of
+    = note: `#[warn(clippy::manual_is_multiple_of)]` on by default
+
+warning: this function has too many arguments (8/7)
+   --> crates\engine_animation\src\runtime_graph.rs:169:5
+    |
+169 | /     pub fn play_montage(
+170 | |         &mut self,
+171 | |         clip_name: impl Into<String>,
+172 | |         slot: MontageLayerSlot,
+...   |
+177 | |         force_leg_bones: bool,
+178 | |     ) {
+    | |_____^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#too_many_arguments
+    = note: `#[warn(clippy::too_many_arguments)]` on by default
+
+warning: this function has too many arguments (9/7)
+   --> crates\engine_animation\src\runtime_graph.rs:193:5
+    |
+193 | /     pub fn play_montage_with_root_motion(
+194 | |         &mut self,
+195 | |         clip_name: impl Into<String>,
+196 | |         slot: MontageLayerSlot,
+...   |
+202 | |         root_motion_mode: RootMotionMode,
+203 | |     ) {
+    | |_____^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#too_many_arguments
+
+warning: `engine_animation` (lib) generated 4 warnings (run `cargo clippy --fix --lib -p engine_animation -- ` to
+apply 1 suggestion)
+    Checking engine_assets v0.1.0 (C:\Users\Marco\RedDragonEngine\crates\engine_assets)
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> crates\engine_assets\src\dragonvault.rs:231:23
+    |
+231 |         let builtins: &[(&str, &str, &str, &str, &[&str], &str, &str, u64, bool)] = &[
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
+    = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: enclosing `Ok` and `?` operator are unneeded
+   --> crates\engine_assets\src\dragonvault.rs:790:9
+    |
+790 |         Ok(fs::read(path).with_context(|| format!("Reading payload {}", path.display()))?)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_question_mark
+    = note: `#[warn(clippy::needless_question_mark)]` on by default
+help: remove the enclosing `Ok` and `?` operator
+    |
+790 -         Ok(fs::read(path).with_context(|| format!("Reading payload {}", path.display()))?)
+790 +         fs::read(path).with_context(|| format!("Reading payload {}", path.display()))
+    |
+
+warning: struct `CompactBinaryVault` has a public `len` method, but no `is_empty` method
+    --> crates\engine_assets\src\dragonvault.rs:2037:5
+     |
+2037 |     pub fn len(&self) -> usize {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#len_without_is_empty
+     = note: `#[warn(clippy::len_without_is_empty)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> crates\engine_assets\src\dragonvault.rs:3445:16
+     |
+3445 |     let specs: &[(&str, &str, &str, &str, &str, &[&str], &[&str])] = &[
+     |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
+
+warning: using `chunks_exact_mut` with a constant chunk size
+  --> crates\engine_assets\src\interchange.rs:84:33
+   |
+84 |         for tri in mesh.indices.chunks_exact_mut(3) {
+   |                                 ^^^^^^^^^^^^^^^^^^^ help: consider using `as_chunks_mut` instead:
+`as_chunks_mut::<3>().0`
+   |
+   = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+   = note: `#[warn(clippy::chunks_exact_to_as_chunks)]` on by default
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\interchange.rs:182:29
+    |
+182 |     for tri in mesh.indices.chunks_exact(3) {
+    |                             ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<3>().0`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\interchange.rs:344:14
+    |
+344 |             .chunks_exact(3)
+    |              ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<3>().0.iter()`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: manual implementation of `.is_multiple_of()`
+   --> crates\engine_assets\src\interchange.rs:507:8
+    |
+507 |     if mesh.indices.len() % 3 != 0 {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `!mesh.indices.len().is_multiple_of(3)`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_is_multiple_of
+    = note: `#[warn(clippy::manual_is_multiple_of)]` on by default
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\interchange.rs:512:10
+    |
+512 |         .chunks_exact(3)
+    |          ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<3>().0.iter()`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\interchange.rs:592:29
+    |
+592 |     for tri in mesh.indices.chunks_exact(3) {
+    |                             ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<3>().0`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: manual `Range::contains` implementation
+    --> crates\engine_assets\src\dragonvault.rs:2347:13
+     |
+2347 |             pinned >= 4 && pinned < 15,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: use: `(4..15).contains(&pinned)`
+     |
+     = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_range_contains
+     = note: `#[warn(clippy::manual_range_contains)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+    --> crates\engine_assets\src\lib.rs:1039:32
+     |
+1039 |                 let rest_skin: Option<(Vec<[u16; 4]>, Vec<[f32; 4]>)> =
+     |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
+
+warning: using `chunks_exact_mut` with a constant chunk size
+    --> crates\engine_assets\src\lib.rs:1128:40
+     |
+1128 |                     for tri in indices.chunks_exact_mut(3) {
+     |                                        ^^^^^^^^^^^^^^^^^^^ help: consider using `as_chunks_mut` instead:
+`as_chunks_mut::<3>().0`
+     |
+     = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\fbx_binary_anim.rs:173:25
+    |
+173 |             for ch in b.chunks_exact(4) {
+    |                         ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<4>().0`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\fbx_binary_anim.rs:181:25
+    |
+181 |             for ch in b.chunks_exact(8) {
+    |                         ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<8>().0`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\fbx_binary_anim.rs:189:25
+    |
+189 |             for ch in b.chunks_exact(8) {
+    |                         ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<8>().0`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\fbx_binary_anim.rs:197:25
+    |
+197 |             for ch in b.chunks_exact(4) {
+    |                         ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead: `as_chunks::<4>().0`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: called `Iterator::last` on a `DoubleEndedIterator`; this will needlessly iterate the entire iterator
+   --> crates\engine_assets\src\fbx_binary_anim.rs:267:13
+    |
+267 |     let s = name.split(':').last().unwrap_or(name);
+    |             ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#double_ended_iterator_last
+    = note: `#[warn(clippy::double_ended_iterator_last)]` on by default
+help: try
+    |
+267 -     let s = name.split(':').last().unwrap_or(name);
+267 +     let s = name.split(':').next_back().unwrap_or(name);
+    |
+
+warning: using `chunks_exact` with a constant chunk size
+   --> crates\engine_assets\src\procedural_textures.rs:445:30
+    |
+445 |         let avg_z: f32 = nrm.chunks_exact(4).map(|p| p[2] as f32).sum::<f32>() / (64.0 * 64.0);
+    |                              ^^^^^^^^^^^^^^^ help: consider using `as_chunks` instead:
+`as_chunks::<4>().0.iter()`
+    |
+    = help: for further information visit
+https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#chunks_exact_to_as_chunks
+
+warning: useless use of `vec!`
+   --> crates\engine_assets\src\procedural_textures.rs:455:36
+    |
+455 |         let orm = pack_orm_texture(&vec![240; 16], &vec![120; 16], &vec![10; 16]);
+    |                                    ^^^^^^^^^^^^^^ help: you can use a slice directly: `&[240; 16]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#useless_vec
+    = note: `#[warn(clippy::useless_vec)]` on by default
+
+warning: useless use of `vec!`
+   --> crates\engine_assets\src\procedural_textures.rs:455:52
+    |
+455 |         let orm = pack_orm_texture(&vec![240; 16], &vec![120; 16], &vec![10; 16]);
+    |                                                    ^^^^^^^^^^^^^^ help: you can use a slice directly: `&[120;
+16]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#useless_vec
+
+warning: useless use of `vec!`
+   --> crates\engine_assets\src\procedural_textures.rs:455:68
+    |
+455 |         let orm = pack_orm_texture(&vec![240; 16], &vec![120; 16], &vec![10; 16]);
+    |                                                                    ^^^^^^^^^^^^^ help: you can use a slice
+directly: `&[10; 16]`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#useless_vec
+
+warning: `engine_assets` (lib) generated 17 warnings (run `cargo clippy --fix --lib -p engine_assets -- ` to apply 13
+suggestions)
+warning: `engine_assets` (lib test) generated 22 warnings (17 duplicates) (run `cargo clippy --fix --lib -p
+engine_assets --tests -- ` to apply 5 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.77s

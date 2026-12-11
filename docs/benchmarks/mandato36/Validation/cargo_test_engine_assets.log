@@ -1,0 +1,80 @@
+cargo :    Compiling engine_assets v0.1.0 (C:\Users\Marco\RedDragonEngine\crates\engine_assets)
+In riga:2 car:18
++ ...  fmt --all; cargo test --offline -p engine_assets *> 'docs\benchmarks ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling en...\engine_assets):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.21s
+     Running unittests src\lib.rs
+(target\debug\build\engine_assets/22312b68319e0b19\out\engine_assets-22312b68319e0b19.exe)
+
+running 49 tests
+test content_packs::tests::test_content_pack_rejects_tampered_checksum_and_malicious_entries ... ok
+test dragonvault::tests::content_id_validation_and_namespaces ... ok
+test ddc::tests::test_dependency_graph_fine_grained_invalidation ... ok
+test ddc::tests::test_ddc_hit_miss_eviction_and_corruption ... ok
+test content_packs::tests::test_shared_content_pack_across_two_projects_with_isolated_overrides ... ok
+test cooked::tests::test_cooked_emesh_detects_corruption ... ok
+test cooked::tests::empty_district_mesh_roundtrips_both_cooked_and_legacy_formats ... ok
+test dragonvault::tests::security_validator_rejects_traversal_and_non_declarative_packs ... ok
+test dragonvault::tests_mandato26_baker::user_local_inventory_registers_as_non_distributable_and_filters_cleanly ... ok
+test ddc::tests::test_rpak_partial_chunk_read_and_compression ... ok
+test fbx_stl_loader::tests::selected_binary_fbx_animation_imports_a_real_clip_when_configured ... ok
+test fbx_stl_loader::tests::selected_binary_fbx_conversion_uses_temp_storage_when_configured ... ok
+test cooked::tests::test_cooked_emesh_roundtrip_and_selective_bounds ... ok
+test import_manager::tests::gltf_extension_classification_never_overstates_deserialized_only ... ok
+test cooked::tests::packaged_mesh_manifest_preserves_aliases_and_detects_a_damaged_payload ... ok
+test interchange::tests::mesh_validation_reports_lod_skin_bounds_and_uv_issues_without_rewriting_streams ... ok
+test interchange::tests::skeleton_validation_reports_cycles_duplicate_names_and_non_finite_bind_data ... ok
+test interchange::tests::test_coordinate_normalization_blender_zup_cm_to_rh_yup_m ... ok
+test interchange::tests::test_degenerate_empty_mesh_detection ... ok
+test interchange::tests::test_mesh_analyzer_and_auto_repair_fixes_corrupt_geometry ... ok
+test content_packs::tests::test_processing_graph_dag_and_incremental_cook_diff ... ok
+test interchange::tests::test_security_guards_reject_traversal_bombs_and_executables ... ok
+test interchange::tests::test_texture_pbr_classifier ... ok
+test import_manager::tests::incremental_import_manager_skips_unchanged_assets ... ok
+test mesh_opt::tests::test_meshopt_topology_qem_lods_and_compact_vertex_quality ... ok
+test opt_analyzer::tests::test_optimization_analyzer_detects_missing_lods_mips_and_uncompressed_textures ... ok
+test procedural_textures::tests::test_vram_streaming_budget_enforces_mip_eviction ... ok
+test opt_analyzer::tests::test_screen_space_lod_with_hysteresis_and_hlod_clusters ... ok
+test tests::test_import_options_and_asset_classification ... ok
+test dragonvault::tests::selective_packaging_excludes_unreferenced_catalog_assets ... ok
+test procedural_textures::tests::test_procedural_textures_normal_map_and_orm_packing ... ok
+test tests::test_sponza_benchmark_obj_and_mtl_textures ... ok
+test gltf_images::tests::copied_gltf_and_glb_bind_local_pbr_images_and_masked_alpha ... ok
+test texture_bcn::tests::test_bcn_compression_ratios_and_mipmap_chain ... ok
+test texture_path::tests::cwd_file_keeps_precedence_when_no_project_root_is_given ... ok
+test texture_path::tests::duplicate_project_matches_are_reported_as_ambiguous ... ok
+test semantic_classifier::tests::distinguishes_equirect_hdri_from_single_channel_and_normal_exr ... ok
+test texture_path::tests::explicit_project_root_wins_over_cwd_and_project_matches ... ok
+test texture_path::tests::unique_project_match_is_resolved ... ok
+test texture_path::tests::legacy_project_prefixed_path_resolves_from_a_relocated_checkout ... ok
+test content_packs::tests::test_large_asset_library_scalability_10000_assets ... ok
+test dragonvault_materials::tests::masked_pack_material_keeps_coverage_on_project_import ... ok
+test tests::test_zombie_glb_and_animations ... ok
+test fbx_binary_anim::tests::test_import_real_mixamo_7700_fbx_animations_if_present ... ok
+test dragonvault::tests::mandato16_end_to_end_workflows_a_through_f ... ok
+test dragonvault::tests::high_scale_10k_index_and_search ... ok
+test dragonvault::tests::dragonvault3_binary_roundtrip_fuzz_and_soak ... ok
+test dragonvault::tests_mandato26_baker::dragonvault_thumbnail_baker_covers_all_assets_and_caches ... ok
+test tests::test_remy_glb_skeleton_and_animations ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.75s
+
+     Running tests\m34_gltf_import_options.rs
+(target\debug\build\engine_assets/a5da5f665ac29546\out\m34_gltf_import_options-a5da5f665ac29546.exe)
+
+running 4 tests
+test khr_materials_unlit_and_non_identity_skin_tangent_transform ... ok
+test skinned_rest_pose_applies_bind_consistent_armature_transform ... ok
+test preserve_instancing_shares_rigid_nodes_and_bakes_mirrored_ones ... ok
+test khr_lights_punctual_and_specular_extension_modes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests engine_assets
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

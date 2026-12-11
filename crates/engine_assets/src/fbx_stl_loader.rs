@@ -12,13 +12,21 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
     let is_binary = bytes.starts_with(b"Kaydara FBX Binary");
     if is_binary {
         if let Ok(glb_path) = convert_fbx_via_blender(path) {
-            if let Ok(mut bundle) = import_gltf(&glb_path) {
-                bundle.warnings.push(format!(
-                    "Converted Binary FBX via Blender CLI -> {}",
-                    glb_path.display()
-                ));
+            let converted = import_gltf(&glb_path);
+            cleanup_converted_fbx(&glb_path);
+            if let Ok(mut bundle) = converted {
+                bundle.warnings.push(
+                    "Converted Binary FBX via Blender CLI; temporary intermediate cleaned after import"
+                        .into(),
+                );
                 return Ok(bundle);
             }
+        }
+        // Animation-only Binary FBX files are common in the user's library. Use the native
+        // skeleton/curve reader when the optional Blender geometry conversion is unavailable;
+        // do not claim that this path imported meshes or materials.
+        if let Ok(bundle) = import_binary_fbx_animation_only(path) {
+            return Ok(bundle);
         }
         return Ok(ImportedAssetBundle {
             source_path: path.display().to_string(),
@@ -111,6 +119,29 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
         skeletons: Vec::new(),
         animations: Vec::new(),
         warnings: Vec::new(),
+        gltf_diagnostics: None,
+        node_instances: Vec::new(),
+        punctual_lights: Vec::new(),
+    })
+}
+
+fn import_binary_fbx_animation_only(path: &Path) -> Result<ImportedAssetBundle> {
+    let (skeleton, clip, report) =
+        crate::fbx_binary_anim::import_binary_fbx_animation(path, None, None)?;
+    anyhow::ensure!(
+        report.animated_tracks > 0 && !clip.tracks.is_empty(),
+        "Binary FBX contains no supported animation tracks"
+    );
+    Ok(ImportedAssetBundle {
+        source_path: path.display().to_string(),
+        meshes: Vec::new(),
+        materials: Vec::new(),
+        skeletons: vec![skeleton],
+        animations: vec![clip],
+        warnings: vec![format!(
+            "Imported Binary FBX animation natively ({} tracks, {} keyframes, {:.3}s); geometry and materials were not imported",
+            report.animated_tracks, report.total_keyframes, report.duration_s
+        )],
         gltf_diagnostics: None,
         node_instances: Vec::new(),
         punctual_lights: Vec::new(),
@@ -222,7 +253,20 @@ pub fn find_blender_executable() -> Option<std::path::PathBuf> {
 
 /// Automatically convert a Binary Mixamo/Blender/SketchUp `.fbx` file to `.glb` using local `blender.exe`.
 pub fn convert_fbx_via_blender(fbx_path: &Path) -> Result<std::path::PathBuf> {
-    let out_glb = fbx_path.with_extension("converted.glb");
+    static NEXT_CONVERSION_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let temp_dir = std::env::temp_dir()
+        .join("RedDragonEngine")
+        .join("FbxImports");
+    std::fs::create_dir_all(&temp_dir)?;
+    let conversion_id = NEXT_CONVERSION_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let stem = fbx_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("asset");
+    let out_glb = temp_dir.join(format!(
+        "{}-{conversion_id}-{stem}.converted.glb",
+        std::process::id()
+    ));
     let py_expr = format!(
         "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=r'{}'); bpy.ops.export_scene.gltf(filepath=r'{}', export_format='GLB')",
         fbx_path.display(),
@@ -232,10 +276,71 @@ pub fn convert_fbx_via_blender(fbx_path: &Path) -> Result<std::path::PathBuf> {
         find_blender_executable().unwrap_or_else(|| std::path::PathBuf::from("blender"));
     let status = std::process::Command::new(&blender_exe)
         .args(["--background", "--python-expr", &py_expr])
-        .status()
-        .with_context(|| format!("Failed launching Blender at '{}'", blender_exe.display()))?;
-    if !status.success() || !out_glb.exists() {
-        anyhow::bail!("Blender CLI FBX->GLB conversion failed");
+        .status();
+    match status {
+        Ok(status) if status.success() && out_glb.exists() => Ok(out_glb),
+        Ok(_) => {
+            cleanup_converted_fbx(&out_glb);
+            anyhow::bail!("Blender CLI FBX->GLB conversion failed");
+        }
+        Err(error) => {
+            cleanup_converted_fbx(&out_glb);
+            Err(error)
+                .with_context(|| format!("Failed launching Blender at '{}'", blender_exe.display()))
+        }
     }
-    Ok(out_glb)
+}
+
+pub(crate) fn cleanup_converted_fbx(glb_path: &Path) {
+    if glb_path
+        .parent()
+        .is_some_and(|parent| parent.ends_with(Path::new("RedDragonEngine").join("FbxImports")))
+    {
+        let _ = std::fs::remove_file(glb_path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_binary_fbx_animation_imports_a_real_clip_when_configured() {
+        let Ok(path) = std::env::var("RED_DRAGON_M36_FBX_FIXTURE") else {
+            return;
+        };
+        let bundle = import_binary_fbx_animation_only(Path::new(&path))
+            .expect("import configured FBX fixture natively");
+        assert!(
+            !bundle.skeletons.is_empty(),
+            "fixture should provide a skeleton"
+        );
+        assert!(
+            !bundle.animations.is_empty(),
+            "fixture should provide animation"
+        );
+        println!(
+            "Native FBX fixture: bones={}, tracks={}, duration_s={:.3}",
+            bundle.skeletons[0].bones.len(),
+            bundle.animations[0].tracks.len(),
+            bundle.animations[0].duration
+        );
+    }
+
+    #[test]
+    fn selected_binary_fbx_conversion_uses_temp_storage_when_configured() {
+        let Ok(path) = std::env::var("RED_DRAGON_M36_FBX_CONVERSION_FIXTURE") else {
+            return;
+        };
+        let source = Path::new(&path);
+        let converted = convert_fbx_via_blender(source).expect("convert configured FBX fixture");
+        assert!(converted.starts_with(std::env::temp_dir()));
+        assert!(converted.exists());
+        assert!(!source.with_extension("converted.glb").exists());
+        cleanup_converted_fbx(&converted);
+        assert!(
+            !converted.exists(),
+            "importer-owned conversion should be cleaned"
+        );
+    }
 }
