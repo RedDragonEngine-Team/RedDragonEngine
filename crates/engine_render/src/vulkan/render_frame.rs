@@ -2792,7 +2792,7 @@ impl VulkanRenderer {
                 .raster_resolve
                 .as_ref()
                 .filter(|_| resolve_enabled && aa == RasterAa::Taa)
-                .map(|resolve| (resolve.motion_image(), internal));
+                .and_then(|resolve| resolve.motion_image().map(|image| (image, internal)));
             let screenshot = self.record_screenshot_copy(cmd, img_idx, motion_source);
 
             let render_finished_sem =

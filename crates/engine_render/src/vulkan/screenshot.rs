@@ -161,7 +161,7 @@ impl VulkanRenderer {
         let (image, extent, layout, pixel_bytes) = if request.motion {
             let Some((image, extent)) = motion_source else {
                 request.report(Err(anyhow::anyhow!(
-                    "Motion dump requires an active Raster TAA pass"
+                    "Motion dump requires an active Raster TAA attachment with transfer support"
                 )));
                 return None;
             };
