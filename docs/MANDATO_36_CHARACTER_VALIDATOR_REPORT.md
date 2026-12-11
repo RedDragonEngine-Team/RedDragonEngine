@@ -30,6 +30,7 @@ Status: `PARTIAL`. Validation runs on imported bundles and the new animation che
 
 - `engine_assets` validator synthetic regression: passed. Remy real skinned GLB regression: passed.
 - Opt-in `selected_real_gltf_skin_binding_and_animation_are_consistent` against `fsb_operator.glb`: passed; repairs all 27 weighted parts, preserves every source mesh to under 0.0001 m in bind pose, retains clip deformation (0.2283 m maximum over 13 samples), and leaves no bind-pose validation warnings. The fixture's source file remains read-only.
+- Cross-asset opt-in regression `selected_real_gltf_bind_pose_repair_fixture_set_preserves_source`: passed on `mac10.glb` (5/5 weighted meshes repaired) and `base_mesh.glb` (27/27). CPU-LBS bind-pose measurements passed for every weighted mesh, no validation warnings remained, and BLAKE3 source hashes were unchanged.
 - The latest full `engine_assets` suite run had 53 passing and three existing DragonVault environment/data failures; the validator and repair changes also passed targeted synthetic, Remy, and opt-in real-fixture tests.
 - `cargo fmt --all -- --check` and `git diff --check`: passed for this change set.
 - Tests use synthetic malformed bundles for edge cases; representative real FBX parsing is documented in `MANDATO_36_ANIMATION_IMPORT_REPORT.md`. These checks do not constitute an editor/runtime character showcase or GPU skinning validation.

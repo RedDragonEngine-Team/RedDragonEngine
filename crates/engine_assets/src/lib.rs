@@ -2430,6 +2430,71 @@ mod tests {
     }
 
     #[test]
+    fn selected_real_gltf_bind_pose_repair_fixture_set_preserves_source() {
+        let Some(fixtures) = std::env::var_os("RED_DRAGON_M36_GLTF_BIND_REPAIR_FIXTURES") else {
+            return;
+        };
+        for fixture in fixtures
+            .to_string_lossy()
+            .split(';')
+            .filter(|p| !p.is_empty())
+        {
+            let path = PathBuf::from(fixture);
+            let source_hash = blake3::hash(&std::fs::read(&path).expect("read source fixture"));
+            let bundle = import_gltf(&path).expect("import selected bind-repair fixture");
+            let mut bound_meshes = 0usize;
+            for mesh in bundle
+                .meshes
+                .iter()
+                .filter(|mesh| !mesh.skin_weights.is_empty())
+            {
+                bound_meshes += 1;
+                let skeleton_index = *bundle
+                    .mesh_skeleton_bindings
+                    .get(&mesh.name)
+                    .unwrap_or_else(|| panic!("{} has no skeleton binding", mesh.name));
+                let skeleton = bundle
+                    .skeletons
+                    .get(skeleton_index)
+                    .expect("bound skeleton exists");
+                let measurement = interchange::measure_skin_bind_pose(mesh, skeleton)
+                    .expect("weighted mesh and skeleton bind pose can be measured");
+                assert!(
+                    measurement.p95_displacement_m <= measurement.tolerance_m,
+                    "{} remains outside bind-pose tolerance: p95={:.5}m tolerance={:.5}m",
+                    mesh.name,
+                    measurement.p95_displacement_m,
+                    measurement.tolerance_m
+                );
+            }
+            assert!(
+                bound_meshes > 0,
+                "fixture contains no weighted meshes: {fixture}"
+            );
+            assert!(
+                crate::interchange::validate_imported_bundle(&bundle, None)
+                    .skin_bind_pose_warnings
+                    .is_empty(),
+                "fixture retains bind-pose warnings: {fixture}"
+            );
+            assert_eq!(
+                blake3::hash(&std::fs::read(&path).expect("reread source fixture")),
+                source_hash,
+                "import modified the source fixture: {fixture}"
+            );
+            let repaired = bundle
+                .gltf_diagnostics
+                .as_ref()
+                .map(|diagnostics| diagnostics.skin_bind_pose_meshes_repaired)
+                .unwrap_or_default();
+            println!(
+                "M36 bind-repair fixture: {} weighted_meshes={bound_meshes}, repaired_meshes={repaired}, source_hash_preserved=true",
+                path.display()
+            );
+        }
+    }
+
+    #[test]
     fn test_zombie_glb_and_animations() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/zombie");
         let glb = dir.join("Zombie.glb");
