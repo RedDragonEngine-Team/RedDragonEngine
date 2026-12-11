@@ -57,7 +57,10 @@ def generate(output: Path):
             "indices": indices,
             "targets": [{"POSITION": shape_a, "TANGENT": tangent_delta}, {"POSITION": shape_b}],
         }]})
-        nodes.append({"mesh": i, "skin": 0})
+        node = {"mesh": i, "skin": 0}
+        if interpolation == "STEP":
+            node["weights"] = [.8, .2]
+        nodes.append(node)
         keys = [0, 1, 1, 0] if i != 2 else [0, 0, 0, 1, 2, -2, 0, 0, 1, 0, 0, 0]
         samplers.append({"input": times, "output": accessor(keys), "interpolation": interpolation})
         channels.append({"sampler": i + 1, "target": {"node": i + 1, "path": "weights"}})

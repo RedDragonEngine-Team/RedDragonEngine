@@ -46,6 +46,8 @@ def soak(root, output):
     intervals = defaultdict(list)
     with (root / "soak.ndjson").open(encoding="utf-8") as stream:
         for line in stream:
+            if not line.endswith("\n"):
+                break
             sample = json.loads(line)
             intervals[int(sample["elapsed_s"]) // 300].append(sample)
 

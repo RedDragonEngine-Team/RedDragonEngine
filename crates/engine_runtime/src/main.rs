@@ -1763,25 +1763,31 @@ impl ApplicationHandler for StandaloneGame {
                                     let mut previous_morphs = Vec::new();
                                     for (name, mesh) in &self.remy_parts {
                                         morphs.clear();
-                                        if let Some(track) =
-                                            morph_tracks.and_then(|tracks| tracks.get(&mesh.name))
-                                        {
+                                        morphs.extend_from_slice(&mesh.default_morph_weights);
+                                        let track =
+                                            morph_tracks.and_then(|tracks| tracks.get(&mesh.name));
+                                        let mut track_used = track.is_some();
+                                        if let Some(track) = track {
                                             track.sample_into(sample_t, &mut morphs);
                                         }
                                         if let Some((tracks, time, alpha)) = morph_blend {
-                                            if let Some(track) =
-                                                tracks.and_then(|tracks| tracks.get(&mesh.name))
-                                            {
+                                            let previous =
+                                                tracks.and_then(|tracks| tracks.get(&mesh.name));
+                                            track_used |= previous.is_some();
+                                            previous_morphs.clear();
+                                            previous_morphs
+                                                .extend_from_slice(&mesh.default_morph_weights);
+                                            if let Some(track) = previous {
                                                 track.sample_into(time, &mut previous_morphs);
+                                            }
+                                            if track_used {
                                                 morphs.resize(mesh.morph_targets.len(), 0.0);
+                                                previous_morphs
+                                                    .resize(mesh.morph_targets.len(), 0.0);
                                                 for (value, prev) in
                                                     morphs.iter_mut().zip(&previous_morphs)
                                                 {
                                                     *value = prev * (1.0 - alpha) + *value * alpha;
-                                                }
-                                            } else {
-                                                for value in &mut morphs {
-                                                    *value *= alpha;
                                                 }
                                             }
                                         }
@@ -1789,7 +1795,7 @@ impl ApplicationHandler for StandaloneGame {
                                             name, mesh, &skin_mats, &morphs,
                                         ) {
                                             posed_parts += 1;
-                                            morph_animated_parts += usize::from(!morphs.is_empty());
+                                            morph_animated_parts += usize::from(track_used);
                                         }
                                     }
                                     if let Some(capture) = self.capture.as_mut() {

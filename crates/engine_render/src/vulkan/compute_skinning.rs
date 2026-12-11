@@ -637,7 +637,7 @@ impl VulkanRenderer {
 
     /// Selects compute or the existing per-slot CPU upload for the same mesh.
     pub fn queue_skin_pose(&mut self, name: &str, data: &MeshData, matrices: &[Mat4]) -> bool {
-        self.queue_skin_pose_with_morphs(name, data, matrices, &[])
+        self.queue_skin_pose_with_morphs(name, data, matrices, &data.default_morph_weights)
     }
 
     /// Queue morph weights in mesh target order (empty means neutral morphs).

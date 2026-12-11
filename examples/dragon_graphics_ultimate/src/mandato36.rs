@@ -944,6 +944,7 @@ pub fn run_skin_aa(
                 .map(|bone| bone.local_bind_pose)
                 .collect();
             morph_weights.clear();
+            morph_weights.extend_from_slice(&mesh.default_morph_weights);
             if let Some(clip_index) = clip_index {
                 let clip = &bundle.animations[*clip_index];
                 let time = clip.duration * progress;
@@ -1069,6 +1070,9 @@ pub fn run_skin_aa(
         "rtx_budget": use_rtx.then_some(renderer.settings.rtx_ray_budget),
         "imported_tangent_morph_targets": bundle.meshes.iter().flat_map(|mesh| &mesh.morph_targets)
             .filter(|target| !target.tangent_deltas.is_empty()).map(|target| &target.name).collect::<Vec<_>>(),
+        "default_morph_weights": bundle.meshes.iter().filter(|mesh| !mesh.default_morph_weights.is_empty())
+            .map(|mesh| (mesh.name.as_str(), mesh.default_morph_weights.as_slice()))
+            .collect::<std::collections::BTreeMap<_, _>>(),
         "rtx_probe": rtx_probe,
         "asset": asset.to_string_lossy(),
         "external_fbx_animation": external_fbx_animation.map(|path| path.to_string_lossy()),
