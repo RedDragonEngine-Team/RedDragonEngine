@@ -2055,26 +2055,30 @@ impl CompactBinaryVault {
     }
 }
 
-/// Discovers the default `content/official` directory relative to workspace root or current working dir.
+fn find_official_content_dir(roots: impl IntoIterator<Item = impl AsRef<Path>>) -> Option<PathBuf> {
+    roots
+        .into_iter()
+        .map(|root| root.as_ref().join("content/official"))
+        .find(|directory| directory.is_dir())
+}
+
+/// Discovers the official catalog from the working directory, executable or source checkout.
 pub fn locate_official_content_dir() -> PathBuf {
-    let candidates = [
-        PathBuf::from("content/official"),
-        PathBuf::from("../content/official"),
-        PathBuf::from("../../content/official"),
-    ];
-    for c in candidates {
-        if c.exists() {
-            return c;
-        }
-    }
-    PathBuf::from("content/official")
+    let executable = std::env::current_exe().ok();
+    find_official_content_dir(
+        [Path::new("."), Path::new(".."), Path::new("../..")]
+            .into_iter()
+            .chain(executable.as_deref().into_iter().flat_map(Path::ancestors))
+            .chain(Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)),
+    )
+    .unwrap_or_else(|| PathBuf::from("content/official"))
 }
 
 /// Builds a ready-to-use `DragonVaultIndex` scanning the official library (and optional user/project dirs).
 pub fn open_default_dragonvault(project_content_dir: Option<&Path>) -> Result<DragonVaultIndex> {
     let mut index = DragonVaultIndex::new();
     let official_dir = locate_official_content_dir();
-    if official_dir.exists() {
+    if official_dir.is_dir() {
         let provider = DirectoryContentProvider::official(official_dir);
         let _ = index.index_provider(&provider)?;
     }
@@ -2096,8 +2100,37 @@ pub fn open_default_dragonvault(project_content_dir: Option<&Path>) -> Result<Dr
 }
 
 #[cfg(test)]
+fn vault_test_dir(label: &str) -> PathBuf {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!("rde-{label}-{}-{now}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    directory
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn official_catalog_discovery_uses_fallback_for_unrelated_working_directory() {
+        let temporary = vault_test_dir("vault-discovery");
+        let unrelated = temporary.join("unrelated");
+        let installed = temporary.join("installed");
+        let catalog = installed.join("content/official");
+        fs::create_dir_all(unrelated.join("content")).unwrap();
+        fs::write(unrelated.join("content/official"), b"not a directory").unwrap();
+        fs::create_dir_all(&catalog).unwrap();
+
+        assert_eq!(find_official_content_dir([&unrelated]), None);
+        assert_eq!(
+            find_official_content_dir([&unrelated, &installed]),
+            Some(catalog)
+        );
+        fs::remove_dir_all(temporary).unwrap();
+    }
 
     #[test]
     fn content_id_validation_and_namespaces() {
@@ -2232,7 +2265,7 @@ mod tests {
             .iter()
             .filter(|entry| entry.tags.iter().any(|tag| tag == "pbr_material_pack"))
             .count();
-        assert!(packs > 0);
+        assert!(packs >= 348, "Bundled material pack is incomplete");
         assert_eq!(idx.len(), originals + packs);
         assert!(
             idx.detect_dependency_cycles().is_empty(),
@@ -2243,7 +2276,8 @@ mod tests {
             assert!(p.exists(), "Missing official payload file: {}", p.display());
         }
         // Verify Persistent LZ4 Index save & warm load roundtrip (§44)
-        let cache_file = std::env::temp_dir().join("rde_mandato17_vault_cache.bin");
+        let tmp_dir = vault_test_dir("mandato16-workflows");
+        let cache_file = tmp_dir.join("catalog.bin");
         let saved_bytes = idx.save_persistent_index(&cache_file, 2).unwrap();
         assert!(saved_bytes > 40);
         let (reloaded, rev) = DragonVaultIndex::load_persistent_index(&cache_file).unwrap();
@@ -2252,9 +2286,6 @@ mod tests {
         let _ = fs::remove_file(&cache_file);
 
         // Workflow A: Create/save custom VFX -> register in DragonVault -> reopen & verify
-        let tmp_dir = std::env::temp_dir().join("rde_mandato16_wf_test");
-        let _ = fs::remove_dir_all(&tmp_dir);
-        fs::create_dir_all(&tmp_dir).unwrap();
         let custom_vfx_path = tmp_dir.join("plasma_wave.vfx.json");
         let payload = serde_json::json!({
             "schema_version": 1,
@@ -2358,22 +2389,28 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp_dir);
     }
 
-    /// Mandato 17 Parte II (§103, §106, §123, §128): RDEVB003 binary roundtrip, corruption/fuzzing & 200-cycle soak test!
     #[test]
-    fn dragonvault3_binary_roundtrip_fuzz_and_soak() {
-        let idx = open_default_dragonvault(None).unwrap();
+    fn dragonvault3_binary_roundtrip_preserves_record_ids_and_lookup() {
+        let mut idx = DragonVaultIndex::new();
+        idx.populate_synthetic_benchmark(64);
         let bin = CompactBinaryVault::from_index(&idx, 3);
-        let p = std::env::temp_dir().join("rde_dv3_unit_test.rdevb3");
+        let tmp = vault_test_dir("vault-binary");
+        let p = tmp.join("catalog.rdevb3");
         let sz = bin.save_binary_v3(&p).unwrap();
         assert!(sz > 40);
         let loaded = CompactBinaryVault::load_binary_v3(&p).unwrap();
         assert_eq!(loaded.len(), idx.len());
-        let slot = loaded
-            .lookup_slot("rde.official.vfx.celestial_wave")
-            .expect("O(1) binary lookup");
-        assert_eq!(loaded.record_id(slot), "rde.official.vfx.celestial_wave");
-        let _ = fs::remove_file(&p);
+        assert_eq!(loaded.manifest_revision, 3);
+        for record in idx.all_records() {
+            let slot = loaded.lookup_slot(&record.id).expect("indexed record");
+            assert_eq!(loaded.record_id(slot), record.id);
+        }
+        assert_eq!(loaded.lookup_slot("rde.bench.vfx.absent"), None);
+        fs::remove_dir_all(tmp).unwrap();
+    }
 
+    #[test]
+    fn dragonvault3_binary_rejects_malformed_inputs() {
         // Fuzz / malformed input safety: MUST return Err, NEVER panic (§106)
         let bad_inputs: &[&[u8]] = &[
             b"",
@@ -2398,8 +2435,14 @@ mod tests {
             }
             assert!(CompactBinaryVault::parse_binary_v3_bytes(&buf).is_err());
         }
-        // 50-cycle atomic save/load soak verifying zero corruption or handle growth (§49)
-        let soak_p = std::env::temp_dir().join("rde_dv3_soak_test.rdevb3");
+    }
+
+    #[test]
+    fn dragonvault3_binary_reopens_after_repeated_replacement() {
+        let mut idx = DragonVaultIndex::new();
+        idx.populate_synthetic_benchmark(64);
+        let tmp = vault_test_dir("vault-replace");
+        let soak_p = tmp.join("catalog.rdevb3");
         for rev in 1..=50u64 {
             let b = CompactBinaryVault::from_index(&idx, rev);
             b.save_binary_v3(&soak_p).unwrap();
@@ -2407,7 +2450,7 @@ mod tests {
             assert_eq!(l.manifest_revision, rev);
             assert_eq!(l.len(), idx.len());
         }
-        let _ = fs::remove_file(&soak_p);
+        fs::remove_dir_all(tmp).unwrap();
     }
 }
 
@@ -3967,18 +4010,15 @@ mod tests_mandato26_baker {
 
     #[test]
     fn dragonvault_thumbnail_baker_covers_all_assets_and_caches() {
-        let idx = open_default_dragonvault(None).unwrap();
+        let mut idx = DragonVaultIndex::new();
+        idx.populate_synthetic_benchmark(64);
         let spec = ThumbnailBakeSpec {
             width: 32,
             height: 32,
             ..Default::default()
         };
         let first = bake_vault_thumbnails(&idx, &spec, None);
-        assert!(
-            first.total_assets >= 200,
-            "expected >=200 official assets, got {}",
-            first.total_assets
-        );
+        assert_eq!(first.total_assets, idx.len());
         assert_eq!(first.newly_baked, first.total_assets);
         assert_eq!(first.cache_hits, 0);
 
@@ -3988,8 +4028,7 @@ mod tests_mandato26_baker {
         assert_eq!(second.cache_hits, first.total_assets);
 
         // Mandato 26-B §15: Verify real PNG files on disk + cache hit on second run
-        let tmp = std::env::temp_dir().join("rde_dragonvault_png_baker_test");
-        let _ = fs::remove_dir_all(&tmp);
+        let tmp = vault_test_dir("vault-thumbnails");
         let png_first = bake_vault_thumbnails_to_png_dir(&idx, &spec, &tmp).unwrap();
         assert_eq!(png_first.newly_baked, png_first.total_assets);
         assert!(tmp.join("thumbnail_cache_manifest.json").is_file());
@@ -4008,9 +4047,11 @@ mod tests_mandato26_baker {
         assert!(audit.min_luma_stddev > 5.0);
         assert!(audit.unique_visual_signatures >= audit.total_thumbnails / 2);
         assert!(sheet_path.is_file());
-        let _ = fs::remove_dir_all(&tmp);
+        fs::remove_dir_all(tmp).unwrap();
+    }
 
-        // Mandato 30 §22 (WS15) + Mandato 31 WS23: Verify 1,500+ curated DragonVault catalog & quality audit!
+    #[test]
+    fn dragonvault_expanded_catalog_contains_bundled_content_and_passes_quality_audit() {
         let expanded = open_expanded_dragonvault(None).unwrap();
         assert!(
             expanded.len() >= 1500,
@@ -4022,6 +4063,11 @@ mod tests_mandato26_baker {
         assert_eq!(qa.dependency_cycles, 0);
         assert!(qa.distinct_content_types >= 16);
         assert_eq!(qa.unique_descriptions, qa.total_assets);
+        let spec = ThumbnailBakeSpec {
+            width: 32,
+            height: 32,
+            ..Default::default()
+        };
         let exp_bake = bake_vault_thumbnails(&expanded, &spec, None);
         assert_eq!(exp_bake.newly_baked, expanded.len());
     }
