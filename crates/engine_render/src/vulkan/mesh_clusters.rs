@@ -3,6 +3,34 @@ use glam::{Mat4, Vec3, Vec4};
 
 use super::GpuLodRange;
 
+/// Route authored static primitives through the exact hierarchy only for LOD0.
+pub(super) fn draw_mesh_ranges(
+    mesh: &super::GpuMesh,
+    range: GpuLodRange,
+    planes: &[Vec4; 6],
+    model: Mat4,
+    cull: bool,
+    telemetry: &mut engine_core::dragon_geometry::ClusterSelection,
+    draw: impl FnMut(u32, u32),
+) -> (u32, u64) {
+    if cull && range.first_index == 0 {
+        if let Some(hierarchy) = &mesh.hierarchy {
+            let result = hierarchy.select(planes, model, draw);
+            telemetry.draws = telemetry.draws.saturating_add(result.draws);
+            telemetry.submitted_triangles += result.submitted_triangles;
+            telemetry.visited_nodes = telemetry.visited_nodes.saturating_add(result.visited_nodes);
+            return (result.draws, result.submitted_triangles);
+        }
+    }
+    visible_runs(
+        if cull { &mesh.clusters } else { &[] },
+        range,
+        planes,
+        model,
+        draw,
+    )
+}
+
 /// Consecutive index ranges preserve vertex sharing and triangle order.
 pub(super) struct MeshCluster {
     first: u32,

@@ -2713,6 +2713,13 @@ fn main() -> anyhow::Result<()> {
                 "Standalone capture on {}: {} draw calls, {} triangles, {:.2} ms GPU",
                 renderer.gpu_name, frame.draw_calls, frame.triangles, frame.gpu_frame_ms
             );
+            let geometry = renderer.last_dragon_geometry;
+            if geometry.visited_nodes != 0 {
+                println!(
+                    "DragonGeometry LOD0: {} nodes visited, {} draws, {} submitted triangles",
+                    geometry.visited_nodes, geometry.draws, geometry.submitted_triangles
+                );
+            }
             let skin = renderer.compute_skinning_stats();
             println!(
                 "Raster compute skinning: {} meshes, {} vertices, {} palette matrices, {} dispatches, {} buffer bytes",

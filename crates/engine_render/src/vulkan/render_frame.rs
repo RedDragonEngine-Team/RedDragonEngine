@@ -1521,6 +1521,13 @@ impl VulkanRenderer {
                     let mut temp_batches: Vec<TempBatch> = Vec::new();
                     self.scene_cache.cached_fallback_indices.clear();
                     for (idx, item) in self.scene_cache.cached_draw_items.iter().enumerate() {
+                        let Some(gm) = self.mesh_cache.get(&item.mesh_name) else {
+                            continue;
+                        };
+                        if gm.hierarchy.is_some() && !item.translucent {
+                            self.scene_cache.cached_fallback_indices.push(idx);
+                            continue;
+                        }
                         if item.alpha_params[1] < 0.5
                             && item.color[3] > 0.001
                             && item.color[3] < 0.05
@@ -1528,9 +1535,6 @@ impl VulkanRenderer {
                             self.scene_cache.cached_fallback_indices.push(idx);
                             continue;
                         }
-                        let Some(gm) = self.mesh_cache.get(&item.mesh_name) else {
-                            continue;
-                        };
                         let is_transparent = item.translucent;
                         let key = (
                             item.mat_name.clone(),
@@ -1882,11 +1886,13 @@ impl VulkanRenderer {
                                         index_count: gm.index_count,
                                         threshold: 0.0,
                                     });
-                            let (calls, triangle_count) = super::mesh_clusters::visible_runs(
-                                &gm.clusters,
+                            let (calls, triangle_count) = super::mesh_clusters::draw_mesh_ranges(
+                                gm,
                                 sh_lod,
                                 &shadow_planes,
                                 item.model,
+                                true,
+                                &mut Default::default(),
                                 |first, count| {
                                     self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0)
                                 },
@@ -2061,6 +2067,7 @@ impl VulkanRenderer {
             );
 
             let mut draw_calls = 0u32;
+            let mut dragon_geometry = Default::default();
             let mut state_binds = 0u32;
             let mut culled_entities = 0u32;
             let mut triangles = 0u64;
@@ -2222,16 +2229,13 @@ impl VulkanRenderer {
                             last_bound_vb = Some(vb);
                             state_binds += 1;
                         }
-                        let clusters = if self.settings.vertex_snap_grid > 0.0 {
-                            &[][..]
-                        } else {
-                            gm.clusters.as_slice()
-                        };
-                        let (calls, submitted) = super::mesh_clusters::visible_runs(
-                            clusters,
+                        let (calls, submitted) = super::mesh_clusters::draw_mesh_ranges(
+                            gm,
                             lod_range,
                             &frustum_planes,
                             item.model,
+                            self.settings.vertex_snap_grid <= 0.0,
+                            &mut dragon_geometry,
                             |first, count| self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0),
                         );
                         draw_calls += calls;
@@ -2311,16 +2315,13 @@ impl VulkanRenderer {
                             last_bound_vb = Some(vb);
                             state_binds += 1;
                         }
-                        let clusters = if self.settings.vertex_snap_grid > 0.0 {
-                            &[][..]
-                        } else {
-                            gm.clusters.as_slice()
-                        };
-                        let (calls, submitted) = super::mesh_clusters::visible_runs(
-                            clusters,
+                        let (calls, submitted) = super::mesh_clusters::draw_mesh_ranges(
+                            gm,
                             lod_range,
                             &frustum_planes,
                             item.model,
+                            self.settings.vertex_snap_grid <= 0.0,
+                            &mut dragon_geometry,
                             |first, count| self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0),
                         );
                         draw_calls += calls;
@@ -2979,6 +2980,7 @@ impl VulkanRenderer {
             }
             sig.record_pass("EguiOverlayPresentPass");
             self.last_frame_signature = sig;
+            self.last_dragon_geometry = dragon_geometry;
 
             self.current_frame = (slot + 1) % active_fif;
 
