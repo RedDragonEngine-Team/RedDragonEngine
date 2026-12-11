@@ -53,7 +53,7 @@ use engine_render::unified_scene::{
     evaluate_rgba8_quality_20, CanonicalMaterialSemantic, ImageQualityReport20,
     ScientificComparisonDescriptor,
 };
-use engine_render::view_mode::{RenderSettings, ViewportMode};
+use engine_render::view_mode::{RasterTemporalDebug, RenderSettings, ViewportMode};
 use engine_render::virtual_texture::{
     benchmark_massive_2k_4k_8k_virtual_texturing, resolve_udim_tile,
 };
@@ -245,79 +245,11 @@ impl StudioTab {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum StudioDebugView {
-    Lit,
-    Wireframe,
-    Unlit,
-    LightingOnly,
-    Normals,
-    Roughness,
-    Metallic,
-    Depth,
-    MotionVectors,
-    Overdraw,
-    GiDebug,
-    ShadowDebug,
-}
-
-impl StudioDebugView {
-    pub const ALL: [Self; 12] = [
-        Self::Lit,
-        Self::Wireframe,
-        Self::Unlit,
-        Self::LightingOnly,
-        Self::Normals,
-        Self::Roughness,
-        Self::Metallic,
-        Self::Depth,
-        Self::MotionVectors,
-        Self::Overdraw,
-        Self::GiDebug,
-        Self::ShadowDebug,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Lit => "Lit",
-            Self::Wireframe => "Wireframe",
-            Self::Unlit => "Unlit",
-            Self::LightingOnly => "Lighting Only",
-            Self::Normals => "Normals",
-            Self::Roughness => "Roughness",
-            Self::Metallic => "Metallic",
-            Self::Depth => "Depth",
-            Self::MotionVectors => "Motion Vectors",
-            Self::Overdraw => "Overdraw",
-            Self::GiDebug => "GI Debug",
-            Self::ShadowDebug => "Shadow Debug",
-        }
-    }
-
-    /// Mandato 33 WS19: Maps every Editor Studio Debug View directly to the live Vulkan `ViewportMode`.
-    pub fn to_viewport_mode(self) -> ViewportMode {
-        match self {
-            Self::Lit => ViewportMode::Lit,
-            Self::Wireframe => ViewportMode::Wireframe,
-            Self::Unlit => ViewportMode::Unlit,
-            Self::LightingOnly => ViewportMode::LightingOnly,
-            Self::Normals => ViewportMode::Normals,
-            Self::Roughness => ViewportMode::Roughness,
-            Self::Metallic => ViewportMode::Metallic,
-            Self::Depth => ViewportMode::Depth,
-            Self::MotionVectors => ViewportMode::FalseColor,
-            Self::Overdraw => ViewportMode::LightComplexity,
-            Self::GiDebug => ViewportMode::GiOnly,
-            Self::ShadowDebug => ViewportMode::ShadowVisibility,
-        }
-    }
-}
-
 pub struct DragonGraphicsStudioState {
     pub open: bool,
     pub tab: StudioTab,
     // Global WS23/WS24 UX: Debug Views, A/B Split Compare, Search, Favorites, JSON Preset Import/Export
-    pub debug_view: StudioDebugView,
+    pub raster_temporal_debug: RasterTemporalDebug,
     pub ab_compare_enabled: bool,
     pub ab_split_x: f32,
     pub hdri_rotation_deg: f32,
@@ -501,7 +433,7 @@ impl Default for DragonGraphicsStudioState {
         let mut st = Self {
             open: false,
             tab: StudioTab::MaterialGraph,
-            debug_view: StudioDebugView::Lit,
+            raster_temporal_debug: RasterTemporalDebug::Off,
             ab_compare_enabled: false,
             ab_split_x: 0.5,
             hdri_rotation_deg: 0.0,
@@ -652,6 +584,7 @@ impl DragonGraphicsStudioState {
     /// HDRI IBL (rotation/intensity/background/specular/diffuse), Adaptive Quality target FPS,
     /// exposure/tonemapper, and RTX Half-Res GI directly into live `VulkanRenderer::settings`.
     pub fn sync_to_render_settings(&self, settings: &mut RenderSettings) {
+        settings.raster_temporal_debug = self.raster_temporal_debug;
         settings.view_mode = self.live_viewport_mode;
         settings.ab_comparison.enabled = self.ab_compare_enabled;
         settings.ab_comparison.divider_01 = self.ab_split_x.clamp(0.05, 0.95);
@@ -689,6 +622,7 @@ impl DragonGraphicsStudioState {
         renderer: &engine_render::vulkan_renderer::VulkanRenderer,
     ) {
         let s = &renderer.settings;
+        self.raster_temporal_debug = s.raster_temporal_debug;
         self.live_viewport_mode = s.view_mode;
         self.ab_compare_enabled = s.ab_comparison.enabled;
         self.ab_split_x = s.ab_comparison.divider_01;
@@ -809,6 +743,17 @@ impl DragonGraphicsStudioState {
                                 ui.selectable_value(&mut self.live_viewport_mode, vm, vm.label());
                             }
                         });
+                    ui.add_enabled_ui(self.live_rtx_mode == RtxProductionMode::Raster, |ui| {
+                        egui::ComboBox::from_id_salt("studio_raster_temporal_debug")
+                            .selected_text(self.raster_temporal_debug.label())
+                            .show_ui(ui, |ui| {
+                                for mode in RasterTemporalDebug::ALL {
+                                    ui.selectable_value(&mut self.raster_temporal_debug, mode, mode.label());
+                                }
+                            });
+                    }).response.on_hover_text(
+                        "Raster TAA: R/G encode signed previous-minus-current pixel motion (neutral 0.5); blue marks reactive pixels. In rejection view, red means history rejected, green means retained.",
+                    );
                     ui.separator();
                     ui.checkbox(&mut self.ab_compare_enabled, "A/B Split Compare");
                     if self.ab_compare_enabled {

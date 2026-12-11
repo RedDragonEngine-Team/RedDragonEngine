@@ -10,16 +10,11 @@ use std::{f64::consts::PI, ffi::CStr};
 #[test]
 #[ignore = "requires a Vulkan 1.1+ compute device"]
 fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> {
-    use crate::gpu_skinning::{GpuSkinningUniform, GPU_SKINNING_COMPUTE_WGSL, MAX_SKIN_BONES};
+    use crate::gpu_skinning::{
+        GpuSkinningUniform, PackedSkinWeight, GPU_SKINNING_COMPUTE_WGSL, MAX_SKIN_BONES,
+    };
     use engine_core::mesh::{MeshData, SkinWeight, Vertex};
     use glam::{Mat4, Vec3};
-
-    #[repr(C)]
-    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-    struct StorageWeight {
-        joints: [u32; 4],
-        weights: [f32; 4],
-    }
 
     let vertex = Vertex {
         position: [1.5, -0.25, 0.1],
@@ -48,14 +43,14 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
     let mut weights: Vec<_> = mesh
         .skin_weights
         .iter()
-        .map(|w| StorageWeight {
-            joints: w.joints.map(u32::from),
+        .map(|w| PackedSkinWeight {
+            joints: u32::from_le_bytes(w.joints.map(|value| u8::try_from(value).unwrap())),
             weights: w.weights,
         })
         .collect();
     let mut rest = mesh.vertices.clone();
     let mut output = rest.clone();
-    let mut previous_output = rest.clone();
+    let mut previous_output = vec![[f32::NAN; 3]; rest.len()];
     let mut palette = [Mat4::IDENTITY; MAX_SKIN_BONES];
     let mut previous_palette = palette;
     assert!(GpuSkinningUniform::for_compute(&[Mat4::IDENTITY; MAX_SKIN_BONES + 1], 65).is_err());
@@ -74,9 +69,7 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
         for vertex in &mut output {
             vertex.position = [f32::NAN; 3];
         }
-        for vertex in &mut previous_output {
-            vertex.position = [f32::NAN; 3];
-        }
+        previous_output.fill([f32::NAN; 3]);
         run_bound_compute(
             GPU_SKINNING_COMPUTE_WGSL,
             c"cs_skin_mesh",
@@ -108,12 +101,7 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
             ],
             workgroups,
         )?;
-        for (index, (gpu, cpu)) in output
-            .iter()
-            .chain(&previous_output)
-            .zip(reference.iter().chain(&previous_reference))
-            .enumerate()
-        {
+        for (index, (gpu, cpu)) in output.iter().zip(&reference).enumerate() {
             for (actual, expected, max_error) in [
                 (&gpu.position[..3], cpu.position, &mut max_position_error),
                 (&gpu.normal[..3], cpu.normal, &mut max_normal_error),
@@ -126,6 +114,16 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
             }
             assert_eq!(gpu.uv, cpu.uv);
             assert_eq!(gpu.color, cpu.color);
+        }
+        for (index, (gpu, cpu)) in previous_output.iter().zip(&previous_reference).enumerate() {
+            for (&actual, expected) in gpu.iter().zip(cpu.position) {
+                let error = (actual - expected).abs();
+                assert!(
+                    error <= 2e-6,
+                    "previous vertex {index}: {actual} != {expected}"
+                );
+                max_position_error = max_position_error.max(error);
+            }
         }
         previous_palette = palette;
     }

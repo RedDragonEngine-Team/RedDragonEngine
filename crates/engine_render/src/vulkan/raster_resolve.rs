@@ -1,6 +1,6 @@
 #[cfg(test)]
 use crate::shaders::ShaderStage;
-use crate::view_mode::RasterAa;
+use crate::view_mode::{RasterAa, RasterTemporalDebug};
 use crate::vulkan_helpers::{
     create_attachment, create_framebuffers, create_fullscreen_pipeline, create_sampled_scene_pass,
 };
@@ -73,6 +73,8 @@ pub(super) struct RasterResolve {
     motion_fb: vk::Framebuffer,
     motion_layout: vk::PipelineLayout,
     motion_pipeline: vk::Pipeline,
+    packed_motion_layout: vk::PipelineLayout,
+    packed_motion_pipeline: vk::Pipeline,
     reactive_motion_layout: vk::PipelineLayout,
     reactive_motion_pipeline: vk::Pipeline,
     models: std::collections::HashMap<engine_core::world::EntityId, Mat4>,
@@ -187,6 +189,8 @@ impl RasterResolve {
             motion_fb: vk::Framebuffer::null(),
             motion_layout: vk::PipelineLayout::null(),
             motion_pipeline: vk::Pipeline::null(),
+            packed_motion_layout: vk::PipelineLayout::null(),
+            packed_motion_pipeline: vk::Pipeline::null(),
             reactive_motion_layout: vk::PipelineLayout::null(),
             reactive_motion_pipeline: vk::Pipeline::null(),
             models: Default::default(),
@@ -375,7 +379,7 @@ impl RasterResolve {
             c"fs_resolve",
             std::mem::size_of::<Push>() as u32,
             2,
-            false,
+            None,
         )?;
         (r.motion_layout, r.motion_pipeline) = create_fullscreen_pipeline(
             device,
@@ -387,7 +391,19 @@ impl RasterResolve {
             c"fs_motion",
             128,
             1,
-            true,
+            Some(std::mem::size_of::<engine_core::mesh::Vertex>() as u32),
+        )?;
+        (r.packed_motion_layout, r.packed_motion_pipeline) = create_fullscreen_pipeline(
+            device,
+            r.motion_pass,
+            r.set_layout,
+            pipeline_cache,
+            include_str!("raster_motion.wgsl"),
+            c"vs_motion",
+            c"fs_motion",
+            128,
+            1,
+            Some(crate::gpu_skinning::SKIN_POSITION_STRIDE),
         )?;
         (r.reactive_motion_layout, r.reactive_motion_pipeline) = create_fullscreen_pipeline(
             device,
@@ -399,7 +415,7 @@ impl RasterResolve {
             c"fs_reactive",
             128,
             1,
-            true,
+            Some(std::mem::size_of::<engine_core::mesh::Vertex>() as u32),
         )?;
         Ok(r)
     }
@@ -459,6 +475,7 @@ impl RasterResolve {
         cmd: vk::CommandBuffer,
         image: usize,
         mode: RasterAa,
+        debug: RasterTemporalDebug,
         current: HistoryCamera,
         sharpen: f32,
         scene_changed: bool,
@@ -498,7 +515,11 @@ impl RasterResolve {
                 match mode {
                     RasterAa::Native => 0.,
                     RasterAa::Fxaa => 1.,
-                    RasterAa::Taa => 2.,
+                    RasterAa::Taa => match debug {
+                        RasterTemporalDebug::Off => 2.,
+                        RasterTemporalDebug::MotionVectors => 3.,
+                        RasterTemporalDebug::HistoryRejection => 4.,
+                    },
                 },
                 ssr_blend_weight.clamp(0.0, 1.0),
             ],
@@ -569,6 +590,7 @@ impl RasterResolve {
             self.next_models.clear();
             self.contains_skinned = false;
             self.contains_translucent = false;
+            let mut packed_bound = false;
             for item in items {
                 self.contains_translucent |= item.translucent;
                 self.stats.translucent_items += u32::from(item.translucent);
@@ -595,13 +617,23 @@ impl RasterResolve {
                     continue;
                 }
                 let vb = mesh.vertex_buffer(slot);
-                let previous_vb = mesh.previous_vertex_buffer(slot, frame);
+                let (previous_vb, packed) = mesh.previous_motion_buffer(slot, frame);
                 if vb == previous_vb && !model_changed {
                     continue;
                 }
                 self.stats.moving_draws += u32::from(previous_model.is_some());
                 self.stats.skinned_draws +=
                     u32::from(previous_model.is_some() && vb != previous_vb);
+                if packed != packed_bound {
+                    let pipeline = if packed {
+                        self.packed_motion_pipeline
+                    } else {
+                        self.motion_pipeline
+                    };
+                    // Both motion pipelines have identical descriptor and push constant layouts.
+                    d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
+                    packed_bound = packed;
+                }
                 let matrices = [
                     (current.matrix * item.model).to_cols_array_2d(),
                     previous_model
@@ -761,6 +793,8 @@ impl Drop for RasterResolve {
             let d = &self.device;
             d.destroy_pipeline(self.motion_pipeline, None);
             d.destroy_pipeline_layout(self.motion_layout, None);
+            d.destroy_pipeline(self.packed_motion_pipeline, None);
+            d.destroy_pipeline_layout(self.packed_motion_layout, None);
             d.destroy_pipeline(self.reactive_motion_pipeline, None);
             d.destroy_pipeline_layout(self.reactive_motion_layout, None);
             d.destroy_framebuffer(self.motion_fb, None);

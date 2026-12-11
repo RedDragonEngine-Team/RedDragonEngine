@@ -946,13 +946,17 @@ impl VulkanRenderer {
                 ctx.profiler.record_ui_geometry_upload(upload);
             }
 
-            use crate::view_mode::RasterAa;
+            use crate::view_mode::{RasterAa, RasterTemporalDebug};
             let raster_3d = !self.prerendered_mode
                 && (!self.rt_hw_enabled
                     || self.settings.rtx_production_mode
                         == super::rtx_production::RtxProductionMode::Raster);
             let aa = if raster_3d {
-                self.settings.raster_aa
+                if self.settings.raster_temporal_debug == RasterTemporalDebug::Off {
+                    self.settings.raster_aa
+                } else {
+                    RasterAa::Taa
+                }
             } else {
                 RasterAa::Native
             };
@@ -2498,6 +2502,7 @@ impl VulkanRenderer {
                     cmd,
                     img_idx,
                     aa,
+                    self.settings.raster_temporal_debug,
                     current,
                     self.settings.temporal_sharpen,
                     !scene_unchanged,

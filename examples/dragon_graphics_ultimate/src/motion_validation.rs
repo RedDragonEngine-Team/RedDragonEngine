@@ -5,7 +5,7 @@ use anyhow::{ensure, Context, Result};
 use engine_core::camera::Camera;
 use engine_core::mesh::{MeshData, SkinWeight, Vertex};
 use engine_core::world::{Entity, World};
-use engine_render::view_mode::{RasterAa, ViewportMode};
+use engine_render::view_mode::{RasterAa, RasterTemporalDebug, ViewportMode};
 use engine_render::vulkan_renderer::SkinningMode;
 use glam::{Mat4, Vec2, Vec3, Vec4};
 use serde_json::json;
@@ -375,6 +375,34 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
                 aspect,
             )?);
         }
+    }
+    let last = frames.last().unwrap();
+    for (mode, name, shift) in [
+        (
+            RasterTemporalDebug::MotionVectors,
+            "viewport-motion.png",
+            0.35,
+        ),
+        (
+            RasterTemporalDebug::HistoryRejection,
+            "viewport-rejection.png",
+            0.0,
+        ),
+    ] {
+        renderer.settings.raster_temporal_debug = mode;
+        ensure!(
+            renderer.queue_skin_pose(
+                &mesh.name,
+                &mesh,
+                &[Mat4::from_translation(Vec3::X * shift); 3]
+            ),
+            "probe mesh missing from Vulkan cache"
+        );
+        let path = output.join(name);
+        renderer.request_screenshot_png(&app.ctx, &path)?;
+        renderer.render_frame(&app.ctx, &last.camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        renderer.flush_frame_captures()?;
+        ensure!(path.is_file(), "missing live debug view: {name}");
     }
     std::fs::write(
         output.join("motion-validation.json"),
