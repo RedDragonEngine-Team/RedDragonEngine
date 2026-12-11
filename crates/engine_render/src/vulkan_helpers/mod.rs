@@ -70,12 +70,15 @@ pub(crate) unsafe fn create_buffer_with_memory(
             return Err(error);
         }
     };
-    let memory = match device.allocate_memory(
-        &vk::MemoryAllocateInfo::default()
-            .allocation_size(req.size)
-            .memory_type_index(mem_type),
-        None,
-    ) {
+    let mut address_flags =
+        vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+    let mut allocation = vk::MemoryAllocateInfo::default()
+        .allocation_size(req.size)
+        .memory_type_index(mem_type);
+    if usage.contains(vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS) {
+        allocation = allocation.push_next(&mut address_flags);
+    }
+    let memory = match device.allocate_memory(&allocation, None) {
         Ok(memory) => memory,
         Err(error) => {
             device.destroy_buffer(buffer, None);

@@ -1277,6 +1277,7 @@ impl VulkanRenderer {
                             compute: None,
                             compute_unsupported: false,
                             gpu_active: false,
+                            backend_history_cut: false,
                             auto_frame: None,
                         })
                     }),

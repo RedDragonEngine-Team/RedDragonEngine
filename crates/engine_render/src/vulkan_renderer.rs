@@ -187,6 +187,7 @@ struct SkinVertexUpdates {
     compute: Option<Box<compute_skinning::ComputeSkinMesh>>,
     compute_unsupported: bool,
     gpu_active: bool,
+    backend_history_cut: bool,
     auto_frame: Option<u64>,
 }
 
@@ -300,6 +301,9 @@ pub struct VulkanRenderer {
     physical_device: vk::PhysicalDevice,
     pub gpu_name: String,
     pub rt_hw_enabled: bool,
+    /// Opt-in until animated RTX coverage is qualified beyond the native diagnostic.
+    rtx_dynamic_geometry: bool,
+    rtx_force_blas_rebuild: bool,
     pub prod_rtx: Option<rtx_production::PersistentRtxEngine>,
     device: ash::Device,
     graphics_queue: vk::Queue,
@@ -1469,6 +1473,11 @@ impl VulkanRenderer {
                 physical_device,
                 gpu_name,
                 rt_hw_enabled,
+                rtx_force_blas_rebuild: std::env::var_os("RDE_RTX_FORCE_BLAS_REBUILD")
+                    .is_some_and(|value| value == "1"),
+                rtx_dynamic_geometry: rt_hw_enabled
+                    && std::env::var_os("RDE_RTX_DYNAMIC_GEOMETRY")
+                        .is_some_and(|value| value == "1"),
                 prod_rtx: None,
                 device,
                 graphics_queue,
@@ -1812,6 +1821,48 @@ impl VulkanRenderer {
         force_tlas_refit: bool,
         save_png_path: Option<&std::path::Path>,
     ) -> Result<rtx_production::RtxProductionFrameMetrics> {
+        self.render_production_rtx_with_skins(
+            ctx,
+            camera,
+            width,
+            height,
+            budget,
+            temporal_enabled,
+            force_tlas_refit,
+            save_png_path,
+            None,
+        )
+    }
+
+    pub fn uses_rtx_dynamic_geometry(&self) -> bool {
+        self.rtx_dynamic_geometry
+            && self.settings.rtx_production_mode != rtx_production::RtxProductionMode::Raster
+    }
+
+    pub fn readback_rtx_hit(
+        &mut self,
+        x: u32,
+        y: u32,
+    ) -> Result<Option<rtx_production::RtxHitSample>> {
+        self.prod_rtx
+            .as_ref()
+            .context("RTX not initialized")?
+            .readback_hit(&self.device, self.graphics_queue, &mut self.mem_mgr, x, y)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_production_rtx_with_skins(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+        camera: &engine_core::camera::Camera,
+        width: u32,
+        height: u32,
+        budget: rtx_production::RayBudgetPreset,
+        temporal_enabled: bool,
+        force_tlas_refit: bool,
+        save_png_path: Option<&std::path::Path>,
+        skin_slot: Option<usize>,
+    ) -> Result<rtx_production::RtxProductionFrameMetrics> {
         anyhow::ensure!(
             self.rt_hw_enabled,
             "Hardware RTX ray queries with non-uniform sampled-texture indexing are unavailable on this GPU ({})",
@@ -1825,6 +1876,16 @@ impl VulkanRenderer {
                 self.pbr_albedo_view,
             )?);
         }
+        let skinning = skin_slot
+            .filter(|_| self.uses_rtx_dynamic_geometry())
+            .and_then(|slot| {
+                Some(rtx_production::RtxSkinning {
+                    slot,
+                    meshes: &self.mesh_cache,
+                    pipeline: self.compute_skinning.as_ref()?,
+                    force_rebuild: self.rtx_force_blas_rebuild,
+                })
+            });
         let eng = self.prod_rtx.as_mut().unwrap();
         eng.render_frame_device_local(
             &self.instance,
@@ -1843,6 +1904,7 @@ impl VulkanRenderer {
             temporal_enabled,
             force_tlas_refit,
             save_png_path,
+            skinning,
         )
     }
 
@@ -1991,6 +2053,7 @@ impl VulkanRenderer {
             unsafe {
                 self.device.device_wait_idle()?;
                 self.finish_all_screenshots(Ok(()));
+                self.resize_compute_skin_slots(next_fif)?;
             }
             self.active_frames_in_flight = next_fif;
             self.current_frame %= self.active_frames_in_flight;

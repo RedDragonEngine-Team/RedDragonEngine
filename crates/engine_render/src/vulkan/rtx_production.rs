@@ -167,6 +167,10 @@ pub struct RtxProfilerTelemetry {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RtxProductionFrameMetrics {
+    #[serde(default)]
+    pub dynamic_blas_builds: u32,
+    #[serde(default)]
+    pub dynamic_blas_refits: u32,
     pub width: u32,
     pub height: u32,
     pub dispatch_groups: [u32; 2],
@@ -192,6 +196,14 @@ pub struct RtxProductionFrameMetrics {
     pub scene_parity: SceneParityDiagnostics,
     #[serde(default)]
     pub profiler: RtxProfilerTelemetry,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct RtxHitSample {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub radiance: [f32; 3],
+    pub entity: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1757,6 +1769,7 @@ struct MeshBlasKey {
     data_ptr: usize,
     vertex_len: usize,
     index_len: usize,
+    dynamic: bool,
 }
 
 struct CachedMeshBlas {
@@ -1768,7 +1781,12 @@ struct CachedMeshBlas {
     local_tris: Vec<MeshTriGpu>,
     tri_count: u32,
     _pin: Option<Arc<MeshData>>,
+    dynamic: Option<dynamic_geometry::DynamicBlasGeometry>,
 }
+
+#[path = "rtx_dynamic_geometry.rs"]
+mod dynamic_geometry;
+pub(super) use dynamic_geometry::RtxSkinning;
 
 /// Decoupled scene signatures for 4-tier incremental acceleration-structure & material updates (`WS24`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1777,6 +1795,7 @@ struct DecoupledSceneSignatures {
     instances_sig: u64,
     materials_sig: u64,
     opacity_class_sig: u64,
+    dynamic_sig: u64,
 }
 
 struct PersistentTlasState {
@@ -1794,6 +1813,17 @@ struct PersistentTlasState {
     materials_buf: AllocatedBuffer,
     mesh_tris_buf: AllocatedBuffer,
     need_gpu_tlas_build: bool,
+    dynamic_tlas: bool,
+    tlas_scratch_bytes: u64,
+}
+
+fn tlas_build_flags(dynamic: bool) -> vk::BuildAccelerationStructureFlagsKHR {
+    let base = vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE;
+    if dynamic {
+        base | vk::BuildAccelerationStructureFlagsKHR::ALLOW_UPDATE
+    } else {
+        base
+    }
 }
 
 struct PersistentFrameTargets {
@@ -1851,6 +1881,8 @@ pub struct PersistentRtxEngine {
     texture_images: HashMap<(PathBuf, u8, bool), RtTextureImage>,
     hdri_image: Option<RtTextureImage>,
     mesh_blas_cache: HashMap<MeshBlasKey, CachedMeshBlas>,
+    dynamic_gather: Option<dynamic_geometry::GatherPipeline>,
+    dynamic_scratch_alignment: Option<u64>,
     blas_cache_hits_total: u64,
     blas_cache_misses_total: u64,
     last_blas_build_cpu_ms: f64,
@@ -2138,6 +2170,8 @@ impl PersistentRtxEngine {
             texture_images: HashMap::new(),
             hdri_image: None,
             mesh_blas_cache: HashMap::new(),
+            dynamic_gather: None,
+            dynamic_scratch_alignment: None,
             blas_cache_hits_total: 0,
             blas_cache_misses_total: 0,
             last_blas_build_cpu_ms: 0.0,
@@ -2378,6 +2412,7 @@ impl PersistentRtxEngine {
             instances_sig: inst_acc,
             materials_sig: mat_acc,
             opacity_class_sig: op_acc,
+            dynamic_sig: 0,
         }
     }
 
@@ -2387,7 +2422,20 @@ impl PersistentRtxEngine {
         mem: &mut VulkanMemoryManager,
         required_bytes: u64,
     ) -> Result<u64> {
-        let needed = required_bytes.max(4096) + 256;
+        self.ensure_aligned_scratch_pool(device, mem, required_bytes, 256)
+    }
+
+    fn ensure_aligned_scratch_pool(
+        &mut self,
+        device: &ash::Device,
+        mem: &mut VulkanMemoryManager,
+        required_bytes: u64,
+        alignment: u64,
+    ) -> Result<u64> {
+        let needed = required_bytes
+            .max(4096)
+            .checked_add(alignment)
+            .context("RTX scratch allocation overflow")?;
         let recreate = self.scratch_pool.as_ref().is_none_or(|b| b.size < needed);
         if recreate {
             if let Some(old) = self.scratch_pool.take() {
@@ -2405,7 +2453,7 @@ impl PersistentRtxEngine {
             self.scratch_pool = Some(buf);
         }
         let raw_addr = unsafe { bda(device, self.scratch_pool.as_ref().unwrap().buffer) };
-        Ok((raw_addr + 255) & !255)
+        Ok(raw_addr.div_ceil(alignment) * alignment)
     }
 
     fn ensure_targets(
@@ -2451,7 +2499,7 @@ impl PersistentRtxEngine {
                     device,
                     "prod_hdr_fp16",
                     fp16_bytes,
-                    su,
+                    su | vk::BufferUsageFlags::TRANSFER_SRC,
                 )?,
                 albedo_fp16: mem.create_device_local_empty_buffer(
                     device,
@@ -2475,19 +2523,19 @@ impl PersistentRtxEngine {
                     device,
                     "prod_gbuf_a",
                     vec4_bytes,
-                    su,
+                    su | vk::BufferUsageFlags::TRANSFER_SRC,
                 )?,
                 gbuf_b: mem.create_device_local_empty_buffer(
                     device,
                     "prod_gbuf_b",
                     vec4_bytes,
-                    su,
+                    su | vk::BufferUsageFlags::TRANSFER_SRC,
                 )?,
                 hit_positions: mem.create_device_local_empty_buffer(
                     device,
                     "prod_hit_positions",
                     vec4_bytes,
-                    su,
+                    su | vk::BufferUsageFlags::TRANSFER_SRC,
                 )?,
                 denoised_fp16: mem.create_device_local_empty_buffer(
                     device,
@@ -2566,6 +2614,10 @@ impl PersistentRtxEngine {
             unsafe {
                 as_loader.destroy_acceleration_structure(cb.blas, None);
                 mem.free_buffer_immediate(device, cb.blas_buf);
+                if let Some(dynamic) = cb.dynamic {
+                    bytes += dynamic.buffer_bytes();
+                    dynamic.destroy(mem);
+                }
             }
         }
         if let Some(sc) = self.scratch_pool.take() {
@@ -2917,6 +2969,7 @@ impl PersistentRtxEngine {
         graphics_queue: vk::Queue,
         mem: &mut VulkanMemoryManager,
         pending_meshes: Vec<(MeshBlasKey, Arc<MeshData>, bool)>,
+        skinning: Option<&RtxSkinning<'_>>,
     ) -> Result<()> {
         if pending_meshes.is_empty() {
             return Ok(());
@@ -2974,6 +3027,104 @@ impl PersistentRtxEngine {
                 continue;
             }
             let tri_count = local_tris.len() as u32;
+            if key.dynamic {
+                let skinning = skinning.context("Dynamic BLAS needs an active skinning source")?;
+                let source = skinning
+                    .source(&key.mesh_name, key.data_ptr)
+                    .context("Dynamic BLAS source no longer matches its rest mesh")?;
+                let vertices = source.buffer(skinning.slot);
+                let vertex_address = unsafe { bda(device, vertices) };
+                anyhow::ensure!(
+                    vertex_address != 0,
+                    "Dynamic skin vertex buffer has no device address"
+                );
+                if self.dynamic_gather.is_none() {
+                    self.dynamic_gather =
+                        Some(unsafe { dynamic_geometry::GatherPipeline::new(device)? });
+                }
+                let mut dynamic = unsafe {
+                    dynamic_geometry::DynamicBlasGeometry::new(
+                        device,
+                        mem,
+                        command_pool,
+                        graphics_queue,
+                        self.dynamic_gather.as_ref().unwrap(),
+                        &clean_indices,
+                        vlen as u32,
+                    )?
+                };
+                let geometry = [dynamic.geometry(vertex_address)];
+                let query = vk::AccelerationStructureBuildGeometryInfoKHR::default()
+                    .ty(vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL)
+                    .flags(dynamic_geometry::DYNAMIC_BUILD_FLAGS)
+                    .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
+                    .geometries(&geometry);
+                let mut sizes = vk::AccelerationStructureBuildSizesInfoKHR::default();
+                unsafe {
+                    as_loader.get_acceleration_structure_build_sizes(
+                        vk::AccelerationStructureBuildTypeKHR::DEVICE,
+                        &query,
+                        &[tri_count],
+                        &mut sizes,
+                    );
+                }
+                dynamic.scratch_bytes = sizes.build_scratch_size.max(sizes.update_scratch_size);
+                let bytes = sizes.acceleration_structure_size.max(256);
+                let blas_buf = match unsafe {
+                    mem.create_device_local_empty_buffer(
+                        device,
+                        "rtx_dynamic_blas",
+                        bytes,
+                        vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR
+                            | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+                    )
+                } {
+                    Ok(buffer) => buffer,
+                    Err(error) => {
+                        unsafe { dynamic.destroy(mem) };
+                        return Err(error);
+                    }
+                };
+                let blas = match unsafe {
+                    as_loader.create_acceleration_structure(
+                        &vk::AccelerationStructureCreateInfoKHR::default()
+                            .buffer(blas_buf.buffer)
+                            .size(bytes)
+                            .ty(vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL),
+                        None,
+                    )
+                } {
+                    Ok(blas) => blas,
+                    Err(error) => {
+                        unsafe {
+                            mem.free_buffer_immediate(device, blas_buf);
+                            dynamic.destroy(mem);
+                        }
+                        return Err(error.into());
+                    }
+                };
+                let blas_addr = unsafe {
+                    as_loader.get_acceleration_structure_device_address(
+                        &vk::AccelerationStructureDeviceAddressInfoKHR::default()
+                            .acceleration_structure(blas),
+                    )
+                };
+                self.mesh_blas_cache.insert(
+                    key,
+                    CachedMeshBlas {
+                        blas,
+                        blas_buf,
+                        blas_addr,
+                        uncompacted_bytes: bytes,
+                        compacted_bytes: bytes,
+                        local_tris,
+                        tri_count,
+                        _pin: Some(mesh_arc),
+                        dynamic: Some(dynamic),
+                    },
+                );
+                continue;
+            }
             let positions: Vec<[f32; 3]> = mesh_arc.vertices.iter().map(|v| v.position).collect();
             let max_vertex = (positions.len() - 1) as u32;
 
@@ -3265,6 +3416,7 @@ impl PersistentRtxEngine {
                     local_tris: e.local_tris,
                     tri_count: e.tri_count,
                     _pin: e.pin,
+                    dynamic: None,
                 },
             );
         }
@@ -3286,8 +3438,10 @@ impl PersistentRtxEngine {
         mem: &mut VulkanMemoryManager,
         ctx: &EngineContext,
         force_tlas_refit: bool,
+        skinning: Option<&RtxSkinning<'_>>,
     ) -> Result<(&'static str, bool, bool)> {
-        let sigs = Self::compute_decoupled_signatures(ctx);
+        let mut sigs = Self::compute_decoupled_signatures(ctx);
+        sigs.dynamic_sig = skinning.map_or(0, RtxSkinning::signature);
         let as_loader = ash::khr::acceleration_structure::Device::new(instance, device);
 
         // If `world.instance_id()` changed (full scene replacement!), evict unused BLASes from the previous scene
@@ -3302,8 +3456,7 @@ impl PersistentRtxEngine {
         if !force_tlas_refit {
             if let Some(ref mut state) = self.tlas_state {
                 if state.sigs == sigs {
-                    state.need_gpu_tlas_build = false;
-                    return Ok(("Tier0_SteadyState", false, false));
+                    return Ok(("Tier0_SteadyState", false, state.need_gpu_tlas_build));
                 }
             }
         }
@@ -3314,6 +3467,7 @@ impl PersistentRtxEngine {
                 st.sigs.world_instance_id == sigs.world_instance_id
                     && st.sigs.instances_sig == sigs.instances_sig
                     && st.sigs.opacity_class_sig == sigs.opacity_class_sig
+                    && st.sigs.dynamic_sig == sigs.dynamic_sig
                     && st.sigs.materials_sig != sigs.materials_sig
             });
         if can_do_tier2 {
@@ -3353,7 +3507,6 @@ impl PersistentRtxEngine {
                 st.parity.texture_descriptor_overflow = mat_parity.texture_descriptor_overflow;
                 st.parity.sampler_descriptor_overflow = mat_parity.sampler_descriptor_overflow;
                 st.parity.material_parity_100_percent = mat_parity.material_parity_100_percent;
-                st.need_gpu_tlas_build = false;
             }
             self.descriptors_dirty = true;
             return Ok(("Tier2_MaterialOnly", false, false));
@@ -3459,6 +3612,11 @@ impl PersistentRtxEngine {
                     },
                     vertex_len: mesh_arc.vertices.len(),
                     index_len: mesh_arc.indices.len(),
+                    dynamic: is_registry
+                        && skinning.is_some_and(|skin| {
+                            skin.source(mesh_id, Arc::as_ptr(&mesh_arc) as usize)
+                                .is_some()
+                        }),
                 };
                 if self.mesh_blas_cache.contains_key(&key) {
                     self.blas_cache_hits_total += 1;
@@ -3498,6 +3656,7 @@ impl PersistentRtxEngine {
                 data_ptr: 0,
                 vertex_len: dummy_arc.vertices.len(),
                 index_len: dummy_arc.indices.len(),
+                dynamic: false,
             };
             if !self.mesh_blas_cache.contains_key(&key) {
                 pending_new_meshes.push((key.clone(), dummy_arc, false));
@@ -3521,6 +3680,7 @@ impl PersistentRtxEngine {
                 graphics_queue,
                 mem,
                 pending_new_meshes,
+                skinning,
             )?;
         }
 
@@ -3532,26 +3692,12 @@ impl PersistentRtxEngine {
                     .all(|k| st.active_mesh_offsets.contains_key(k))
             });
 
-        let (active_mesh_offsets, mesh_tris_buf, unique_tri_count) = if can_reuse_mesh_tris_arena {
-            let prev = self.tlas_state.take().unwrap();
-            let offsets = prev.active_mesh_offsets;
-            let utris = prev.unique_tri_count;
-            let mt_buf = prev.mesh_tris_buf;
-            unsafe {
-                device.device_wait_idle()?;
-                as_loader.destroy_acceleration_structure(prev.tlas, None);
-                for b in [
-                    prev.tlas_buf,
-                    prev.vk_inst_buf,
-                    prev.rtx_inst_buf,
-                    prev.materials_buf,
-                ] {
-                    mem.free_buffer_immediate(device, b);
-                }
-            }
-            (offsets, mt_buf, utris)
-        } else {
-            if let Some(prev) = self.tlas_state.take() {
+        let (mut active_mesh_offsets, mesh_tris_buf, unique_tri_count) =
+            if can_reuse_mesh_tris_arena {
+                let prev = self.tlas_state.take().unwrap();
+                let offsets = prev.active_mesh_offsets;
+                let utris = prev.unique_tri_count;
+                let mt_buf = prev.mesh_tris_buf;
                 unsafe {
                     device.device_wait_idle()?;
                     as_loader.destroy_acceleration_structure(prev.tlas, None);
@@ -3560,46 +3706,76 @@ impl PersistentRtxEngine {
                         prev.vk_inst_buf,
                         prev.rtx_inst_buf,
                         prev.materials_buf,
-                        prev.mesh_tris_buf,
                     ] {
                         mem.free_buffer_immediate(device, b);
                     }
                 }
-            }
-            let mut offsets = HashMap::new();
-            let mut packed_tris: Vec<MeshTriGpu> = Vec::new();
-            let mut ordered_keys: Vec<MeshBlasKey> = mesh_ref_counts.keys().cloned().collect();
-            if ordered_keys.is_empty() {
-                ordered_keys.extend(self.mesh_blas_cache.keys().take(1).cloned());
-            }
-            ordered_keys.sort_by(|a, b| {
-                a.mesh_name
-                    .cmp(&b.mesh_name)
-                    .then(a.data_ptr.cmp(&b.data_ptr))
-            });
-            for k in ordered_keys {
-                if let Some(cb) = self.mesh_blas_cache.get(&k) {
-                    let off = packed_tris.len() as u32;
-                    offsets.insert(k, off);
-                    packed_tris.extend_from_slice(&cb.local_tris);
+                (offsets, mt_buf, utris)
+            } else {
+                if let Some(prev) = self.tlas_state.take() {
+                    unsafe {
+                        device.device_wait_idle()?;
+                        as_loader.destroy_acceleration_structure(prev.tlas, None);
+                        for b in [
+                            prev.tlas_buf,
+                            prev.vk_inst_buf,
+                            prev.rtx_inst_buf,
+                            prev.materials_buf,
+                            prev.mesh_tris_buf,
+                        ] {
+                            mem.free_buffer_immediate(device, b);
+                        }
+                    }
+                }
+                let mut offsets = HashMap::new();
+                let mut packed_tris: Vec<MeshTriGpu> = Vec::new();
+                let mut ordered_keys: Vec<MeshBlasKey> = mesh_ref_counts.keys().cloned().collect();
+                if ordered_keys.is_empty() {
+                    ordered_keys.extend(self.mesh_blas_cache.keys().take(1).cloned());
+                }
+                ordered_keys.sort_by(|a, b| {
+                    a.mesh_name
+                        .cmp(&b.mesh_name)
+                        .then(a.data_ptr.cmp(&b.data_ptr))
+                });
+                for k in ordered_keys {
+                    if let Some(cb) = self.mesh_blas_cache.get(&k) {
+                        let off = packed_tris.len() as u32;
+                        offsets.insert(k, off);
+                        packed_tris.extend_from_slice(&cb.local_tris);
+                    }
+                }
+                if packed_tris.is_empty() {
+                    packed_tris.push(MeshTriGpu::zeroed());
+                }
+                let utris = packed_tris.len() as u32;
+                let mt_buf = unsafe {
+                    mem.create_device_local_buffer(
+                        device,
+                        command_pool,
+                        graphics_queue,
+                        "prod_mesh_tris_arena",
+                        bytemuck::cast_slice(&packed_tris),
+                        vk::BufferUsageFlags::STORAGE_BUFFER,
+                    )?
+                };
+                (offsets, mt_buf, utris)
+            };
+
+        // The previous TLAS is now retired; dynamic meshes no longer referenced can be released.
+        active_mesh_offsets.retain(|key, _| !key.dynamic || mesh_ref_counts.contains_key(key));
+        for (_, cached) in self
+            .mesh_blas_cache
+            .extract_if(|key, _| key.dynamic && !mesh_ref_counts.contains_key(key))
+        {
+            unsafe {
+                as_loader.destroy_acceleration_structure(cached.blas, None);
+                mem.free_buffer_immediate(device, cached.blas_buf);
+                if let Some(dynamic) = cached.dynamic {
+                    dynamic.destroy(mem);
                 }
             }
-            if packed_tris.is_empty() {
-                packed_tris.push(MeshTriGpu::zeroed());
-            }
-            let utris = packed_tris.len() as u32;
-            let mt_buf = unsafe {
-                mem.create_device_local_buffer(
-                    device,
-                    command_pool,
-                    graphics_queue,
-                    "prod_mesh_tris_arena",
-                    bytemuck::cast_slice(&packed_tris),
-                    vk::BufferUsageFlags::STORAGE_BUFFER,
-                )?
-            };
-            (offsets, mt_buf, utris)
-        };
+        }
 
         // Build `VkAccelerationStructureInstanceKHR` + `RtxInstanceGpu` arrays
         let mut vk_instances = Vec::with_capacity(pending_entities.len());
@@ -3717,9 +3893,11 @@ impl PersistentRtxEngine {
                         device_address: iaddr,
                     }),
             })];
+        let dynamic_tlas = active_mesh_offsets.keys().any(|key| key.dynamic);
+        let tlas_flags = tlas_build_flags(dynamic_tlas);
         let tlas_q = vk::AccelerationStructureBuildGeometryInfoKHR::default()
             .ty(vk::AccelerationStructureTypeKHR::TOP_LEVEL)
-            .flags(vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE)
+            .flags(tlas_flags)
             .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
             .geometries(&tlas_geom);
         let mut tlas_sz = vk::AccelerationStructureBuildSizesInfoKHR::default();
@@ -3731,7 +3909,11 @@ impl PersistentRtxEngine {
                 &mut tlas_sz,
             );
         }
-        let _ = self.ensure_scratch_pool(device, mem, tlas_sz.build_scratch_size)?;
+        let _ = self.ensure_scratch_pool(
+            device,
+            mem,
+            tlas_sz.build_scratch_size.max(tlas_sz.update_scratch_size),
+        )?;
         let tlas_buf = unsafe {
             mem.create_device_local_empty_buffer(
                 device,
@@ -3777,6 +3959,8 @@ impl PersistentRtxEngine {
             materials_buf,
             mesh_tris_buf,
             need_gpu_tlas_build: true,
+            dynamic_tlas,
+            tlas_scratch_bytes: tlas_sz.build_scratch_size.max(tlas_sz.update_scratch_size),
         });
         self.descriptors_dirty = true;
 
@@ -3789,7 +3973,7 @@ impl PersistentRtxEngine {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn render_frame_device_local(
+    pub(super) fn render_frame_device_local(
         &mut self,
         instance: &ash::Instance,
         physical_device: vk::PhysicalDevice,
@@ -3807,22 +3991,73 @@ impl PersistentRtxEngine {
         temporal_enabled: bool,
         force_tlas_refit: bool,
         save_png_path: Option<&Path>,
+        skinning: Option<RtxSkinning<'_>>,
     ) -> Result<RtxProductionFrameMetrics> {
         let t_cpu_start = Instant::now();
         self.ensure_targets(device, mem, width, height)?;
-        let (tier_label, built_blas, scheduled_tlas) = self.sync_scene_incremental(
-            instance,
-            physical_device,
-            device,
-            command_pool,
-            graphics_queue,
-            mem,
-            ctx,
-            force_tlas_refit,
-        )?;
+        let (tier_label, built_blas, scheduled_tlas) = self
+            .sync_scene_incremental(
+                instance,
+                physical_device,
+                device,
+                command_pool,
+                graphics_queue,
+                mem,
+                ctx,
+                force_tlas_refit,
+                skinning.as_ref(),
+            )
+            .context("Prepare RTX scene geometry and descriptors")?;
 
         let as_loader = ash::khr::acceleration_structure::Device::new(instance, device);
-        let scratch_addr = self.ensure_scratch_pool(device, mem, 4096)?;
+        let dynamic_keys: Vec<_> = self
+            .tlas_state
+            .as_ref()
+            .context("missing TLAS")?
+            .active_mesh_offsets
+            .iter()
+            .filter(|(key, _)| key.dynamic)
+            .map(|(key, &offset)| (key.clone(), offset))
+            .collect();
+        let alignment = if dynamic_keys.is_empty() {
+            256
+        } else {
+            *self.dynamic_scratch_alignment.get_or_insert_with(|| {
+                let mut properties =
+                    vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
+                unsafe {
+                    instance.get_physical_device_properties2(
+                        physical_device,
+                        &mut vk::PhysicalDeviceProperties2::default().push_next(&mut properties),
+                    )
+                };
+                u64::from(properties.min_acceleration_structure_scratch_offset_alignment).max(256)
+            })
+        };
+        let mut tlas_scratch_offset = 0u64;
+        let mut dynamic_scratch_offsets = Vec::with_capacity(dynamic_keys.len());
+        for (key, _) in &dynamic_keys {
+            let bytes = self
+                .mesh_blas_cache
+                .get(key)
+                .and_then(|entry| entry.dynamic.as_ref())
+                .context("Dynamic RTX scratch requirements missing")?
+                .scratch_bytes;
+            dynamic_scratch_offsets.push(tlas_scratch_offset);
+            tlas_scratch_offset = tlas_scratch_offset
+                .checked_add(bytes.div_ceil(alignment) * alignment)
+                .context("Dynamic RTX scratch size overflow")?;
+        }
+        // Disjoint slices prevent scratch aliasing between asynchronous AS builds.
+        let needed = tlas_scratch_offset
+            .checked_add(self.tlas_state.as_ref().unwrap().tlas_scratch_bytes)
+            .context("RTX scratch size overflow")?;
+        let scratch_addr = self.ensure_aligned_scratch_pool(device, mem, needed, alignment)?;
+        let mut dynamic_builds = 0;
+        let mut dynamic_refits = 0;
+        // Existing RTX velocity only knows about rigid transforms. Do not reuse
+        // history for experimental deforming meshes until their history is wired.
+        let temporal_enabled = temporal_enabled && skinning.is_none();
 
         // Extract directional sun, skylight, and up to 64 canonical local/area lights (NO `"Key"` Rect-light hack!)
         let mut sun_dir_world: Option<Vec3> = None;
@@ -3970,8 +4205,8 @@ impl PersistentRtxEngine {
 
         let st = self.tlas_state.as_mut().context("tlas_state missing")?;
         let targets = self.targets.as_ref().context("targets missing")?;
-        let need_tlas_cmd = st.need_gpu_tlas_build;
-        st.need_gpu_tlas_build = false;
+        let build_tlas = st.need_gpu_tlas_build;
+        let need_tlas_cmd = build_tlas || !dynamic_keys.is_empty();
         let inst_count_gpu = (st.vk_inst_buf.size
             / std::mem::size_of::<vk::AccelerationStructureInstanceKHR>() as u64)
             as u32;
@@ -4319,6 +4554,8 @@ impl PersistentRtxEngine {
         let gy = height.div_ceil(8);
         let vk_inst_addr = unsafe { bda(device, st.vk_inst_buf.buffer) };
         let tlas_handle = st.tlas;
+        let tlas_flags = tlas_build_flags(st.dynamic_tlas);
+        let triangle_arena = st.mesh_tris_buf.buffer;
 
         unsafe {
             device.reset_fences(&[self.fence])?;
@@ -4336,6 +4573,107 @@ impl PersistentRtxEngine {
                 0,
             );
 
+            if !dynamic_keys.is_empty() {
+                let skin = skinning
+                    .as_ref()
+                    .context("Missing active dynamic skinning source")?;
+                let gather = self
+                    .dynamic_gather
+                    .as_ref()
+                    .context("Missing dynamic RTX gather pipeline")?;
+                device.cmd_bind_pipeline(
+                    self.cmd,
+                    vk::PipelineBindPoint::COMPUTE,
+                    skin.pipeline.pipeline,
+                );
+                for (key, _) in &dynamic_keys {
+                    skin.source(&key.mesh_name, key.data_ptr)
+                        .context("Missing dynamic mesh source")?
+                        .record(skin.slot, self.cmd, skin.pipeline.layout)?;
+                }
+                device.cmd_pipeline_barrier(
+                    self.cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::PipelineStageFlags::COMPUTE_SHADER
+                        | vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR
+                        | vk::PipelineStageFlags::VERTEX_INPUT,
+                    vk::DependencyFlags::empty(),
+                    &[vk::MemoryBarrier::default()
+                        .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                        .dst_access_mask(
+                            vk::AccessFlags::SHADER_READ
+                                | vk::AccessFlags::VERTEX_ATTRIBUTE_READ
+                                | vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR,
+                        )],
+                    &[],
+                    &[],
+                );
+                for ((key, offset), scratch_offset) in
+                    dynamic_keys.iter().zip(&dynamic_scratch_offsets)
+                {
+                    let source = skin
+                        .source(&key.mesh_name, key.data_ptr)
+                        .context("Missing posed buffer")?;
+                    let vertices = source.buffer(skin.slot);
+                    let cached = self
+                        .mesh_blas_cache
+                        .get_mut(key)
+                        .context("Dynamic BLAS was evicted before recording")?;
+                    let dynamic = cached
+                        .dynamic
+                        .as_mut()
+                        .context("Missing BLAS update metadata")?;
+                    dynamic.bind(vertices, triangle_arena, *offset)?;
+                    dynamic.record_gather(self.cmd, gather);
+                    let geometry = [dynamic.geometry(bda(device, vertices))];
+                    let update = dynamic.built && !skin.force_rebuild;
+                    dynamic_builds += u32::from(!update);
+                    dynamic_refits += u32::from(update);
+                    let bi = [vk::AccelerationStructureBuildGeometryInfoKHR::default()
+                        .ty(vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL)
+                        .flags(dynamic_geometry::DYNAMIC_BUILD_FLAGS)
+                        .mode(if update {
+                            vk::BuildAccelerationStructureModeKHR::UPDATE
+                        } else {
+                            vk::BuildAccelerationStructureModeKHR::BUILD
+                        })
+                        .src_acceleration_structure(if update {
+                            cached.blas
+                        } else {
+                            vk::AccelerationStructureKHR::null()
+                        })
+                        .dst_acceleration_structure(cached.blas)
+                        .geometries(&geometry)
+                        .scratch_data(vk::DeviceOrHostAddressKHR {
+                            device_address: scratch_addr + scratch_offset,
+                        })];
+                    let ranges = [vk::AccelerationStructureBuildRangeInfoKHR::default()
+                        .primitive_count(cached.tri_count)];
+                    as_loader.cmd_build_acceleration_structures(self.cmd, &bi, &[&ranges]);
+                    // Reuse one AS scratch range and make the updated triangle arena visible to the ray dispatch.
+                    device.cmd_pipeline_barrier(
+                        self.cmd,
+                        vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR
+                            | vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR
+                            | vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::DependencyFlags::empty(),
+                        &[vk::MemoryBarrier::default()
+                            .src_access_mask(
+                                vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR
+                                    | vk::AccessFlags::SHADER_WRITE,
+                            )
+                            .dst_access_mask(
+                                vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR
+                                    | vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR
+                                    | vk::AccessFlags::SHADER_READ
+                                    | vk::AccessFlags::SHADER_WRITE,
+                            )],
+                        &[],
+                        &[],
+                    );
+                }
+            }
             if need_tlas_cmd {
                 let tg = [vk::AccelerationStructureGeometryKHR::default()
                     .geometry_type(vk::GeometryTypeKHR::INSTANCES)
@@ -4349,12 +4687,21 @@ impl PersistentRtxEngine {
                     })];
                 let ti = vk::AccelerationStructureBuildGeometryInfoKHR::default()
                     .ty(vk::AccelerationStructureTypeKHR::TOP_LEVEL)
-                    .flags(vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE)
-                    .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
+                    .flags(tlas_flags)
+                    .mode(if build_tlas {
+                        vk::BuildAccelerationStructureModeKHR::BUILD
+                    } else {
+                        vk::BuildAccelerationStructureModeKHR::UPDATE
+                    })
+                    .src_acceleration_structure(if build_tlas {
+                        vk::AccelerationStructureKHR::null()
+                    } else {
+                        tlas_handle
+                    })
                     .dst_acceleration_structure(tlas_handle)
                     .geometries(&tg)
                     .scratch_data(vk::DeviceOrHostAddressKHR {
-                        device_address: scratch_addr,
+                        device_address: scratch_addr + tlas_scratch_offset,
                     });
                 let tr = [vk::AccelerationStructureBuildRangeInfoKHR::default()
                     .primitive_count(inst_count_gpu)];
@@ -4509,9 +4856,26 @@ impl PersistentRtxEngine {
                 &[vk::SubmitInfo::default().command_buffers(&[self.cmd])],
                 self.fence,
             )?;
-            device.wait_for_fences(&[self.fence], true, 15_000_000_000)?;
+            device
+                .wait_for_fences(&[self.fence], true, 15_000_000_000)
+                .context("Wait for RTX frame")?;
         }
 
+        if need_tlas_cmd {
+            self.tlas_state
+                .as_mut()
+                .context("missing completed TLAS")?
+                .need_gpu_tlas_build = false;
+        }
+        for (key, _) in &dynamic_keys {
+            self.mesh_blas_cache
+                .get_mut(key)
+                .unwrap()
+                .dynamic
+                .as_mut()
+                .unwrap()
+                .built = true;
+        }
         let mut ts = [0u64; 5];
         unsafe {
             device.get_query_pool_results(
@@ -4681,20 +5045,33 @@ impl PersistentRtxEngine {
             gpu_total_ms: total_ms,
         };
 
+        let dynamic_input_bytes: u64 = self
+            .mesh_blas_cache
+            .values()
+            .filter_map(|entry| {
+                entry
+                    .dynamic
+                    .as_ref()
+                    .map(dynamic_geometry::DynamicBlasGeometry::buffer_bytes)
+            })
+            .sum();
         let accel_vram = blas_compacted_bytes
+            + dynamic_input_bytes
             + st_ref.tlas_buf.size
             + st_ref.mesh_tris_buf.size
             + inst_mat_light_bytes
             + scratch_pool_bytes;
 
         let metrics = RtxProductionFrameMetrics {
+            dynamic_blas_builds: dynamic_builds,
+            dynamic_blas_refits: dynamic_refits,
             width,
             height,
             dispatch_groups: [gx, gy],
             scene_triangles: st_ref.instanced_tri_count,
             scene_entities: st_ref.ent_count,
             blas_rebuilt_this_frame: built_blas,
-            tlas_updated_this_frame: scheduled_tlas && !built_blas,
+            tlas_updated_this_frame: (scheduled_tlas || need_tlas_cmd) && !built_blas,
             gpu_blas_tlas_ms: build_ms,
             gpu_rayquery_ms: rt_ms,
             gpu_temporal_denoise_ms: temp_ms,
@@ -4743,6 +5120,110 @@ impl PersistentRtxEngine {
             sign | ((exp + 127 - 15) << 23) | (mant << 13)
         };
         f32::from_bits(bits)
+    }
+
+    /// Diagnostic only: read actual ray hits, the shading normal in SVGF, and
+    /// raw radiance before denoising. No readback is needed by the frame loop.
+    pub(super) fn readback_hit(
+        &self,
+        device: &ash::Device,
+        queue: vk::Queue,
+        mem: &mut VulkanMemoryManager,
+        x: u32,
+        y: u32,
+    ) -> Result<Option<RtxHitSample>> {
+        let targets = self.targets.as_ref().context("RTX targets unavailable")?;
+        anyhow::ensure!(
+            x < targets.width && y < targets.height && self.frame_index != 0,
+            "invalid RTX hit sample"
+        );
+        let pixel = u64::from(y) * u64::from(targets.width) + u64::from(x);
+        let geometry = if (self.frame_index - 1) & 1 == 0 {
+            targets.gbuf_a.buffer
+        } else {
+            targets.gbuf_b.buffer
+        };
+        let copy = [
+            (targets.hit_positions.buffer, pixel * 16, 0, 16),
+            (geometry, pixel * 16, 16, 16),
+            (targets.hdr_fp16.buffer, pixel * 8, 32, 8),
+        ];
+        let staging = unsafe {
+            mem.create_host_buffer(
+                device,
+                "rtx_hit_diagnostic",
+                &[0; 40],
+                vk::BufferUsageFlags::TRANSFER_DST,
+            )?
+        };
+        let result = (|| unsafe {
+            device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
+            device.begin_command_buffer(
+                self.cmd,
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            )?;
+            device.cmd_pipeline_barrier(
+                self.cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::DependencyFlags::empty(),
+                &[vk::MemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::TRANSFER_READ)],
+                &[],
+                &[],
+            );
+            for (buffer, src, dst, len) in copy {
+                device.cmd_copy_buffer(
+                    self.cmd,
+                    buffer,
+                    staging.buffer,
+                    &[vk::BufferCopy::default()
+                        .src_offset(src)
+                        .dst_offset(dst)
+                        .size(len)],
+                );
+            }
+            device.cmd_pipeline_barrier(
+                self.cmd,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::HOST,
+                vk::DependencyFlags::empty(),
+                &[vk::MemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)],
+                &[],
+                &[],
+            );
+            device.end_command_buffer(self.cmd)?;
+            device.reset_fences(&[self.fence])?;
+            device.queue_submit(
+                queue,
+                &[vk::SubmitInfo::default().command_buffers(&[self.cmd])],
+                self.fence,
+            )?;
+            device.wait_for_fences(&[self.fence], true, u64::MAX)?;
+            let bytes = staging
+                .allocation
+                .as_ref()
+                .and_then(|a| a.mapped_slice())
+                .context("unmapped RTX sample")?;
+            let word = |i: usize| u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap());
+            if f32::from_bits(word(12)) == 0.0 {
+                return Ok(None);
+            }
+            let snorm = |bits: u32| (bits as i16 as f32 / 32767.0).max(-1.0);
+            Ok(Some(RtxHitSample {
+                position: [word(0), word(4), word(8)].map(f32::from_bits),
+                normal: [snorm(word(16)), snorm(word(16) >> 16), snorm(word(20))],
+                radiance: [word(32) as u16, (word(32) >> 16) as u16, word(36) as u16]
+                    .map(Self::decode_f16),
+                entity: word(28),
+            }))
+        })();
+        unsafe { mem.free_buffer_immediate(device, staging) };
+        result
     }
 
     /// Mandato 35 WS09/WS27: Pre-tonemap scene-linear HDR full-image readback (`denoised_fp16 * albedo_fp16`)
@@ -4962,6 +5443,7 @@ impl PersistentRtxEngine {
             budget,
             true,
             false,
+            None,
             None,
         )?;
 
@@ -5262,6 +5744,9 @@ impl PersistentRtxEngine {
         for (_, cb) in self.mesh_blas_cache.drain() {
             as_loader.destroy_acceleration_structure(cb.blas, None);
             mem.free_buffer_immediate(device, cb.blas_buf);
+            if let Some(dynamic) = cb.dynamic {
+                dynamic.destroy(mem);
+            }
         }
         if let Some(sc) = self.scratch_pool.take() {
             mem.free_buffer_immediate(device, sc);
@@ -5785,6 +6270,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     true,
                     false,
                     None,
+                    None,
                 )?;
                 assert_eq!(
                     m.profiler.blas_unique_count, 1,
@@ -5831,6 +6317,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 true,
                 false,
                 None,
+                None,
             )?;
             assert_eq!(m_t0.profiler.update_tier, "Tier0_SteadyState");
             assert!(!m_t0.blas_rebuilt_this_frame && !m_t0.tlas_updated_this_frame);
@@ -5853,6 +6340,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 RayBudgetPreset::Performance1Spp,
                 true,
                 false,
+                None,
                 None,
             )?;
             assert_eq!(m_t2.profiler.update_tier, "Tier2_MaterialOnly");
@@ -5884,6 +6372,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 RayBudgetPreset::Performance1Spp,
                 true,
                 false,
+                None,
                 None,
             )?;
             assert_eq!(m_t3.profiler.update_tier, "Tier3_TlasOnlyUpdate");

@@ -1402,11 +1402,16 @@ impl VulkanRenderer {
                 self.timestamp_query_pool,
                 query_base,
             );
-            let compute_skinning = self.record_compute_skinning(
-                slot,
-                cmd,
-                query_base + super::COMPUTE_SKINNING_TIMESTAMP,
-            )?;
+            let compute_skinning = if self.uses_rtx_dynamic_geometry() {
+                // The RTX queue records deformation before AS/shading and submits before this cmd.
+                Default::default()
+            } else {
+                self.record_compute_skinning(
+                    slot,
+                    cmd,
+                    query_base + super::COMPUTE_SKINNING_TIMESTAMP,
+                )?
+            };
 
             let frustum_planes = extract_frustum_planes(stable_view_proj);
             let frustum_planes_arr: [[f32; 4]; 6] =
@@ -2615,19 +2620,24 @@ impl VulkanRenderer {
                     _ => self.settings.rtx_ray_budget,
                 };
                 let (rw, rh) = (self.extent.width, self.extent.height);
-                if self
-                    .render_production_rtx_frame(
-                        ctx,
-                        camera,
-                        rw,
-                        rh,
-                        budget,
-                        self.settings.rtx_temporal_denoise,
-                        false,
-                        None,
-                    )
-                    .is_ok()
-                {
+                let rtx_result = self.render_production_rtx_with_skins(
+                    ctx,
+                    camera,
+                    rw,
+                    rh,
+                    budget,
+                    self.settings.rtx_temporal_denoise,
+                    false,
+                    None,
+                    Some(slot),
+                );
+                let rtx_succeeded = match rtx_result {
+                    Ok(_) => true,
+                    // Never fall through to vertex buffers that were not written.
+                    Err(error) if self.uses_rtx_dynamic_geometry() => return Err(error),
+                    Err(_) => false,
+                };
+                if rtx_succeeded {
                     if let Some((src_buf, bw, bh)) =
                         self.prod_rtx.as_ref().and_then(|p| p.bgra_output_buffer())
                     {

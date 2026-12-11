@@ -803,7 +803,17 @@ impl CharacterDebugState {
                         let backend = if renderer.auto_prefers_gpu_skinning() { "GPU" } else { "CPU" };
                         ui.label(format!("Auto preference for the next pose update: {backend}"));
                     }
-                    ui.weak("Backend applies on the next pose update. Unsupported palettes and morph meshes use CPU fallback in Raster. RTX acceleration structures still use bind-pose geometry.");
+                    if renderer.uses_rtx_dynamic_geometry() {
+                        if let Some(rtx) = renderer.last_rtx_production_metrics() {
+                            ui.label(format!(
+                                "RTX dynamic (experimental): {} BLAS builds, {} refits · {:.3} ms GPU deformation/AS",
+                                rtx.dynamic_blas_builds, rtx.dynamic_blas_refits, rtx.gpu_blas_tlas_ms,
+                            ));
+                        }
+                        ui.weak("Unsupported poses remain in bind pose in RTX. Dynamic RTX history is not reused.");
+                    } else {
+                        ui.weak("Backend applies on the next pose update. Unsupported palettes and morph meshes use CPU fallback in Raster. RTX is static unless explicitly enabled for validation.");
+                    }
                 }
                 if !rig_parts.is_empty() {
                     ui.collapsing("Authored joint weights", |ui| {

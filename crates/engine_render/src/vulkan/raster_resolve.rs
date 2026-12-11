@@ -612,6 +612,13 @@ impl RasterResolve {
                     continue;
                 }
                 let previous_model = self.models.get(&item.entity_id).copied().filter(|old| {
+                    if mesh
+                        .skin
+                        .as_ref()
+                        .is_some_and(|skin| skin.backend_history_cut)
+                    {
+                        return false;
+                    }
                     // Treat hard transform jumps as a local history cut.
                     old.w_axis
                         .truncate()

@@ -1038,6 +1038,21 @@ impl ApplicationHandler for StandaloneGame {
             renderer
                 .settings
                 .apply_engine_video_settings(&self.config.engine_settings);
+            if std::env::var_os("RDE_RUNTIME_RTX").is_some_and(|value| value == "1") {
+                use engine_render::vulkan_renderer::rtx_production::{
+                    RayBudgetPreset, RtxProductionMode,
+                };
+                if renderer.rt_hw_enabled {
+                    renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
+                    renderer.settings.rtx_ray_budget = RayBudgetPreset::Balanced;
+                    renderer.settings.rt_enabled = true;
+                } else {
+                    self.ctx.logger.warn(
+                        "Runtime",
+                        "RDE_RUNTIME_RTX ignored: ray query backend unavailable",
+                    );
+                }
+            }
 
             // Batch-upload PBR textures (Remy, Zombie, and any packaged Material textures)
             let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> =
@@ -2562,6 +2577,15 @@ fn main() -> anyhow::Result<()> {
             );
             if let Some((errors, warnings, performance)) = renderer.validation_counts() {
                 println!("Vulkan validation: {errors} errors, {warnings} warnings, {performance} performance messages");
+            }
+            if let Some(rtx) = renderer
+                .last_rtx_production_metrics()
+                .filter(|rtx| rtx.width > 0)
+            {
+                println!(
+                    "RTX: {} dynamic BLAS builds, {} refits, {:.3} ms GPU deformation and AS, {:.3} ms ray query",
+                    rtx.dynamic_blas_builds, rtx.dynamic_blas_refits, rtx.gpu_blas_tlas_ms, rtx.gpu_rayquery_ms,
+                );
             }
         }
         println!(
