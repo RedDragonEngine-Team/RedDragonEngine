@@ -24,7 +24,7 @@ Radice persistente fuori Git: `D:/Storage/RedDragonEngine-Evidence/mandato36f/`.
 | `workspace-complete.log`, `renderer-opt-in-complete.log`, `dragonvault-external-complete.log`, `assets-final.json` | Suite, Vulkan validation e inventario verificato dei 15 originali. |
 | `captures/gltf-morph-defaults/`, `morph-defaults-standalone.{png,log}`, `import-transforms.log` | Default by-node, replay nello standalone e trasformazione dei delta nel test di import. |
 | `captures/raster-soak/soak.ndjson`, `raster-soak-summary.json`, `raster-soak.log` | Soak Raster troncato a 28:55, non qualificato come 30 min. |
-| `captures/raster-soak-retry/soak.ndjson`, `raster-soak-retry.log` | Retry con limite di esecuzione esteso e input sharing attivo. |
+| `captures/raster-soak-retry/soak.ndjson`, `raster-soak-retry-summary.json`, `raster-soak-retry.log` | Retry con limite di esecuzione esteso e input sharing attivo, interrotto a 13:59 senza riepilogo finale. |
 | `workspace-head.log` | Replica della suite workspace dopo le modifiche finali del packager e del probe camera. |
 
 [CSV baseline compatto](baseline.csv) · [CSV crowd](crowd.csv) · [CSV RTX](rtx.csv) · [Rapporto](../../MANDATO_36F_TECHNICAL_REPORT.md) · [Handoff](../../MANDATO_36F_HANDOFF.md).

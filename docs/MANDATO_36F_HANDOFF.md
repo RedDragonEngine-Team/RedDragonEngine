@@ -32,7 +32,7 @@ Timestamp disaggregati per skinning/morph (kernel unico), gather, BLAS dinamica,
 
 ### Fase E — Riproduzione
 
-I benchmark principali e il confronto RTX sono archiviati nei [CSV](benchmarks/mandato36f/README.md). Il full quality senza riuso input rimane in regressione; l'opzione `RDE_SKIN_SOURCE_SHARING=1` misura 89,32/43,73 FPS a 250/500 piena qualità. Il primo soak ha dati fino a 28:55 e non soddisfa i 30 minuti; il retry dedicato scrive `captures/raster-soak-retry/soak.ndjson`.
+I benchmark principali e il confronto RTX sono archiviati nei [CSV](benchmarks/mandato36f/README.md). Il full quality senza riuso input rimane in regressione; l'opzione `RDE_SKIN_SOURCE_SHARING=1` misura 89,32/43,73 FPS a 250/500 piena qualità. I soak si sono interrotti a 28:55 e 13:59 senza riepilogo finale; non soddisfano il requisito dei 30 minuti. Per riprendere WS12, acquisire il motivo di uscita del processo oltre al codice di ritorno, e verificare sia la durata sia il JSON finale prima di qualificare il run.
 
 Eseguire i comandi dalla root. Scegliere nuovi tag per non sovrascrivere le evidenze.
 
@@ -76,7 +76,11 @@ $env:RDE_VK_VALIDATION = '1'
 $env:VK_LAYER_VALIDATE_SYNC = '1'
 $env:RDE_SKIN_BENCH = '{"instances":50,"frames":180,"width":1920,"height":1080,"soak_seconds":1800}'
 & $show --mandato36-skin-aa --asset assets/characters/remy/Remy.glb --animation 'assets/characters/remy/Fast Run.fbx' --tag raster-soak-repro
+if ($LASTEXITCODE) { throw "Il processo del soak è terminato con codice $LASTEXITCODE" }
 uv run --no-project --offline --python 3.14 python tools/mandato36f/summarize.py soak "$e/crowd-repro/raster-soak-repro" "$e/soak-repro.json"
+if ($LASTEXITCODE) { throw "Riepilogo soak non disponibile" }
+$soak = Get-Content "$e/soak-repro.json" -Raw | ConvertFrom-Json
+if (!$soak.completed -or $soak.measured_elapsed_s -lt 1800) { throw "Soak incompleto" }
 Remove-Item Env:RDE_SKIN_BENCH
 
 cargo test --locked --workspace -- --test-threads=1
