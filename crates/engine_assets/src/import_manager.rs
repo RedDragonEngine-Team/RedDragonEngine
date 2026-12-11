@@ -201,6 +201,20 @@ fn compute_node_depth(doc: &gltf::Document) -> usize {
     max_d
 }
 
+fn gltf_open_failure_status(error: &gltf::Error) -> AssetCompatibilityStatus {
+    match error {
+        gltf::Error::Validation(errors)
+            if !errors.is_empty()
+                && errors.iter().all(|(_, reason)| {
+                    matches!(reason, gltf::json::validation::Error::Unsupported)
+                }) =>
+        {
+            AssetCompatibilityStatus::Incompatible
+        }
+        _ => AssetCompatibilityStatus::Damaged,
+    }
+}
+
 fn inspect_gltf_file(
     path: &Path,
     source_display: String,
@@ -249,9 +263,28 @@ fn inspect_gltf_file(
     let gltf_file = match gltf_res {
         Ok(g) => g,
         Err(e) => {
-            rec.issues
-                .push(format!("Failed to parse glTF/GLB container: {e}"));
-            rec.compatibility = AssetCompatibilityStatus::Damaged;
+            rec.compatibility = gltf_open_failure_status(&e);
+            let context = if rec.compatibility == AssetCompatibilityStatus::Incompatible {
+                if let gltf::Error::Validation(errors) = &e {
+                    rec.gltf_extensions
+                        .extend(errors.iter().filter_map(|(path, _)| {
+                            // gltf-json includes the required extension name in its typed error path.
+                            let (_, name) = path
+                                .as_str()
+                                .strip_prefix("extensionsRequired[")?
+                                .split_once("] = \"")?;
+                            Some(GltfExtensionAudit {
+                                extension: name.strip_suffix('"')?.to_owned(),
+                                required: true,
+                                support: GltfExtensionSupportLevel::UnsupportedRequiredBlocker,
+                            })
+                        }));
+                }
+                "Required glTF extension is not supported by native decoder"
+            } else {
+                "Failed to parse glTF/GLB container"
+            };
+            rec.issues.push(format!("{context}: {e}"));
             rec.scan_ms = t0.elapsed().as_secs_f64() * 1000.0;
             return rec;
         }
@@ -852,6 +885,43 @@ impl AssetImportManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gltf_required_extension_is_incompatible_not_damaged() {
+        let unsupported = br#"{
+            "asset": {"version": "2.0"},
+            "extensionsUsed": ["KHR_materials_pbrSpecularGlossiness"],
+            "extensionsRequired": ["KHR_materials_pbrSpecularGlossiness"]
+        }"#;
+        let invalid_geometry = br#"{
+            "asset": {"version": "2.0"},
+            "extensionsUsed": ["KHR_materials_pbrSpecularGlossiness"],
+            "extensionsRequired": ["KHR_materials_pbrSpecularGlossiness"],
+            "nodes": [{"mesh": 4}]
+        }"#;
+        assert_eq!(
+            gltf_open_failure_status(&gltf::Gltf::from_slice(unsupported).unwrap_err()),
+            AssetCompatibilityStatus::Incompatible
+        );
+        for broken in [invalid_geometry.as_slice(), b"{"] {
+            assert_eq!(
+                gltf_open_failure_status(&gltf::Gltf::from_slice(broken).unwrap_err()),
+                AssetCompatibilityStatus::Damaged
+            );
+        }
+        let root = std::env::temp_dir().join(format!("rde-required-ext-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("unsupported.gltf"), unsupported).unwrap();
+        let scan = scan_asset_directory(&root).unwrap();
+        assert_eq!(scan.incompatible_count, 1);
+        assert_eq!(scan.damaged_count, 0);
+        assert_eq!(
+            scan.extension_summary["KHR_materials_pbrSpecularGlossiness"],
+            1
+        );
+        assert!(scan.assets[0].gltf_extensions[0].required);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn gltf_extension_classification_never_overstates_deserialized_only() {

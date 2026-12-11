@@ -199,8 +199,27 @@ pub fn import_model_with_texture_options(
     apply_import_options(&mut bundle, opts);
 
     // Run Interchange validation, optional auto-repair & skeleton validation on every import (§2)
-    let mesh_bone_count = (bundle.skeletons.len() == 1).then(|| bundle.skeletons[0].bones.len());
+    let requires_mesh_binding = bundle.gltf_diagnostics.is_some();
     for mesh in &mut bundle.meshes {
+        let binding = bundle.mesh_skeleton_bindings.get(&mesh.name).copied();
+        let mesh_bone_count = if requires_mesh_binding && binding.is_none() {
+            None
+        } else {
+            interchange::validation_skeleton(&bundle.skeletons, binding)
+                .map(|skeleton| skeleton.bones.len())
+        };
+        if !mesh.skin_weights.is_empty() && mesh_bone_count.is_none() {
+            let diagnostic = match binding {
+                Some(index) => format!("ERROR: mesh references missing skeleton {index}"),
+                None => format!(
+                    "skin joint indices cannot be validated without a mesh-to-skeleton binding ({} skeletons)",
+                    bundle.skeletons.len()
+                ),
+            };
+            bundle
+                .warnings
+                .push(format!("[{}] {diagnostic}", mesh.name));
+        }
         let mut report = interchange::analyze_mesh_with_bone_count(mesh, mesh_bone_count);
         if report.is_valid() && report.degenerate_triangles > 0 {
             let removed = interchange::remove_degenerate_triangles(mesh);
@@ -226,19 +245,11 @@ pub fn import_model_with_texture_options(
             bundle.warnings.push(sw);
         }
     }
-    if bundle.skeletons.len() != 1
-        && bundle
-            .meshes
-            .iter()
-            .any(|mesh| !mesh.skin_weights.is_empty())
-    {
-        bundle.warnings.push(format!(
-            "{} skeletons are present; mesh skin joint indices cannot be validated without an explicit mesh-to-skeleton binding",
-            bundle.skeletons.len()
-        ));
-    }
-    let (animation_warnings, animation_errors) =
-        interchange::validate_animation_clips(&bundle.animations, &bundle.skeletons);
+    let (animation_warnings, animation_errors) = interchange::validate_animation_clips(
+        &bundle.animations,
+        &bundle.skeletons,
+        &bundle.animation_skeleton_bindings,
+    );
     for warning in animation_warnings {
         bundle.warnings.push(format!("[Animation] {warning}"));
     }
@@ -495,10 +506,27 @@ pub fn import_model_into_context(path: &Path, ctx: &EngineContext) -> Result<Imp
 }
 
 pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
+    import_gltf_with_default_cache(path, false)
+}
+
+/// Load glTF/GLB for auditing without replacing the source inverse bind matrices.
+pub fn import_gltf_preserving_inverse_bind_matrices(path: &Path) -> Result<ImportedAssetBundle> {
+    import_gltf_with_default_cache(path, true)
+}
+
+fn import_gltf_with_default_cache(
+    path: &Path,
+    preserve_inverse_bind_matrices: bool,
+) -> Result<ImportedAssetBundle> {
     let directory = cooked::DerivedDataCache::default_local()
         .root_dir
         .join("gltf_images");
-    import_gltf_with_texture_dir(path, &directory)
+    import_gltf_impl(
+        path,
+        &directory,
+        GltfImportOptions::default(),
+        preserve_inverse_bind_matrices,
+    )
 }
 
 fn read_raw_gltf_json(path: &Path) -> Option<serde_json::Value> {
@@ -529,6 +557,15 @@ pub fn import_gltf_with_options(
     path: &Path,
     texture_dir: &Path,
     opts: GltfImportOptions,
+) -> Result<ImportedAssetBundle> {
+    import_gltf_impl(path, texture_dir, opts, false)
+}
+
+fn import_gltf_impl(
+    path: &Path,
+    texture_dir: &Path,
+    opts: GltfImportOptions,
+    preserve_inverse_bind_matrices: bool,
 ) -> Result<ImportedAssetBundle> {
     let (doc, buffers, images) = gltf::import(path)
         .with_context(|| format!("Failed to import glTF/GLB '{}'", path.display()))?;
@@ -981,6 +1018,7 @@ pub fn import_gltf_with_options(
     let mut node_instances: Vec<GltfNodeInstance> = Vec::new();
 
     let mut meshes = Vec::new();
+    let mut mesh_names = HashSet::new();
     let mut mesh_skeleton_bindings = HashMap::new();
     for (mi, mesh) in doc.meshes().enumerate() {
         let base_name = mesh
@@ -1195,11 +1233,17 @@ pub fn import_gltf_with_options(
                     diag.skinned_rest_pose_baked += 1;
                 }
 
-                let mesh_label = if inst_i == 0 {
+                let preferred_name = if inst_i == 0 {
                     format!("{}_p{}", base_name, pi)
                 } else {
                     format!("{}_n{}_p{}", base_name, inst_i, pi)
                 };
+                let mut mesh_label = preferred_name.clone();
+                let mut suffix = meshes.len();
+                while !mesh_names.insert(mesh_label.clone()) {
+                    mesh_label = format!("{preferred_name}_mesh{suffix}");
+                    suffix += 1;
+                }
                 if is_shared_copy {
                     shared_names.push(mesh_label.clone());
                 }
@@ -1393,7 +1437,11 @@ pub fn import_gltf_with_options(
                     .map(|m| (mesh.name.as_str(), m))
             })
             .collect();
-        if !inconsistent_meshes.is_empty() {
+        if !inconsistent_meshes.is_empty() && preserve_inverse_bind_matrices {
+            warnings.push(format!(
+                "Skin {si} has inconsistent bind-pose deformation; source inverse bind matrices retained by import option"
+            ));
+        } else if !inconsistent_meshes.is_empty() {
             let bind_pose: Vec<_> = skeleton
                 .bones
                 .iter()
