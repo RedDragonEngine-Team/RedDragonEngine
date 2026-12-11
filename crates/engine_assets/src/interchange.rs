@@ -424,6 +424,54 @@ pub struct ImportedAssetValidationReport {
     pub valid: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SkinBindPoseMeasurement {
+    pub p95_displacement_m: f32,
+    pub max_displacement_m: f32,
+    pub tolerance_m: f32,
+}
+
+/// Measures how far a bound skinned mesh moves when evaluated at its skeleton's bind pose.
+pub fn measure_skin_bind_pose(
+    mesh: &MeshData,
+    skeleton: &engine_animation::Skeleton,
+) -> Option<SkinBindPoseMeasurement> {
+    if mesh.skin_weights.is_empty() || mesh.skin_weights.len() != mesh.vertices.len() {
+        return None;
+    }
+    let bind_pose: Vec<_> = skeleton
+        .bones
+        .iter()
+        .map(|bone| bone.local_bind_pose)
+        .collect();
+    let matrices = skeleton.compute_skin_matrices(&bind_pose);
+    let deformed = engine_animation::apply_cpu_skinning_vertices(mesh, &matrices);
+    let mut offsets: Vec<f32> = mesh
+        .vertices
+        .iter()
+        .zip(deformed)
+        .filter_map(|(source, skinned)| {
+            let offset =
+                (Vec3::from_array(source.position) - Vec3::from_array(skinned.position)).length();
+            offset.is_finite().then_some(offset)
+        })
+        .collect();
+    if offsets.is_empty() {
+        return None;
+    }
+    let max_displacement_m = offsets.iter().copied().fold(0.0, f32::max);
+    let p95_index = ((offsets.len() - 1) * 95) / 100;
+    offsets.select_nth_unstable_by(p95_index, f32::total_cmp);
+    let p95_displacement_m = offsets[p95_index];
+    let bounds = mesh.aabb();
+    let tolerance_m = ((bounds.max - bounds.min).length() * 0.01).max(0.005);
+    Some(SkinBindPoseMeasurement {
+        p95_displacement_m,
+        max_displacement_m,
+        tolerance_m,
+    })
+}
+
 fn validate_skin_bind_poses(bundle: &crate::ImportedAssetBundle) -> Vec<String> {
     let mut warnings = Vec::new();
     for mesh in &bundle.meshes {
@@ -436,37 +484,16 @@ fn validate_skin_bind_poses(bundle: &crate::ImportedAssetBundle) -> Vec<String> 
         let Some(skeleton) = bundle.skeletons.get(skeleton_index) else {
             continue;
         };
-        let bind_pose: Vec<_> = skeleton
-            .bones
-            .iter()
-            .map(|bone| bone.local_bind_pose)
-            .collect();
-        let matrices = skeleton.compute_skin_matrices(&bind_pose);
-        let deformed = engine_animation::apply_cpu_skinning_vertices(mesh, &matrices);
-        let mut offsets: Vec<f32> = mesh
-            .vertices
-            .iter()
-            .zip(deformed)
-            .filter_map(|(source, skinned)| {
-                let offset = (Vec3::from_array(source.position)
-                    - Vec3::from_array(skinned.position))
-                .length();
-                offset.is_finite().then_some(offset)
-            })
-            .collect();
-        if offsets.is_empty() {
+        let Some(measurement) = measure_skin_bind_pose(mesh, skeleton) else {
             continue;
-        }
-        let maximum = offsets.iter().copied().fold(0.0, f32::max);
-        let p95_index = ((offsets.len() - 1) * 95) / 100;
-        offsets.select_nth_unstable_by(p95_index, f32::total_cmp);
-        let p95 = offsets[p95_index];
-        let bounds = mesh.aabb();
-        let tolerance = ((bounds.max - bounds.min).length() * 0.01).max(0.005);
-        if p95 > tolerance {
+        };
+        if measurement.p95_displacement_m > measurement.tolerance_m {
             warnings.push(format!(
-                "Mesh '{}' bind-pose skinning moves at least 5% of vertices by over tolerance (p95={p95:.4}m, max={maximum:.4}m, tolerance={tolerance:.4}m); verify mesh bind pose, joint palette and inverse bind matrices",
-                mesh.name
+                "Mesh '{}' bind-pose skinning moves at least 5% of vertices by over tolerance (p95={:.4}m, max={:.4}m, tolerance={:.4}m); verify mesh bind pose, joint palette and inverse bind matrices",
+                mesh.name,
+                measurement.p95_displacement_m,
+                measurement.max_displacement_m,
+                measurement.tolerance_m
             ));
         }
     }

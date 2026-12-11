@@ -6,7 +6,7 @@ Status: `PARTIAL`. Validation runs on imported bundles and the new animation che
 
 - Mesh structure: empty streams, non-finite vertex data, out-of-range indices, degenerate triangles, zero/non-unit normals, non-manifold edges, UV range, trailing indices, stale bounds, LOD ranges/indices, and degenerate UV tangent frames.
 - Skin data: missing/mismatched skin rows, non-finite/negative/out-of-range weights, rows that do not sum to one, and active joint indices outside the bound skeleton palette when exactly one skeleton is present.
-- Bind pose: evaluates CPU LBS with each bound skeleton's local bind pose and compares the resulting vertices with authored positions. It warns when p95 displacement exceeds `max(5 mm, 1% of mesh AABB diagonal)` and marks the bundle invalid; it does not repair or mutate the asset.
+- Bind pose: evaluates CPU LBS with each bound skeleton's local bind pose and compares the resulting vertices with authored positions. The glTF importer rebuilds inconsistent inverse-bind matrices in memory from the joint hierarchy only when all affected meshes then pass `max(5 mm, 1% of mesh AABB diagonal)`; the original file is never changed. The bundle validator warns and marks the bundle invalid if any discrepancy remains.
 - Skeleton: empty/excessive bone count, missing/multiple roots, invalid/self parents, cycles, duplicate/empty names, non-finite root/local transforms, non-normalized bind quaternions, and non-finite or singular inverse-bind matrices.
 - Animation: empty clips/tracks (warning), out-of-range bone indices when exactly one skeleton is present, negative/non-finite/duplicate/descending key times, keys past clip duration, non-finite translation/scale, non-finite/non-normalized rotation quaternions, and notifies outside clip duration.
 - Import integration: mesh, skeleton, and animation findings are appended to bundle warnings; validation reports preserve errors separately for animation and mesh data. A bundle with clips and a skeleton but no mesh can be valid if its available checks pass.
@@ -17,7 +17,7 @@ Status: `PARTIAL`. Validation runs on imported bundles and the new animation che
 ## Not yet implemented or not proven
 
 - Explicit mesh-to-skeleton and clip-to-skeleton binding for bundles with multiple rigs.
-- Root-cause analysis and repair of bind-pose discrepancies; T-pose/A-pose comparison.
+- Validation and possible repair of bind-pose discrepancies across additional asset families; T-pose/A-pose comparison.
 - Negative/non-uniform bone scale diagnostics and scale/unit/orientation inference beyond a coarse unusually-large mesh extent warning.
 - Tangent stream length, finiteness, handedness, and orthogonality checks. Current tangent-frame warning derives from collapsed UV triangle frames; it does not validate imported tangent values.
 - Normal winding/orientation correctness, skin weights beyond four influences, joint indices if no unambiguous skeleton is available, and morph-target stream/count/finiteness validation.
@@ -29,7 +29,7 @@ Status: `PARTIAL`. Validation runs on imported bundles and the new animation che
 ## Verification
 
 - `engine_assets` validator synthetic regression: passed. Remy real skinned GLB regression: passed.
-- Opt-in `selected_real_gltf_skin_binding_and_animation_are_consistent` against `fsb_operator.glb`: passed; flags all 27 weighted parts, with p95 rest-pose displacement from 0.0254 m to 0.4353 m (maximum single-vertex displacement 0.4574 m). The fixture's source file remains read-only.
-- The previous full suite run had 52 passing and three existing DragonVault environment/data failures; the current validator change was checked with targeted synthetic, Remy, and opt-in real-fixture tests.
+- Opt-in `selected_real_gltf_skin_binding_and_animation_are_consistent` against `fsb_operator.glb`: passed; repairs all 27 weighted parts, preserves every source mesh to under 0.0001 m in bind pose, retains clip deformation (0.2283 m maximum over 13 samples), and leaves no bind-pose validation warnings. The fixture's source file remains read-only.
+- The latest full `engine_assets` suite run had 53 passing and three existing DragonVault environment/data failures; the validator and repair changes also passed targeted synthetic, Remy, and opt-in real-fixture tests.
 - `cargo fmt --all -- --check` and `git diff --check`: passed for this change set.
 - Tests use synthetic malformed bundles for edge cases; representative real FBX parsing is documented in `MANDATO_36_ANIMATION_IMPORT_REPORT.md`. These checks do not constitute an editor/runtime character showcase or GPU skinning validation.
