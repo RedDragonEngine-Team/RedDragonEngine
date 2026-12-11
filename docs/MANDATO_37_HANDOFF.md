@@ -6,6 +6,8 @@ Si lavora su `main` per l'istruzione esplicita all'inizio del mandato. Base effe
 
 Il formato `.emesh`, il packager, il renderer statico e lo Static Mesh Editor rimangono i punti d'ingresso. `ClusterHierarchy` crea una gerarchia di copertura geometrica esatta, separata dalle LOD di mesh. Il cooker esegue l'ordinamento spaziale solo per primitive statiche opache e non riscrive gli asset. Non cambia le normali dello skinning né abilita il riuso skin su tutti gli asset.
 
+WS00: il kernel legge una sola volta i pesi per vertice e li condivide fra posa attuale e precedente. A 250 Remy, mediana da 67,76 a 76,00 FPS in tre repliche appaiate; le prove di continuità motion/RTX passano. Il commit non abilita la cache sorgente dello skinning di default.
+
 ## Fasi B–D — Percorso collegato
 
 Le pagine di indici sono leggibili individualmente; il runtime attuale le riassembla integralmente all'apertura. La selezione gerarchica avviene **sulla CPU** nel normale pass di colore, e riusa i buffer Vulkan e i draw indicizzati esistenti. Non è una selezione GPU e non ha fallback di residency, semplificazione o streaming per pagina.
