@@ -2281,6 +2281,22 @@ mod tests {
             assert!(clip.tracks.keys().all(|&bone| bone < skeleton.bones.len()));
         }
         let validation = crate::interchange::validate_imported_bundle(&bundle, None);
+        assert_eq!(validation.skin_bind_pose_warnings.len(), skinned_count);
+        assert!(
+            !validation.valid,
+            "bind-pose discrepancies must fail validation"
+        );
+        for warning in &validation.skin_bind_pose_warnings {
+            println!("M36 skin bind-pose diagnostic: {warning}");
+        }
+        assert!(validation
+            .skin_bind_pose_warnings
+            .iter()
+            .any(|warning| warning.contains("Object_24_p0")));
+        assert!(validation
+            .skin_bind_pose_warnings
+            .iter()
+            .any(|warning| warning.contains("Object_25_p0")));
         assert!(
             validation.animation_errors.is_empty(),
             "{:?}",
