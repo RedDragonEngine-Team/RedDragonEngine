@@ -418,6 +418,10 @@ pub struct ImportedAssetBundle {
     pub warnings: Vec<String>,
     #[serde(default)]
     pub gltf_diagnostics: Option<GltfImportDiagnostics>,
+    /// Maps each retained dynamically skinned mesh to its index in `skeletons`.
+    /// Empty for static meshes and imports that do not retain vertex skin weights.
+    #[serde(default)]
+    pub mesh_skeleton_bindings: HashMap<String, usize>,
     /// Mandato 34: populated only with [`GltfImportOptions::preserve_instancing`]; meshes listed here are
     /// stored in mesh space and must be placed by these transforms (other meshes are pre-baked).
     #[serde(default)]
@@ -953,6 +957,7 @@ pub fn import_gltf_with_options(
     let mut node_instances: Vec<GltfNodeInstance> = Vec::new();
 
     let mut meshes = Vec::new();
+    let mut mesh_skeleton_bindings = HashMap::new();
     for (mi, mesh) in doc.meshes().enumerate() {
         let base_name = mesh
             .name()
@@ -1183,6 +1188,11 @@ pub fn import_gltf_with_options(
                 };
                 let mut md = MeshData::new(mesh_label, vertices, indices);
                 md.skin_weights = skin_weights;
+                if !md.skin_weights.is_empty() {
+                    if let Some(skin_index) = skin_idx {
+                        mesh_skeleton_bindings.insert(md.name.clone(), skin_index);
+                    }
+                }
                 md.uv1 = uv1;
 
                 // Import explicit glTF TANGENT attribute or generate MikkTSpace tangents (`WS04`)
@@ -1643,6 +1653,7 @@ pub fn import_gltf_with_options(
         animations,
         warnings,
         gltf_diagnostics: Some(diag),
+        mesh_skeleton_bindings,
         node_instances,
         punctual_lights,
     })
@@ -1855,6 +1866,7 @@ pub use obj_loader::{import_obj, merge_meshes_by_material};
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn test_remy_glb_skeleton_and_animations() {
@@ -1886,6 +1898,41 @@ mod tests {
                 a.max
             );
         }
+        let skinned_meshes: Vec<_> = bundle
+            .meshes
+            .iter()
+            .filter(|mesh| !mesh.skin_weights.is_empty())
+            .collect();
+        assert!(
+            !skinned_meshes.is_empty(),
+            "Remy should retain skin weights"
+        );
+        for mesh in &skinned_meshes {
+            let skeleton_index = bundle
+                .mesh_skeleton_bindings
+                .get(&mesh.name)
+                .copied()
+                .unwrap_or_else(|| panic!("{} has no skin-to-skeleton binding", mesh.name));
+            let skeleton = bundle
+                .skeletons
+                .get(skeleton_index)
+                .unwrap_or_else(|| panic!("{} points to absent skeleton", mesh.name));
+            assert!(mesh.skin_weights.iter().all(|weight| {
+                weight
+                    .joints
+                    .iter()
+                    .zip(weight.weights)
+                    .all(|(&joint, weight)| {
+                        weight <= 0.0 || (joint as usize) < skeleton.bones.len()
+                    })
+            }));
+        }
+        let body = skinned_meshes
+            .iter()
+            .copied()
+            .filter(|mesh| bundle.mesh_skeleton_bindings.get(&mesh.name) == Some(&0))
+            .max_by_key(|mesh| mesh.vertices.len())
+            .unwrap();
         let skel = &bundle.skeletons[0];
         println!("  skel={} bones={}", skel.name, skel.bones.len());
         let idle = bundle
@@ -1900,19 +1947,20 @@ mod tests {
             .map(|(i, b)| idle.sample_bone(i, 0.5, b.local_bind_pose))
             .collect();
         let mats = skel.compute_skin_matrices(&poses);
-        let skinned = engine_animation::apply_cpu_skinning(&bundle.meshes[0], &mats);
+        let skinned = engine_animation::apply_cpu_skinning(body, &mats);
         let sa = skinned.aabb();
         println!(
-            "  SKINNED Body aabb=({:?}..{:?}) height={:.3}",
+            "  SKINNED {} with skeleton {} aabb=({:?}..{:?}) height={:.3}",
+            body.name,
+            skel.name,
             sa.min,
             sa.max,
             sa.max.y - sa.min.y
         );
-        if let Some(shoes) = bundle
-            .meshes
-            .iter()
-            .find(|m| m.name.to_lowercase().contains("shoe"))
-        {
+        if let Some(shoes) = bundle.meshes.iter().find(|m| {
+            m.name.to_lowercase().contains("shoe")
+                && bundle.mesh_skeleton_bindings.get(&m.name) == Some(&0)
+        }) {
             for clip in &bundle.animations {
                 let p: Vec<BoneTransform> = skel
                     .bones
@@ -1999,6 +2047,7 @@ mod tests {
             animations: vec![],
             warnings: vec![],
             gltf_diagnostics: None,
+            mesh_skeleton_bindings: HashMap::new(),
             node_instances: Vec::new(),
             punctual_lights: Vec::new(),
         };
@@ -2045,6 +2094,87 @@ mod tests {
             tex_count >= 15,
             "Expected Sponza diffuse TGA textures resolved, got {}",
             tex_count
+        );
+    }
+
+    #[test]
+    fn selected_real_gltf_skin_binding_and_animation_are_consistent() {
+        let Some(path) = std::env::var_os("RED_DRAGON_M36_GLTF_SKIN_FIXTURE") else {
+            return;
+        };
+        let path = PathBuf::from(path);
+        let bundle = import_gltf(&path).expect("import selected real skinned GLB");
+        let mut skinned_count = 0usize;
+        for mesh in bundle
+            .meshes
+            .iter()
+            .filter(|mesh| !mesh.skin_weights.is_empty())
+        {
+            skinned_count += 1;
+            let skeleton_index = bundle
+                .mesh_skeleton_bindings
+                .get(&mesh.name)
+                .copied()
+                .unwrap_or_else(|| {
+                    panic!("{} has retained weights but no skeleton binding", mesh.name)
+                });
+            let skeleton = bundle.skeletons.get(skeleton_index).unwrap_or_else(|| {
+                panic!("{} references absent skeleton {skeleton_index}", mesh.name)
+            });
+            for weight in &mesh.skin_weights {
+                for (&joint, &weight) in weight.joints.iter().zip(&weight.weights) {
+                    assert!(
+                        weight <= 0.0 || (joint as usize) < skeleton.bones.len(),
+                        "{} joint {} is outside bound skeleton '{}' ({} bones)",
+                        mesh.name,
+                        joint,
+                        skeleton.name,
+                        skeleton.bones.len()
+                    );
+                }
+            }
+        }
+        assert!(
+            skinned_count > 0,
+            "selected GLB contains no retained skinned meshes"
+        );
+        let animated_mesh = bundle
+            .meshes
+            .iter()
+            .filter(|mesh| !mesh.skin_weights.is_empty())
+            .find(|mesh| bundle.mesh_skeleton_bindings.get(&mesh.name) == Some(&0))
+            .expect("the first animation skeleton has at least one bound skinned mesh");
+        let skeleton = &bundle.skeletons[0];
+        let clip = bundle
+            .animations
+            .first()
+            .filter(|clip| !clip.tracks.is_empty())
+            .expect("selected GLB contains a supported animation on its first skeleton");
+        let mut max_displacement = 0.0f32;
+        for sample in 0..=12 {
+            let t = clip.duration * sample as f32 / 12.0;
+            let mut pose = Vec::new();
+            clip.sample_pose_into(t, skeleton, &mut pose);
+            let matrices = skeleton.compute_skin_matrices(&pose);
+            let vertices = engine_animation::apply_cpu_skinning_vertices(animated_mesh, &matrices);
+            for (bind, animated) in animated_mesh.vertices.iter().zip(vertices) {
+                max_displacement = max_displacement.max(
+                    (Vec3::from_array(bind.position) - Vec3::from_array(animated.position))
+                        .length(),
+                );
+            }
+        }
+        assert!(
+            max_displacement > 0.001,
+            "supported animation did not deform the bound mesh (max displacement={max_displacement:.6} m)"
+        );
+        println!(
+            "M36 real GLB skin fixture: skins={}, meshes={}, bound_skinned_meshes={}, skeletons={}, clips={}, max_deformation={max_displacement:.4} m",
+            bundle.skeletons.len(),
+            bundle.meshes.len(),
+            skinned_count,
+            bundle.skeletons.len(),
+            bundle.animations.len(),
         );
     }
 

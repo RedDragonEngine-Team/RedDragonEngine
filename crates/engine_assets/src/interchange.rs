@@ -1189,6 +1189,7 @@ mod tests {
             animations: vec![clip],
             warnings: vec![],
             gltf_diagnostics: None,
+            mesh_skeleton_bindings: Default::default(),
             node_instances: vec![],
             punctual_lights: vec![],
         };
@@ -1276,6 +1277,7 @@ mod tests {
             }],
             warnings: vec![],
             gltf_diagnostics: None,
+            mesh_skeleton_bindings: Default::default(),
             node_instances: vec![],
             punctual_lights: vec![],
         };
