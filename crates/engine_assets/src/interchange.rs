@@ -468,10 +468,36 @@ pub fn validate_imported_bundle(
         .iter()
         .flat_map(|skeleton| validate_skeleton(skeleton, 256))
         .collect();
-    let (animation_warnings, animation_errors) =
-        validate_animation_clips(&bundle.animations, &bundle.skeletons);
+    let has_complete_animation_bindings = bundle.animation_skeleton_bindings.len()
+        == bundle.animations.len()
+        && bundle
+            .animation_skeleton_bindings
+            .iter()
+            .all(|&index| index < bundle.skeletons.len());
+    let mut animation_warnings = Vec::new();
+    let mut animation_errors = Vec::new();
+    if has_complete_animation_bindings {
+        for (clip, &skeleton_index) in bundle
+            .animations
+            .iter()
+            .zip(&bundle.animation_skeleton_bindings)
+        {
+            let (mut warnings, mut errors) = validate_animation_clips(
+                std::slice::from_ref(clip),
+                std::slice::from_ref(&bundle.skeletons[skeleton_index]),
+            );
+            animation_warnings.append(&mut warnings);
+            animation_errors.append(&mut errors);
+        }
+    } else {
+        (animation_warnings, animation_errors) =
+            validate_animation_clips(&bundle.animations, &bundle.skeletons);
+    }
     let mut animation_warnings = animation_warnings;
-    if bundle.skeletons.len() != 1 && bundle.animations.iter().any(|clip| !clip.tracks.is_empty()) {
+    if bundle.skeletons.len() != 1
+        && !has_complete_animation_bindings
+        && bundle.animations.iter().any(|clip| !clip.tracks.is_empty())
+    {
         animation_warnings.push(format!(
             "{} skeletons are present; animation track bone indices cannot be validated without an explicit clip-to-skeleton binding",
             bundle.skeletons.len()
@@ -481,11 +507,37 @@ pub fn validate_imported_bundle(
         .meshes
         .iter()
         .any(|mesh| !mesh.skin_weights.is_empty());
-    let skin_binding_resolved = !has_skin_data || bundle.skeletons.len() == 1;
-    let animation_binding_resolved = bundle
-        .animations
-        .iter()
-        .all(|clip| clip.tracks.is_empty() || bundle.skeletons.len() == 1);
+    let skin_binding_resolved = !has_skin_data
+        || bundle
+            .meshes
+            .iter()
+            .filter(|mesh| !mesh.skin_weights.is_empty())
+            .all(|mesh| {
+                bundle
+                    .mesh_skeleton_bindings
+                    .get(&mesh.name)
+                    .and_then(|&index| bundle.skeletons.get(index))
+                    .is_some_and(|skeleton| {
+                        mesh.skin_weights.iter().all(|weight| {
+                            weight
+                                .joints
+                                .iter()
+                                .zip(&weight.weights)
+                                .all(|(&joint, &value)| {
+                                    value <= 0.0 || (joint as usize) < skeleton.bones.len()
+                                })
+                        })
+                    })
+            });
+    let animation_binding_resolved = bundle.animations.iter().enumerate().all(|(index, clip)| {
+        clip.tracks.is_empty()
+            || bundle.skeletons.len() == 1
+            || (has_complete_animation_bindings
+                && bundle
+                    .animation_skeleton_bindings
+                    .get(index)
+                    .is_some_and(|&skeleton| skeleton < bundle.skeletons.len()))
+    });
     let valid =
         (!meshes.is_empty() || !bundle.animations.is_empty() || !bundle.skeletons.is_empty())
             && meshes.iter().all(MeshValidationReport::is_valid)
@@ -1190,6 +1242,7 @@ mod tests {
             warnings: vec![],
             gltf_diagnostics: None,
             mesh_skeleton_bindings: Default::default(),
+            animation_skeleton_bindings: Default::default(),
             node_instances: vec![],
             punctual_lights: vec![],
         };
@@ -1278,6 +1331,7 @@ mod tests {
             warnings: vec![],
             gltf_diagnostics: None,
             mesh_skeleton_bindings: Default::default(),
+            animation_skeleton_bindings: Default::default(),
             node_instances: vec![],
             punctual_lights: vec![],
         };

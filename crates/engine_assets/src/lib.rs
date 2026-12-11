@@ -422,6 +422,10 @@ pub struct ImportedAssetBundle {
     /// Empty for static meshes and imports that do not retain vertex skin weights.
     #[serde(default)]
     pub mesh_skeleton_bindings: HashMap<String, usize>,
+    /// Skeleton index corresponding to each entry in `animations`; empty for formats that do not
+    /// retain a clip-to-skeleton association.
+    #[serde(default)]
+    pub animation_skeleton_bindings: Vec<usize>,
     /// Mandato 34: populated only with [`GltfImportOptions::preserve_instancing`]; meshes listed here are
     /// stored in mesh space and must be placed by these transforms (other meshes are pre-baked).
     #[serde(default)]
@@ -1277,7 +1281,7 @@ pub fn import_gltf_with_options(
 
     // Build skeletons with real parent bone indices & node->bone mapping
     let mut skeletons = Vec::new();
-    let mut node_to_bone: HashMap<usize, usize> = HashMap::new();
+    let mut skeleton_node_to_bone = Vec::new();
     for (si, skin) in doc.skins().enumerate() {
         let reader = skin.reader(|b| Some(&buffers[b.index()]));
         let ibms: Vec<Mat4> = reader
@@ -1289,9 +1293,6 @@ pub fn import_gltf_with_options(
         let mut local_map: HashMap<usize, usize> = HashMap::new();
         for (bi, node) in joint_nodes.iter().enumerate() {
             local_map.insert(node.index(), bi);
-            if si == 0 {
-                node_to_bone.insert(node.index(), bi);
-            }
         }
 
         let bones: Vec<Bone> = joint_nodes
@@ -1338,115 +1339,127 @@ pub fn import_gltf_with_options(
             bones,
             root_transform,
         });
+        skeleton_node_to_bone.push(local_map);
     }
 
-    // Parse glTF 2.0 Skeletal Animations into `AnimationClip`s (Idle, Walking, etc.)
+    // Parse each animation against every skin palette independently. A glTF animation targets
+    // nodes, and multiple skins in one asset may reference disjoint subsets of those nodes.
     let mut animations = Vec::new();
-    let base_skel = skeletons.first();
+    let mut animation_skeleton_bindings = Vec::new();
     for (ai, anim) in doc.animations().enumerate() {
         let clip_name = anim
             .name()
             .map(String::from)
             .unwrap_or_else(|| format!("Anim_{}", ai));
-        let mut per_bone_t: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
-        let mut per_bone_r: HashMap<usize, Vec<(f32, Quat)>> = HashMap::new();
-        let mut per_bone_s: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
-        let mut max_time: f32 = 0.0;
+        for (skeleton_index, (base_skel, node_to_bone)) in
+            skeletons.iter().zip(&skeleton_node_to_bone).enumerate()
+        {
+            let mut per_bone_t: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
+            let mut per_bone_r: HashMap<usize, Vec<(f32, Quat)>> = HashMap::new();
+            let mut per_bone_s: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
+            let mut max_time: f32 = 0.0;
 
-        for ch in anim.channels() {
-            let target_node = ch.target().node().index();
-            let Some(&bone_idx) = node_to_bone.get(&target_node) else {
-                continue;
-            };
-            let reader = ch.reader(|b| Some(&buffers[b.index()]));
-            let Some(times_iter) = reader.read_inputs() else {
-                continue;
-            };
-            let times: Vec<f32> = times_iter.collect();
-            if let Some(&last_t) = times.last() {
-                max_time = max_time.max(last_t);
-            }
-            if let Some(outputs) = reader.read_outputs() {
-                match outputs {
-                    gltf::animation::util::ReadOutputs::Translations(it) => {
-                        let pairs: Vec<(f32, Vec3)> = times
-                            .iter()
-                            .copied()
-                            .zip(it.map(Vec3::from_array))
-                            .collect();
-                        per_bone_t.insert(bone_idx, pairs);
+            for ch in anim.channels() {
+                let target_node = ch.target().node().index();
+                let Some(&bone_idx) = node_to_bone.get(&target_node) else {
+                    continue;
+                };
+                let reader = ch.reader(|b| Some(&buffers[b.index()]));
+                let Some(times_iter) = reader.read_inputs() else {
+                    continue;
+                };
+                let times: Vec<f32> = times_iter.collect();
+                if let Some(&last_t) = times.last() {
+                    max_time = max_time.max(last_t);
+                }
+                if let Some(outputs) = reader.read_outputs() {
+                    match outputs {
+                        gltf::animation::util::ReadOutputs::Translations(it) => {
+                            let pairs: Vec<(f32, Vec3)> = times
+                                .iter()
+                                .copied()
+                                .zip(it.map(Vec3::from_array))
+                                .collect();
+                            per_bone_t.insert(bone_idx, pairs);
+                        }
+                        gltf::animation::util::ReadOutputs::Rotations(rot) => {
+                            let pairs: Vec<(f32, Quat)> =
+                                times
+                                    .iter()
+                                    .copied()
+                                    .zip(rot.into_f32().map(|q| {
+                                        Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize()
+                                    }))
+                                    .collect();
+                            per_bone_r.insert(bone_idx, pairs);
+                        }
+                        gltf::animation::util::ReadOutputs::Scales(it) => {
+                            let pairs: Vec<(f32, Vec3)> = times
+                                .iter()
+                                .copied()
+                                .zip(it.map(Vec3::from_array))
+                                .collect();
+                            per_bone_s.insert(bone_idx, pairs);
+                        }
+                        _ => {}
                     }
-                    gltf::animation::util::ReadOutputs::Rotations(rot) => {
-                        let pairs: Vec<(f32, Quat)> = times
-                            .iter()
-                            .copied()
-                            .zip(
-                                rot.into_f32()
-                                    .map(|q| Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize()),
-                            )
-                            .collect();
-                        per_bone_r.insert(bone_idx, pairs);
-                    }
-                    gltf::animation::util::ReadOutputs::Scales(it) => {
-                        let pairs: Vec<(f32, Vec3)> = times
-                            .iter()
-                            .copied()
-                            .zip(it.map(Vec3::from_array))
-                            .collect();
-                        per_bone_s.insert(bone_idx, pairs);
-                    }
-                    _ => {}
                 }
             }
-        }
 
-        // Resample each animated bone at clean 24 FPS keyframes so T/R/S stay perfectly synchronized
-        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
-        let mut animated_bones: Vec<usize> = per_bone_t
-            .keys()
-            .chain(per_bone_r.keys())
-            .chain(per_bone_s.keys())
-            .copied()
-            .collect();
-        animated_bones.sort_unstable();
-        animated_bones.dedup();
+            // Resample each animated bone at clean 24 FPS keyframes so T/R/S stay perfectly synchronized
+            let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+            let mut animated_bones: Vec<usize> = per_bone_t
+                .keys()
+                .chain(per_bone_r.keys())
+                .chain(per_bone_s.keys())
+                .copied()
+                .collect();
+            animated_bones.sort_unstable();
+            animated_bones.dedup();
 
-        let sample_count = ((max_time * 24.0).ceil() as usize).clamp(2, 180);
-        for bi in animated_bones {
-            let bind = base_skel
-                .and_then(|s| s.bones.get(bi))
-                .map(|b| b.local_bind_pose)
-                .unwrap_or_default();
-            let mut kfs = Vec::with_capacity(sample_count + 1);
-            for si in 0..=sample_count {
-                let t = if sample_count > 0 {
-                    (si as f32 / sample_count as f32) * max_time
-                } else {
-                    0.0
-                };
-                let tr = sample_vec3(per_bone_t.get(&bi), t, bind.translation);
-                let rot = sample_quat(per_bone_r.get(&bi), t, bind.rotation);
-                let sc = sample_vec3(per_bone_s.get(&bi), t, bind.scale);
-                kfs.push(Keyframe {
-                    time: t,
-                    transform: BoneTransform {
-                        translation: tr,
-                        rotation: rot,
-                        scale: sc,
-                    },
-                });
+            let sample_count = ((max_time * 24.0).ceil() as usize).clamp(2, 180);
+            for bi in animated_bones {
+                let bind = base_skel
+                    .bones
+                    .get(bi)
+                    .map(|b| b.local_bind_pose)
+                    .unwrap_or_default();
+                let mut kfs = Vec::with_capacity(sample_count + 1);
+                for si in 0..=sample_count {
+                    let t = if sample_count > 0 {
+                        (si as f32 / sample_count as f32) * max_time
+                    } else {
+                        0.0
+                    };
+                    let tr = sample_vec3(per_bone_t.get(&bi), t, bind.translation);
+                    let rot = sample_quat(per_bone_r.get(&bi), t, bind.rotation);
+                    let sc = sample_vec3(per_bone_s.get(&bi), t, bind.scale);
+                    kfs.push(Keyframe {
+                        time: t,
+                        transform: BoneTransform {
+                            translation: tr,
+                            rotation: rot,
+                            scale: sc,
+                        },
+                    });
+                }
+                tracks.insert(bi, kfs);
             }
-            tracks.insert(bi, kfs);
-        }
 
-        if !tracks.is_empty() && max_time > 0.0 {
-            animations.push(AnimationClip {
-                name: clip_name,
-                duration: max_time,
-                looping: true,
-                tracks,
-                notifies: Vec::new(),
-            });
+            if !tracks.is_empty() && max_time > 0.0 {
+                animations.push(AnimationClip {
+                    name: if skeleton_index == 0 {
+                        clip_name.clone()
+                    } else {
+                        format!("{clip_name}@{}", base_skel.name)
+                    },
+                    duration: max_time,
+                    looping: true,
+                    tracks,
+                    notifies: Vec::new(),
+                });
+                animation_skeleton_bindings.push(skeleton_index);
+            }
         }
     }
 
@@ -1654,6 +1667,7 @@ pub fn import_gltf_with_options(
         warnings,
         gltf_diagnostics: Some(diag),
         mesh_skeleton_bindings,
+        animation_skeleton_bindings,
         node_instances,
         punctual_lights,
     })
@@ -2048,6 +2062,7 @@ mod tests {
             warnings: vec![],
             gltf_diagnostics: None,
             mesh_skeleton_bindings: HashMap::new(),
+            animation_skeleton_bindings: Vec::new(),
             node_instances: Vec::new(),
             punctual_lights: Vec::new(),
         };
@@ -2138,18 +2153,47 @@ mod tests {
             skinned_count > 0,
             "selected GLB contains no retained skinned meshes"
         );
+        assert_eq!(
+            bundle.animation_skeleton_bindings.len(),
+            bundle.animations.len(),
+            "every imported glTF animation clip must identify its skeleton"
+        );
+        for (clip, &skeleton_index) in bundle
+            .animations
+            .iter()
+            .zip(&bundle.animation_skeleton_bindings)
+        {
+            let skeleton = bundle
+                .skeletons
+                .get(skeleton_index)
+                .expect("animation clip references an imported skeleton");
+            assert!(clip.tracks.keys().all(|&bone| bone < skeleton.bones.len()));
+        }
+        let validation = crate::interchange::validate_imported_bundle(&bundle, None);
+        assert!(
+            validation.animation_errors.is_empty(),
+            "{:?}",
+            validation.animation_errors
+        );
+        assert!(!validation
+            .animation_warnings
+            .iter()
+            .any(|warning| { warning.contains("clip-to-skeleton binding") }));
+        let (clip, skeleton_index) = bundle
+            .animations
+            .iter()
+            .zip(&bundle.animation_skeleton_bindings)
+            .max_by_key(|(clip, _)| clip.tracks.len())
+            .filter(|(clip, _)| !clip.tracks.is_empty())
+            .expect("selected GLB contains a supported animation on a bound skeleton");
+        let skeleton = &bundle.skeletons[*skeleton_index];
         let animated_mesh = bundle
             .meshes
             .iter()
             .filter(|mesh| !mesh.skin_weights.is_empty())
-            .find(|mesh| bundle.mesh_skeleton_bindings.get(&mesh.name) == Some(&0))
-            .expect("the first animation skeleton has at least one bound skinned mesh");
-        let skeleton = &bundle.skeletons[0];
-        let clip = bundle
-            .animations
-            .first()
-            .filter(|clip| !clip.tracks.is_empty())
-            .expect("selected GLB contains a supported animation on its first skeleton");
+            .filter(|mesh| bundle.mesh_skeleton_bindings.get(&mesh.name) == Some(skeleton_index))
+            .max_by_key(|mesh| mesh.vertices.len())
+            .expect("the most animated skeleton has at least one bound skinned mesh");
         let mut max_displacement = 0.0f32;
         for sample in 0..=12 {
             let t = clip.duration * sample as f32 / 12.0;
@@ -2169,12 +2213,14 @@ mod tests {
             "supported animation did not deform the bound mesh (max displacement={max_displacement:.6} m)"
         );
         println!(
-            "M36 real GLB skin fixture: skins={}, meshes={}, bound_skinned_meshes={}, skeletons={}, clips={}, max_deformation={max_displacement:.4} m",
+            "M36 real GLB skin fixture: skins={}, meshes={}, bound_skinned_meshes={}, clips={}, tested_skeleton={} ({} bones), tested_clip_tracks={}, max_deformation={max_displacement:.4} m",
             bundle.skeletons.len(),
             bundle.meshes.len(),
             skinned_count,
-            bundle.skeletons.len(),
             bundle.animations.len(),
+            skeleton.name,
+            skeleton.bones.len(),
+            clip.tracks.len(),
         );
     }
 
