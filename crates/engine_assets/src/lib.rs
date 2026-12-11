@@ -448,7 +448,13 @@ pub struct ImportedAssetBundle {
     /// Mandato 35 WS13: Punctual lights parsed from `KHR_lights_punctual`.
     #[serde(default)]
     pub punctual_lights: Vec<ImportedGltfLight>,
+    /// Morph channels are keyed by animation name and by imported primitive name,
+    /// independent of skeleton membership.
+    #[serde(default)]
+    pub morph_animations: HashMap<String, MorphTracksByMesh>,
 }
+
+pub type MorphTracksByMesh = HashMap<String, engine_animation::morph::MorphWeightTrack>;
 
 #[derive(Debug, Clone)]
 pub struct TextureAsset {
@@ -1030,7 +1036,7 @@ fn import_gltf_impl(
     }
 
     // Map each mesh index to its scene node instances `(node_world_mat, is_skinned, skin_index)`
-    let mut mesh_instances: HashMap<usize, Vec<(Mat4, bool, Option<usize>)>> = HashMap::new();
+    let mut mesh_instances = HashMap::<usize, Vec<_>>::new();
     for node in doc.nodes() {
         if let Some(mesh) = node.mesh() {
             let skinned = node.skin().is_some();
@@ -1043,6 +1049,7 @@ fn import_gltf_impl(
                 wm,
                 skinned,
                 node.skin().map(|s| s.index()),
+                Some(node.index()),
             ));
         }
     }
@@ -1063,6 +1070,7 @@ fn import_gltf_impl(
     let mut meshes = Vec::new();
     let mut mesh_names = HashSet::new();
     let mut mesh_skeleton_bindings = HashMap::new();
+    let mut node_morph_primitives = HashMap::<usize, Vec<(String, usize)>>::new();
     for (mi, mesh) in doc.meshes().enumerate() {
         let base_name = mesh
             .name()
@@ -1071,17 +1079,17 @@ fn import_gltf_impl(
         let mut instances = mesh_instances
             .get(&mi)
             .cloned()
-            .unwrap_or_else(|| vec![(Mat4::IDENTITY, false, None)]);
+            .unwrap_or_else(|| vec![(Mat4::IDENTITY, false, None, None)]);
         // Mandato 34: emit a single mesh-space copy shared by all instanceable static nodes.
         let mut shared_instance_mats: Vec<Mat4> = Vec::new();
-        if opts.preserve_instancing {
+        if opts.preserve_instancing && !mesh.primitives().any(|p| p.morph_targets().len() != 0) {
             let (inst, baked): (Vec<_>, Vec<_>) = instances
                 .iter()
                 .cloned()
-                .partition(|(m, skinned, _)| !*skinned && instanceable(m));
+                .partition(|(m, skinned, _, _)| !*skinned && instanceable(m));
             if !inst.is_empty() {
-                shared_instance_mats = inst.iter().map(|(m, _, _)| *m).collect();
-                instances = std::iter::once((Mat4::IDENTITY, false, None))
+                shared_instance_mats = inst.iter().map(|(m, _, _, _)| *m).collect();
+                instances = std::iter::once((Mat4::IDENTITY, false, None, None))
                     .chain(baked)
                     .collect();
             }
@@ -1089,7 +1097,9 @@ fn import_gltf_impl(
         let shared_slot = !shared_instance_mats.is_empty();
         let mut shared_names: Vec<String> = Vec::new();
 
-        for (inst_i, (world_mat, is_skinned, skin_idx)) in instances.into_iter().enumerate() {
+        for (inst_i, (world_mat, is_skinned, skin_idx, node_idx)) in
+            instances.into_iter().enumerate()
+        {
             let is_shared_copy = shared_slot && inst_i == 0;
             let rest_mats = if is_skinned {
                 skin_idx.and_then(|s| skin_rest_mats.get(&s))
@@ -1340,14 +1350,18 @@ fn import_gltf_impl(
                         pos_d.map(|it| it.collect()).unwrap_or_default();
                     let normal_deltas: Vec<[f32; 3]> =
                         norm_d.map(|it| it.collect()).unwrap_or_default();
-                    if !position_deltas.is_empty() || !normal_deltas.is_empty() {
-                        md.morph_targets.push(engine_core::mesh::MorphTargetDelta {
-                            name: format!("Morph_{ti}"),
-                            position_deltas,
-                            normal_deltas,
-                        });
-                        diag.morph_target_count += 1;
-                    }
+                    md.morph_targets.push(engine_core::mesh::MorphTargetDelta {
+                        name: format!("Morph_{ti}"),
+                        position_deltas,
+                        normal_deltas,
+                    });
+                    diag.morph_target_count += 1;
+                }
+                if let Some(node) = node_idx.filter(|_| !md.morph_targets.is_empty()) {
+                    node_morph_primitives
+                        .entry(node)
+                        .or_default()
+                        .push((md.name.clone(), md.morph_targets.len()));
                 }
 
                 if let Some(&size) = skin_palette_sizes.get(&mi).filter(|_| rest_skin.is_none()) {
@@ -1550,18 +1564,65 @@ fn import_gltf_impl(
     // nodes, and multiple skins in one asset may reference disjoint subsets of those nodes.
     let mut animations = Vec::new();
     let mut animation_skeleton_bindings = Vec::new();
+    let mut morph_animations = HashMap::new();
     for (ai, anim) in doc.animations().enumerate() {
         let clip_name = anim
             .name()
             .map(String::from)
             .unwrap_or_else(|| format!("Anim_{}", ai));
+        let mut morph_tracks = HashMap::new();
+        for channel in anim.channels() {
+            use engine_animation::morph::{MorphWeightTrack, WeightInterpolation};
+            use gltf::animation::{Interpolation, Property};
+            if channel.target().property() != Property::MorphTargetWeights {
+                continue;
+            }
+            let node = channel.target().node().index();
+            let Some(primitives) = node_morph_primitives.get(&node) else {
+                continue;
+            };
+            let reader = channel.reader(|b| Some(&buffers[b.index()]));
+            let (
+                Some(times),
+                Some(gltf::animation::util::ReadOutputs::MorphTargetWeights(weights)),
+            ) = (reader.read_inputs(), reader.read_outputs())
+            else {
+                continue;
+            };
+            let mode = match channel.sampler().interpolation() {
+                Interpolation::Step => WeightInterpolation::Step,
+                Interpolation::Linear => WeightInterpolation::Linear,
+                Interpolation::CubicSpline => WeightInterpolation::CubicSpline,
+            };
+            let Some(track) = MorphWeightTrack::new(
+                times.collect(),
+                weights.into_f32().collect(),
+                primitives[0].1,
+                mode,
+            ) else {
+                warnings.push(format!(
+                    "Animation {clip_name}: invalid weights channel for node {node}"
+                ));
+                continue;
+            };
+            for (name, count) in primitives {
+                if *count == primitives[0].1 {
+                    morph_tracks.insert(name.clone(), track.clone());
+                }
+            }
+        }
         for (skeleton_index, (base_skel, node_to_bone)) in
             skeletons.iter().zip(&skeleton_node_to_bone).enumerate()
         {
             let mut per_bone_t: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
             let mut per_bone_r: HashMap<usize, Vec<(f32, Quat)>> = HashMap::new();
             let mut per_bone_s: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
-            let mut max_time: f32 = 0.0;
+            let morph_duration = morph_tracks
+                .iter()
+                .filter(|(name, _)| mesh_skeleton_bindings.get(*name) == Some(&skeleton_index))
+                .map(|(_, track)| track.duration())
+                .fold(0.0, f32::max);
+            let mut max_time = morph_duration;
 
             for ch in anim.channels() {
                 let target_node = ch.target().node().index();
@@ -1650,7 +1711,7 @@ fn import_gltf_impl(
                 tracks.insert(bi, kfs);
             }
 
-            if !tracks.is_empty() && max_time > 0.0 {
+            if (!tracks.is_empty() || morph_duration > 0.0) && max_time > 0.0 {
                 animations.push(AnimationClip {
                     name: if skeleton_index == 0 {
                         clip_name.clone()
@@ -1664,6 +1725,9 @@ fn import_gltf_impl(
                 });
                 animation_skeleton_bindings.push(skeleton_index);
             }
+        }
+        if !morph_tracks.is_empty() {
+            morph_animations.insert(clip_name, morph_tracks);
         }
     }
 
@@ -1874,6 +1938,7 @@ fn import_gltf_impl(
         animation_skeleton_bindings,
         node_instances,
         punctual_lights,
+        morph_animations,
     })
 }
 
@@ -2746,6 +2811,7 @@ mod tests {
             gltf_diagnostics: None,
             mesh_skeleton_bindings: HashMap::new(),
             animation_skeleton_bindings: Vec::new(),
+            morph_animations: Default::default(),
             node_instances: Vec::new(),
             punctual_lights: Vec::new(),
         };

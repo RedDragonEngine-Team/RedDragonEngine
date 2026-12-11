@@ -10,6 +10,7 @@ pub mod compression;
 pub mod horror_locomotion;
 pub mod ik_blend;
 pub mod lod_scheduler;
+pub mod morph;
 pub mod motion_ai;
 pub mod procedural_ik;
 pub mod retarget;
