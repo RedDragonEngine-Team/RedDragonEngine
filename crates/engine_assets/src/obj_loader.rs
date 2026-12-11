@@ -132,6 +132,7 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
         animations: Vec::new(),
         warnings,
         gltf_diagnostics: None,
+        mesh_skeleton_bindings: Default::default(),
         node_instances: Vec::new(),
         punctual_lights: Vec::new(),
     })

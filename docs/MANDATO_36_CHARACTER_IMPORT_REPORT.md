@@ -22,3 +22,13 @@ The refreshed asset scan found 5,468 FBX files (10.63 GiB): 5,453 in `Animazioni
 - Skeleton diagnostics regression test: `skeleton_validation_reports_cycles_duplicate_names_and_non_finite_bind_data`.
 
 The native fallback intentionally does not import FBX mesh geometry, materials, morphs, or cloth. Full FBX geometry import remains adapter-based and is not described as native. A complete audit of the thousands of FBX files and retargeting validation across their skeleton families remains outstanding.
+
+## Skin-to-skeleton binding verification (2026-12-11)
+
+- `ImportedAssetBundle::mesh_skeleton_bindings` now records the glTF skin index for each retained skinned mesh; non-skinned imports initialize the map empty. The field is serde-defaulted for older serialized bundles.
+- The Remy importer regression verifies every retained weighted mesh resolves to a valid skeleton and that active joint indices fit that skeleton's palette.
+- Real fixture: read-only `D:\materiale-per-engine\3d\Modelli 3d\fsb_operator.glb`. The opt-in `selected_real_gltf_skin_binding_and_animation_are_consistent` test imported 41 meshes and 27 skins, bound all 27 skinned meshes, and sampled the first supported animation over 13 times. Maximum CPU-skinned vertex displacement was 0.2045 m.
+- The fixture test used the test executable with its working directory on `E:` because the project's default `Saved/DDC` cache resides on `C:` and that volume had no free space. The source GLB was not modified.
+- Verification: the Remy test passed; all 55 `engine_assets` tests were also run from the `E:` working directory, with 52 passing and three existing DragonVault tests failing due to environment/data expectations (standalone `content/official` folder missing, local curated asset count 1,278 vs. expected 1,500, and an O(1) lookup assertion). The real GLB fixture test passed in that same run.
+
+This verifies the first glTF skin binding path and one animated skeleton on a real asset. It does not yet verify all animation channels against all 27 skeletons, runtime GPU skinning, or visible character quality.
