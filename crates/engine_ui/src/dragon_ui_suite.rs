@@ -12,7 +12,7 @@
 //!   fallback resolution, and accessibility transforms (high-contrast, colorblind palettes, text scale,
 //!   reduced motion).
 
-use crate::{Anchor, UiColor, UiDataContext, UiRect, UiTree, Widget, WidgetId, WidgetKind, WidgetStyle};
+use crate::{Anchor, UiColor, UiDataContext, UiRect, UiTree, Widget, WidgetId, WidgetKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
