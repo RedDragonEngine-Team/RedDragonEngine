@@ -236,6 +236,7 @@ struct RuntimeCapture {
     soak_started: Option<Instant>,
     last_sample_interval: Option<u64>,
     screenshot_frame: Option<u64>,
+    interruption: Option<&'static str>,
     posed_player_parts: usize,
     morph_animated_parts: usize,
 }
@@ -1266,6 +1267,9 @@ impl ApplicationHandler for StandaloneGame {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => {
+                if let Some(capture) = self.capture.as_mut() {
+                    capture.interruption = Some("window close requested");
+                }
                 self.plugins.unload_all(&self.ctx);
                 event_loop.exit();
             }
@@ -1397,6 +1401,9 @@ impl ApplicationHandler for StandaloneGame {
                                 }
                             }
                         } else {
+                            if let Some(capture) = self.capture.as_mut() {
+                                capture.interruption = Some("Escape pressed");
+                            }
                             self.plugins.unload_all(&self.ctx);
                             event_loop.exit();
                         }
@@ -2714,6 +2721,7 @@ fn main() -> anyhow::Result<()> {
                 soak_started: None,
                 last_sample_interval: None,
                 screenshot_frame: None,
+                interruption: None,
                 morph_animated_parts: 0,
             },
             output,
@@ -2813,9 +2821,30 @@ fn main() -> anyhow::Result<()> {
             "Player mesh parts driven by morph tracks: {}",
             app.capture.as_ref().unwrap().morph_animated_parts
         );
+        let capture = app.capture.as_ref().unwrap();
+        if capture.view.soak_seconds != 0 {
+            anyhow::ensure!(
+                capture
+                    .screenshot_frame
+                    .is_some_and(|frame| capture.frames >= frame + 4),
+                "Runtime soak interrupted after {:.2}s and {} measured frames ({})",
+                capture
+                    .soak_started
+                    .map_or(0.0, |start| start.elapsed().as_secs_f64()),
+                capture.frames.saturating_sub(8),
+                capture
+                    .interruption
+                    .unwrap_or("event loop exited without a close event"),
+            );
+        }
         drop(app.renderer.take());
-        let pending = &app.capture.as_ref().unwrap().file;
-        image::image_dimensions(pending)?;
+        let pending = &capture.file;
+        image::image_dimensions(pending).map_err(|error| {
+            anyhow::anyhow!(
+                "Missing or invalid standalone capture {}: {error}",
+                pending.display()
+            )
+        })?;
         std::fs::rename(pending, output)?;
     }
     Ok(())

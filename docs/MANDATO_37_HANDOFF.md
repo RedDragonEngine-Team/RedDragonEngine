@@ -19,7 +19,7 @@ Prossima dipendenza: rappresentare un cut gerarchico GPU sopra lo stesso metadat
 1. **WS05/09 — Cut e draw indiretti:** riprodurre il cut conservativo in compute, generare comandi senza readback obbligatorio e ripiegare sul range intero se l'arena di comandi esaurisce la capacità. Misurare la frammentazione dei draw a piccolo carico prima di scegliere il preset.
 2. **WS03/04/12 — Proxy:** semplificare gruppi con bordi bloccati, identificare seam/material pairing ed esporre errore in metri e pixel. Verificare continuità fra livelli e mantenere il fallback per alpha e geometrie sottili.
 3. **WS06–08/11 — Residency:** legare indici e dipendenze dei vertici a pagine, proteggere i livelli base, collegare worker, staging, budget e ritiro a fence. Testare teletrasporto, pagina corrotta, memoria insufficiente e rimozione zona.
-4. **WS13–18 — Qualifica:** verificare l'authoring e i package da editor/PIE, preparare sequenze ripetibili, aggiungere tracce FPS/percentili, budget simulati e soak continuo. Separare i risultati su hardware fisico.
+4. **WS13–18 — Qualifica:** verificare l'authoring e i package da editor/PIE, preparare sequenze ripetibili e aggiungere tracce FPS/percentili e budget simulati. Il soak Raster si è fermato a 24 min senza marker o PNG finale, a causa non identificata. Usare il nuovo diagnostico di interruzione per riprendere la qualifica; separare i risultati su hardware fisico.
 
 ## Riproduzione
 
