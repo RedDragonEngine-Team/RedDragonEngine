@@ -150,3 +150,58 @@ fn f_dielectric_exact(cos_theta_i: f32, eta_i_over_t: f32) -> f32 {
     let rp = (ci - eta_i_over_t * ct) / max(ci + eta_i_over_t * ct, 1e-5);
     return clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
 }
+
+// Mandato 39 WS01: Lagarde & de Rousiers specular micro-occlusion (prevents plastic sheen in crevices).
+fn specular_occlusion_lagarde(ndv: f32, ao: f32, roughness: f32) -> f32 {
+    let nv = clamp(ndv, 0.0, 1.0);
+    let occ = clamp(ao, 0.0, 1.0);
+    let r = clamp(roughness, 0.045, 1.0);
+    return clamp(pow(nv + occ, exp2(-16.0 * r - 1.0)) - 1.0 + occ, 0.0, 1.0);
+}
+
+// Mandato 39 WS01/WS06: Energy-conserving dual-lobe clear coat (automotive paint, varnished wood, lacquered ceramic).
+// Returns vec4(coat_spec_rgb, base_attenuation) so base layer is strictly attenuated by (1 - coat_weight * F_coat).
+fn clear_coat_dual_lobe(
+    ndh: f32,
+    hdv: f32,
+    ndv: f32,
+    ndl: f32,
+    coat_weight: f32,
+    coat_roughness: f32,
+) -> vec4<f32> {
+    let w = clamp(coat_weight, 0.0, 1.0);
+    let r = clamp(coat_roughness, 0.045, 1.0);
+    let f_coat = f_schlick(hdv, vec3<f32>(0.04));
+    let spec = w * d_ggx(ndh, r) * g_smith(ndv, ndl, r) * f_coat / max(4.0 * ndv * ndl, 0.001);
+    let base_atten = clamp(1.0 - w * f_coat.r, 0.0, 1.0);
+    return vec4<f32>(spec, base_atten);
+}
+
+// Mandato 39 WS01/WS05/WS07: Energy-conserving subsurface scattering & foliage wrap/transmission profile.
+fn subsurface_wrap_profile(
+    ndl: f32,
+    ndv: f32,
+    ldv: f32,
+    thickness: f32,
+    scatter_color: vec3<f32>,
+) -> vec3<f32> {
+    let wrap = 0.35;
+    let wrap_diff = clamp((ndl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
+    let back_scatter = pow(clamp(-ldv, 0.0, 1.0), 3.0) * clamp(1.0 - ndv * 0.5, 0.2, 1.0);
+    let atten = exp(-max(thickness, 0.0) * 2.5);
+    return scatter_color * (wrap_diff * 0.45 + back_scatter * atten * 0.85);
+}
+
+// Mandato 39 WS02: Parallax Occlusion Mapping micro self-shadowing factor.
+fn pom_self_shadow_factor(height_center: f32, height_toward_light: f32, ndl: f32) -> f32 {
+    let delta = max(height_toward_light - height_center, 0.0);
+    let slope_occ = clamp(delta * 3.5 / max(ndl, 0.15), 0.0, 0.85);
+    return clamp(1.0 - slope_occ, 0.15, 1.0);
+}
+
+// Mandato 39 WS02: Triplanar blend weights with controllable sharpness (eliminates UV stretching on cliffs/walls).
+fn triplanar_blend_weights(world_normal: vec3<f32>, sharpness: f32) -> vec3<f32> {
+    let p = pow(abs(world_normal), vec3<f32>(max(sharpness, 1.0)));
+    let s = max(p.x + p.y + p.z, 1e-5);
+    return p / s;
+}
