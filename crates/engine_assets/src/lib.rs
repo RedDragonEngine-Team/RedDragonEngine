@@ -175,16 +175,18 @@ pub fn import_model_with_texture_options(
 
     let mut bundle = if ext == "fbx" && opts.auto_convert_binary_fbx {
         match import_fbx(path) {
-            Ok(b) if !b.meshes.is_empty() => b,
+            Ok(b) if !b.meshes.is_empty() || !b.animations.is_empty() => b,
             _ => {
                 // Binary FBX or empty ASCII -> convert via local Blender CLI!
                 let glb = convert_fbx_via_blender(path)?;
-                let mut b = import_gltf_model(&glb)?;
+                let imported = import_gltf_model(&glb);
+                crate::fbx_stl_loader::cleanup_converted_fbx(&glb);
+                let mut b = imported?;
                 b.source_path = path.display().to_string();
-                b.warnings.push(format!(
-                    "Auto-converted Binary FBX via Blender -> {}",
-                    glb.display()
-                ));
+                b.warnings.push(
+                    "Auto-converted Binary FBX via Blender; temporary intermediate cleaned after import"
+                        .into(),
+                );
                 b
             }
         }

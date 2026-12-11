@@ -1,0 +1,1025 @@
+cargo : warning: multiple variants are never constructed
+In riga:2 car:88
++ ... | Out-Null; cargo test --workspace --offline *> 'docs\benchmarks\mand ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: multip...ver constructed:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+   --> crates\engine_editor\src\dragon_graphics_studio.rs:251:5
+    |
+249 | pub enum StudioDebugView {
+    |          --------------- variants in this enum
+250 |     Lit,
+251 |     Wireframe,
+    |     ^^^^^^^^^
+252 |     Unlit,
+    |     ^^^^^
+253 |     LightingOnly,
+    |     ^^^^^^^^^^^^
+254 |     Normals,
+    |     ^^^^^^^
+255 |     Roughness,
+    |     ^^^^^^^^^
+256 |     Metallic,
+    |     ^^^^^^^^
+257 |     Depth,
+    |     ^^^^^
+258 |     MotionVectors,
+    |     ^^^^^^^^^^^^^
+259 |     Overdraw,
+    |     ^^^^^^^^
+260 |     GiDebug,
+    |     ^^^^^^^
+261 |     ShadowDebug,
+    |     ^^^^^^^^^^^
+    |
+    = note: `StudioDebugView` has derived impls for the traits `Clone` and `Debug`, but these are intentionally
+ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `ALL`, `label`, and `to_viewport_mode` are never used
+   --> crates\engine_editor\src\dragon_graphics_studio.rs:265:15
+    |
+264 | impl StudioDebugView {
+    | -------------------- associated items in this implementation
+265 |     pub const ALL: [Self; 12] = [
+    |               ^^^
+...
+280 |     pub fn label(self) -> &'static str {
+    |            ^^^^^
+...
+298 |     pub fn to_viewport_mode(self) -> ViewportMode {
+    |            ^^^^^^^^^^^^^^^^
+
+warning: field `debug_view` is never read
+   --> crates\engine_editor\src\dragon_graphics_studio.rs:320:9
+    |
+316 | pub struct DragonGraphicsStudioState {
+    |            ------------------------- field in this struct
+...
+320 |     pub debug_view: StudioDebugView,
+    |         ^^^^^^^^^^
+
+warning: `engine_editor` (bin "engine-editor" test) generated 3 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.80s
+     Running unittests src\main.rs
+(target\debug\build\dragon_graphics_ultimate/1728fd741c80c607\out\dragon_graphics_ultimate-1728fd741c80c607.exe)
+
+running 1 test
+test mandato34::tests::frame_stats_percentiles_and_lows ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\build\engine_ai/5ba78b86789ba299\out\engine_ai-5ba78b86789ba299.exe)
+
+running 5 tests
+test agent_tools::ai_decision_tests::ai_tool_validates_and_evaluates_serialized_asset_with_context ... ok
+test reflection_and_dedup_tests::video_effect_updates_are_validated_and_only_queue_supplied_values ... ok
+test transport::tests::test_mcp_multi_agent_coordination ... ok
+test reflection_and_dedup_tests::mcp_tools_manifest_has_zero_duplicates_and_exposes_unified_reflection ... ok
+test transport::tests::test_mcp_resources_prompts_openai_tools_and_http_bridge ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_animation/3c7dbf00d03b79c2\out\engine_animation-3c7dbf00d03b79c2.exe)
+
+running 22 tests
+test character_systems::tests::balance_controller_progresses_from_step_to_ragdoll ... ok
+test character_systems::tests::facial_controller_drives_blink_emotion_and_lipsync ... ok
+test character_systems::tests::appearance_profile_sanitizes_and_roundtrips_json ... ok
+test combat_reactions::tests::test_directional_hit_reaction_knockdown_getup_and_jump_phases ... ok
+test horror_locomotion::tests::test_turn_in_place_90_180_stance_lock_distance_matching_and_zombie_limp ... ok
+test root_motion::tests::root_lock_eliminates_vertical_hips_drift_even_under_rotated_armature ... ok
+test root_motion::tests::motion_warper_and_sync_group_converge_exact_target_and_phase ... ok
+test compression::tests::compressed_clip_preserves_non_uniform_and_negative_scale ... ok
+test tests::socket_lookup_prefers_exact_bones_and_handles_rig_prefixes ... ok
+test tests::test_blendspace1d_ik_and_layered_blending ... ok
+test procedural_ik::tests::quaternion_hand_ik_reaches_exact_3d_grip_point_and_quadruped_4leg_foot_ik_adapts_to_slopes ... ok
+test runtime_graph::tests::unified_anim_graph_evaluates_sync_group_montage_curves_and_locks_airborne_hips ... ok
+test lod_scheduler::tests::four_tier_lod_scheduler_culls_offscreen_and_skips_finger_bones_on_distant_crowds ... ok
+test tests_advanced::tests::test_e_and_i_layered_blending_look_at_and_facial_lip_sync ... ok
+test tests::skinning_into_reused_output_preserves_attributes_and_bind_pose_fallbacks ... ok
+test tests::test_jump_state_and_missing_state_never_tpose ... ok
+test tests_advanced::tests::test_f_and_m_two_bone_ik_and_fabrik_robot_arm_submillimeter ... ok
+test tests::upper_body_mask_includes_descendants_beyond_first_five_bones ... ok
+test tests_advanced::tests::test_j_ai_prompt_edit_dqs_morph_and_motion_matching ... ok
+test tests_advanced::tests::test_b_and_k_retargeting_3_proportions_and_bvh_roundtrip ... ok
+test compression::tests::compressed_clip_achieves_high_ratio_and_sub_tenth_degree_accuracy ... ok
+test abp::tests::test_ue5_abp_layers_slots_ik_uro_and_child_overrides ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_assets/4d057774c0433654\out\engine_assets-4d057774c0433654.exe)
+
+running 49 tests
+test content_packs::tests::test_content_pack_rejects_tampered_checksum_and_malicious_entries ... ok
+test ddc::tests::test_ddc_hit_miss_eviction_and_corruption ... ok
+test cooked::tests::test_cooked_emesh_detects_corruption ... ok
+test ddc::tests::test_dependency_graph_fine_grained_invalidation ... ok
+test dragonvault::tests::content_id_validation_and_namespaces ... ok
+test content_packs::tests::test_shared_content_pack_across_two_projects_with_isolated_overrides ... ok
+test cooked::tests::empty_district_mesh_roundtrips_both_cooked_and_legacy_formats ... ok
+test dragonvault::tests::security_validator_rejects_traversal_and_non_declarative_packs ... ok
+test dragonvault::tests_mandato26_baker::user_local_inventory_registers_as_non_distributable_and_filters_cleanly ... ok
+test cooked::tests::test_cooked_emesh_roundtrip_and_selective_bounds ... ok
+test ddc::tests::test_rpak_partial_chunk_read_and_compression ... ok
+test fbx_stl_loader::tests::selected_binary_fbx_animation_imports_a_real_clip_when_configured ... ok
+test fbx_stl_loader::tests::selected_binary_fbx_conversion_uses_temp_storage_when_configured ... ok
+test import_manager::tests::gltf_extension_classification_never_overstates_deserialized_only ... ok
+test content_packs::tests::test_processing_graph_dag_and_incremental_cook_diff ... ok
+test cooked::tests::packaged_mesh_manifest_preserves_aliases_and_detects_a_damaged_payload ... ok
+test interchange::tests::mesh_validation_reports_lod_skin_bounds_and_uv_issues_without_rewriting_streams ... ok
+test interchange::tests::skeleton_validation_reports_cycles_duplicate_names_and_non_finite_bind_data ... ok
+test interchange::tests::test_coordinate_normalization_blender_zup_cm_to_rh_yup_m ... ok
+test interchange::tests::test_degenerate_empty_mesh_detection ... ok
+test interchange::tests::test_mesh_analyzer_and_auto_repair_fixes_corrupt_geometry ... ok
+test interchange::tests::test_security_guards_reject_traversal_bombs_and_executables ... ok
+test interchange::tests::test_texture_pbr_classifier ... ok
+test mesh_opt::tests::test_meshopt_topology_qem_lods_and_compact_vertex_quality ... ok
+test dragonvault::tests::selective_packaging_excludes_unreferenced_catalog_assets ... ok
+test opt_analyzer::tests::test_screen_space_lod_with_hysteresis_and_hlod_clusters ... ok
+test opt_analyzer::tests::test_optimization_analyzer_detects_missing_lods_mips_and_uncompressed_textures ... ok
+test procedural_textures::tests::test_vram_streaming_budget_enforces_mip_eviction ... ok
+test procedural_textures::tests::test_procedural_textures_normal_map_and_orm_packing ... ok
+test tests::test_import_options_and_asset_classification ... ok
+test tests::test_sponza_benchmark_obj_and_mtl_textures ... ok
+test gltf_images::tests::copied_gltf_and_glb_bind_local_pbr_images_and_masked_alpha ... ok
+test texture_bcn::tests::test_bcn_compression_ratios_and_mipmap_chain ... ok
+test semantic_classifier::tests::distinguishes_equirect_hdri_from_single_channel_and_normal_exr ... ok
+test import_manager::tests::incremental_import_manager_skips_unchanged_assets ... ok
+test texture_path::tests::cwd_file_keeps_precedence_when_no_project_root_is_given ... ok
+test texture_path::tests::duplicate_project_matches_are_reported_as_ambiguous ... ok
+test texture_path::tests::explicit_project_root_wins_over_cwd_and_project_matches ... ok
+test texture_path::tests::legacy_project_prefixed_path_resolves_from_a_relocated_checkout ... ok
+test texture_path::tests::unique_project_match_is_resolved ... ok
+test content_packs::tests::test_large_asset_library_scalability_10000_assets ... ok
+test tests::test_zombie_glb_and_animations ... ok
+test dragonvault_materials::tests::masked_pack_material_keeps_coverage_on_project_import ... ok
+test fbx_binary_anim::tests::test_import_real_mixamo_7700_fbx_animations_if_present ... ok
+test dragonvault::tests::mandato16_end_to_end_workflows_a_through_f ... ok
+test dragonvault::tests::high_scale_10k_index_and_search ... ok
+test dragonvault::tests::dragonvault3_binary_roundtrip_fuzz_and_soak ... ok
+test dragonvault::tests_mandato26_baker::dragonvault_thumbnail_baker_covers_all_assets_and_caches ... ok
+test tests::test_remy_glb_skeleton_and_animations ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.70s
+
+     Running tests\m34_gltf_import_options.rs
+(target\debug\build\engine_assets/630833ed908f7e26\out\m34_gltf_import_options-630833ed908f7e26.exe)
+
+running 4 tests
+test khr_materials_unlit_and_non_identity_skin_tangent_transform ... ok
+test skinned_rest_pose_applies_bind_consistent_armature_transform ... ok
+test preserve_instancing_shares_rigid_nodes_and_bakes_mirrored_ones ... ok
+test khr_lights_punctual_and_specular_extension_modes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_audio/0ac6c4c08f069daf\out\engine_audio-0ac6c4c08f069daf.exe)
+
+running 12 tests
+test ecosystem::tests::test_demo_b_interactive_ui_audio_theme_inheritance ... ok
+test mixer::tests::surface_impact_gain_and_pitch_follow_contact_strength ... ok
+test ecosystem::tests::test_demo_c_and_d_acoustics_and_physics_collision_storm_throttling ... ok
+test acoustics::tests::test_portal_window_break_changes_sound_propagation_and_virtualization ... ok
+test ecosystem::tests::test_demo_f_g_h_dynamic_music_cinematic_device_loss_and_vehicle_synth ... ok
+test mixer::tests::full_retirement_queue_preserves_storage_and_bounds ... ok
+test ecosystem::tests::test_benchmark_10000_logical_emitters_voice_virtualization ... ok
+test ecosystem::tests::test_demo_a_and_e_procedural_dsp_stability_and_semantic_events ... ok
+test mixer::tests::rt_mixer_virtualizes_overflow_voices_without_dropping_high_priority ... ok
+test tests::test_audio_middleware_spatial_submix_snapshots_music_and_cues ... ok
+test mixer::tests::output_owner_survives_concurrent_device_switches_and_shutdown ... ok
+test tests::test_metasound_dag_synthesis_presets_and_wav_export ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+     Running unittests src\main.rs (target\debug\build\engine_cli/028e7b32df2110c8\out\engine_cli-028e7b32df2110c8.exe)
+
+running 5 tests
+test bench_env::tests::test_all_five_cross_subsystem_integration_scenarios ... ok
+test blueprint_file::tests::reports_compilation_errors_in_nested_graphs ... ok
+test validate_decision_asset::tests::reports_invalid_asset_schema ... ok
+test validate_decision_asset::tests::validates_json_and_ron_assets ... ok
+test dragonscript_cmd::tests::official_100_blueprint_pack_generates_compiles_and_executes_cleanly ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_core/2910909c5818931e\out\engine_core-2910909c5818931e.exe)
+
+running 66 tests
+test asset_governance::tests::test_license_audit_blocks_non_commercial_and_generates_credits ... ok
+test capabilities::tests::capability_set_is_compact_o1_and_composable ... ok
+test capabilities::tests::unified_api_registry_exposes_authoritative_core_operations ... ok
+test asset_governance::tests::test_extensible_asset_type_registry_from_plugin ... ok
+test asset_governance::tests::test_redirector_rename_and_chain_compaction ... ok
+test asset_registry::tests::test_generational_handles_and_content_deduplication ... ok
+test asset_registry::tests::test_cow_mutation_isolates_shared_aliases_and_reclaims_ram ... ok
+test asset_registry::tests::mesh_hash_covers_skinning_and_lods_and_survives_private_removal ... ok
+test asset_registry::tests::rebinding_to_an_existing_payload_reclaims_the_previous_handle ... ok
+test asset_registry::tests::test_lru_budget_eviction_respects_pinned_assets ... ok
+test ecs::tests::generational_handles_detect_stale_entities ... ok
+test actor_class::tests::test_ue5_actor_class_inheritance_and_instantiation ... ok
+test ecs::tests::typed_component_column_change_detection_and_json_sync ... ok
+test enhanced_input::tests::entering_pause_does_not_dispatch_a_phantom_release ... ok
+test enhanced_input::tests::test_context_priority_consumption_and_runtime_rebinding ... ok
+test enhanced_input::tests::test_enhanced_input_modifiers_pipeline ... ok
+test frameworks::tests::test_three_independent_prototypes_exclude_unused_modules ... ok
+test hooks::tests::test_wordpress_hooks_priority_filters_and_tag_cleanup ... ok
+test material::tests::older_material_documents_load_with_structural_defaults ... ok
+test enhanced_input::tests::test_enhanced_input_triggers_hold_tap_pulse_chord_combo ... ok
+test material_library::tests::test_material_instance_inheritance_and_multilayer_blending ... ok
+test material::tests::test_ue5_material_graph_evaluation_and_instances ... ok
+test perf_budget::tests::test_memory_pressure_bottleneck_and_frame_pacing_percentiles ... ok
+test persistence::tests::test_level_persistence_across_transitions ... ok
+test plugin_sdk::tests::test_plugin_resolver_topological_order_cycles_and_conflicts ... ok
+test prefab::tests::nested_prefab_variant_overrides_and_propagation_preserve_instance_edits ... ok
+test profiler::tests::profiler_percentiles_and_gpu_telemetry ... ok
+test profiler::tests::profiler_wait_breakdown_and_flight_recorder ... ok
+test project::tests::legacy_project_video_settings_migrate_to_independent_effects ... ok
+test recipe::tests::test_recipe_ron_and_json_roundtrip_and_validation ... ok
+test game_instance::tests::test_game_instance_persists_across_level_travel_and_disk ... ok
+test settings::tests::legacy_engine_video_settings_migrate_to_independent_effects ... ok
+test settings::tests::test_engine_settings_roundtrip ... ok
+test level_streaming::tests::test_level_streaming_distance_load_and_unload ... ok
+test command::tests::test_asset_content_hash_deduplication_1000_shared_windows ... ok
+test streaming::tests::test_residency_manager_eviction_respects_pinned_and_gpu_in_flight ... ok
+test streaming::tests::test_predictive_world_partition_prefetch_and_hysteresis ... ok
+test surface_material::tests::test_reactive_asphalt_wet_and_ice_and_cycle_validation ... ok
+test project::tests::test_project_manifest_and_dynamic_folders ... ok
+test material::tests::si_surface_presets_are_available_from_the_editor_material_library ... ok
+test ecs::tests::scheduler_fixed_timestep_frequencies_and_deferred_command_buffer ... ok
+test tests::clearing_scene_invalidates_old_entity_handles_and_typed_rows ... ok
+test impact_pipeline::tests::unified_physical_impact_emits_coherent_damage_anim_audio_vfx_camera_and_fracture_cues ... ok
+test command::tests::test_universal_command_system_dry_run_undo_redo_and_smart_dirty_flags ... ok
+test plugin::tests::test_plugin_lifecycle_zero_cost_disable_and_diagnostics ... ok
+test tests::authoritative_asset_store_deduplicates_without_legacy_ram_copy_and_preserves_aliases ... ok
+test world::serialization_tests::cycles_terminate_without_caching_a_partial_world_matrix ... ok
+test tests_architecture::tests::test_mandato_11c_architectural_guardrails_no_legacy_meshes_and_optional_plugins ... ok
+test reflection::tests::unified_reflection_invokes_canonical_command_processor_and_exports_docs ... ok
+test world::serialization_tests::distinct_loaded_worlds_have_distinct_cache_identities ... ok
+test world::serialization_tests::missing_parent_can_be_restored_and_deep_hierarchies_are_not_truncated ... ok
+test material::tests::material_library_has_a_preset_for_every_assignable_physical_surface ... ok
+test world::serialization_tests::secondary_indexes_and_subtree_matrix_cache_stay_exact ... ok
+test world::world_accel_tests::render_change_journal_propagates_parent_transform_to_descendants ... ok
+test world::world_accel_tests::world_accel_handles_duplicates_renames_tags_reparenting_despawn_and_handles ... ok
+test tests::shared_mesh_registration_syncs_and_deduplicates ... ok
+test world::world_accel_tests::world_accel_hash_collision_never_returns_wrong_entity ... ok
+test tests_architecture::tests::test_mandato_14_runtime_isolation_and_scene_switch_memory_reclamation ... ok
+test tests_architecture::tests::test_architectural_boundaries_core_runtime_and_plugins ... ok
+test world::serialization_tests::save_omits_transient_and_no_save_entities ... ok
+test tests_architecture::tests::test_mandato_13_ui_layer_isolation_and_zero_game_hardcoding ... ok
+test tests_architecture::tests::test_headless_core_boots_without_renderer_audio_editor_or_gameplay ... ok
+test tests::editing_one_of_a_hundred_instances_preserves_shared_payload_and_round_trips ... ok
+test world::serialization_tests::parent_move_invalidates_all_cached_descendants_in_a_large_subtree ... ok
+test material_packs::tests::bundled_packs_register_all_materials_and_relocate_saved_map_paths ... ok
+test tests_architecture::tests::test_entire_workspace_crates_are_free_of_game_project_hardcoding ... ok
+
+test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running unittests src\main.rs
+(target\debug\build\engine_editor/f1bf769eb4740da9\out\engine_editor-f1bf769eb4740da9.exe)
+
+running 42 tests
+test action_rpg_pie::combo_project_tests::bone_role_classification_identifies_driving_and_recoil_bones ... ok
+test action_rpg_pie::combo_project_tests::anime_character_material_tuning_eliminates_plastic_sheen ... ok
+test action_rpg_pie::combo_project_tests::timed_ability_evaluates_its_active_window_only_once ... ok
+test action_rpg_pie::combo_project_tests::cancelling_pending_ability_releases_cast_lock ... ok
+test action_rpg_pie::combo_project_tests::timed_ability_evaluates_hits_when_frame_overlaps_active_window ... ok
+test action_rpg_pie::combo_project_tests::ability_cast_rejects_combat_lockouts_without_spending_resources ... ok
+test action_rpg_pie::combo_project_tests::timed_ability_does_not_evaluate_hits_during_startup ... ok
+test action_rpg_pie::combo_project_tests::timed_ability_finishes_only_after_recovery_and_blocks_another_cast ... ok
+test action_rpg_pie::combo_project_tests::ability_cast_blocks_in_vehicle_and_enforces_stamina_cost ... ok
+test action_rpg_pie::combo_project_tests::stopping_pickup_session_clears_held_state_but_preserves_authored_graphs ... ok
+test action_rpg_pie::combo_project_tests::ability_cast_during_movement_blocking_hit_reaction_spends_nothing ... ok
+test action_rpg_pie::combo_project_tests::vehicle_camera_preset_uses_prefab_sockets_and_starts_on_chase ... ok
+test app::events::captured_mouse_tests::captured_left_mouse_press_reaches_melee_edge_and_release_rearms_it ... ok
+test app::pie_loop::locomotion_input_basis_tests::camera_relative_right_input_uses_positive_world_x_for_positive_z_forward ... ok
+test app::pie_loop::locomotion_input_basis_tests::only_full_body_montage_root_motion_drives_the_motor ... ok
+test app::pie_loop::scene_camera_director_tests::fired_one_shot_is_preferred_at_equal_priority_until_actual_exit ... ok
+test app::pie_loop::runtime_vehicle_articulation_tests::part_interaction_selects_door_then_first_movable_component ... ok
+test app::pie_loop::runtime_vehicle_articulation_tests::driving_profile_uses_vehicle_prefab_spec_seat_wheels_and_cameras ... ok
+test app::pie_loop::scene_camera_director_tests::inactive_and_removed_targets_do_not_own_the_follow_camera ... ok
+test app::panels::niagara::overview::tests::preview_scrub_replays_the_runtime_and_refreshes_edited_emitters ... ok
+test app::panels::engine_settings_window::tests::biome_fog_preview_only_overrides_live_density ... ok
+test blueprint_editor::tests::deleted_graph_snapshot_cannot_replace_the_root ... ok
+test app::zombie_enemy::combat_controller_tests::npc_melee_attack_uses_shared_controller_and_respects_liveness ... ok
+test blueprint_editor::tests::switching_assets_discards_history_before_undo ... ok
+test blueprint_editor::tests::history_restores_the_original_graph_across_tab_switches ... ok
+test character_debug::locomotion_bridge_tests::persistent_motor_is_the_source_for_legacy_controller_state ... ok
+test dragon_graphics_studio::tests::dragon_graphics_studio_default_graph_and_m35_presets_validate ... ok
+test action_rpg_pie::combo_project_tests::project_vfx_bindings_load_and_resolve_in_vfx_controller ... ok
+test app::pie_loop::runtime_vehicle_articulation_tests::pie_steps_saved_door_state_into_child_transform ... ok
+test combat_editor::tests::visual_editor_creates_new_weapon_and_ability_on_disk_and_supports_undo_redo ... ok
+test vehicle_editor::runtime_articulation_tests::runtime_vehicle_bounds_follow_each_reference_prefab_geometry ... ok
+test packager::tests::invalid_nested_blueprint_preserves_existing_export ... ok
+test action_rpg_pie::combo_project_tests::project_load_restores_authored_combo_and_reports_corrupt_files ... ok
+test character_debug::locomotion_bridge_tests::project_profile_loads_by_relative_asset_reference_and_missing_reference_resets_preset ... ok
+test app::panels::asset_creation_dialog::tests::input_asset_creation_rejects_case_insensitive_collisions_per_kind ... ok
+test vehicle_editor::runtime_articulation_tests::runtime_chassis_mesh_separates_articulated_doors ... ok
+test app::project_io::urban_layer_tests::streamed_layer_entity_is_created_when_geometry_arrives_late ... ok
+test app::project_io::urban_layer_tests::runtime_vehicle_hydration_creates_transient_articulated_children ... ok
+test app::project_io::urban_layer_tests::saved_vehicle_state_restores_mesh_material_and_children ... ok
+test app::project_io::urban_layer_tests::restored_instances_do_not_share_mutable_geometry ... ok
+test packager::tests::dragonvault_import_and_export_recovers_moved_pack_maps_in_another_project ... ok
+test app::panels::side_panels::tests::outliner_and_inspector_edits_survive_undo_redo_and_project_reopen ... ok
+
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.85s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_gameplay/f7e54ce14f390b74\out\engine_gameplay-f7e54ce14f390b74.exe)
+
+running 141 tests
+test advanced_combat::tests::active_attack_node_uses_the_graph_supplied_by_the_caller ... ok
+test advanced_combat::tests::interrupt_attack_clears_combo_buffer_and_swing_hit_state ... ok
+test advanced_combat::tests::buffered_combo_uses_window_crossed_during_a_long_frame ... ok
+test advanced_combat::tests::combo_validation_rejects_dangling_transitions_and_nonfinite_values ... ok
+test advanced_combat::tests::kick_and_punch_resolve_to_distinct_attack_nodes ... ok
+test advanced_combat::tests::swept_weapon_capsule_detects_targets_along_rotational_arc ... ok
+test advanced_combat::tests::npc_vs_npc_and_group_combat_share_the_same_combat_framework ... ok
+test advanced_combat::tests::swing_target_limit_is_shared_across_frames ... ok
+test action_combat::tests::test_action_combat_hitbox_anti_double_hit_targeting_tokens_crowd_and_progression ... ok
+test advanced_combat::tests::test_combo_input_buffering_parry_dodge_and_death_lockout ... ok
+test advanced_combat::tests::test_swept_hitbox_no_double_hit_and_excludes_owner ... ok
+test advanced_combat::tests::test_jump_apex_consistency_across_30_60_120_144_fps ... ok
+test advanced_combat::tests::zero_health_begins_death_once_and_does_not_restart_the_timer ... ok
+test ai_framework::tests::ai_lod_uses_visibility_relevance_and_hysteresis_and_scheduler_is_fair ... ok
+test ai_framework::tests::async_scheduler_orders_by_priority_and_rejects_stale_completions ... ok
+test advanced_combat::tests::test_100_combatants_benchmark ... ok
+test ai_framework::tests::behavior_tree_and_state_machine_share_interrupt_semantics ... ok
+test ai_framework::tests::every_decision_model_flows_through_shared_priority_and_interrupt_runtime ... ok
+test ai_framework::tests::bounded_action_planner_finds_lowest_cost_fact_plan ... ok
+test ai_framework::tests::state_tree_rejects_parent_cycles_and_selects_deepest_valid_action ... ok
+test character_locomotion::tests::extracted_root_motion_delta_is_swept_once_across_fixed_substeps ... ok
+test character_locomotion::tests::michele_regression_tank_forward_sprint_and_profile_immutability ... ok
+test character_locomotion::tests::no_rapier_fallback_resolves_cached_walls_and_steps_inside_the_motor ... ok
+test cinematic::tests_cinematic::test_auto_director_180_degree_rule_and_min_hold ... ok
+test cinematic::tests_cinematic::test_camera_stack_priority_interruptible_blend_and_zones ... ok
+test cinematic::tests_cinematic::test_physical_lens_focal_to_fov_and_dof_ev100 ... ok
+test cinematic::tests_cinematic::test_quaternion_look_at_stability_and_camera_sync ... ok
+test cinematic::tests_cinematic::test_spring_arm_collision_clamp_and_accessibility_shake ... ok
+test collision::tests::test_camera_spring_arm_wall_collision ... ok
+test cinematic::tests_cinematic::test_spline_arc_length_constant_speed_precision ... ok
+test collision::tests::empty_streaming_layers_do_not_become_character_obstacles ... ok
+test collision::tests::test_capsule_wall_slide_and_stair_step_up ... ok
+test collision::tests::test_character_roles_and_dead_entities_never_block_player ... ok
+test cinematic::tests_cinematic::test_sequencer_cutscene_skip_cycle_guard_replay_and_ron ... ok
+test collision::tests::test_rotated_and_lifted_obstacle_leaves_no_ghost_collision ... ok
+test combat::tests::test_melee_hit_window_prevents_duplicate_hits_and_applies_armor ... ok
+test damage_resolution::tests::attack_request_preserves_tags_for_pipeline_immunity ... ok
+test damage_resolution::tests::attack_request_routes_damage_and_preserves_combat_metadata ... ok
+test character_locomotion::tests::external_reaction_displacement_uses_the_motor_capsule_sweep_without_persisting_velocity ... ok
+test demo_labs::tests::test_lab_b_survival_horror_grid_inventory_and_smart_object ... ok
+test demo_labs::tests::test_lab_c_turn_based_combat_zero_animations ... ok
+test demo_labs::tests::test_lab_e_custom_gameplay_extension_public_api ... ok
+test dialogue_graph::tests::test_ambient_cooldown_and_session_pause_resume ... ok
+test dialogue_graph::tests::test_dialogue_validation_and_compile ... ok
+test enemy_ai::blackboard::schema_tests::typed_schema_uses_stable_ids_and_rejects_bad_types ... ok
+test enemy_ai::perception::tests::attributed_damage_and_sound_preserve_instigator_and_acoustic_transmission ... ok
+test enemy_ai::perception::tests::impact_hearing_uses_environment_transmission ... ok
+test enemy_ai::perception::tests::communication_is_group_range_and_faction_scoped ... ok
+test enemy_ai::perception::tests::sight_respects_fov_occlusion_and_hostile_recognition ... ok
+test enemy_ai::perception::tests::target_memory_confidence_decays_and_is_forgotten ... ok
+test enemy_ai::tests::physics_query_tick_blocks_sight_behind_world_collider ... ok
+test equipment_attach::tests::two_handed_attachment_computes_exact_off_hand_neck_grip_and_smooth_holster_transitions ... ok
+test enemy_ai::tests::test_ai_perception_hearing_damage_tokens_eqs_and_aborts ... ok
+test foundation::tests::test_hierarchical_fsm_conditions_and_entity_timer_cleanup ... ok
+test foundation::tests::test_hierarchical_gameplay_tags_and_temporary_expiration ... ok
+test foundation::tests::test_modifier_engine_deterministic_math_order ... ok
+test gas::tests::test_derived_attributes_and_cycle_detection ... ok
+test gas::tests::test_dynamic_max_binding_nonlinear_formulas_and_batched_tick ... ok
+test factions_progression::tests::test_factions_reputation_progression_skill_grants_missions_and_victory_defeat ... ok
+test character_locomotion::tests::seven_phase_jump_never_falls_during_ascent_and_never_snaps_24cm_midair ... ok
+test gas::tests::test_gas_ability_costs_cooldowns_blocking_tags_and_periodic_effects ... ok
+test gas::tests::test_effect_stack_scaling_resistance_priority_and_tag_dispel ... ok
+test ai_validation::tests::all_independent_scenes_pass ... ok
+test interaction::spatial_tests::direct_requests_respect_range_and_retry_after_failed_validation ... ok
+test interaction::spatial_tests::cooperative_timed_hold_interruption_and_accessibility_auto_complete ... ok
+test character_locomotion::tests::supports_negative_elevation_valleys_moving_platforms_slide_swim_climb_and_parkour ... ok
+test interaction::spatial_tests::large_sparse_queries_remain_bounded_and_ties_are_stable ... ok
+test interaction::spatial_tests::reregistering_a_moved_target_cleans_the_old_cell_and_does_not_duplicate_it ... ok
+test interaction::spatial_tests::moving_target_updates_index_without_losing_its_actions ... ok
+test interaction::spatial_tests::respects_target_radius_and_searches_all_vertical_cells_in_range ... ok
+test interaction::spatial_tests::visibility_and_action_availability_remain_separate ... ok
+test interaction_plugins::tests::test_playground_2_3_4_physics_manipulation_containers_smart_objects_and_mechanisms ... ok
+test interaction_plugins::tests::test_playground_1_interactive_house_doors_obstacles_locks_and_persistence ... ok
+test action_combat::tests::crowd_spatial_hash_avoidance_and_lod_hysteresis_scale_with_population ... ok
+test player_controller::tests::camera_relative_right_input_uses_positive_world_x_for_positive_z_forward ... ok
+test player_controller::tests::collision_landings_and_jump_takeoff_preserve_vertical_state ... ok
+test player_controller::tests::coyote_jump_is_allowed_briefly_after_losing_support ... ok
+test player_controller::tests::leaving_a_platform_expires_coyote_time_instead_of_granting_air_jumps ... ok
+test player_controller::tests::jump_trajectory_is_stable_across_common_render_frame_rates ... ok
+test items_inventory::tests::test_data_driven_weapon_accessory_consumable_durability_split_drop_and_socket ... ok
+test persistence::tests::test_versioned_save_migration_and_zero_overhead_singleplayer_replication ... ok
+test advanced_combat::tests::combo_assets_round_trip_and_reject_invalid_overwrites ... ok
+test demo_labs::tests::test_benchmark_1000_gameplay_entities_tick_budget ... ok
+test demo_labs::tests::test_lab_d_non_combat_adventure_zero_combat_or_attributes ... ok
+test demo_labs::tests::test_lab_a_action_rpg_end_to_end_integration ... ok
+test rapid_game_demos::tests::demo_02_third_person_action_game ... ok
+test rapid_game_demos::tests::demo_04_driving_game ... ok
+test rapid_game_demos::tests::demo_03_fighting_game_punch_and_kick ... ok
+test rapid_game_demos::tests::demo_05_survival_horror ... ok
+test rapid_game_demos::tests::demo_01_minimal_movement_and_collision ... ok
+test player_controller::tests::rapier_support_loss_eventually_starts_falling ... ok
+test rapid_game_demos::tests::demo_06_procedural_city ... ok
+test dialogue_graph::tests::test_10000_node_dialogue_compile_performance ... ok
+test traversal::tests::traversal_classifies_step_vault_mantle_ledge_and_ceiling_block ... ok
+test unified_combat::tests::test_player_and_npc_share_identical_combat_abilities_projectiles_parry_hitstop_and_ragdoll ... ok
+test rapid_game_demos::tests::demo_07_energy_abilities ... ok
+test universal_gas::tests::test_charged_channeled_passive_toggle_and_chained_combo_abilities ... ok
+test urban_simulation::tests::junction_reservation_is_fifo_and_single_occupancy ... ok
+test urban_adapter::tests::compiles_generic_city_roads_crossings_stops_and_building_suggestions ... ok
+test urban_simulation::tests::route_graph_supports_accessible_paths_and_routine_wraparound ... ok
+test urban_simulation::tests::spatial_avoidance_and_lod_budget_scale_without_all_pairs_scan ... ok
+test validator_refs::tests::test_validator_reference_finder_and_ring_buffer_tracer ... ok
+test vehicle::tests::authored_collision_center_rotates_with_vehicle_for_character_sweep ... ok
+test vehicle::tests::blocked_motion_reduces_vehicle_speed_without_reversing_it ... ok
+test rapid_game_demos::tests::demo_09_destructible_environment ... ok
+test vehicle::tests::every_vehicle_preset_exposes_a_valid_driver_anchor ... ok
+test vehicle::tests::physics_suspension_sampling_ignores_the_vehicle_and_hits_road ... ok
+test vehicle::tests::preset_wheel_anchors_match_configured_wheelbase ... ok
+test rapid_game_demos::tests::demo_08_npc_and_traffic ... ok
+test vehicle::tests::simulation_lod_hysteresis_stabilizes_dormant_boundary ... ok
+test rapid_game_demos::tests::demo_10_menu_dialogue_and_persistence ... ok
+test vehicle::tests::suspension_forces_hold_flat_vehicle_and_move_sprung_mass_on_bump ... ok
+test vehicle::tests::suspension_raycast_samples_track_terrain_height ... ok
+test vehicle::tests::terrain_attitude_uses_vehicle_wheel_layout_and_yaw ... ok
+test session::tests::fixed_gameplay_keeps_an_input_edge_across_a_render_frame_without_a_step ... ok
+test vehicle::tests::test_vehicle_acceleration_and_braking ... ok
+test vehicle::tests::test_1000_vehicles_simulation_lod_benchmark ... ok
+test vehicle::tests::test_vehicle_steering_and_lean ... ok
+test vehicle::tests::test_traffic_ai_red_light_and_car_following ... ok
+test vehicle::tests::traffic_idm_respects_speed_limit_lead_vehicle_signal_and_profile ... ok
+test vehicle::tests::try_enter_is_idempotent_and_tracks_driver ... ok
+test vehicle::tests::vehicle_capsule_sweep_finds_character_without_world_collider ... ok
+test session::tests::scheduler_reports_actual_substeps_and_callback_invocations ... ok
+test vehicle::tests::vehicle_collision_extents_are_class_specific_and_legacy_safe ... ok
+test vehicle::tests::vehicle_impact_damage_affects_body_engine_and_wheels ... ok
+test vehicle::tests::wheel_animation_tracks_rolling_distance_and_front_steering ... ok
+test vehicle::tests::reproducible_progressive_traffic_stress_reports_lod_and_step_counts ... ok
+test vehicle_hierarchy::tests::legacy_articulation_data_loads_without_authored_pivot ... ok
+test vehicle_hierarchy::tests::articulated_parts_open_and_close_over_time_and_stop_when_jammed ... ok
+test vehicle_hierarchy::tests::test_four_reference_vehicles_hierarchy_destruction_and_streaming ... ok
+test vehicle_interaction::tests::contextual_vehicle_mount_runs_approach_door_seat_wheel_ik_interruption_and_exit ... ok
+test urban_simulation::tests::reproducible_progressive_pedestrian_stress_reports_work_counts ... ok
+test session::tests::shared_impact_vfx_drains_typed_cues ... ok
+test vehicle_hierarchy::tests::checked_in_vehicle_assets_have_persisted_articulation_pivots ... ok
+test vehicle::tests::vehicle_motion_sweep_stops_before_wall_and_reconciles_speed ... ok
+test session::tests::pie_and_standalone_gameplay_input_sequence_are_bit_exact ... ok
+test session::tests::pie_and_standalone_sessions_execute_identically ... ok
+test vehicle_hierarchy::tests::test_write_and_load_4_vehicle_assets_in_temporary_directory ... ok
+test vehicle::tests::vehicle_exit_checks_speed_both_sides_and_clearance ... ok
+test session::tests::gameplay_and_physics_stay_coherent_across_30_60_120_144_200_fps ... ok
+test interaction_plugins::tests::test_playground_5_stress_100000_logical_interactables_spatial_query_p99 ... ok
+
+test result: ok. 141 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests\independent_ai_world_scenes.rs
+(target\debug\build\engine_gameplay/974eb4607c7cf52b\out\independent_ai_world_scenes-974eb4607c7cf52b.exe)
+
+running 5 tests
+test scene_traffic_brakes_for_signal ... ok
+test scene_urban_sidewalk_route_routine_moves_agent ... ok
+test scene_navigation_tiled_obstacle_detour ... ok
+test scene_combat_player_and_npc_share_damage_runtime ... ok
+test scene_crowd_spatial_avoidance_and_virtualization ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_physics/96e1902e0f046475\out\engine_physics-96e1902e0f046475.exe)
+
+running 55 tests
+test character::tests::test_character_walk_jump_slope_stair_and_ragdoll_recovery ... ok
+test impact::tests::authored_interaction_matrix_drives_impact_friction_restitution_and_absorption ... ok
+test impact::tests::editor_authored_yield_strength_controls_ductile_denting ... ok
+test impact::tests::vehicle_and_material_interaction_matrix_differentiate_impacts ... ok
+test impact::tests::fracture_dispatch_includes_both_entities_when_both_sides_shatter ... ok
+test impact::tests::test_glass_vs_concrete_shatters_while_steel_vs_wood_differs ... ok
+test impact::tests::editor_authored_fracture_energy_changes_impact_outcome ... ok
+test material_physics::tests::test_material_fracture_models_layered_structural_thermal_and_aging ... ok
+test collision_system::tests::test_ue5_collision_channels_presets_ricochet_penetration_and_validator ... ok
+test materials::tests::editor_structural_overrides_reach_the_si_impact_profile ... ok
+test materials::tests::editor_surface_presets_map_to_matching_si_profiles ... ok
+test materials::tests::every_assignable_editor_surface_maps_to_an_si_material_profile ... ok
+test materials::tests::live_wetness_resolves_asphalt_and_dirt_to_wet_physics_profiles ... ok
+test materials::tests::interaction_matrix_json_roundtrips_and_replaces_order_independent_pairs ... ok
+test materials::tests::paper_copper_and_soft_plastic_have_distinct_physical_profiles ... ok
+test material_physics::tests::test_stress_10000_material_objects_lod_and_budget_cap ... ok
+test ragdoll::tests::partial_limb_ragdoll_affects_hit_arm_while_keeping_feet_planted ... ok
+test queries::batch_tests::raycast_batch_preserves_order_and_honors_ignored_body ... ok
+test structural_destruction::tests::test_voronoi_fracture_momentum_deformation_and_structural_collapse ... ok
+test tests::material_driven_body_mass_uses_si_density_and_exact_shape_volume ... ok
+test ragdoll::tests::full_ragdoll_preserves_bone_lengths_collides_with_floor_and_recovers_without_teleport ... ok
+test materials::tests::project_contact_assets_coexist_with_gameplay_surface_rules ... ok
+test tests::raycast_tracks_colliders_without_a_simulation_step ... ok
+test tests::carried_body_is_absent_from_queries_and_restores_at_drop_pose ... ok
+test tests::mesh_aabb_center_follows_entity_rotation ... ok
+test tests::suspended_body_preserves_intentionally_disabled_colliders ... ok
+test tests::static_collider_sync_uses_generic_character_collision_roles ... ok
+test tests::static_mesh_collider_follows_replacement_and_registry_eviction ... ok
+test tests::kinematic_control_moves_collider_and_preserves_entity_offset_and_body_type ... ok
+test tests::test_radial_explosion_and_overlap_sphere ... ok
+test tests::test_joints_and_sensor_trigger_hooks ... ok
+test tests_precision::tests::large_world_50km_local_frame_preserves_submillimeter_precision ... ok
+test tests::world_mesh_colliders_inherit_assigned_physical_material_response ... ok
+test tests::test_buoyancy_floats_body ... ok
+test tests_validation::tests::destruction_momentum_conservation_and_debris_budget ... ok
+test tests_validation::tests::fixed_timestep_consistency_and_environmental_volumes ... ok
+test tests::test_gravity_and_impact ... ok
+test tests_validation::tests::material_interactions_and_exact_geometry_volume ... ok
+test tests_validation::tests::sampled_wheel_compression_drives_suspension_and_airborne_fall ... ok
+test tests::authored_pair_friction_changes_rapier_solver_motion ... ok
+test tests_validation::tests::vehicle_dynamics_respects_configured_forward_and_reverse_limits ... ok
+test tests_validation::tests::vehicle_wheelbase_comes_from_steering_and_rear_axles ... ok
+test tests_validation::tests::vehicle_surface_grip_and_prefab_validation ... ok
+test tests::static_surface_material_friction_changes_dynamic_body_motion ... ok
+test xpbd::tests::test_xpbd_soft_cube_floor_bounce_and_plastic_dent ... ok
+test tests::test_advanced_character_sweep_slide_antitunnel_camera_and_urban_trimesh ... ok
+test xpbd::tests::test_xpbd_rope_catenary_and_cloth_wind_stability ... ok
+test tests_precision::tests::millimetric_query_accuracy_ray_sphere_box_closest_point ... ok
+test tests_precision::tests::multilevel_floors_camera_boom_one_way_and_ecol_ddc ... ok
+test tests_validation::tests::analytical_free_fall_and_galileo_mass_independence ... ok
+test tests_validation::tests::physics_dynamic_tag_builds_a_material_driven_dynamic_body_from_scene_mesh ... ok
+test tests_validation::tests::analytical_impulse_momentum_and_ccd_anti_tunneling ... ok
+test tests_precision::tests::aperture_clearance_matrix_10cm_1cm_5mm_2mm_1mm ... ok
+test tests_validation::tests::high_render_rates_do_not_inflate_physics_time ... ok
+test advanced_colliders::tests::test_vhacd_heightfield_compound_and_capsule_sweep ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_render/6ca8ff2bc2d4c66c\out\engine_render-6ca8ff2bc2d4c66c.exe)
+
+running 142 tests
+test adaptive_quality::tests::test_adaptive_quality_hysteresis_never_oscillates ... ok
+test adaptive_quality::tests::adaptive_target_accepts_custom_rates_and_reads_legacy_settings ... ok
+test adaptive_quality::tests::fixed_scale_ignores_gpu_pressure_and_dynamic_scale_has_a_dead_band ... ok
+test area_lights::tests::fill_lights_do_not_consume_shadow_tiles ... ok
+test character_shading::tests::dragon_materials_2_weathering_and_all_character_models ... ok
+test area_lights::tests::test_ltc_rect_area_light_energy_and_roughness_response ... ok
+test area_lights::tests::test_scalable_4096_light_culling_zero_alloc_and_layer_mask ... ok
+test color_grading::tests::test_auto_exposure_smooth_adaptation_and_white_balance ... ok
+test character_shading::tests::character_shading_wgsl_compiles_to_spirv ... ok
+test character_shading::tests::mandato31_surface_dynamics_eye_skin_hair_and_brdf_wgsl_compile ... ok
+test color_grading::tests::test_srgb_linear_roundtrip_and_tonemappers_monotonic ... ok
+test color_grading::tests::test_agx_complete_outset_hdr_gray_ramp_and_color_chart ... ok
+test clustered_lighting::tests::clustered_grid_and_restir_reservoir_compile_and_conserve_expectation ... ok
+test decals::tests::decal_pool_projects_obb_expires_lifetimes_and_enforces_budget ... ok
+test ddgi::tests::test_ddgi_multi_bounce_convergence_emissive_gi_and_probe_relocation ... ok
+test gpu_skinning::tests::test_gpu_skinning_uniform_packing_and_size ... ok
+test graphics_profiles::tests::tsr_jitter_scales_phase_count_and_vendor_stubs_never_fake_availability ... ok
+test gpu_skinning::tests::test_gpu_skinning_compute_shader_compiles_to_spirv ... ok
+test ddgi::tests::mandato31_cascaded_ddgi_reactive_invalidation_and_radiance_cache ... ok
+test hdri_studio::tests::uv_dir_roundtrip ... ok
+test gpu_skinning::tests::test_multi_character_bone_palette_scales_to_250_independent_skeletons ... ok
+test image_metrics::tests::test_psnr_and_ssim_metrics ... ok
+test lighting_presets::tests::test_all_11_directional_lighting_presets_produce_valid_settings ... ok
+test lighting_presets::tests::test_all_7_cinematic_mood_presets_and_atmosphere ... ok
+test ibl::tests::test_sh9_irradiance_rgbe_roundtrip_and_hdri_dynamic_range ... ok
+test lighting_library::tests::test_24_light_presets_12_env_presets_scenarios_and_vfx_clustering ... ok
+test material_graph::tests::material_graph_compiles_wgsl_detects_cycles_and_evaluates_runtime_material ... ok
+test material_graph::tests::material_studio_procedural_noise_triplanar_and_material_function_cache ... ok
+test meshlets::tests::virtual_geometry_dag_scales_to_100m_source_triangles_and_compiles_spirv ... ok
+test meshlets::tests::mandato31_virtual_geometry_250m_source_triangles_visbuffer_and_streaming ... ok
+test nextgen_pipeline::tests::test_nextgen_pipeline_biome_interpolation_time_of_day_and_scalability ... ok
+test hdri_studio::tests::importance_sampler_pdf_integrates_to_one_and_finds_sun ... ok
+test niagara::dragonfx_ultra::tests::half_res_bilateral_upsample_compiles_and_classifies ... ok
+test niagara::stylized_presets::tests::benchmark_particle_forces ... ignored, Release timing benchmark; run separately with --ignored --test-threads=1 --nocapture
+test niagara::dragonfx_ultra::tests::multi_emitter_arena_suballocates_and_batches_1000_emitters ... ok
+test niagara::dragonfx_ultra::tests::stateless_vfx_evaluates_deterministically_with_zero_state ... ok
+test niagara::dragonfx_ultra::tests::certified_100_plus_distinct_vfx_presets_and_curl_sdf_spirv ... ok
+test niagara::dragonfx_ultra::tests::dynamic_budget_hysteresis_protects_hero_abilities ... ok
+test niagara::dragonfx_ultra::tests::compact_32b_particle_preserves_hdr_and_halves_vram ... ok
+test niagara::stylized_presets::tests::test_official_20_vfx_preset_library_and_variant_inheritance ... ok
+test niagara::stylized_presets::tests::test_stylized_anime_aura_weapon_trail_afterimages_and_accessibility ... ok
+test hdri_studio::tests::sun_extraction_moves_energy_to_directional_light ... ok
+test niagara::tests::every_physical_surface_has_a_material_vfx_mapping_or_is_explicitly_custom ... ok
+test niagara::tests::test_niagara_modular_vfx_pooling_scalability_and_bp_export ... ok
+test hdri_studio::tests::downsample_preserves_energy_including_point_sun ... ok
+test niagara::tests_vfx::tests::blackbody_thermal_curve_and_nan_compaction_resilience ... ok
+test niagara::tests_vfx::tests::external_dcc_fga_sparse_vdb_flipbook_and_scrubbing_cache ... ok
+test niagara::tests_vfx::tests::ai_natural_language_authoring_and_gpu_optimizer ... ok
+test niagara::tests_vfx::tests::property_driven_surface_material_vfx_without_hardcoded_names ... ok
+test niagara::tests_vfx::tests::multi_strategy_collisions_sdf_aabb_and_heightfield ... ok
+test hdri_studio::tests::ggx_prefilter_preserves_mean_and_blurs ... ok
+test niagara::tests_vfx::tests::procedural_noise_and_curve_lut64_accuracy ... ok
+test niagara::tests_vfx::tests::ribbon_trail_lightning_decal_budget_and_priority_lod ... ok
+test niagara::tests_vfx::tests::soa_deterministic_seed_forces_and_gpu_packing ... ok
+test gi::tests::solar_bounce_follows_light_intensity_without_affecting_sky_fill ... ok
+test gi::tests::test_six_axis_dynamic_gi_color_bleeding_and_scalability ... ok
+test niagara::tests_vfx::tests::mandato_15_nextgen_vfx_params_curves_shapes_showcases_and_spirv ... ok
+test niagara::tests_vfx::tests::mandato_15b_universal_vfx_morphing_splines_skills_and_secure_content_pack ... ok
+test niagara::tests_vfx::tests::complete_115_preset_library_across_all_8_categories_and_composition ... ok
+test physical_lighting::tests::test_kelvin_temperature_luminance_preservation_and_inverse_square ... ok
+test oit::tests::wboit_is_order_independent_and_compiles_to_spirv ... ok
+test post_process::tests::post_process_volume_priority_and_blend_distance ... ok
+test physical_lighting::tests::test_spot_cone_and_light_component_persistence_and_migration ... ok
+test probes::tests::test_reflection_probe_parallax_priority_blending_and_budget ... ok
+test niagara::tests_vfx::tests::vfx_graph_9_stages_constant_folding_subgraphs_cpu_plan_and_spirv_cache ... ok
+test physical_lighting::tests::test_spot_smoothstep_numerical_flux_integration_and_si_units ... ok
+test hdri_studio::tests::stats_detect_sun_and_ddc_roundtrip ... ok
+test shader_vulkan_tests::mandato26b_character_shading_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato26b_halfres_bilateral_upsample_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato26b_hiz_occlusion_cull_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato26b_hybrid_compose_contributions_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato27_dragon_water_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato29_clustered_restir_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato29_wboit_order_independent_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato30_anime_outline_sdf_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato30_decal_obb_project_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato30_dragonfx_curl_sdf_sim_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato30_meshlet_cluster_cull_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato30_volumetric_clouds_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato30_vsm_atlas_translate_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato30_water_caustics_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato31_brdf_energy_aniso_sheen_iridescence_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato31_dragonfx_bitonic_depth_sort_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::mandato31_visbuffer_decode_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::shared_d_ggx_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test shader_vulkan_tests::shared_material_normal_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test render_graph::tests::test_render_graph_compile_and_transient_aliasing ... ok
+test reflections::tests::ssr_hierarchical_wgsl_compiles_to_spirv ... ok
+test post_process::tests::test_post_fx_shader_compiles_to_spirv ... ok
+test niagara::stylized_presets::tests::particle_forces_preserve_finite_state_for_entire_burst ... ok
+test path_tracer::tests_mandato31_pt::mandato31_progressive_pathtracer_mis_dof_volumetrics_and_reset ... ok
+test reflections::tests::reflection_compositor_falls_back_cleanly_from_ssr_to_probe_to_sky ... ok
+test reflections::tests::brdf_integration_lut_energy_conservation ... ok
+test shaders::tests::test_naga28_ray_query_spirv14_compiles ... ok
+test path_tracer::tests::test_cornell_box_multi_bounce_color_bleeding ... ok
+test shadow_cache::tests::changing_one_tile_keeps_the_other_tile_valid ... ok
+test shadow_cache::tests::test_shadow_atlas_cache_hits_and_dirty_detection ... ok
+test shadow_cache::tests_vsm::vsm_page_table_caches_selectively_invalidates_and_evicts_lru ... ok
+test stylized_anime::tests::test_stylized_anime_profiles_outline_fade_and_accessibility_impact_frames ... ok
+test texture_coverage::tests::coverage_mips_keep_opaque_detail_that_average_filtering_loses ... ok
+test texture_coverage::tests::srgb_mip_filters_rgb_in_linear_space_and_preserves_linear_alpha ... ok
+test unified_scene::tests::canonical_camera_ray_projection_roundtrip_subpixel_exact ... ok
+test unified_scene::tests::scientific_alignment_rejects_fov_or_overlay_mismatch ... ok
+test view_mode::tests::rtx_height_fog_is_opt_in_for_saved_projects ... ok
+test volumetric::tests::height_fog_caps_distance_along_the_ray ... ok
+test volumetric::tests::height_fog_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test volumetric::tests::height_fog_horizontal_and_ground_crossing ... ok
+test shaders::tests::test_shaders_compile_to_spirv ... ok
+test vulkan_renderer::async_upload::tests::async_upload_scheduler_enforces_budget_and_cancellation ... ok
+test volumetric::tests::test_beer_lambert_and_henyey_greenstein_conservation ... ok
+test virtual_texture::tests::virtual_texture_cache_diagnostics_and_wgsl_page_translation ... ok
+test vulkan_renderer::async_upload::tests::streaming_scheduler_prioritizes_near_assets_and_cancels_obsolete ... ok
+test vulkan_renderer::growable_buffer::tests::ui_delta_preserves_unchanged_chunks_and_merges_adjacent_changes ... ok
+test vulkan_renderer::growable_buffer::tests::ui_delta_uses_full_copy_for_dense_or_highly_fragmented_changes ... ok
+test vulkan_renderer::gpu_driven_pass::tests::gpu_object_data_layout_and_batch_cull_shader_compile_to_spirv ... ok
+test vulkan_renderer::hiz_pass::tests::hiz_culls_occluded_building_preserves_dynamic_and_guards_teleport ... ok
+test vulkan_renderer::m34_vram_tier_tests::vram_budget_profiles_cover_all_six_tiers_with_os_headroom ... ok
+test vulkan_renderer::hiz_pass::tests::screen_space_error_lod_preserves_near_silhouette ... ok
+test visual_regression::tests::visual_regression_detects_identical_and_divergent_images_with_heatmap ... ok
+test vulkan_renderer::mesh_clusters::tests::adjacent_visible_clusters_merge_and_crossing_triangles_survive ... ok
+test vulkan_renderer::raster_resolve::tests::cuts_resize_and_scene_changes_reset_history_but_jitter_does_not ... ok
+test vulkan_renderer::hiz_pass::tests::hiz_wgsl_compute_shaders_compile_to_valid_spirv ... ok
+test vulkan_renderer::rtx_hybrid_compose::tests::blas_tlas_tracker_steady_state_zero_rebuilds_and_tlas_refit ... ok
+test volumetric::tests::height_fog_matches_midpoint_quadrature ... ok
+test vulkan_renderer::rtx_hybrid_compose::tests::hybrid_composition_selective_channels_and_single_tonemap ... ok
+test vulkan_renderer::rtx_production::tests::shared_blas_multi_instance_compaction_and_incremental_tiers_on_vulkan ... ignored, requires a Vulkan RTX device with VK_KHR_ray_query
+test vulkan_renderer::rtx_hybrid_compose::tests::hybrid_compose_wgsl_compiles_to_spirv ... ok
+test vulkan_renderer::rtx_production::tests::svgf_reprojection_depth_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test vulkan_renderer::rtx_production::tests::svgf_reprojection_motion_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test vulkan_renderer::rtx_production::tests::svgf_reprojection_surface_on_vulkan ... ignored, requires a Vulkan 1.1+ compute device
+test vulkan_renderer::raster_resolve::tests::production_resolve_compiles_to_spirv ... ok
+test vulkan_renderer::scene_cache::tests::scene_cache_interns_stable_numeric_ids_and_packs_gpu_instances ... ok
+test vulkan_renderer::scene_cache::environment_tests::authored_and_inactive_lights_leave_project_defaults_available ... ok
+test vulkan_renderer::rtx_production::tests::test_rt_nonuniform_sampled_texture_binding_array_compiles_spirv ... ok
+test water::tests::dragon_water_wgsl_compiles_and_gerstner_fresnel_foam_behave_physically ... ok
+test vulkan_renderer::rtx_pipeline::tests::test_all_hardware_rtx_compute_shaders_compile_spirv ... ok
+test unified_scene::tests::brdf_hemisphere_energy_conservation_and_no_nan ... ok
+test path_tracer::tests::build_pt_scene_from_world_preserves_exact_camera_fov_and_independent_seeds_converge ... ok
+test vulkan_renderer::rtx_production::tests::test_production_rtx_device_local_shaders_compile_spirv ... ok
+test vulkan_renderer::rtx_production::tests::decoupled_signatures_detect_direct_ecs_transform_and_material_mutations ... ok
+test pbr_material_library::tests::test_official_20_pbr_materials_have_real_texture_maps_and_manifest ... ok
+test ray_tracing::tests::test_vulkan_gpu_probe_and_blas_tlas_incremental_refit ... ok
+
+test result: ok. 117 passed; 0 failed; 25 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running unittests src\bin\dragonfx_demo.rs
+(target\debug\build\engine_runtime/daacf0cc1fdbef8c\out\dragonfx_demo-daacf0cc1fdbef8c.exe)
+
+running 13 tests
+test tests::temporal_capture_samples_fixed_steps_inside_the_phase ... ok
+test tests::helix_profiles_generate_finite_distinct_ribbon_silhouettes ... ok
+test tests::crescent_mesh_and_particles_share_forward_alignment ... ok
+test tests::reported_hero_effects_keep_distinct_particle_silhouettes ... ok
+test tests::teleport_layers_follow_opposite_transition_directions ... ok
+test tests::official_trails_have_distinct_trajectories ... ok
+test tests::multi_slash_emits_staggered_translucent_ribbons_without_static_mesh ... ok
+test tests::simultaneous_skills_finish_without_replacing_another_selected_effect ... ok
+test tests::preview_removes_dynamic_assets_and_caps_aggregate_particles ... ok
+test tests::preview_allocates_all_authored_layers_and_reacts_to_quality ... ok
+test tests::authored_tornado_layers_emit_distinct_niagara_modes ... ok
+test tests::vault_effects_resolve_their_layers_and_skill_phases ... ok
+test tests::official_vfx_build_live_preview_geometry_for_every_asset ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running unittests src\bin\dragonscript_demo.rs
+(target\debug\build\engine_runtime/40963f03b35b6396\out\dragonscript_demo-40963f03b35b6396.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs
+(target\debug\build\engine_runtime/bc43514e9edc45c4\out\engine_runtime-bc43514e9edc45c4.exe)
+
+running 4 tests
+test runtime_physics_tests::runtime_reads_flat_video_settings_and_leaves_uncapped_defaults ... ok
+test runtime_vfx_tests::attached_vfx_follows_the_sampled_socket_and_falls_back_to_the_entity ... ok
+test runtime_physics_tests::packaged_mesh_entities_receive_physics_colliders ... ok
+test runtime_vfx_tests::begin_play_vfx_commands_reach_the_native_runtime_in_order ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_scripting/571658484e1b186b\out\engine_scripting-571658484e1b186b.exe)
+
+running 48 tests
+test blueprint_ext::tests::test_blueprint_debugger_breakpoints_and_infinite_loop_guard ... ok
+test blueprint_ext::tests::test_landscape_and_water_blueprint_nodes_plugin_gating ... ok
+test blueprint_ext::tests::test_universal_interaction_blueprint_nodes_plugin_gating ... ok
+test blueprint_ext::tests::test_plugin_node_registry_hides_disabled_plugins_and_validates_graphs ... ok
+test dragonscript_lang::tests::dragonscript_reports_line_and_column_diagnostics_and_handles_fuzz_inputs ... ok
+test rust_nodes::tests_rust_nodes::test_borrow_checker_catches_use_after_move_and_mut_aliasing_and_non_exhaustive_match ... ok
+test rust_nodes::tests_rust_nodes::test_all_three_complete_rust_blueprints_validate_codegen_and_execute ... ok
+test rust_nodes::tests_rust_nodes::test_rust_type_system_copy_rules_and_ue5_pin_colors ... ok
+test sandbox::tests::machine_readable_blueprint_schema_exports_nodes_pins_and_policies ... ok
+test sandbox::tests::persistent_snapshot_saves_and_restores_only_save_game_non_transient_vars ... ok
+test runtime::tests::simultaneous_delays_can_rearm_each_other_for_the_next_tick ... ok
+test dragonscript_lang::tests::blueprint_exports_valid_compilable_dragonscript ... ok
+test runtime::tests::retriggerable_delay_completes_after_its_reset_countdown ... ok
+test runtime::tests::replacing_an_active_delay_cancels_its_continuation ... ok
+test dragonscript_lang::tests::dragonscript_imports_into_executable_blueprint_graph ... ok
+test runtime::tests::recompiling_reindexes_entry_nodes_after_same_size_edits ... ok
+test dragonscript_lang::tests::dragonscript_executes_functions_conditionals_and_blueprint_interop ... ok
+test dragonscript_lang::tests::dragonscript_enforces_sandbox_step_cap_and_untrusted_spawn_guard ... ok
+test sandbox::tests::live_debugger_breakpoint_pauses_and_profiler_records_hotspots ... ok
+test dragonscript_lang::tests::dragonscript_supports_for_range_math_builtins_and_bp_inc ... ok
+test runtime::tests::legacy_sequence_keeps_its_connected_third_output ... ok
+test sandbox::tests::sandbox_step_budget_halts_runaway_for_loop ... ok
+test sandbox::tests::untrusted_sandbox_blocks_world_mutation_and_hooks_with_diagnostics ... ok
+test tests::cyclic_data_dependency_is_rejected_without_committing_a_partial_value ... ok
+test tests::test_advanced_gamedev_nodes_gate_switch_arrays_vec3_strings ... ok
+test tests::blueprint_evaluates_shared_decision_asset_from_boolean_context_variables ... ok
+test tests::successive_reads_in_the_same_event_observe_each_loop_iteration ... ok
+test tests::data_evaluation_distinguishes_outputs_of_one_node ... ok
+test tests::enhanced_input_pure_outputs_use_the_dispatched_event_and_its_own_pin ... ok
+test tests::test_blueprint_branch_flipflop_delay_and_hook ... ok
+test tests::test_all_24_blueprint_vfx_nodes_and_event_callbacks ... ok
+test tests::test_ue5_bpi_decoupled_cross_blueprint_message ... ok
+test tests::test_ue5_core_is_valid_flow_world_array_string_nodes ... ok
+test tests::test_mandato_14b_pure_memo_recursive_and_concurrent_safety ... ok
+test vm::tests::test_benchmark_blueprint2_register_vm_vs_native_rust ... ok
+test vm::tests::test_constant_folding_and_dead_code_elimination_preserves_side_effects ... ok
+test vm::tests::test_incremental_compile_cache_and_infinite_loop_guard ... ok
+test trace::tests::test_multi_trace_object_filter_sphere_and_overlap ... ok
+test tests::test_ue5_umg_create_widget_add_to_viewport_and_cursor ... ok
+test trace::tests::test_line_trace_and_break_hit_result ... ok
+test tests::test_ue5_dispatcher_rename_and_decoupled_cross_blueprint_bus ... ok
+test tests::test_ue5_reflected_component_and_entity_get_set_properties ... ok
+test tests::vfx_dispatch_routes_filtered_and_wildcard_events_once ... ok
+test tests::test_ue5_functions_macros_variables_and_compiler ... ok
+test tests::test_ue5_set_timer_by_event_delegate_pause_clear_and_queries ... ok
+test tests::test_ue5_enhanced_input_blueprint_nodes_and_events ... ok
+test tests::test_ue5_vector_rotator_transform_and_actor_nodes ... ok
+test tests::test_ue5_reroute_bridge_exec_data_delegate_and_smart_delete ... ok
+
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running unittests src\lib.rs (target\debug\build\engine_ui/8f0665e17a6645c7\out\engine_ui-8f0665e17a6645c7.exe)
+
+running 34 tests
+test tests_framework::tests::flex_layout_row_wrap_and_fill_weights ... ok
+test contextual_ui::tests::test_radial_menu_selection_notification_dedup_and_tutorial_memory ... ok
+test tests_framework::tests::animator_easing_interrupt_and_reduced_motion ... ok
+test tests_framework::tests::drag_drop_threshold_and_validation ... ok
+test input_bridge::tests::test_lab_context_stack_driving_ffb_buffering_and_rebinding ... ok
+test input_bridge::tests::test_lab_local_multiplayer_and_focus_loss_anti_stuck_keys ... ok
+test input_bridge::tests::test_lab_ui_interaction_spatial_nav_modal_focus_and_dynamic_glyphs ... ok
+test agent_ui::tests::test_agent_ui_design_system_lifecycle_interruption_and_linter ... ok
+test tests::test_ui_flex_grid_and_data_binding ... ok
+test tests_framework::tests::focus_navigation_and_modal_gameplay_blocking ... ok
+test tests_framework::tests::hit_test_event_bubbling_and_stop_propagation ... ok
+test tests_framework::tests::layout_constraints_and_dirty_cache_hits ... ok
+test tests_mandato13::demo_c_automotive_dashboard_and_minimap ... ok
+test tests_framework::tests::state_style_precedence_and_theme_switching ... ok
+test tests_mandato13::demo_b_rpg_grid_inventory_and_drag_drop ... ok
+test tests_mandato13::demo_f_3d_world_space_interactive_computer ... ok
+test tests_mandato13::demo_a_anime_action_rpg_hud ... ok
+test tests_mandato13::demo_e_survival_horror_minimal_ui ... ok
+test tests_mandato13::demo_d_cinematic_dialogue_and_i18n ... ok
+test tests_mandato13::demo_i_node_graph_and_timeline ... ok
+test tests_mandato13::retained_paint_revision_is_stable_when_empty_and_invalidated_by_viewport_changes ... ok
+test tests_mandato13::retained_ui_rebuilds_after_transform_and_parent_opacity_changes ... ok
+test tests_mandato13b::test_30_widget_states_and_compiled_css_stylesheet_specificity ... ok
+test tests_mandato13::test_shapes_nineslice_responsive_and_custom_sdk ... ok
+test tests_mandato13b::test_containers_windows_dialogs_loading_timers_and_compound_shapes ... ok
+test tests_mandato13b::test_headless_controls_behaviors_selection_and_slots ... ok
+test tests_mandato13::demo_h_ui_designer_tokens_and_prefab_roundtrip ... ok
+test tests_mandato13b::test_typography_font_atlas_bidi_wrapping_and_motion_effects ... ok
+test tests_mandato13b::test_genre_huds_hud_layout_editor_and_media_controllers ... ok
+test input_bridge::tests::test_synthetic_8000hz_high_frequency_input_zero_dropped_taps_and_nan_safety ... ok
+test tests_framework::tests::prefab_ron_json_roundtrip_security_and_10_gallery_presets ... ok
+test tests_mandato13::demo_g_data_dashboard_charts_and_virtual_table ... ok
+test tests_framework::tests::virtual_table_100k_rows_and_live_chart_downsampling ... ok
+test tests_mandato13::demo_j_stress_10k_widgets_and_1m_virtual_records ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running unittests src\lib.rs
+(target\debug\build\engine_world/fd69a82a4cca6db0\out\engine_world-fd69a82a4cca6db0.exe)
+
+running 85 tests
+test environment::tests::test_weather_shelter_lightning_thunder_and_accumulation ... ok
+test building_grammar::tests::test_building_grammar_archetype_variety_and_anti_repetition ... ok
+test geo_lidar::tests::geo_origin_uses_ellipsoid_metric_transform ... ok
+test cartography::tests::test_concave_triangulation_and_reverse_geocoding_hysteresis ... ok
+test building_arch::tests::balcony_doors_align_to_exposed_bays_above_their_own_floor ... ok
+test geo_lidar::tests::sparse_xyz_fills_empty_cells_and_ignores_non_finite_samples ... ok
+test building_arch::tests::test_all_geometric_shapes_rotated_concave_and_adjacent_shared_walls ... ok
+test geometry_kernel::tests::test_scenario_a_geometry_lab_editable_mesh_primitives_and_repair ... ok
+test geo_lidar::tests::las_terrain_grid_preserves_non_square_scan_aspect_ratio ... ok
+test gis_fusion::tests::test_wgs84_etrs89_utm33n_and_local_metric_roundtrip ... ok
+test gis_fusion::tests::test_multisource_dedup_provenance_and_manual_overrides ... ok
+test geometry_kernel::tests::test_scenario_b_and_c_procedural_building_warm_cache_and_100k_city_dedup ... ok
+test geo_lidar::tests::las_import_places_utm_terrain_at_local_city_origin ... ok
+test landscape_demos::tests::test_water_buoyancy_underwater_hydrology_graph_and_d8_extraction ... ok
+test navmesh::tests::test_navmesh_astar_avoids_obstacle ... ok
+test noce_square::tests::crossing_tracks_the_highest_overlapping_road_and_the_sloped_ground ... ok
+test parametric::tests::test_concave_l_shape_with_courtyard_hole_and_validation ... ok
+test geo_lidar::tests::las_import_streams_points_and_prefers_ground_classification ... ok
+test parametric::tests::test_lathe_sweep_loft_and_mirror_merge ... ok
+test pcg::tests::test_pcg_poisson_exclusion_and_manual_override_preservation ... ok
+test poi_business::tests::test_universal_poi_anonymization_dedup_facade_snap_and_lod ... ok
+test spline::tests::test_catmull_rom_spline_road_extrusion_and_scattering ... ok
+test streaming::tests::test_world_partition_priority_collision_barrier_teleport_and_lwc ... ok
+test terrain::tests::terrain_mesh_and_sampling_preserve_georeferenced_origin ... ok
+test terrain::tests::test_terrain_sculpt_and_sample_height ... ok
+test recipe_builder::tests::test_compile_modular_building_and_vehicle_recipes ... ok
+test tests_acceptance::tests::test_a_parametric_chair_from_json_and_modifier_stack ... ok
+test tests_acceptance::tests::test_b_complex_building_dynamic_floors_and_geometry_nodes_cache ... ok
+test tests_acceptance::tests::test_c_articulated_vehicle_parts_pivots_and_sockets ... ok
+test tests_acceptance::tests::test_d_lidar_dtm_terrain_and_erosion ... ok
+test geo_lidar::tests::geojson_import_normalizes_palermo_wgs84_and_utm33_coordinates ... ok
+test geo_lidar::tests::geojson_multipolygon_preserves_parts_and_polygon_holes ... ok
+test geo_lidar::tests::test_palermo_geojson_and_lidar ... ok
+test geo_lidar::tests::geojson_multipoint_spawns_every_point_with_stable_names ... ok
+test tests_deep_audit::tests::test_adversarial_nan_inf_and_degenerate_inputs_never_panic ... ok
+test tiled_navmesh::tests::bidirectional_link_connects_vertical_floors_and_carries_metadata ... ok
+test tiled_navmesh::tests::area_costs_choose_detour_and_diagonal_cannot_cut_blocked_corner ... ok
+test tiled_navmesh::tests::diagonal_path_does_not_cut_a_blocked_corner ... ok
+test geometry_kernel::tests::test_scenarios_d_e_f_g_geospatial_lidar_ai_commands_and_physics_integration ... ok
+test tiled_navmesh::tests::incremental_rebuild_only_changes_intersecting_tile_revision ... ok
+test geo_lidar::tests::geojson_lines_create_roads_and_all_multipart_segments ... ok
+test tiled_navmesh::tests::geometry_baker_rasterizes_walkable_mesh_and_carves_tagged_obstacles ... ok
+test tiled_navmesh::tests::invalid_costs_and_duplicate_link_ids_are_rejected ... ok
+test tiled_navmesh::tests::path_crosses_tiles_and_missing_endpoints_are_explicit ... ok
+test tiled_navmesh::tests::mesh_serializes_with_tiles_costs_links_and_revisions ... ok
+test tiled_navmesh::tests::region_stream_bridge_reports_missing_assets_and_keeps_shared_tiles_loaded ... ok
+test time_climate::tests::test_demos_1_6_7_time_domains_calendars_astronomy_and_fantasy_world ... ok
+test tiled_navmesh::tests::region_stream_bridge_restores_state_loads_assets_and_unloads_after_last_owner ... ok
+test traffic_signage::tests::test_generate_signage_for_road ... ok
+test traffic_signage::tests::test_osm_italian_sign_codes_and_provenance ... ok
+test traffic_signage::tests::test_traffic_graph_astar_routing ... ok
+test urban_model::tests::test_1000_buildings_query_performance ... ok
+test tiled_navmesh::tests::individual_tile_stream_roundtrip_is_versioned_and_config_checked ... ok
+test lab_scenes::tests::test_all_5_mandatory_lab_scenes_build_cleanly ... ok
+test time_climate::tests::test_demos_2_3_4_5_8_moving_fronts_snowline_persistence_and_stress ... ok
+test urban_model::tests::test_override_preserved_across_regeneration ... ok
+test urban_surfaces::tests::storefront_panels_share_exact_uv_cells_and_keep_one_landmark ... ok
+test urban_surfaces::tests::surveyed_sidewalk_holes_stay_open_and_face_up ... ok
+test urban_tile_importer::tests::city_scooter_wheels_are_separate_and_match_the_vehicle_preset ... ok
+test urban_tile_importer::tests::test_city_car_mesh_has_open_cabin_and_interior ... ok
+test tiled_navmesh::tests::tile_stream_rejects_bad_schema_and_cell_count ... ok
+test urban_tile_importer::tests::tile_props_and_fences_generate_positioned_geometry ... ok
+test urban_tile_importer::traffic_faces::tests::supported_signs_keep_silhouette_uvs_and_recorded_orientation ... ok
+test urban_tile_importer::traffic_faces::tests::authored_stop_and_lane_arrows_follow_lane_direction ... ok
+test tests_acceptance::tests::test_e_f_h_i_palermo_geospatial_roads_persistence_and_manual_override_preservation ... ok
+test urban_model::tests::test_json_roundtrip_persistence ... ok
+test vehicle_mesh_builder::tests::test_multi_lod_curved_assembly_synthesis_and_xray ... ok
+test visual_fidelity_presets::tests::foliage_wind_pins_root_and_selects_lods_monotonically ... ok
+test vehicle_mesh_builder::tests::handrails_and_seats_generate_usable_interior_geometry ... ok
+test tests_deep_audit::tests::test_cross_subsystem_rain_shelter_material_and_persistence_roundtrip ... ok
+test visual_fidelity_presets::tests::recessed_window_mesh_has_valid_3d_depth_and_winding ... ok
+test visual_fidelity_presets::tests::vehicle_material_kit_presets_are_physically_calibrated ... ok
+test vehicle_mesh_builder::tests::articulated_part_rotates_around_its_local_hinge_pivot ... ok
+test volumes::tests::test_world_volume_priority_and_weather_exclusion ... ok
+test visual_fidelity_presets::tests::world_origin_rebasing_clipmaps_splatting_and_1m_foliage_cull ... ok
+test landscape_demos::tests::test_all_9_landscape_demos_and_non_destructive_layers_undo_redo ... ok
+test visual_fidelity_presets::tests_mandato31_world::mandato31_clipmap_morph_hierarchical_wind_seasons_and_2m_foliage_cull ... ok
+test tests_acceptance::tests::test_m_stress_100000_lidar_points_and_world_partition_streaming ... ok
+test visual_labs::tests::test_all_7_visual_quality_labs_build_cleanly ... ok
+test building_arch::tests::test_deterministic_seed_and_1000_building_stress_benchmark ... ok
+test urban_tile_importer::tests::urban_facades_and_stacked_balconies_are_stable_across_tile_order_and_viewer_motion ... ok
+test visual_labs::tests::test_all_6_procedural_city_showcases_and_gps_routing ... ok
+test urban_tile_importer::tests::city_stream_window_stays_fixed_and_follows_viewer_over_multi_kilometer_travel ... ok
+test tests_deep_audit::tests::test_10000_logical_entities_spawn_and_query_budget ... ok
+test landscape_demos::tests::test_benchmark_1m_packed_vegetation_culling_promotion_and_tree_cache ... ok
+
+test result: ok. 85 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running unittests src\lib.rs
+(target\debug\build\plugin_prerendered_bg/62ddc2a1f2935316\out\plugin_prerendered_bg-62ddc2a1f2935316.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs
+(target\debug\build\plugin_survival_horror/8e0753c0d774df96\out\plugin_survival_horror-8e0753c0d774df96.exe)
+
+running 7 tests
+test inventory::navigation::tests::test_remake_arrow_key_navigation_flow ... ok
+test inventory::navigation::tests::test_remake_herb_combinations_and_reload ... ok
+test save_system::tests::options_default_values_are_valid ... ok
+test save_system::tests::save_bank_writes_increments_and_deletes_slots ... ok
+test weapons::tests::defense_dagger_mesh_has_geometry_and_tip_ahead_of_grip ... ok
+test weapons::tests::pistol_content_mesh_has_geometry_and_muzzle_ahead_of_grip ... ok
+test save_system::tests::legacy_option_file_migrates_effects_and_saves_neutral_quality ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_ai
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_animation
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_assets
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_audio
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_gameplay
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_physics
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_render
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_scripting
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_ui
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests engine_world
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests plugin_prerendered_bg
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests plugin_survival_horror
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
