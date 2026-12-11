@@ -297,6 +297,9 @@ pub struct GltfImportDiagnostics {
     /// Mandato 35 WS13: count of `KHR_lights_punctual` node lights imported into [`ImportedAssetBundle::punctual_lights`].
     #[serde(default)]
     pub punctual_lights_imported: usize,
+    /// Skinned meshes whose inconsistent inverse-bind matrices were rebuilt from node bind transforms.
+    #[serde(default)]
+    pub skin_bind_pose_meshes_repaired: usize,
 }
 
 /// Mandato 35 WS13: Explicit policy for `KHR_lights_punctual` glTF light import.
@@ -1369,14 +1372,86 @@ pub fn import_gltf_with_options(
             .map(&world_mat_of)
             .unwrap_or(Mat4::IDENTITY);
 
-        skeletons.push(Skeleton {
+        let mut skeleton = Skeleton {
             name: skin
                 .name()
                 .map(String::from)
                 .unwrap_or_else(|| format!("Skeleton_{}", si)),
             bones,
             root_transform,
-        });
+        };
+
+        let bound_meshes: Vec<_> = meshes
+            .iter()
+            .filter(|mesh| mesh_skeleton_bindings.get(&mesh.name) == Some(&si))
+            .collect();
+        let inconsistent_meshes: Vec<_> = bound_meshes
+            .iter()
+            .filter_map(|mesh| {
+                interchange::measure_skin_bind_pose(mesh, &skeleton)
+                    .filter(|m| m.p95_displacement_m > m.tolerance_m)
+                    .map(|m| (mesh.name.as_str(), m))
+            })
+            .collect();
+        if !inconsistent_meshes.is_empty() {
+            let bind_pose: Vec<_> = skeleton
+                .bones
+                .iter()
+                .map(|bone| bone.local_bind_pose)
+                .collect();
+            let bind_globals = skeleton.compute_global_bone_matrices(&bind_pose);
+            let mut repaired = skeleton.clone();
+            let mut invertible = true;
+            for (bone, global) in repaired
+                .bones
+                .iter_mut()
+                .take(joint_nodes.len())
+                .zip(bind_globals.iter())
+            {
+                if !global.is_finite() || global.determinant().abs() < 1e-10 {
+                    invertible = false;
+                    break;
+                }
+                let inverse = global.inverse();
+                if !inverse.is_finite() {
+                    invertible = false;
+                    break;
+                }
+                bone.inverse_bind_matrix = inverse;
+            }
+            let repaired_meshes: Vec<_> = bound_meshes
+                .iter()
+                .filter_map(|mesh| {
+                    interchange::measure_skin_bind_pose(mesh, &repaired)
+                        .map(|m| (mesh.name.as_str(), m))
+                })
+                .collect();
+            let repair_succeeded = invertible
+                && repaired_meshes.len() == bound_meshes.len()
+                && repaired_meshes
+                    .iter()
+                    .all(|(_, m)| m.p95_displacement_m <= m.tolerance_m);
+            if repair_succeeded {
+                let worst_original_p95 = inconsistent_meshes
+                    .iter()
+                    .map(|(_, m)| m.p95_displacement_m)
+                    .fold(0.0, f32::max);
+                diag.skin_bind_pose_meshes_repaired += repaired_meshes.len();
+                warnings.push(format!(
+                    "Skin {si} had inconsistent inverse bind matrices; rebuilt its {} palette matrices from the node bind hierarchy and restored {} weighted mesh(es) to their authored bind positions (worst original p95 displacement {:.4} m)",
+                    joint_nodes.len(),
+                    repaired_meshes.len(),
+                    worst_original_p95
+                ));
+                skeleton = repaired;
+            } else {
+                warnings.push(format!(
+                    "Skin {si} has inconsistent bind-pose deformation, but inverse bind repair was skipped because a bind matrix was singular or the rebuilt result still exceeds tolerance"
+                ));
+            }
+        }
+
+        skeletons.push(skeleton);
         skeleton_node_to_bone.push(local_map);
     }
 
@@ -2230,6 +2305,11 @@ mod tests {
                 bounds.min,
                 bounds.max,
             );
+            assert!(
+                rest_pose_offset < 1e-4,
+                "{} bind pose offset: {rest_pose_offset:.5}m",
+                mesh.name
+            );
             if mesh.name == "Object_15_p0" {
                 let shoulder = skeleton
                     .bones
@@ -2281,22 +2361,15 @@ mod tests {
             assert!(clip.tracks.keys().all(|&bone| bone < skeleton.bones.len()));
         }
         let validation = crate::interchange::validate_imported_bundle(&bundle, None);
-        assert_eq!(validation.skin_bind_pose_warnings.len(), skinned_count);
-        assert!(
-            !validation.valid,
-            "bind-pose discrepancies must fail validation"
+        assert!(validation.skin_bind_pose_warnings.is_empty());
+        assert_eq!(
+            bundle
+                .gltf_diagnostics
+                .as_ref()
+                .unwrap()
+                .skin_bind_pose_meshes_repaired,
+            skinned_count
         );
-        for warning in &validation.skin_bind_pose_warnings {
-            println!("M36 skin bind-pose diagnostic: {warning}");
-        }
-        assert!(validation
-            .skin_bind_pose_warnings
-            .iter()
-            .any(|warning| warning.contains("Object_24_p0")));
-        assert!(validation
-            .skin_bind_pose_warnings
-            .iter()
-            .any(|warning| warning.contains("Object_25_p0")));
         assert!(
             validation.animation_errors.is_empty(),
             "{:?}",
@@ -2340,10 +2413,15 @@ mod tests {
             "supported animation did not deform the bound mesh (max displacement={max_displacement:.6} m)"
         );
         println!(
-            "M36 real GLB skin fixture: skins={}, meshes={}, bound_skinned_meshes={}, clips={}, tested_skeleton={} ({} bones), tested_clip_tracks={}, max_deformation={max_displacement:.4} m",
+            "M36 real GLB skin fixture: skins={}, meshes={}, bound_skinned_meshes={}, repaired_bind_meshes={}, clips={}, tested_skeleton={} ({} bones), tested_clip_tracks={}, max_deformation={max_displacement:.4} m",
             bundle.skeletons.len(),
             bundle.meshes.len(),
             skinned_count,
+            bundle
+                .gltf_diagnostics
+                .as_ref()
+                .unwrap()
+                .skin_bind_pose_meshes_repaired,
             bundle.animations.len(),
             skeleton.name,
             skeleton.bones.len(),

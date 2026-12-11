@@ -682,6 +682,9 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
         })).collect::<Vec<_>>(),
         "animation_clips": clip_names,
         "animation_duration_s": max_clip_duration,
+        "skin_bind_pose_meshes_repaired": bundle.gltf_diagnostics.as_ref()
+            .map(|diagnostics| diagnostics.skin_bind_pose_meshes_repaired)
+            .unwrap_or_default(),
         "max_vertex_displacement_m": max_vertex_displacement_m,
         "max_skinned_draws": max_skinned_draws,
         "captures": captures,
