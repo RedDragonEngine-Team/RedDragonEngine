@@ -72,4 +72,6 @@ Foglie più fini scartano più triangoli, ma aumentano i draw. Il preset 128 tog
 
 Le quattro catture Raster e la cattura RTX Balanced del castello riportano zero errori Vulkan. L'RTX ha usato il path statico tradizionale; la riga dei draw Raster precedente al compositing non è un conteggio dei triangoli raggiunti in RTX. Workspace: 748 test passati; 26 renderer opt-in passati con Core/Sync; 13 test DragonVault passati da directory esterna. Dopo il cooking i 54 hash sorgente risultano invariati.
 
+Il runtime accetta una durata opzionale nella vista di cattura e registra campioni `SOAK` ogni 30 s durante il normale event loop. Lo smoke test di **2,039 s** ha prodotto il risultato finale, la PNG e contatori `0/0/0`. Il run da 30 minuti usa lo stress Raster a camera fissa; non verifica streaming, teletrasporto o fault injection. Va qualificato solo dopo la riga finale, la verifica della durata e il controllo del log Vulkan.
+
 [Handoff e comandi](MANDATO_37_HANDOFF.md) · [Evidenze](benchmarks/mandato37/README.md)

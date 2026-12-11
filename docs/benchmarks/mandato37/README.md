@@ -13,6 +13,7 @@ Radice locale, esterna a Git: `D:/Storage/RedDragonEngine-Evidence/mandato37/`.
 | `rock-raster.csv`, `rock-sample-*` | 12 avvii per confronto legacy e foglie 32/64/128, validation spenta. |
 | `heritage-rtx-fallback.*` | Fallback RTX Balanced live sul castello. |
 | `stress-64-*`, `stress-64-image-difference.json` | Stress camera fissa con 64 istanze, asset unico e collisioni disabilitate. |
+| `runtime-soak-smoke.*`, `runtime-soak.log` | Verifica del timer runtime e campioni della prova a camera fissa; verificare la riga finale prima di attestarne il completamento. |
 | `workspace.log`, `renderer-opt-in.log`, `dragonvault-external.log` | Verifica automatizzata. |
 | `continuity/`, `rtx36-continuity.log`, `motion36-continuity.log` | Prove 36-F sul renderer del 37: motion Raster e RTX dinamico. |
 

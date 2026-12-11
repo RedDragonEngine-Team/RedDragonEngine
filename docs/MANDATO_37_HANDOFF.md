@@ -43,6 +43,13 @@ $env:RDE_DRAGON_GEOMETRY = '0'
 Remove-Item Env:RDE_DRAGON_GEOMETRY
 uv run --no-project --offline --python 3.14 python tools/mandato37/instance_stress.py $p --instances 64 --spacing 8
 .\target\release\engine-runtime.exe --capture "$p/capture-view.json" "$e/stress64-repro.png" "$p/game.stress-64.scene.json"
+# Soak a camera fissa: estendere il timeout del runner oltre 30 minuti.
+$view = Get-Content "$p/capture-view.json" -Raw | ConvertFrom-Json
+$view | Add-Member -NotePropertyName soak_seconds -NotePropertyValue 1800
+$view | ConvertTo-Json | Set-Content "$e/soak-view-repro.json"
+.\target\release\engine-runtime.exe --capture "$e/soak-view-repro.json" "$e/soak-repro.png" `
+  "$p/game.stress-64.scene.json" *> "$e/soak-repro.log"
+# Richiedere esito zero, riga SOAK con finished=true ed elapsed_s >= 1800, PNG e log Vulkan.
 cargo test --locked --workspace -- --test-threads=1
 ```
 
