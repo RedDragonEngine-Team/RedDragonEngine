@@ -8,7 +8,7 @@ La serie ha portato il kernel sperimentale 36-B al renderer live Raster e a RTX 
 | [36-C](MANDATO_36C_TECHNICAL_REPORT.md) | GPU skinning live, confronto CPU/GPU e Character Studio. | 59,94 FPS; 1.678,37 MiB logici compute. |
 | [36-D](MANDATO_36D_TECHNICAL_REPORT.md) | Palette compatta, history motion Raster, packing e Auto skinning. | 73,97 FPS; 1.116.126.000 byte logici. |
 | [36-E](MANDATO_36E_TECHNICAL_REPORT.md) | Stream di posa comune Raster/RTX, build/refit e morph pos/normal, due slot fisici. | 73,20 FPS; 779.961.000 byte logici. A 500: 36,56 FPS. |
-| [36-F](MANDATO_36F_TECHNICAL_REPORT.md) | Normali affini, track morph glTF, fallback esplicito, prova RTX offscreen e valutazioni crowd con LOD/coorti. | Repliche della base 36-E: 74,17 FPS a 250 e 36,94 a 500. Confronti 36-F e condizioni nel rapporto. |
+| [36-F](MANDATO_36F_TECHNICAL_REPORT.md) | Normali affini, track morph glTF, fallback esplicito, RTX offscreen e crowd con LOD/coorti. | Full quality 65,87/31,79 FPS a 250/500; **89,32/43,73** con input immutabili condivisi. A 500: 62,14 con stride visivo, 125,10 con 12 coorti. A 1.000: 68,66 con 12 coorti. |
 
 I workload sono confrontabili per scena di laboratorio e profilo; i numeri appartengono a campagne separate. La replica alternata 36-F è il confronto meno confuso fra i binari 36-D e 36-E. Nessun risultato del laboratorio rappresenta gli FPS di una vertical slice completa.
 
@@ -21,3 +21,4 @@ I workload sono confrontabili per scena di laboratorio e profilo; i numeri appar
 5. **LOD/pose:** interpolare il campionamento visivo senza ritardare simulazione ed eventi; condividere solo rig, bind, mesh e stati compatibili; budget ed eviction.
 6. **Pool e stabilità:** suballocazione, risorse condivise/lazy e lifetime a fence; misurare allocazione e residency distinte; soak RTX con cambi di scena, spawn/despawn e fault injection.
 7. **Sandbox/editor:** qualifica interattiva in editor e standalone con asset, effetti, numero NPC, salvataggio/reopen e telemetria. Conservare i test di laboratorio come misura separata.
+8. **Regressione full quality:** isolare il costo del secondo set e delle normali affini rispetto al kernel 36-E; mantenere la correttezza e misurare 250/500 senza modificare il workload di riferimento.

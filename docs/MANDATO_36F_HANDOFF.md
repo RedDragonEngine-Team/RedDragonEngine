@@ -14,11 +14,11 @@ I binari archiviati `1a5fd58` e `d553eb8` sono stati confrontati alternando tre 
 
 ### WS02 — Track glTF
 
-I pesi sono associati al nodo e alle primitive importate, e non vengono ricampionati a 24 Hz come i track ossei. Il probe live mostra al punto medio `[0,1]` STEP, `[0.5,0.5]` LINEAR e `[1,0]` CUBICSPLINE su entrambi i backend. Fixture originale generata da `tools/mandato36f/morph_fixture.py`; non contiene dati di terze parti. Rimangono default morph authoring, livelli/additivi, editor facciale e tangent morph.
+I pesi sono associati al nodo e alle primitive importate, e non vengono ricampionati a 24 Hz come i track ossei. Il probe live mostra al punto medio `[0,1]` STEP, `[0.5,0.5]` LINEAR e `[1,0]` CUBICSPLINE su entrambi i backend. La fixture originale generata da `tools/mandato36f/morph_fixture.py` contiene anche un default del nodo diverso da quello della mesh, importato e preservato nel formato cooked. Mancano livelli/additivi, editor facciale e consumo shader delle tangent morph authorate.
 
 ### WS03–WS04 — RTX
 
-Timestamp disaggregati per skinning/morph (kernel unico), gather, BLAS dinamica, TLAS e ray query. I contatori distinguono build/refit; il tempo BLAS è ancora aggregato se coesistono nello stesso frame. Le prove specchio, ombra e GI muovono via skeleton una mesh fuori dalla vista diretta e confrontano regioni con posa A→B→A. La motion history RTX rimane disattivata nel percorso dinamico; manca la riproiezione baricentrica con identità stabile.
+Timestamp disaggregati per skinning/morph (kernel unico), gather, BLAS dinamica, TLAS e ray query. I contatori distinguono build/refit; il tempo BLAS è ancora aggregato se coesistono nello stesso frame. Nelle prove specchio e ombra la posa A→B→A muove una mesh fuori frustum; il caso GI misura la sola luce indiretta sul ricevitore. La motion history RTX rimane disattivata nel percorso dinamico; manca la riproiezione baricentrica con identità stabile.
 
 ### Fase C — Animation LOD e sharing
 
@@ -31,6 +31,8 @@ Timestamp disaggregati per skinning/morph (kernel unico), gather, BLAS dinamica,
 `crowd_sandbox.py` crea `CombatCrowd.eproj.json`, `Saved/main.scene.json` e `Saved/game.config.json` fuori dal repository. Avviare dalla root per risolvere gli asset già presenti. Standalone: `F6` cambia la densità fra i livelli authorati nella configurazione; `WASD`, `Tab`/`I`, `F` e `R` usano il loop Survival Horror esistente. `RDE_RUNTIME_ANIMATION_LOD=1` imposta gli stride 1/2/4/8; in alternativa impostare `animation_lod_strides` nel config. RTX resta opt-in. Acquisizioni a 10 e 50 attivi in Raster/RTX completate. In editor usare `--project <path>/CombatCrowd.eproj.json` e F8 per telemetria; la prova interattiva editor/PIE è un task residuo.
 
 ### Fase E — Riproduzione
+
+I benchmark principali e il confronto RTX sono archiviati nei [CSV](benchmarks/mandato36f/README.md). Il full quality senza riuso input rimane in regressione; l'opzione `RDE_SKIN_SOURCE_SHARING=1` misura 89,32/43,73 FPS a 250/500 piena qualità. Il primo soak ha dati fino a 28:55 e non soddisfa i 30 minuti; il retry dedicato scrive `captures/raster-soak-retry/soak.ndjson`.
 
 Eseguire i comandi dalla root. Scegliere nuovi tag per non sovrascrivere le evidenze.
 
@@ -80,7 +82,15 @@ Remove-Item Env:RDE_SKIN_BENCH
 cargo test --locked --workspace -- --test-threads=1
 $env:VK_INSTANCE_LAYERS = 'VK_LAYER_KHRONOS_validation'
 cargo test --locked -p engine_render --lib -- --ignored --test-threads=1 --nocapture
-# Eseguire il binario prodotto da cargo test --locked -p engine_assets --lib --no-run da $e con filtro dragonvault.
+$assetTests = cargo test --locked -p engine_assets --lib --no-run --message-format=json |
+  ForEach-Object {
+    if ($_ -match '"executable"\s*:\s*"') {
+      $artifact = $_ | ConvertFrom-Json
+      if ($artifact.target.name -eq 'engine_assets' -and $artifact.profile.test) { $artifact.executable }
+    }
+  }
+Push-Location $e
+try { & $assetTests dragonvault } finally { Pop-Location }
 git log --oneline d553eb8..HEAD
 ```
 
