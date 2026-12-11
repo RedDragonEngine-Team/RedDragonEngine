@@ -187,12 +187,13 @@ struct SkinVertexUpdates {
     compute: Option<Box<compute_skinning::ComputeSkinMesh>>,
     compute_unsupported: bool,
     gpu_active: bool,
+    auto_frame: Option<u64>,
 }
 
 impl GpuMesh {
     fn vertex_buffer(&self, slot: usize) -> vk::Buffer {
         if let Some(skin) = self.skin.as_ref().filter(|skin| skin.gpu_active) {
-            return skin.compute.as_ref().unwrap().buffer(slot, false);
+            return skin.compute.as_ref().unwrap().buffer(slot);
         }
         self.skin
             .as_ref()
@@ -200,11 +201,15 @@ impl GpuMesh {
             .map_or(self.vb.buffer, |buffer| buffer.buffer)
     }
 
-    fn previous_vertex_buffer(&self, slot: usize, frame: u64) -> vk::Buffer {
+    /// `(buffer, packed)`: only the GPU history stream uses a position-only stride.
+    fn previous_motion_buffer(&self, slot: usize, frame: u64) -> (vk::Buffer, bool) {
         if let Some(skin) = self.skin.as_ref().filter(|skin| skin.gpu_active) {
-            return skin.compute.as_ref().unwrap().buffer(slot, true);
+            let compute = skin.compute.as_ref().unwrap();
+            return compute
+                .previous_positions(slot)
+                .map_or_else(|| (compute.buffer(slot), false), |buffer| (buffer, true));
         }
-        match self
+        let buffer = match self
             .skin
             .as_ref()
             .filter(|skin| skin.pose_frame == Some(frame))
@@ -214,7 +219,8 @@ impl GpuMesh {
                 .as_ref()
                 .map_or(self.vb.buffer, |b| b.buffer),
             None => self.vertex_buffer(slot),
-        }
+        };
+        (buffer, false)
     }
 
     /// Selects a LOD range using screen-size-adjusted distance with ±15% hysteresis to prevent threshold oscillation.
@@ -363,6 +369,7 @@ pub struct VulkanRenderer {
     mesh_cache: HashMap<String, GpuMesh>,
     pending_skin_meshes: HashSet<String>,
     pub skinning_mode: SkinningMode,
+    auto_skinning: compute_skinning::AutoSkinning,
     compute_skinning: Option<compute_skinning::ComputeSkinningPipeline>,
     compute_skinning_unavailable: bool,
     max_compute_skin_vertices: usize,
@@ -1521,6 +1528,7 @@ impl VulkanRenderer {
                 mesh_cache: HashMap::new(),
                 pending_skin_meshes: HashSet::new(),
                 skinning_mode: SkinningMode::from_environment(),
+                auto_skinning: Default::default(),
                 compute_skinning: None,
                 compute_skinning_unavailable: !graphics_supports_compute,
                 max_compute_skin_vertices,

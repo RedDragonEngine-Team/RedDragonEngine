@@ -5,6 +5,15 @@ use bytemuck::{Pod, Zeroable};
 use glam::Mat4;
 
 pub const MAX_SKIN_BONES: usize = 64;
+pub(crate) const SKIN_POSITION_STRIDE: u32 = std::mem::size_of::<[f32; 3]>() as u32;
+
+/// Storage stride 20: four byte-sized indices into the compact palette and FP32 weights.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(crate) struct PackedSkinWeight {
+    pub joints: u32,
+    pub weights: [f32; 4],
+}
 
 /// GPU 4-bone Linear Blend Skinning (LBS) compute shader (Mandato 11B §8).
 /// The scalar arrays match `engine_core::mesh::Vertex` without WGSL vec3 padding.
@@ -17,8 +26,8 @@ struct Vertex {
 };
 
 struct SkinWeight {
-    joints: vec4<u32>,
-    weights: vec4<f32>,
+    joints: u32,
+    weights: array<f32, 4>,
 };
 
 struct SkinUniform {
@@ -31,20 +40,23 @@ struct SkinUniform {
 @group(0) @binding(2) var<storage, read> weights: array<SkinWeight>;
 @group(0) @binding(3) var<storage, read_write> out_verts: array<Vertex>;
 @group(0) @binding(4) var<uniform> previous_skin: SkinUniform;
-@group(0) @binding(5) var<storage, read_write> previous_verts: array<Vertex>;
+@group(0) @binding(5) var<storage, read_write> previous_positions: array<array<f32, 3>>;
 
-fn skin_vertex(v: Vertex, sw: SkinWeight, history: bool) -> Vertex {
+fn skin_matrix(sw: SkinWeight, history: bool) -> mat4x4<f32> {
     var flags = u_skin.flags;
     if history {
         flags = previous_skin.flags;
     }
     if flags.x == 0u {
-        return v;
+        return mat4x4<f32>(
+            vec4<f32>(1.0, 0.0, 0.0, 0.0), vec4<f32>(0.0, 1.0, 0.0, 0.0),
+            vec4<f32>(0.0, 0.0, 1.0, 0.0), vec4<f32>(0.0, 0.0, 0.0, 1.0),
+        );
     }
     var m = mat4x4<f32>();
     let count = min(flags.y, 64u);
     for (var influence = 0u; influence < 4u; influence++) {
-        let joint = sw.joints[influence];
+        let joint = (sw.joints >> (influence * 8u)) & 255u;
         let weight = sw.weights[influence];
         if weight > 0.0 && joint < count {
             if history {
@@ -54,15 +66,7 @@ fn skin_vertex(v: Vertex, sw: SkinWeight, history: bool) -> Vertex {
             }
         }
     }
-    var dst = v;
-    let pos = m * vec4<f32>(v.pos[0], v.pos[1], v.pos[2], 1.0);
-    dst.pos = array<f32, 3>(pos.x, pos.y, pos.z);
-    var normal = (m * vec4<f32>(v.normal[0], v.normal[1], v.normal[2], 0.0)).xyz;
-    if dot(normal, normal) > 0.0 {
-        normal = normalize(normal);
-    }
-    dst.normal = array<f32, 3>(normal.x, normal.y, normal.z);
-    return dst;
+    return m;
 }
 
 @compute @workgroup_size(64, 1, 1)
@@ -71,8 +75,21 @@ fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
     if idx < u_skin.flags.z {
         let v = rest_verts[idx];
         let sw = weights[idx];
-        out_verts[idx] = skin_vertex(v, sw, false);
-        previous_verts[idx] = skin_vertex(v, sw, true);
+        let position = vec4<f32>(v.pos[0], v.pos[1], v.pos[2], 1.0);
+        var dst = v;
+        if u_skin.flags.x != 0u {
+            let current = skin_matrix(sw, false);
+            let pos = current * position;
+            dst.pos = array<f32, 3>(pos.x, pos.y, pos.z);
+            var normal = (current * vec4<f32>(v.normal[0], v.normal[1], v.normal[2], 0.0)).xyz;
+            if dot(normal, normal) > 0.0 {
+                normal = normalize(normal);
+            }
+            dst.normal = array<f32, 3>(normal.x, normal.y, normal.z);
+        }
+        out_verts[idx] = dst;
+        let previous = skin_matrix(sw, true) * position;
+        previous_positions[idx] = array<f32, 3>(previous.x, previous.y, previous.z);
     }
 }
 "#;

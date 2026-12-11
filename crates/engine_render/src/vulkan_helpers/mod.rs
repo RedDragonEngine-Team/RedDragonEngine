@@ -788,7 +788,7 @@ pub(crate) unsafe fn create_sky_pipeline(
         c"fs_sky",
         64,
         1,
-        false,
+        None,
     )
 }
 
@@ -802,7 +802,7 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
     fs_name: &std::ffi::CStr,
     push_bytes: u32,
     attachments: usize,
-    vertex_motion: bool,
+    previous_vertex_stride: Option<u32>,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
     let vs_spv = compile_wgsl_to_spirv(wgsl, vs_name.to_str()?, naga::ShaderStage::Vertex)?;
     let fs_spv = compile_wgsl_to_spirv(wgsl, fs_name.to_str()?, naga::ShaderStage::Fragment)?;
@@ -828,11 +828,15 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
             .module(fs_mod)
             .name(fs_name),
     ];
-    let bindings = [0, 1].map(|i| {
+    let stride = std::mem::size_of::<Vertex>() as u32;
+    let bindings = [
         vk::VertexInputBindingDescription::default()
-            .binding(i)
-            .stride(std::mem::size_of::<Vertex>() as u32)
-    });
+            .binding(0)
+            .stride(stride),
+        vk::VertexInputBindingDescription::default()
+            .binding(1)
+            .stride(previous_vertex_stride.unwrap_or(stride)),
+    ];
     let attributes = [0, 1].map(|i| {
         vk::VertexInputAttributeDescription::default()
             .binding(i)
@@ -840,7 +844,7 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
             .format(vk::Format::R32G32B32_SFLOAT)
     });
     let mut v_in = vk::PipelineVertexInputStateCreateInfo::default();
-    if vertex_motion {
+    if previous_vertex_stride.is_some() {
         v_in = v_in
             .vertex_binding_descriptions(&bindings)
             .vertex_attribute_descriptions(&attributes);
@@ -868,7 +872,7 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
     let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
 
     let pc_range = [vk::PushConstantRange::default()
-        .stage_flags(if vertex_motion {
+        .stage_flags(if previous_vertex_stride.is_some() {
             vk::ShaderStageFlags::VERTEX
         } else {
             vk::ShaderStageFlags::FRAGMENT

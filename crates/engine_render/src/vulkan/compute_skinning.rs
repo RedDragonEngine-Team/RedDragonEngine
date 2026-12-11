@@ -1,5 +1,8 @@
 use super::*;
-use crate::gpu_skinning::{GpuSkinningUniform, GPU_SKINNING_COMPUTE_WGSL, MAX_SKIN_BONES};
+use crate::gpu_skinning::{
+    GpuSkinningUniform, PackedSkinWeight, GPU_SKINNING_COMPUTE_WGSL, MAX_SKIN_BONES,
+    SKIN_POSITION_STRIDE,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SkinningMode {
@@ -35,6 +38,47 @@ pub struct ComputeSkinningStats {
     pub palette_matrices: usize,
     pub buffer_bytes: u64,
     pub record_cpu_ms: f64,
+}
+
+/// Selects the backend on sustained workload changes, never during a submitted frame.
+/// The defaults leave one 21k-vertex Remy on CPU and move crowds to Vulkan compute.
+#[derive(Default)]
+pub(super) struct AutoSkinning {
+    vertices: usize,
+    stable_frames: u8,
+    prefers_gpu: bool,
+}
+
+impl AutoSkinning {
+    const ENTER_GPU: usize = 40_000;
+    const LEAVE_GPU: usize = 28_000;
+    const STABLE_FRAMES: u8 = 12;
+
+    fn observe(&mut self, vertices: usize) {
+        self.vertices = self.vertices.saturating_add(vertices);
+    }
+
+    fn finish_frame(&mut self, auto: bool) {
+        let vertices = std::mem::take(&mut self.vertices);
+        if !auto {
+            self.stable_frames = 0;
+            return;
+        }
+        let switch = if self.prefers_gpu {
+            vertices < Self::LEAVE_GPU
+        } else {
+            vertices >= Self::ENTER_GPU
+        };
+        if switch {
+            self.stable_frames += 1;
+            if self.stable_frames >= Self::STABLE_FRAMES {
+                self.prefers_gpu = !self.prefers_gpu;
+                self.stable_frames = 0;
+            }
+        } else {
+            self.stable_frames = 0;
+        }
+    }
 }
 
 const BINDINGS: [vk::DescriptorType; 6] = [
@@ -102,14 +146,7 @@ impl Drop for ComputeSkinningPipeline {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct StorageWeight {
-    joints: [u32; 4],
-    weights: [f32; 4],
-}
-
-fn compact_weights(data: &MeshData) -> Option<(Vec<usize>, Vec<StorageWeight>)> {
+fn compact_weights(data: &MeshData) -> Option<(Vec<usize>, Vec<PackedSkinWeight>)> {
     if data.vertices.is_empty()
         || data.skin_weights.len() != data.vertices.len()
         || !data.morph_targets.is_empty()
@@ -119,7 +156,7 @@ fn compact_weights(data: &MeshData) -> Option<(Vec<usize>, Vec<StorageWeight>)> 
     let mut joints = Vec::new();
     let mut weights = Vec::with_capacity(data.skin_weights.len());
     for vertex in &data.skin_weights {
-        let mut packed = StorageWeight::zeroed();
+        let mut packed = PackedSkinWeight::zeroed();
         let sum: f32 = vertex.weights.iter().sum();
         if !sum.is_finite() || sum <= 0.0 || vertex.weights.iter().any(|&w| w < 0.0) {
             return None;
@@ -137,7 +174,7 @@ fn compact_weights(data: &MeshData) -> Option<(Vec<usize>, Vec<StorageWeight>)> 
                 }
                 None => return None,
             };
-            packed.joints[index] = slot as u32;
+            packed.joints |= (slot as u32) << (8 * index);
             packed.weights[index] = weight / sum;
         }
         weights.push(packed);
@@ -182,7 +219,7 @@ impl ComputeSkinMesh {
         renderer: &VulkanRenderer,
         rest: &AllocatedBuffer,
         joints: Vec<usize>,
-        weights: &[StorageWeight],
+        weights: &[PackedSkinWeight],
     ) -> Result<Self> {
         let device = &renderer.device;
         let frames = MAX_FRAMES_IN_FLIGHT as u32;
@@ -213,6 +250,7 @@ impl ComputeSkinMesh {
         };
         let instance = &renderer.instance;
         let pd = renderer.physical_device;
+        let previous_position_bytes = weights.len() as u64 * u64::from(SKIN_POSITION_STRIDE);
         let bytes = bytemuck::cast_slice(weights);
         let buffer = create_buffer(
             instance,
@@ -260,7 +298,7 @@ impl ComputeSkinMesh {
                 instance,
                 pd,
                 device,
-                rest.size,
+                previous_position_bytes,
                 output_usage,
                 vk::MemoryPropertyFlags::DEVICE_LOCAL,
             )?);
@@ -312,16 +350,13 @@ impl ComputeSkinMesh {
         true
     }
 
-    pub(super) fn buffer(&self, slot: usize, previous: bool) -> vk::Buffer {
-        let slot = &self.slots[slot];
-        if previous && self.has_previous_motion() {
-            &slot.previous_output
-        } else {
-            &slot.output
-        }
-        .as_ref()
-        .unwrap()
-        .buffer
+    pub(super) fn buffer(&self, slot: usize) -> vk::Buffer {
+        self.slots[slot].output.as_ref().unwrap().buffer
+    }
+
+    pub(super) fn previous_positions(&self, slot: usize) -> Option<vk::Buffer> {
+        self.has_previous_motion()
+            .then(|| self.slots[slot].previous_output.as_ref().unwrap().buffer)
     }
 
     fn pose_pair(&self) -> (u64, u64) {
@@ -391,6 +426,10 @@ impl VulkanRenderer {
         self.last_compute_skinning
     }
 
+    pub fn auto_prefers_gpu_skinning(&self) -> bool {
+        self.auto_skinning.prefers_gpu && !self.compute_skinning_unavailable
+    }
+
     /// The CPU fallback output, if the most recent pose was generated on the CPU.
     pub fn queued_cpu_skin_vertices(&self, name: &str) -> Option<&[engine_core::mesh::Vertex]> {
         let skin = self.mesh_cache.get(name)?.skin.as_ref()?;
@@ -399,7 +438,31 @@ impl VulkanRenderer {
 
     /// Selects compute or the existing per-slot CPU upload for the same mesh.
     pub fn queue_skin_pose(&mut self, name: &str, data: &MeshData, matrices: &[Mat4]) -> bool {
-        if self.try_queue_compute_skin(name, data, matrices) {
+        if self.skinning_mode == SkinningMode::Auto
+            && !self.compute_skinning_unavailable
+            && self.settings.rtx_production_mode == rtx_production::RtxProductionMode::Raster
+        {
+            if let Some(skin) = self
+                .mesh_cache
+                .get_mut(name)
+                .and_then(|mesh| mesh.skin.as_mut())
+            {
+                if !skin.compute_unsupported
+                    && data.morph_targets.is_empty()
+                    && data.vertices.len() <= self.max_compute_skin_vertices
+                    && skin.auto_frame != Some(self.frame_counter)
+                {
+                    skin.auto_frame = Some(self.frame_counter);
+                    self.auto_skinning.observe(data.vertices.len());
+                }
+            }
+        }
+        let wants_gpu = match self.skinning_mode {
+            SkinningMode::Auto => self.auto_prefers_gpu_skinning(),
+            SkinningMode::Cpu => false,
+            SkinningMode::Gpu => true,
+        };
+        if wants_gpu && self.try_queue_compute_skin(name, data, matrices) {
             return true;
         }
         if let Some(output) = self.pending_skin_vertices(name, data.vertices.len()) {
@@ -564,6 +627,8 @@ impl VulkanRenderer {
 
     pub(super) fn finish_compute_skinning(&mut self, slot: usize, stats: ComputeSkinningStats) {
         self.last_compute_skinning = stats;
+        self.auto_skinning
+            .finish_frame(self.skinning_mode == SkinningMode::Auto);
         for skin in self
             .mesh_cache
             .values_mut()
@@ -592,6 +657,34 @@ mod tests {
     use engine_core::mesh::SkinWeight;
 
     #[test]
+    fn auto_skinning_waits_for_stable_workload_and_has_separate_thresholds() {
+        let mut policy = AutoSkinning::default();
+        for _ in 0..60 {
+            policy.observe(21_459);
+            policy.finish_frame(true);
+        }
+        assert!(!policy.prefers_gpu);
+        for _ in 0..11 {
+            policy.observe(42_918);
+            policy.finish_frame(true);
+        }
+        assert!(!policy.prefers_gpu);
+        policy.observe(42_918);
+        policy.finish_frame(true);
+        assert!(policy.prefers_gpu);
+        for _ in 0..60 {
+            policy.observe(32_000);
+            policy.finish_frame(true);
+        }
+        assert!(policy.prefers_gpu);
+        for _ in 0..12 {
+            policy.observe(21_459);
+            policy.finish_frame(true);
+        }
+        assert!(!policy.prefers_gpu);
+    }
+
+    #[test]
     fn compact_palette_keeps_sparse_joint_indices_and_normalizes_weights() {
         let mut mesh = MeshData::cube(1.0);
         mesh.skin_weights = vec![
@@ -603,7 +696,7 @@ mod tests {
         ];
         let (joints, weights) = compact_weights(&mesh).unwrap();
         assert_eq!(joints, [114, 42]);
-        assert_eq!(weights[0].joints, [0, 1, 0, 0]);
+        assert_eq!(weights[0].joints.to_le_bytes(), [0, 1, 0, 0]);
         assert!((weights[0].weights[0] - 0.6).abs() < 1e-6);
         assert!((weights[0].weights[1] - 0.4).abs() < 1e-6);
         let source = mesh.vertices[0];

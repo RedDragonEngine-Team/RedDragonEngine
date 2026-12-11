@@ -799,7 +799,11 @@ impl CharacterDebugState {
                     if let Some(ms) = renderer.last_compute_skinning_gpu_ms {
                         ui.label(format!("Last completed compute dispatch group: {ms:.3} ms GPU"));
                     }
-                    ui.weak("Backend applies on the next pose update. Unsupported palettes, morph meshes and RTX use CPU fallback.");
+                    if renderer.skinning_mode == SkinningMode::Auto {
+                        let backend = if renderer.auto_prefers_gpu_skinning() { "GPU" } else { "CPU" };
+                        ui.label(format!("Auto preference for the next pose update: {backend}"));
+                    }
+                    ui.weak("Backend applies on the next pose update. Unsupported palettes and morph meshes use CPU fallback in Raster. RTX acceleration structures still use bind-pose geometry.");
                 }
                 if !rig_parts.is_empty() {
                     ui.collapsing("Authored joint weights", |ui| {

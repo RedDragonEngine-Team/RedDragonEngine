@@ -84,6 +84,26 @@ impl ViewportMode {
 
 pub use engine_core::settings::RasterAa;
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RasterTemporalDebug {
+    #[default]
+    Off,
+    MotionVectors,
+    HistoryRejection,
+}
+
+impl RasterTemporalDebug {
+    pub const ALL: [Self; 3] = [Self::Off, Self::MotionVectors, Self::HistoryRejection];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::MotionVectors => "Motion vectors",
+            Self::HistoryRejection => "History rejection",
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct RasterResolveStats {
     pub history_used: bool,
@@ -99,6 +119,8 @@ pub struct RenderSettings {
     pub view_mode: ViewportMode,
     #[serde(default)]
     pub raster_aa: RasterAa,
+    #[serde(default)]
+    pub raster_temporal_debug: RasterTemporalDebug,
     #[serde(default)]
     pub temporal_sharpen: f32,
     /// Screen-space vertex grid density. Zero disables vertex snapping.
@@ -207,6 +229,7 @@ impl Default for RenderSettings {
         Self {
             view_mode: ViewportMode::Lit,
             raster_aa: RasterAa::Native,
+            raster_temporal_debug: RasterTemporalDebug::Off,
             temporal_sharpen: 0.0,
             vertex_snap_grid: 0.0,
             color_levels: 0.0,
