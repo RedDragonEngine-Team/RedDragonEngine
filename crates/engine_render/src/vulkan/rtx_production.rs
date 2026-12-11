@@ -168,6 +168,8 @@ pub struct RtxProfilerTelemetry {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RtxProductionFrameMetrics {
     #[serde(default)]
+    pub temporal_reset_for_lighting: bool,
+    #[serde(default)]
     pub dynamic_blas_builds: u32,
     #[serde(default)]
     pub dynamic_blas_refits: u32,
@@ -1898,6 +1900,7 @@ pub struct PersistentRtxEngine {
     targets: Option<PersistentFrameTargets>,
     descriptors_dirty: bool,
     frame_index: u32,
+    previous_lighting_signature: Option<u64>,
     prev_view_proj: Mat4,
     prev_cam_pos: Vec3,
     pub last_metrics: RtxProductionFrameMetrics,
@@ -2191,6 +2194,7 @@ impl PersistentRtxEngine {
             descriptors_dirty: true,
             frame_index: 0,
             prev_view_proj: Mat4::IDENTITY,
+            previous_lighting_signature: None,
             prev_cam_pos: Vec3::ZERO,
             last_metrics: RtxProductionFrameMetrics::default(),
             last_profiler: RtxProfilerTelemetry::default(),
@@ -4180,12 +4184,6 @@ impl PersistentRtxEngine {
         let _aspect = width as f32 / height.max(1) as f32;
         let rig = crate::unified_scene::CanonicalCameraRig::from_camera(camera, width, height);
         let curr_vp = rig.projection_matrix_vulkan() * rig.view_matrix();
-        let (prev_vp, prev_eye) = if self.frame_index == 0 {
-            (curr_vp, camera.position)
-        } else {
-            (self.prev_view_proj, self.prev_cam_pos)
-        };
-
         let (gi_spp, sh_spp, ao_spp, refl_rough_max) = budget.sample_counts();
         let wb = settings.color_grading.white_balance_rgb();
         let sun_dir = sun_dir_world.unwrap_or_else(|| settings.sun_direction.normalize_or_zero());
@@ -4226,6 +4224,42 @@ impl PersistentRtxEngine {
         if temporal_enabled {
             flags |= 16;
         }
+        let lighting_signature = temporal_enabled.then(|| {
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            flags.hash(&mut hash);
+            [gi_spp, sh_spp, ao_spp, refl_rough_max.to_bits()].hash(&mut hash);
+            settings.rtx_half_res_gi.hash(&mut hash);
+            bytemuck::cast_slice::<_, u8>(&gpu_lights[..light_count]).hash(&mut hash);
+            for value in sun_dir
+                .to_array()
+                .into_iter()
+                .chain(sun_lin)
+                .chain(sky_color)
+                .chain(settings.ground_bounce_color)
+                .chain([
+                    sun_int,
+                    gi_intensity,
+                    settings.hdri_intensity,
+                    settings.hdri_rotation_deg,
+                ])
+            {
+                value.to_bits().hash(&mut hash);
+            }
+            hash.finish()
+        });
+        // Static reprojection can still land on the same surface when its
+        // lighting changes. That doesn't make the old radiance reusable.
+        let temporal_reset_for_lighting =
+            lighting_signature.is_some() && self.previous_lighting_signature != lighting_signature;
+        if temporal_reset_for_lighting {
+            self.reset_temporal_history();
+        }
+        let (prev_vp, prev_eye) = if self.frame_index == 0 {
+            (curr_vp, camera.position)
+        } else {
+            (self.prev_view_proj, self.prev_cam_pos)
+        };
 
         let fog_density =
             if settings.rtx_height_fog_enabled && settings.view_mode == ViewportMode::Lit {
@@ -5152,6 +5186,7 @@ impl PersistentRtxEngine {
             + scratch_pool_bytes;
 
         let metrics = RtxProductionFrameMetrics {
+            temporal_reset_for_lighting,
             dynamic_blas_builds: dynamic_builds,
             dynamic_blas_refits: dynamic_refits,
             width,
@@ -5199,6 +5234,7 @@ impl PersistentRtxEngine {
             profiler: profiler.clone(),
         };
         self.prev_view_proj = curr_vp;
+        self.previous_lighting_signature = lighting_signature;
         self.prev_cam_pos = camera.position;
         self.frame_index = self.frame_index.wrapping_add(1);
         self.last_profiler = profiler;

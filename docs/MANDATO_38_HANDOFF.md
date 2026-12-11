@@ -11,3 +11,7 @@ Branch `main`, base verificata `8625d00`; `feature/gameplay-creation-suite` escl
 ## Checkpoint B–C (parziale)
 
 Il runtime usa trasformazione world per le luci Raster e un solo guadagno diretto RTX. La GI a cubo accumula in lineare, segue la zona inquadrata e usa AABB trasformate; non è DDGI. Il sole esplicito RTX rispetta `cast_shadows`. I tre pass del resolve con alias di beauty non vengono eseguiti: nessuna finta sostituzione per SSR, compositing RTX e upsample particelle. L'IBL, le particelle forward e il backend RTX di produzione restano attivi nei rispettivi percorsi. Il prossimo intervento è isolare la history RTX dopo una variazione di luce, mantenendo disabilitata la history deformata.
+
+## Checkpoint temporale (parziale)
+
+La history RTX statica riparte quando cambia la luce o il budget. Il [probe live](DRAGON_LIGHTING_TEMPORAL_REPORT.md) conserva PNG, dati HDR di una regione 8×8 e indice history. Non abilita la history deformata. Continuità verificata con motion Raster e geometria RTX dinamica della serie 36.
