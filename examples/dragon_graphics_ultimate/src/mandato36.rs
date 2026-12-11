@@ -1,0 +1,420 @@
+//! Mandato 36 live raster anti-aliasing calibration and temporal capture.
+
+use crate::ShowcaseApp;
+use anyhow::{bail, Context, Result};
+use engine_core::world::{Entity, World};
+use engine_core::EngineContext;
+use engine_render::image_metrics::{compute_psnr_rgba8, compute_ssim_rgba8};
+use engine_render::view_mode::RasterAa;
+use engine_render::vulkan_renderer::VulkanRenderer;
+use glam::{Quat, Vec3};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+const OUT_ROOT: &str = "docs/benchmarks/mandato36/AntiAliasing";
+const TEMPORAL_FRAMES: usize = 24;
+const STATIC_WARMUP_FRAMES: usize = 12;
+
+fn scene_box(world: &mut World, name: &str, position: Vec3, scale: Vec3, material: &str) {
+    let mut entity = Entity::new(name).with_mesh("cube", material);
+    entity.transform.position = position;
+    entity.transform.scale = scale;
+    world.spawn(entity);
+}
+
+fn build_edge_scene(app: &mut ShowcaseApp) -> engine_core::camera::Camera {
+    crate::register_showcase_materials(&app.ctx);
+    let mut world = World::default();
+    scene_box(
+        &mut world,
+        "M36_ground",
+        Vec3::new(0.0, -0.08, 0.0),
+        Vec3::new(14.0, 0.16, 13.0),
+        "lab_asphalt",
+    );
+
+    // Thin repeated bars and wires expose geometric and sub-pixel aliasing.
+    for i in 0..43 {
+        let z = -4.1 + i as f32 * 0.195;
+        scene_box(
+            &mut world,
+            &format!("M36_fence_bar_{i}"),
+            Vec3::new(-1.35, 1.0, z),
+            Vec3::new(0.035, 2.0, 0.035),
+            "lab_concrete",
+        );
+    }
+    for (i, y) in [0.18, 1.78].into_iter().enumerate() {
+        scene_box(
+            &mut world,
+            &format!("M36_fence_rail_{i}"),
+            Vec3::new(-1.35, y, 0.0),
+            Vec3::new(0.09, 0.09, 8.5),
+            "lab_chrome",
+        );
+    }
+    for i in 0..9 {
+        let x = -4.6 + i as f32 * 0.23;
+        let mut cable =
+            Entity::new(format!("M36_diagonal_cable_{i}")).with_mesh("cube", "lab_gold");
+        cable.transform.position = Vec3::new(x, 1.1 + i as f32 * 0.025, -0.4);
+        cable.transform.scale = Vec3::new(0.025, 0.025, 7.5);
+        cable.transform.rotation = Quat::from_rotation_x(0.25) * Quat::from_rotation_z(0.12);
+        world.spawn(cable);
+    }
+    for i in 0..13 {
+        let mut diagonal =
+            Entity::new(format!("M36_diagonal_slat_{i}")).with_mesh("cube", "lab_white");
+        diagonal.transform.position = Vec3::new(
+            2.4 + (i % 5) as f32 * 0.45,
+            0.85,
+            -3.2 + (i / 5) as f32 * 2.2,
+        );
+        diagonal.transform.scale = Vec3::new(0.05, 0.05, 2.4);
+        diagonal.transform.rotation = Quat::from_rotation_y(0.72) * Quat::from_rotation_z(0.48);
+        world.spawn(diagonal);
+    }
+
+    for (i, (name, radius, material)) in [
+        ("chrome", 0.48, "lab_chrome"),
+        ("gold", 0.37, "lab_gold"),
+        ("crimson", 0.43, "lab_car_crimson"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        crate::add_sphere(
+            &mut world,
+            &format!("M36_metal_sphere_{name}"),
+            Vec3::new(-4.2 + i as f32 * 1.0, radius, 2.2),
+            radius,
+            material,
+        );
+    }
+
+    let mut moving = Entity::new("M36_moving_sphere").with_mesh("sphere", "lab_green");
+    moving.transform.position = Vec3::new(1.0, 0.62, 0.1);
+    moving.transform.scale = Vec3::splat(0.62);
+    world.spawn(moving);
+
+    crate::add_light(
+        &mut world,
+        "M36_sun",
+        Vec3::new(2.0, 8.0, 4.0),
+        engine_core::world::LightKind::Directional,
+        [1.0, 0.94, 0.84],
+        3.2,
+        100.0,
+    );
+    *app.ctx.world.write() = world;
+    let mut camera = engine_core::camera::Camera::default();
+    camera.name = "M36_AA_Calibration".into();
+    camera.position = Vec3::new(8.7, 5.2, 10.8);
+    camera.target = Vec3::new(0.1, 0.85, 0.0);
+    camera.fov_degrees = 54.0;
+    camera.far = 100.0;
+    camera
+}
+
+fn unique_output_dir(tag: &str) -> Result<PathBuf> {
+    let clean: String = tag
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    anyhow::ensure!(!clean.is_empty(), "Run tag must contain a safe character");
+    let output = PathBuf::from(OUT_ROOT).join(clean);
+    anyhow::ensure!(
+        !output.exists(),
+        "Refusing to overwrite existing AA evidence directory {}",
+        output.display()
+    );
+    std::fs::create_dir_all(&output)?;
+    Ok(output)
+}
+
+fn capture_live(
+    renderer: &mut VulkanRenderer,
+    ctx: &EngineContext,
+    camera: &engine_core::camera::Camera,
+    path: &Path,
+) -> Result<(
+    image::RgbaImage,
+    u32,
+    f64,
+    engine_render::view_mode::RasterResolveStats,
+)> {
+    anyhow::ensure!(
+        !path.exists(),
+        "Refusing to overwrite capture {}",
+        path.display()
+    );
+    let started = Instant::now();
+    renderer.request_screenshot_png(ctx, path)?;
+    let mut frames = 0;
+    let mut resolve_stats = engine_render::view_mode::RasterResolveStats::default();
+    for _ in 0..60 {
+        renderer.render_frame(ctx, camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        frames += 1;
+        let frame_stats = renderer.raster_resolve_stats();
+        resolve_stats.history_used |= frame_stats.history_used;
+        resolve_stats.moving_draws = resolve_stats.moving_draws.max(frame_stats.moving_draws);
+        resolve_stats.skinned_draws = resolve_stats.skinned_draws.max(frame_stats.skinned_draws);
+        if path.is_file() {
+            let image = image::open(path)
+                .with_context(|| format!("Opening rendered capture {}", path.display()))?
+                .into_rgba8();
+            return Ok((
+                image,
+                frames,
+                started.elapsed().as_secs_f64() * 1000.0,
+                resolve_stats,
+            ));
+        }
+    }
+    bail!(
+        "Raster screenshot did not complete within 60 frames: {}",
+        path.display()
+    )
+}
+
+fn luminance(image: &image::RgbaImage, x: u32, y: u32) -> f32 {
+    let pixel = image.get_pixel(x, y).0;
+    0.2126 * pixel[0] as f32 + 0.7152 * pixel[1] as f32 + 0.0722 * pixel[2] as f32
+}
+
+fn strongest_edge(image: &image::RgbaImage) -> (u32, u32, f32) {
+    let mut best = (image.width() / 2, image.height() / 2, 0.0f32);
+    let x_range = image.width() / 5..image.width() * 4 / 5;
+    let y_range = image.height() / 8..image.height() * 7 / 8;
+    for y in y_range.clone() {
+        for x in x_range.clone() {
+            let edge = (luminance(image, x + 1, y) - luminance(image, x - 1, y)).abs()
+                + (luminance(image, x, y + 1) - luminance(image, x, y - 1)).abs();
+            if edge > best.2 {
+                best = (x, y, edge);
+            }
+        }
+    }
+    best
+}
+
+fn write_edge_crops(
+    images: &[image::RgbaImage],
+    names: &[&str],
+    directory: &Path,
+) -> Result<serde_json::Value> {
+    anyhow::ensure!(images.len() == names.len() && !images.is_empty());
+    let image = &images[2];
+    let (x, y, gradient) = strongest_edge(image);
+    let crop_side = 128u32.min(image.width()).min(image.height());
+    let left = x
+        .saturating_sub(crop_side / 2)
+        .min(image.width() - crop_side);
+    let top = y
+        .saturating_sub(crop_side / 2)
+        .min(image.height() - crop_side);
+    let mut paths = serde_json::Map::new();
+    for (name, image) in names.iter().zip(images) {
+        let source = image::imageops::crop_imm(image, left, top, crop_side, crop_side).to_image();
+        for zoom in [2u32, 4, 8] {
+            let expanded = image::imageops::resize(
+                &source,
+                crop_side * zoom,
+                crop_side * zoom,
+                image::imageops::FilterType::Nearest,
+            );
+            let path = directory.join(format!("{name}_edge_crop_{zoom}x.png"));
+            expanded.save(&path)?;
+            paths.insert(
+                format!("{name}_{zoom}x"),
+                json!(path.to_string_lossy().replace('\\', "/")),
+            );
+        }
+    }
+    let crop_extent = crop_side * 4;
+    let mut sheet = image::RgbaImage::new(crop_extent * images.len() as u32, crop_extent);
+    for (index, image) in images.iter().enumerate() {
+        let source = image::imageops::crop_imm(image, left, top, crop_side, crop_side).to_image();
+        let expanded = image::imageops::resize(
+            &source,
+            crop_extent,
+            crop_extent,
+            image::imageops::FilterType::Nearest,
+        );
+        image::imageops::replace(&mut sheet, &expanded, index as i64 * crop_extent as i64, 0);
+    }
+    let sheet_path = directory.join("native_fxaa_taa_edge_crop_4x_contact_sheet.png");
+    sheet.save(&sheet_path)?;
+    Ok(json!({
+        "source_capture": "taa_static.png; identical crop applied to native and fxaa",
+        "source_crop_xywh": [left, top, crop_side, crop_side],
+        "strongest_edge_gradient_luma_0_255": gradient,
+        "zoom_nearest": paths,
+        "shared_4x_contact_sheet": sheet_path.to_string_lossy().replace('\\', "/"),
+    }))
+}
+
+fn set_mode(renderer: &mut VulkanRenderer, mode: RasterAa) {
+    renderer.settings.raster_aa = mode;
+    renderer.settings.render_scale = 1.0;
+    renderer.settings.temporal_sharpen = 0.0;
+    renderer.settings.show_editor_floor_grid = false;
+}
+
+pub fn run_aa(app: &mut ShowcaseApp, tag: Option<&str>) -> Result<()> {
+    let tag = tag.map(str::to_owned).unwrap_or_else(|| {
+        format!(
+            "run_{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |time| time.as_secs())
+        )
+    });
+    let output = unique_output_dir(&tag)?;
+    let mut camera = build_edge_scene(app);
+    let renderer = app
+        .renderer
+        .as_mut()
+        .context("Vulkan renderer is not initialized")?;
+    renderer.settings.view_mode = engine_render::view_mode::ViewportMode::Lit;
+    renderer.settings.tone_mapper = engine_render::color_grading::ToneMapperKind::AgX;
+    renderer.settings.exposure = 1.0;
+    renderer.settings.show_editor_floor_grid = false;
+
+    let mut captures = serde_json::Map::new();
+    let mut images = Vec::new();
+    for (name, mode) in [
+        ("native", RasterAa::Native),
+        ("fxaa", RasterAa::Fxaa),
+        ("taa", RasterAa::Taa),
+    ] {
+        set_mode(renderer, mode);
+        let warmup = if mode == RasterAa::Taa {
+            STATIC_WARMUP_FRAMES
+        } else {
+            2
+        };
+        for _ in 0..warmup {
+            renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        }
+        let path = output.join(format!("{name}_static.png"));
+        let (image, rendered_frames, elapsed_ms, resolve_stats) =
+            capture_live(renderer, &app.ctx, &camera, &path)?;
+        captures.insert(
+            name.into(),
+            json!({
+                "path": path.to_string_lossy().replace('\\', "/"),
+                "extent": [image.width(), image.height()],
+                "warmup_frames": warmup,
+                "capture_frames": rendered_frames,
+                "capture_wall_ms": elapsed_ms,
+                "raster_resolve_stats": resolve_stats,
+            }),
+        );
+        images.push(image);
+    }
+
+    let native = images[0].as_raw();
+    let fxaa = images[1].as_raw();
+    let taa = images[2].as_raw();
+    let edge_crop = write_edge_crops(&images, &["native", "fxaa", "taa"], &output)?;
+    let mut contact_sheet = image::RgbaImage::new(images[0].width() * 3, images[0].height());
+    for (index, image) in images.iter().enumerate() {
+        image::imageops::replace(
+            &mut contact_sheet,
+            image,
+            (index as i64) * image.width() as i64,
+            0,
+        );
+    }
+    let contact_path = output.join("native_fxaa_taa_contact_sheet.png");
+    contact_sheet.save(&contact_path)?;
+
+    set_mode(renderer, RasterAa::Taa);
+    let mut temporal_sequence = Vec::with_capacity(TEMPORAL_FRAMES);
+    let mut temporal_capture_frames = Vec::with_capacity(TEMPORAL_FRAMES);
+    let mut temporal_resolve_stats = Vec::with_capacity(TEMPORAL_FRAMES);
+    let camera_offset = camera.position - camera.target;
+    for frame in 0..TEMPORAL_FRAMES {
+        let t = frame as f32 / (TEMPORAL_FRAMES - 1) as f32;
+        let angle = t * 0.24;
+        camera.position = camera.target + Quat::from_rotation_y(angle) * camera_offset;
+        let moving_id = app
+            .ctx
+            .world
+            .read()
+            .entities
+            .values()
+            .find(|entity| entity.name == "M36_moving_sphere")
+            .map(|entity| entity.id);
+        if let Some(moving_id) = moving_id {
+            if let Some(entity) = app.ctx.world.write().get_mut(moving_id) {
+                entity.transform.position.x = 1.0 + (angle * 5.0).sin() * 0.32;
+            }
+        }
+        let path = output.join(format!("taa_motion_{frame:02}.png"));
+        let (image, frame_count, _, resolve_stats) =
+            capture_live(renderer, &app.ctx, &camera, &path)?;
+        temporal_sequence.push(image.into_raw());
+        temporal_capture_frames.push(frame_count);
+        temporal_resolve_stats.push(resolve_stats);
+    }
+    let temporal = engine_render::visual_regression::analyze_temporal_motion_sequence(
+        &temporal_sequence,
+        images[0].width(),
+        images[0].height(),
+    )?;
+
+    let report = json!({
+        "mandato": "36",
+        "run_tag": tag,
+        "renderer": "live Vulkan swapchain raster path",
+        "gpu": renderer.gpu_name,
+        "validation_layers_active": renderer.validation_layers_active,
+        "description": "Thin repeated fence bars, diagonal cables/slats, metal spheres, ground contact, and a moving sphere. TAA motion sequence changes both camera and object position.",
+        "aa_captures": captures,
+        "same_view_metrics": {
+            "native_vs_fxaa": {
+                "psnr_db": compute_psnr_rgba8(native, fxaa),
+                "ssim": compute_ssim_rgba8(native, fxaa),
+            },
+            "native_vs_taa": {
+                "psnr_db": compute_psnr_rgba8(native, taa),
+                "ssim": compute_ssim_rgba8(native, taa),
+            },
+            "fxaa_vs_taa": {
+                "psnr_db": compute_psnr_rgba8(fxaa, taa),
+                "ssim": compute_ssim_rgba8(fxaa, taa),
+            },
+        },
+        "temporal": {
+            "metrics": temporal,
+            "requested_frames": TEMPORAL_FRAMES,
+            "rendered_frames_per_capture": temporal_capture_frames,
+            "raster_resolve_stats_per_capture": temporal_resolve_stats,
+            "camera_orbit_total_radians": 0.24,
+            "moving_sphere_x_amplitude_m": 0.32,
+            "sequence_directory": output.to_string_lossy().replace('\\', "/"),
+            "interpretation_limit": "Inter-frame SSIM/MAE include real camera and object motion; these metrics identify instability but are not motion-compensated image-quality scores.",
+        },
+        "edge_crop": edge_crop,
+        "contact_sheet": contact_path.to_string_lossy().replace('\\', "/"),
+        "scene_settings": {
+            "tone_mapper": "AgX",
+            "exposure": 1.0,
+            "render_scale": 1.0,
+            "temporal_sharpen": 0.0,
+        },
+    });
+    let report_path = output.join("anti_aliasing_capture_report.json");
+    std::fs::write(&report_path, serde_json::to_vec_pretty(&report)?)?;
+    println!("Mandato 36 live AA evidence: {}", report_path.display());
+    Ok(())
+}

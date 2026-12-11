@@ -47,6 +47,7 @@ mod geometry_benchmark;
 mod mandato33_slices;
 mod mandato34;
 mod mandato35;
+mod mandato36;
 mod production_slices;
 mod visual_fidelity;
 
@@ -9184,6 +9185,13 @@ impl ApplicationHandler for ShowcaseApp {
                         let sub = cmd.strip_prefix("mandato35:").unwrap_or("").to_string();
                         self.run_mandato35(&sub)
                     }
+                    _ if cmd.starts_with("mandato36:") => {
+                        let tag = cmd
+                            .strip_prefix("mandato36:")
+                            .unwrap_or("")
+                            .strip_prefix("aa:");
+                        mandato36::run_aa(self, tag)
+                    }
                     _ if cmd.starts_with("mandato34:") => {
                         let sub = cmd.strip_prefix("mandato34:").unwrap_or("").to_string();
                         self.run_mandato34(&sub)
@@ -9705,7 +9713,16 @@ fn main() -> anyhow::Result<()> {
         .position(|a| a == "--user-assets-dir")
         .and_then(|pos| args.get(pos + 1))
         .map(PathBuf::from);
-    let mandato32_cmd = if let Some(pos) = args.iter().position(|a| a == "--mandato35") {
+    let mandato32_cmd = if args.iter().any(|a| a == "--mandato36-aa") {
+        // --mandato36-aa [--tag T] -> live Vulkan AA comparison/capture harness.
+        let tag = args
+            .iter()
+            .position(|a| a == "--tag")
+            .and_then(|p| args.get(p + 1))
+            .cloned()
+            .unwrap_or_else(|| "".to_string());
+        Some(format!("mandato36:aa:{tag}"))
+    } else if let Some(pos) = args.iter().position(|a| a == "--mandato35") {
         // --mandato35 <cmd> [--tag T] [--minutes N]  ->  "mandato35:<cmd>:<tag>[:<minutes>]"
         let sub = args
             .get(pos + 1)

@@ -1,0 +1,264 @@
+{
+  "aa_captures": {
+    "fxaa": {
+      "capture_frames": 3,
+      "capture_wall_ms": 67.126,
+      "extent": [
+        1440,
+        860
+      ],
+      "path": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/fxaa_static.png",
+      "raster_resolve_stats": {
+        "history_used": false,
+        "moving_draws": 0,
+        "skinned_draws": 0
+      },
+      "warmup_frames": 2
+    },
+    "native": {
+      "capture_frames": 3,
+      "capture_wall_ms": 53.421099999999996,
+      "extent": [
+        1440,
+        860
+      ],
+      "path": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/native_static.png",
+      "raster_resolve_stats": {
+        "history_used": false,
+        "moving_draws": 0,
+        "skinned_draws": 0
+      },
+      "warmup_frames": 2
+    },
+    "taa": {
+      "capture_frames": 3,
+      "capture_wall_ms": 65.6366,
+      "extent": [
+        1440,
+        860
+      ],
+      "path": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/taa_static.png",
+      "raster_resolve_stats": {
+        "history_used": true,
+        "moving_draws": 0,
+        "skinned_draws": 0
+      },
+      "warmup_frames": 12
+    }
+  },
+  "contact_sheet": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/native_fxaa_taa_contact_sheet.png",
+  "description": "Thin repeated fence bars, diagonal cables/slats, metal spheres, ground contact, and a moving sphere. TAA motion sequence changes both camera and object position.",
+  "edge_crop": {
+    "shared_4x_contact_sheet": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/native_fxaa_taa_edge_crop_4x_contact_sheet.png",
+    "source_capture": "taa_static.png; identical crop applied to native and fxaa",
+    "source_crop_xywh": [
+      458,
+      399,
+      128,
+      128
+    ],
+    "strongest_edge_gradient_luma_0_255": 292.97039794921875,
+    "zoom_nearest": {
+      "fxaa_2x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/fxaa_edge_crop_2x.png",
+      "fxaa_4x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/fxaa_edge_crop_4x.png",
+      "fxaa_8x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/fxaa_edge_crop_8x.png",
+      "native_2x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/native_edge_crop_2x.png",
+      "native_4x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/native_edge_crop_4x.png",
+      "native_8x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/native_edge_crop_8x.png",
+      "taa_2x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/taa_edge_crop_2x.png",
+      "taa_4x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/taa_edge_crop_4x.png",
+      "taa_8x": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d/taa_edge_crop_8x.png"
+    }
+  },
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "mandato": "36",
+  "renderer": "live Vulkan swapchain raster path",
+  "run_tag": "baseline-20261211d",
+  "same_view_metrics": {
+    "fxaa_vs_taa": {
+      "psnr_db": 37.54059600830078,
+      "ssim": 0.9969165921211243
+    },
+    "native_vs_fxaa": {
+      "psnr_db": 38.90219497680664,
+      "ssim": 0.9978260397911072
+    },
+    "native_vs_taa": {
+      "psnr_db": 35.5301628112793,
+      "ssim": 0.9950482249259949
+    }
+  },
+  "scene_settings": {
+    "exposure": 1.0,
+    "render_scale": 1.0,
+    "temporal_sharpen": 0.0,
+    "tone_mapper": "AgX"
+  },
+  "temporal": {
+    "camera_orbit_total_radians": 0.24,
+    "interpretation_limit": "Inter-frame SSIM/MAE include real camera and object motion; these metrics identify instability but are not motion-compensated image-quality scores.",
+    "metrics": {
+      "alternating_flicker_fraction": 0.0038662423655156214,
+      "avg_interframe_mae_0_255": 0.8647144983714609,
+      "avg_interframe_ssim": 0.9901799663253452,
+      "corrupted_or_blank_frames": 0,
+      "frame_count": 24,
+      "height": 860,
+      "min_interframe_ssim": 0.9882610440254211,
+      "passed": true,
+      "width": 1440
+    },
+    "moving_sphere_x_amplitude_m": 0.32,
+    "raster_resolve_stats_per_capture": [
+      {
+        "history_used": true,
+        "moving_draws": 0,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      },
+      {
+        "history_used": true,
+        "moving_draws": 1,
+        "skinned_draws": 0
+      }
+    ],
+    "rendered_frames_per_capture": [
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3
+    ],
+    "requested_frames": 24,
+    "sequence_directory": "docs/benchmarks/mandato36/AntiAliasing/baseline-20261211d"
+  },
+  "validation_layers_active": false
+}
