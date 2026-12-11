@@ -87,7 +87,9 @@ La matrice include anche 1, 10 e 50 full quality a 1080p e 12 coorti a 1440p/250
 
 ### Soak Raster
 
-Il primo tentativo conservava 50 Remy in Raster TAA 1080p con Core/Sync e alternava CPU/GPU e 3/2 slot ogni 300 s. Ultimo campione a **1.735,52 s (28 min 55,5 s)**, senza errori Vulkan nei campioni e senza segnalazioni `DEVICE_LOST`. Il processo è uscito senza JSON finale, quindi questa prova **non** soddisfa il soak da 30 minuti. Dopo il primo passaggio su CPU la memoria device-local campionata si stabilizza su due livelli: **1.078,86 MiB GPU / 1.163,23 MiB CPU**; basso incremento del working set fra le ultime finestre CPU (`373,73–373,77` → `374,19–374,27 MiB`). Non dimostra l'assenza di leak o il recupero dopo despawn. Il secondo tentativo è avviato separatamente con timeout più ampio.
+Il primo tentativo conservava 50 Remy in Raster TAA 1080p con Core/Sync e alternava CPU/GPU e 3/2 slot ogni 300 s. Ultimo campione a **1.735,52 s (28 min 55,5 s)**, senza errori Vulkan nei campioni e senza segnalazioni `DEVICE_LOST`. Dopo il primo passaggio su CPU la memoria device-local campionata si stabilizza su due livelli: **1.078,86 MiB GPU / 1.163,23 MiB CPU**; basso incremento del working set fra le ultime finestre CPU (`373,73–373,77` → `374,19–374,27 MiB`).
+
+Il retry, con timeout più ampio e riuso degli input, ha eseguito la sequenza GPU/2 → CPU/3 → GPU/2 e si è fermato a **839,11 s (13 min 59,1 s)**, frame campionato **59.208**. Il callback Vulkan era a `0/0/0` nell'ultimo campione di ciascuna finestra; il log non riporta `DEVICE_LOST`. Entrambe le esecuzioni si sono interrotte senza scrivere il JSON finale. La causa non è stata identificata; i due intervalli non formano una prova continua. Non è verificato il requisito dei 30 minuti, né sono qualificati il recupero dopo despawn o il soak RTX.
 
 | WS | Stato | Evidenza o lavoro residuo |
 |---:|---|---|
@@ -103,7 +105,7 @@ Il primo tentativo conservava 50 Remy in Raster TAA 1080p con Core/Sync e altern
 | 09 | `PARTIAL` | Progetto aperto in editor e standalone 10/50 NPC; piena vertical slice e prova interattiva aperte. |
 | 10 | `PARTIAL` | Telemetria RTX/fallback reali, slider e pausa/step di preview collegati; authoring timeline e controlli LOD/budget non completati. |
 | 11 | `PARTIAL` | 45 ripetizioni Raster 36-F e sei run finali RTX; mancano 2.000, RTX Ultra comparativo e workload di gioco. |
-| 12 | `PARTIAL` | Primo soak Raster troncato a 28:55; retry avviato; manca soak RTX con alternanze. |
+| 12 | `BLOCKED` | Due soak Raster si sono interrotti a 28:55 e 13:59 senza riepilogo finale; causa non identificata. Manca soak RTX con alternanze. |
 | 13 | `PARTIAL` | Workspace, renderer opt-in, DragonVault, Vulkan, asset hash e probe live; nessuna qualifica multi-GPU. |
 | 14 | `PARTIAL` | Criteri di chiusura complessivi non raggiunti. |
 | 15 | `PARTIAL` | Rapporto, handoff, confronto cumulativo e indice. |

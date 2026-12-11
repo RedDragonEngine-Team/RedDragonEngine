@@ -19,6 +19,6 @@ I workload sono confrontabili per scena di laboratorio e profilo; i numeri appar
 3. **RTX temporale:** associare i campioni a entità e primitive stabili; riproiettare dai baricentrici e dalle posizioni precedenti; verificare disocclusioni, ombre, GI e riflessi con history prima di abilitarla.
 4. **RTX lifecycle:** verificare cambio topologia/LOD/profilo, bounds deformati, secondari su scene più complesse e rebuild adattivo; qualificare anche altri dispositivi.
 5. **LOD/pose:** interpolare il campionamento visivo senza ritardare simulazione ed eventi; condividere solo rig, bind, mesh e stati compatibili; budget ed eviction.
-6. **Pool e stabilità:** suballocazione, risorse condivise/lazy e lifetime a fence; misurare allocazione e residency distinte; soak RTX con cambi di scena, spawn/despawn e fault injection.
+6. **Pool e stabilità:** suballocazione, risorse condivise/lazy e lifetime a fence; misurare allocazione e residency distinte. Diagnosticare le due interruzioni del soak Raster, rieseguire 30 minuti continui e qualificare RTX con cambi di scena, spawn/despawn e fault injection.
 7. **Sandbox/editor:** qualifica interattiva in editor e standalone con asset, effetti, numero NPC, salvataggio/reopen e telemetria. Conservare i test di laboratorio come misura separata.
 8. **Regressione full quality:** isolare il costo del secondo set e delle normali affini rispetto al kernel 36-E; mantenere la correttezza e misurare 250/500 senza modificare il workload di riferimento.
