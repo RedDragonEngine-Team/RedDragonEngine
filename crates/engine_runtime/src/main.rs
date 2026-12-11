@@ -224,12 +224,18 @@ struct CaptureView {
     position: Vec3,
     target: Vec3,
     fov: f32,
+    /// Keep the fixed camera rendering this long after the eight-frame warm-up.
+    #[serde(default)]
+    soak_seconds: u32,
 }
 
 struct RuntimeCapture {
     view: CaptureView,
     file: PathBuf,
-    frames: u8,
+    frames: u64,
+    soak_started: Option<Instant>,
+    last_sample_interval: Option<u64>,
+    screenshot_frame: Option<u64>,
     posed_player_parts: usize,
     morph_animated_parts: usize,
 }
@@ -2394,9 +2400,22 @@ impl ApplicationHandler for StandaloneGame {
                         let _ = r.update_egui_textures(&td);
                     }
                     if let Some(capture) = self.capture.as_mut() {
-                        if city_has_collision && capture.frames == 8 {
+                        let warmed = city_has_collision && capture.frames >= 8;
+                        let elapsed = if warmed && capture.view.soak_seconds != 0 {
+                            capture
+                                .soak_started
+                                .get_or_insert_with(Instant::now)
+                                .elapsed()
+                        } else {
+                            std::time::Duration::ZERO
+                        };
+                        if warmed
+                            && capture.screenshot_frame.is_none()
+                            && elapsed.as_secs() >= u64::from(capture.view.soak_seconds)
+                        {
                             r.request_screenshot_png(&self.ctx, &capture.file)
                                 .expect("Queue standalone screenshot");
+                            capture.screenshot_frame = Some(capture.frames);
                         }
                         r.render_frame(
                             &self.ctx,
@@ -2411,7 +2430,30 @@ impl ApplicationHandler for StandaloneGame {
                         if city_has_collision {
                             capture.frames += 1;
                         }
-                        if capture.frames == 12 {
+                        let finished = capture
+                            .screenshot_frame
+                            .is_some_and(|frame| capture.frames >= frame + 4);
+                        if warmed && capture.view.soak_seconds != 0 {
+                            let interval = elapsed.as_secs() / 30;
+                            if finished || capture.last_sample_interval != Some(interval) {
+                                let geometry = r.last_dragon_geometry;
+                                println!(
+                                    "SOAK {}",
+                                    serde_json::json!({
+                                        "elapsed_s": elapsed.as_secs_f64(),
+                                        "frames": capture.frames - 8,
+                                        "finished": finished,
+                                        "device_local_mib": r.device_local_usage_mib(),
+                                        "gpu_frame_ms": r.last_gpu_frame_ms,
+                                        "geometry_draws": geometry.draws,
+                                        "geometry_submitted_triangles": geometry.submitted_triangles,
+                                        "validation": r.validation_counts(),
+                                    })
+                                );
+                                capture.last_sample_interval = Some(interval);
+                            }
+                        }
+                        if finished {
                             event_loop.exit();
                         }
                     } else {
@@ -2669,6 +2711,9 @@ fn main() -> anyhow::Result<()> {
                 file: pending,
                 frames: 0,
                 posed_player_parts: 0,
+                soak_started: None,
+                last_sample_interval: None,
+                screenshot_frame: None,
                 morph_animated_parts: 0,
             },
             output,
