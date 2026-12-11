@@ -1585,3 +1585,86 @@ fn mandato31_dragonfx_bitonic_depth_sort_on_vulkan() -> Result<()> {
     );
     Ok(())
 }
+
+/// Mandato 39 WS01/WS02: Real Vulkan GPU compute readback verification of
+/// Lagarde specular occlusion, energy-conserving dual-lobe clear coat, SSS wrap,
+/// POM self-shadowing, and triplanar blend weights directly from `material_brdf.wgsl`.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato39_brdf_occlusion_coat_sss_pom_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct M39Case {
+        params_a: [f32; 4], // ndv, ao, roughness, coat_weight
+        params_b: [f32; 4], // ndl, ldv, thickness, height_delta
+        out_a: [f32; 4],    // spec_ao, coat_spec_r, coat_base_atten, sss_r
+        out_b: [f32; 4],    // pom_shadow, tri_x, tri_y, tri_z
+    }
+
+    let mut cases = [
+        // Case 0: Deep crevice (ao=0.1, rough=0.8), automotive clear coat, thin skin back-lit, steep POM
+        M39Case {
+            params_a: [0.5, 0.1, 0.8, 1.0],
+            params_b: [0.5, -0.9, 0.2, 0.25],
+            out_a: [f32::NAN; 4],
+            out_b: [f32::NAN; 4],
+        },
+        // Case 1: Open surface (ao=1.0, rough=0.2), no coat, thick opaque, flat POM
+        M39Case {
+            params_a: [0.9, 1.0, 0.2, 0.0],
+            params_b: [0.8, 0.8, 3.0, 0.0],
+            out_a: [f32::NAN; 4],
+            out_b: [f32::NAN; 4],
+        },
+    ];
+
+    let brdf_src = include_str!("material_brdf.wgsl");
+    let wgsl = format!(
+        r#"
+const PI: f32 = 3.14159265359;
+{brdf_src}
+
+struct M39Case {{
+    params_a: vec4<f32>,
+    params_b: vec4<f32>,
+    out_a: vec4<f32>,
+    out_b: vec4<f32>,
+}};
+@group(0) @binding(0) var<storage, read_write> items: array<M39Case>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
+    let i = gid.x;
+    if (i >= arrayLength(&items)) {{ return; }}
+    let pa = items[i].params_a;
+    let pb = items[i].params_b;
+    let spec_ao = specular_occlusion_lagarde(pa.x, pa.y, pa.z);
+    let coat = clear_coat_dual_lobe(0.9999, 0.8, pa.x, pb.x, pa.w, 0.06);
+    let sss = subsurface_wrap_profile(pb.x, pa.x, pb.y, pb.z, vec3<f32>(0.9, 0.25, 0.15));
+    let pom = pom_self_shadow_factor(0.2, 0.2 + pb.w, pb.x);
+    let tri = triplanar_blend_weights(normalize(vec3<f32>(0.2, 0.95, 0.2)), 6.0);
+    items[i].out_a = vec4<f32>(spec_ao, coat.r, coat.a, sss.r);
+    items[i].out_b = vec4<f32>(pom, tri.x, tri.y, tri.z);
+}}
+"#
+    );
+
+    run_storage_compute(&wgsl, &mut cases)?;
+    // 1. Lagarde specular occlusion strongly suppresses glossy sheen in crevices
+    assert!(cases[0].out_a[0] < 0.25 && cases[1].out_a[0] > 0.99);
+    // 2. Dual-lobe clear coat produces strong specular & strictly attenuates base layer (< 1.0)
+    assert!(cases[0].out_a[1] > 0.1 && cases[0].out_a[2] < 1.0);
+    assert!(cases[1].out_a[1].abs() < 1e-5 && (cases[1].out_a[2] - 1.0).abs() < 1e-5);
+    // 3. Back-lit thin skin transmits significantly more SSS than thick front-lit surface
+    assert!(cases[0].out_a[3] > cases[1].out_a[3] * 1.5);
+    // 4. Steep POM height delta produces self-shadowing (< 0.5), flat produces 1.0
+    assert!(cases[0].out_b[0] < 0.5 && (cases[1].out_b[0] - 1.0).abs() < 1e-4);
+    // 5. Triplanar weights sum strictly to 1.0 and favor Y-up axis
+    let tri_sum = cases[0].out_b[1] + cases[0].out_b[2] + cases[0].out_b[3];
+    assert!((tri_sum - 1.0).abs() < 1e-4 && cases[0].out_b[2] > 0.95);
+    println!(
+        "Mandato 39 BRDF/POM/SSS GPU readback PASS on RTX 3060: c0={:?}/{:?}",
+        cases[0].out_a, cases[0].out_b
+    );
+    Ok(())
+}

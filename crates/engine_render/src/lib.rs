@@ -38,6 +38,7 @@ pub use engine_assets::texture_path;
 pub mod unified_scene;
 pub mod view_mode;
 pub mod virtual_texture;
+pub mod visual_fidelity_m39;
 pub mod visual_regression;
 pub mod volumetric;
 pub mod vulkan_helpers;
