@@ -1,9 +1,9 @@
-//! Native Pure-Rust Kaydara Binary FBX (v7400 / v7500 / v7700) Skeleton & Animation Importer
+//! Native Pure-Rust Kaydara Binary FBX Skeleton & Animation Importer
 //! (`engine_assets::fbx_binary_anim`).
 //!
 //! Imports "Without Skin" animation-only or skinned Binary FBX files directly in Rust (zero external
 //! Blender dependency required!):
-//! - Supports 32-bit (< 7500) and 64-bit (>= 7500) Binary FBX node records
+//! - Handles Binary FBX 7200/7300/7400 32-bit and 7500/7700 64-bit node records
 //! - Supports zlib-compressed & raw typed property arrays (`f`, `d`, `l`, `i`, `b`)
 //! - Extracts Model bone hierarchy, PreRotation, PostRotation, Lcl Translation/Rotation/Scaling
 //! - Extracts AnimationStack, AnimationLayer, AnimationCurveNode (`T`/`R`/`S`), AnimationCurve (`KeyTime`/`KeyValueFloat`)
@@ -15,7 +15,7 @@ use engine_animation::{AnimationClip, Bone, BoneTransform, Keyframe, Skeleton};
 use flate2::read::ZlibDecoder;
 use glam::{EulerRot, Quat, Vec3};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::path::Path;
 
@@ -27,6 +27,16 @@ pub struct FbxAnimationImportReport {
     pub stack_name: String,
     pub bone_count: usize,
     pub animated_tracks: usize,
+    /// Counts all FBX Model node subtypes retained in the transform hierarchy.
+    pub model_type_counts: BTreeMap<String, usize>,
+    /// Model subtype counts for nodes with curve tracks, including static single-pose curves.
+    pub keyed_model_type_counts: BTreeMap<String, usize>,
+    /// Tracks with two or more key samples.
+    pub tracks_with_multiple_samples: usize,
+    /// Tracks with at least one measurable transform change between samples.
+    pub tracks_with_transform_change: usize,
+    /// Maximum source key time. Unlike `duration_s`, this is not clamped to a minimum clip length.
+    pub source_duration_s: f32,
     pub total_keyframes: usize,
     pub duration_s: f32,
     pub estimated_fps: f32,
@@ -258,6 +268,12 @@ fn fbx_euler_deg_to_quat(deg: [f32; 3]) -> Quat {
     Quat::from_euler(EulerRot::ZYX, rz, ry, rx)
 }
 
+fn transform_changes(a: BoneTransform, b: BoneTransform) -> bool {
+    a.translation.distance_squared(b.translation) > 1e-8
+        || a.scale.distance_squared(b.scale) > 1e-8
+        || a.rotation.normalize().dot(b.rotation.normalize()).abs() < 0.99999
+}
+
 fn clean_fbx_obj_name(raw: &str) -> String {
     raw.split('\0').next().unwrap_or(raw).trim().to_string()
 }
@@ -273,6 +289,7 @@ struct FbxBoneInfo {
     #[allow(dead_code)]
     id: i64,
     name: String,
+    model_type: String,
     lcl_t: [f32; 3],
     lcl_r: [f32; 3],
     lcl_s: [f32; 3],
@@ -366,9 +383,16 @@ pub fn import_binary_fbx_animation(
                 "Model" => {
                     let raw_name = obj.props.get(1).and_then(|p| p.as_str()).unwrap_or("");
                     let bname = clean_fbx_obj_name(raw_name);
+                    let model_type = obj
+                        .props
+                        .get(2)
+                        .and_then(|p| p.as_str())
+                        .unwrap_or("Unknown")
+                        .to_string();
                     let mut info = FbxBoneInfo {
                         id: oid,
                         name: bname,
+                        model_type,
                         lcl_s: [1.0, 1.0, 1.0],
                         ..Default::default()
                     };
@@ -691,6 +715,33 @@ pub fn import_binary_fbx_animation(
         stack_name,
         bone_count: src_skel.bones.len(),
         animated_tracks: clip.tracks.len(),
+        model_type_counts: bones_by_id
+            .values()
+            .fold(BTreeMap::new(), |mut counts, bone| {
+                *counts.entry(bone.model_type.clone()).or_insert(0) += 1;
+                counts
+            }),
+        keyed_model_type_counts: clip.tracks.keys().fold(
+            BTreeMap::new(),
+            |mut counts, &bone_index| {
+                if let Some(bone_id) = bone_order.get(bone_index) {
+                    if let Some(bone) = bones_by_id.get(bone_id) {
+                        *counts.entry(bone.model_type.clone()).or_insert(0) += 1;
+                    }
+                }
+                counts
+            },
+        ),
+        tracks_with_multiple_samples: clip.tracks.values().filter(|keys| keys.len() > 1).count(),
+        tracks_with_transform_change: clip
+            .tracks
+            .values()
+            .filter(|keys| {
+                keys.windows(2)
+                    .any(|pair| transform_changes(pair[0].transform, pair[1].transform))
+            })
+            .count(),
+        source_duration_s: max_time,
         total_keyframes: total_kfs,
         duration_s: clip.duration,
         estimated_fps: est_fps,
@@ -704,6 +755,58 @@ pub fn import_binary_fbx_animation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transform_change_detection_rejects_static_samples_and_accepts_motion() {
+        let pose = BoneTransform::default();
+        assert!(!transform_changes(pose, pose));
+        assert!(!transform_changes(
+            pose,
+            BoneTransform {
+                translation: Vec3::new(1e-5, 0.0, 0.0),
+                ..pose
+            }
+        ));
+        assert!(transform_changes(
+            pose,
+            BoneTransform {
+                translation: Vec3::new(0.01, 0.0, 0.0),
+                ..pose
+            }
+        ));
+        assert!(transform_changes(
+            pose,
+            BoneTransform {
+                rotation: Quat::from_rotation_y(0.01),
+                ..pose
+            }
+        ));
+    }
+
+    #[test]
+    fn selected_binary_fbx_model_types_match_hierarchy_and_animation_tracks() {
+        let Ok(path) = std::env::var("RED_DRAGON_M36_FBX_FIXTURE") else {
+            return;
+        };
+        let (skeleton, clip, report) =
+            import_binary_fbx_animation(Path::new(&path), None, None).unwrap();
+        assert_eq!(
+            report.model_type_counts.values().sum::<usize>(),
+            skeleton.bones.len()
+        );
+        assert_eq!(
+            report.keyed_model_type_counts.values().sum::<usize>(),
+            clip.tracks.len()
+        );
+        println!(
+            "FBX model types: all={:?}; keyed={:?}; multi-sample tracks={}; moving tracks={}; source span={:.3}s",
+            report.model_type_counts,
+            report.keyed_model_type_counts,
+            report.tracks_with_multiple_samples,
+            report.tracks_with_transform_change,
+            report.source_duration_s
+        );
+    }
 
     #[test]
     fn test_import_real_mixamo_7700_fbx_animations_if_present() {
