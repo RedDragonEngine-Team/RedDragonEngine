@@ -705,8 +705,16 @@ fn apply_procedural_pbr_detail(pos: vec3<f32>, albedo_in: vec3<f32>, rough_in: f
     return vec4<f32>(clamp(alb, vec3<f32>(0.01), vec3<f32>(0.98)), rgh);
 }
 
-// Primary/reflection/refraction query: `FORCE_OPAQUE` instances commit in hardware;
-// `FORCE_NO_OPAQUE` instances (Masked or Glass/Translucent) test alpha cutoff if Masked, or confirm immediately if Glass/Translucent.
+fn candidate_alpha(candidate: RayIntersection, mat: ProdMat, tri: MeshTri, lod: f32) -> f32 {
+    let bary = candidate.barycentrics;
+    let vcol_a = interpolate_vertex_rgba(tri, bary).a;
+    let uv = interpolate_uv(tri, bary);
+    let tex_a = sample_pbr_texture(mat_tex_slot(mat, 0u), mat_sampler_slot(mat, 0u), uv, lod).a;
+    return material_surface_alpha(mat.f0_opacity.w, vcol_a, tex_a);
+}
+
+// Primary/reflection/refraction query: `FORCE_OPAQUE` instances commit in hardware.
+// Skip invisible BLEND texels using the Raster coverage threshold; keep transmissive surfaces for refraction.
 fn query_intersection(
     origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_max: f32,
     ray_flags: u32, cone_width: f32, cone_spread: f32,
@@ -719,21 +727,17 @@ fn query_intersection(
             let inst = instances[candidate.instance_index];
             let mat = materials[inst.inst_ids.y];
             let blend_mode = (mat.tex_and_flags.w >> 1u) & 3u;
-            if (blend_mode != 1u) {
-                // Translucent / Refractive Glass surface: confirm intersection for surface shading & Snell refraction
+            if (blend_mode == 0u || (blend_mode == 2u && mat.trans_ior_cut_ao.x > 0.05)) {
                 rayQueryConfirmIntersection(&query);
             } else {
                 let tri = mesh_tris[inst.inst_ids.x + candidate.primitive_index];
-                let bary = candidate.barycentrics;
-                let vcol_a = interpolate_vertex_rgba(tri, bary).a;
-                let uv = interpolate_uv(tri, bary);
                 let o2w_lin = mat3x3<f32>(candidate.object_to_world[0], candidate.object_to_world[1], candidate.object_to_world[2]);
                 let dp1_w = o2w_lin * (tri.p1.xyz - tri.p0.xyz);
                 let dp2_w = o2w_lin * (tri.p2.xyz - tri.p0.xyz);
                 let alb_idx = mat_tex_slot(mat, 0u);
                 let lod = texture_lod_world(tri, dp1_w, dp2_w, alb_idx, cone_width + candidate.t * cone_spread);
-                let tex_a = sample_pbr_texture(alb_idx, mat_sampler_slot(mat, 0u), uv, lod).a;
-                if (material_surface_alpha(mat.f0_opacity.w, vcol_a, tex_a) >= mat.trans_ior_cut_ao.z) {
+                let cutoff = select(mat.trans_ior_cut_ao.z, 0.02, blend_mode == 2u);
+                if (candidate_alpha(candidate, mat, tri, lod) >= cutoff) {
                     rayQueryConfirmIntersection(&query);
                 } else {
                     atomicAdd(&ray_counter[2], 1u);
@@ -774,7 +778,9 @@ fn trace_shadow_transmittance(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_m
             } else if (blend_mode == 2u) {
                 let linear_f = (flags & 1u) != 0u;
                 let base_lin = material_albedo(mat.raw_base_met.xyz, vec3<f32>(1.0), vec3<f32>(1.0), linear_f);
-                let op = clamp(mat.f0_opacity.w, 0.0, 1.0);
+                let tri = mesh_tris[inst.inst_ids.x + candidate.primitive_index];
+                let opacity = candidate_alpha(candidate, mat, tri, 0.0);
+                let op = select(0.0, clamp(opacity, 0.0, 1.0), opacity >= 0.02);
                 trans = trans * mix(vec3<f32>(1.0), base_lin, op * 0.5) * (1.0 - op);
                 if (max(trans.r, max(trans.g, trans.b)) < 0.02) {
                     trans = vec3<f32>(0.0);
@@ -782,12 +788,7 @@ fn trace_shadow_transmittance(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_m
                 }
             } else {
                 let tri = mesh_tris[inst.inst_ids.x + candidate.primitive_index];
-                let bary = candidate.barycentrics;
-                let vcol_a = interpolate_vertex_rgba(tri, bary).a;
-                let uv = interpolate_uv(tri, bary);
-                let alb_idx = mat_tex_slot(mat, 0u);
-                let tex_a = sample_pbr_texture(alb_idx, mat_sampler_slot(mat, 0u), uv, 0.0).a;
-                if (material_surface_alpha(mat.f0_opacity.w, vcol_a, tex_a) >= mat.trans_ior_cut_ao.z) {
+                if (candidate_alpha(candidate, mat, tri, 0.0) >= mat.trans_ior_cut_ao.z) {
                     trans = vec3<f32>(0.0);
                     rayQueryConfirmIntersection(&query);
                 } else {
