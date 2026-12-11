@@ -46,7 +46,7 @@ struct SkinUniform {
 @group(0) @binding(4) var<uniform> previous_skin: SkinUniform;
 @group(0) @binding(5) var<storage, read_write> previous_positions: array<array<f32, 3>>;
 
-fn skin_matrix(vertex: u32, history: bool) -> mat4x4<f32> {
+fn skin_matrix(primary: SkinWeight, secondary: SkinWeight, has_secondary: bool, history: bool) -> mat4x4<f32> {
     var flags = u_skin.flags;
     if history {
         flags = previous_skin.flags;
@@ -58,20 +58,21 @@ fn skin_matrix(vertex: u32, history: bool) -> mat4x4<f32> {
         );
     }
     let count = min(flags.y, 64u);
-    let has_secondary = (flags.x & 2u) != 0u;
-    let base = vertex * select(5u, 10u, has_secondary);
-    let primary = skin_four(base, history, count);
+    let result = skin_four(primary, history, count);
     if has_secondary {
-        return primary + skin_four(base + 5u, history, count);
+        return result + skin_four(secondary, history, count);
     }
-    return primary;
+    return result;
 }
 
-fn skin_four(base: u32, history: bool, count: u32) -> mat4x4<f32> {
-    let sw = SkinWeight(skin_data[base], array<f32, 4>(
+fn read_weights(base: u32) -> SkinWeight {
+    return SkinWeight(skin_data[base], array<f32, 4>(
         bitcast<f32>(skin_data[base + 1u]), bitcast<f32>(skin_data[base + 2u]),
         bitcast<f32>(skin_data[base + 3u]), bitcast<f32>(skin_data[base + 4u]),
     ));
+}
+
+fn skin_four(sw: SkinWeight, history: bool, count: u32) -> mat4x4<f32> {
     var m = mat4x4<f32>();
     for (var influence = 0u; influence < 4u; influence++) {
         let joint = (sw.joints >> (influence * 8u)) & 255u;
@@ -140,16 +141,25 @@ fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.x;
     if idx < u_skin.flags.z {
         let v = rest_verts[idx];
+        // Joint IDs and weights belong to the mesh, not the pose's time sample.
+        // Decode once and reuse the records for both current and history.
+        let has_secondary = (u_skin.flags.x & 2u) != 0u;
+        let base = idx * select(5u, 10u, has_secondary);
+        let primary = read_weights(base);
+        var secondary = SkinWeight();
+        if has_secondary {
+            secondary = read_weights(base + 5u);
+        }
         var dst = v;
         if u_skin.flags.x != 0u || u_skin.flags.w != 0u {
-            let current = skin_matrix(idx, false);
+            let current = skin_matrix(primary, secondary, has_secondary, false);
             let pos = current * vec4<f32>(morphed(v.pos, idx, false, 0u), 1.0);
             dst.pos = array<f32, 3>(pos.x, pos.y, pos.z);
             let normal = skin_normal(current, morphed(v.normal, idx, false, 3u));
             dst.normal = array<f32, 3>(normal.x, normal.y, normal.z);
         }
         out_verts[idx] = dst;
-        let previous = skin_matrix(idx, true) * vec4<f32>(morphed(v.pos, idx, true, 0u), 1.0);
+        let previous = skin_matrix(primary, secondary, has_secondary, true) * vec4<f32>(morphed(v.pos, idx, true, 0u), 1.0);
         previous_positions[idx] = array<f32, 3>(previous.x, previous.y, previous.z);
     }
 }
