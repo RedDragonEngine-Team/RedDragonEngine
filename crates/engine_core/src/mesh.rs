@@ -150,6 +150,9 @@ pub struct MorphTargetDelta {
     pub name: String,
     pub position_deltas: Vec<[f32; 3]>,
     pub normal_deltas: Vec<[f32; 3]>,
+    /// glTF morphs provide tangent xyz deltas; handedness stays on the base tangent.
+    #[serde(default)]
+    pub tangent_deltas: Vec<[f32; 3]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,6 +169,9 @@ pub struct MeshData {
     pub uv1: Vec<[f32; 2]>,
     #[serde(default)]
     pub morph_targets: Vec<MorphTargetDelta>,
+    /// Optional JOINTS_1/WEIGHTS_1 values in the same palette as `skin_weights`.
+    #[serde(default)]
+    pub secondary_skin_weights: Vec<SkinWeight>,
     #[serde(default = "Aabb::empty", deserialize_with = "read_cached_bounds")]
     cached_aabb: Aabb,
 }
@@ -209,6 +215,7 @@ impl MeshData {
             tangents: Vec::new(),
             uv1: Vec::new(),
             morph_targets: Vec::new(),
+            secondary_skin_weights: Vec::new(),
             cached_aabb,
         }
     }

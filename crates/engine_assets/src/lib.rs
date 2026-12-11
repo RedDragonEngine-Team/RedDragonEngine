@@ -1175,6 +1175,34 @@ fn import_gltf_impl(
 
                 let force_opaque =
                     prim.material().alpha_mode() == gltf::material::AlphaMode::Opaque;
+                let secondary_weights = match (reader.read_joints(1), reader.read_weights(1)) {
+                    (Some(joints), Some(weights)) => {
+                        let result: Vec<_> = joints
+                            .into_u16()
+                            .zip(weights.into_f32())
+                            .map(|(joints, weights)| SkinWeight { joints, weights })
+                            .collect();
+                        if result.len() == positions.len()
+                            && result.iter().all(|set| {
+                                set.weights
+                                    .iter()
+                                    .all(|weight| weight.is_finite() && *weight >= 0.0)
+                            })
+                        {
+                            result
+                        } else {
+                            warnings.push(format!(
+                                "{base_name} primitive {pi}: invalid secondary skin weight stream"
+                            ));
+                            Vec::new()
+                        }
+                    }
+                    (None, None) => Vec::new(),
+                    _ => {
+                        warnings.push(format!("{base_name} primitive {pi}: JOINTS_1 and WEIGHTS_1 must appear together"));
+                        Vec::new()
+                    }
+                };
                 // Rest-pose skinning source data (joints/weights) when baking skinned meshes.
                 let rest_skin: Option<(Vec<[u16; 4]>, Vec<[f32; 4]>)> =
                     rest_mats.and_then(|_| match (reader.read_joints(0), reader.read_weights(0)) {
@@ -1208,12 +1236,26 @@ fn import_gltf_impl(
                             Vec3::from_array(*normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]));
                         if let (Some(mats), Some((js, ws))) = (rest_mats, rest_skin.as_ref()) {
                             let (j, w) = (js[i.min(js.len() - 1)], ws[i.min(ws.len() - 1)]);
-                            let wsum = (w[0] + w[1] + w[2] + w[3]).max(1e-6);
+                            let secondary = secondary_weights.get(i);
+                            let wsum = w
+                                .iter()
+                                .copied()
+                                .chain(secondary.into_iter().flat_map(|set| set.weights))
+                                .sum::<f32>()
+                                .max(1e-6);
                             let mut m = Mat4::ZERO;
                             for k in 0..4 {
                                 if w[k] > 0.0 {
                                     m += *mats.get(j[k] as usize).unwrap_or(&Mat4::IDENTITY)
                                         * (w[k] / wsum);
+                                }
+                            }
+                            if let Some(extra) = secondary {
+                                for (&joint, &weight) in extra.joints.iter().zip(&extra.weights) {
+                                    if weight > 0.0 {
+                                        m += *mats.get(joint as usize).unwrap_or(&Mat4::IDENTITY)
+                                            * (weight / wsum);
+                                    }
                                 }
                             }
                             if m == Mat4::ZERO {
@@ -1309,6 +1351,26 @@ fn import_gltf_impl(
                 };
                 let mut md = MeshData::new(mesh_label, vertices, indices);
                 md.skin_weights = skin_weights;
+                if rest_skin.is_none() && md.skin_weights.len() == secondary_weights.len() {
+                    md.secondary_skin_weights = secondary_weights;
+                    for (first, second) in md
+                        .skin_weights
+                        .iter_mut()
+                        .zip(&mut md.secondary_skin_weights)
+                    {
+                        let sum = first
+                            .weights
+                            .iter()
+                            .chain(&second.weights)
+                            .copied()
+                            .sum::<f32>();
+                        if sum.is_finite() && sum > 0.0 {
+                            for value in first.weights.iter_mut().chain(&mut second.weights) {
+                                *value /= sum;
+                            }
+                        }
+                    }
+                }
                 if !md.skin_weights.is_empty() {
                     if let Some(skin_index) = skin_idx {
                         mesh_skeleton_bindings.insert(md.name.clone(), skin_index);
@@ -1345,15 +1407,30 @@ fn import_gltf_impl(
                 }
 
                 // Import glTF Morph Targets (`WS03`)
-                for (ti, (pos_d, norm_d, _tan_d)) in reader.read_morph_targets().enumerate() {
+                let morph_names = raw_json
+                    .as_ref()
+                    .and_then(|json| {
+                        json.get("meshes")?
+                            .get(mi)?
+                            .get("extras")?
+                            .get("targetNames")
+                    })
+                    .and_then(|names| names.as_array());
+                for (ti, (pos_d, norm_d, tan_d)) in reader.read_morph_targets().enumerate() {
                     let position_deltas: Vec<[f32; 3]> =
                         pos_d.map(|it| it.collect()).unwrap_or_default();
                     let normal_deltas: Vec<[f32; 3]> =
                         norm_d.map(|it| it.collect()).unwrap_or_default();
+                    let tangent_deltas: Vec<[f32; 3]> =
+                        tan_d.map(|it| it.collect()).unwrap_or_default();
                     md.morph_targets.push(engine_core::mesh::MorphTargetDelta {
-                        name: format!("Morph_{ti}"),
+                        name: morph_names
+                            .and_then(|names| names.get(ti)?.as_str())
+                            .filter(|name| !name.is_empty())
+                            .map_or_else(|| format!("Morph_{ti}"), String::from),
                         position_deltas,
                         normal_deltas,
+                        tangent_deltas,
                     });
                     diag.morph_target_count += 1;
                 }

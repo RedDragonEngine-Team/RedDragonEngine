@@ -223,6 +223,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         name: "motion shape".into(),
         position_deltas: MORPH_DELTA.map(|delta| delta.to_array()).to_vec(),
         normal_deltas: Vec::new(),
+        tangent_deltas: Vec::new(),
     });
     app.ctx
         .asset_registry
@@ -446,6 +447,107 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         }
     }
     let last = frames.last().unwrap();
+    let right = app
+        .ctx
+        .world
+        .write()
+        .spawn(Entity::new("Shared pose, independent motion").with_mesh(&mesh.name, "default"));
+    let before =
+        [Vec3::new(-1.8, 0.0, 0.0), Vec3::new(1.8, 0.0, 0.0)].map(|offset| last.model + offset);
+    let after =
+        [Vec3::new(-1.65, 0.05, 0.0), Vec3::new(1.7, -0.1, 0.0)].map(|offset| last.model + offset);
+    for (change, positions) in [before, after].into_iter().enumerate() {
+        {
+            let mut world = app.ctx.world.write();
+            for (entity, position) in [id, right].into_iter().zip(positions) {
+                world
+                    .get_mut(entity)
+                    .context("Missing shared pose instance")?
+                    .transform
+                    .position = position;
+            }
+        }
+        let bones = [Vec3::Y * 0.06 * change as f32; 3];
+        ensure!(renderer.queue_skin_pose_with_morphs(
+            &mesh.name,
+            &mesh,
+            &bones.map(Mat4::from_translation),
+            &[last.morph],
+        ));
+        if change == 1 {
+            renderer.request_raster_motion_dump(&app.ctx, &output.join("shared_left.rgba16f"))?;
+        }
+        renderer.render_frame(&app.ctx, &last.camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+    }
+    renderer.flush_frame_captures()?;
+    let stats = renderer.compute_skinning_stats();
+    ensure!(
+        stats.meshes == 1 && stats.dispatches == 1,
+        "Shared pose should use one deformation, got {} meshes and {} dispatches",
+        stats.meshes,
+        stats.dispatches
+    );
+    std::fs::copy(
+        output.join("shared_left.rgba16f"),
+        output.join("shared_right.rgba16f"),
+    )?;
+    for (i, name) in ["shared_left", "shared_right"].into_iter().enumerate() {
+        let previous = Frame {
+            model: before[i],
+            bones: [Vec3::ZERO; 3],
+            ..last.clone()
+        };
+        let current = Frame {
+            name,
+            model: after[i],
+            bones: [Vec3::Y * 0.06; 3],
+            expect: Expect::Velocity,
+            ..last.clone()
+        };
+        observations.push(verify_capture(
+            &output,
+            &current,
+            &previous,
+            frames.len() + 1,
+            aspect,
+        )?);
+    }
+    let window = app
+        .window
+        .as_ref()
+        .context("Motion probe has no live window")?;
+    let old_swapchain = renderer.swapchain_extent();
+    let requested = winit::dpi::PhysicalSize::new(old_swapchain.0 + 80, old_swapchain.1 + 60);
+    let size = window
+        .request_inner_size(requested)
+        .unwrap_or_else(|| window.inner_size());
+    renderer.resize(size.width, size.height)?;
+    let new_swapchain = renderer.swapchain_extent();
+    ensure!(
+        old_swapchain != new_swapchain,
+        "Physical swapchain resize was not applied"
+    );
+    let resized = Frame {
+        name: "swapchain_resize",
+        model: after[0],
+        bones: [Vec3::Y * 0.06; 3],
+        expect: Expect::GlobalCut,
+        ..last.clone()
+    };
+    renderer.request_raster_motion_dump(&app.ctx, &output.join("swapchain_resize.rgba16f"))?;
+    renderer.render_frame(&app.ctx, &resized.camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+    renderer.flush_frame_captures()?;
+    ensure!(
+        !renderer.raster_resolve_stats().history_used,
+        "Physical resize kept stale temporal history"
+    );
+    observations.push(verify_capture(
+        &output,
+        &resized,
+        &resized,
+        frames.len() + 2,
+        new_swapchain.0 as f32 / new_swapchain.1 as f32,
+    )?);
     for (mode, name, shift) in [
         (
             RasterTemporalDebug::MotionVectors,
@@ -484,7 +586,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
     println!(
         "Verified {}/{} live motion cases in {}",
         observations.len(),
-        frames.len() - 1,
+        frames.len() + 2,
         output.display()
     );
     Ok(())

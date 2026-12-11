@@ -5,6 +5,7 @@ use engine_core::camera::Camera;
 use engine_core::material::{Material, MaterialShadingModel, PhysicalSurfaceType};
 use engine_core::mesh::{MeshData, MorphTargetDelta, SkinWeight, Vertex};
 use engine_core::world::{Entity, World};
+use engine_render::view_mode::{RasterAa, ViewportMode};
 use engine_render::vulkan_renderer::{
     rtx_production::{RayBudgetPreset, RtxProductionMode},
     SkinningMode, VulkanRenderer,
@@ -66,7 +67,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
                     .normalize()
                     .to_array(),
                 color: COLORS[i].extend(1.0).to_array(),
-                uv: [0.2 * i as f32, 0.3 * i as f32],
+                uv: [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]][i],
             })
             .collect(),
         vec![0, 1, 2],
@@ -74,19 +75,28 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
     mesh.skin_weights = (0..3)
         .map(|joint| SkinWeight {
             joints: [joint, 0, 0, 0],
-            weights: [1.0, 0.0, 0.0, 0.0],
+            weights: [0.65, 0.0, 0.0, 0.0],
         })
         .collect();
+    mesh.secondary_skin_weights = vec![
+        SkinWeight {
+            joints: [270, 0, 0, 0],
+            weights: [0.35, 0.0, 0.0, 0.0],
+        };
+        3
+    ];
     mesh.morph_targets = vec![
         MorphTargetDelta {
             name: "spread".into(),
             position_deltas: vec![[-0.16, 0.02, 0.05], [0.11, -0.08, -0.12], [0.02, 0.15, 0.2]],
             normal_deltas: vec![[0.05, 0.07, 0.0]; 3],
+            tangent_deltas: Vec::new(),
         },
         MorphTargetDelta {
             name: "curl".into(),
             position_deltas: vec![[0.08, 0.1, 0.11], [0.0, -0.06, 0.1], [0.12, -0.08, 0.0]],
             normal_deltas: vec![[-0.11, -0.08, 0.0]; 3],
+            tangent_deltas: Vec::new(),
         },
     ];
     app.ctx
@@ -128,7 +138,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
     )
     .normalize();
     let mut samples = Vec::new();
-    let mut pose = [Mat4::IDENTITY; 3];
+    let mut pose = [Mat4::IDENTITY; 271];
     let mut reference_vertices = mesh.vertices.clone();
     for step in 0..5 {
         if step >= 3 {
@@ -154,6 +164,8 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         pose[2] = Mat4::from_translation(pivot + Vec3::new(0.02, -0.07, -angle * 0.35))
             * Mat4::from_scale(Vec3::new(-0.9, 1.15, 0.8))
             * Mat4::from_translation(-pivot);
+        pose[270] = Mat4::from_rotation_z(angle * 0.4)
+            * Mat4::from_translation(Vec3::new(0.05, -0.09, 0.12));
         app.ctx
             .world
             .write()
@@ -240,6 +252,77 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         renderer.readback_rtx_hit(x, y)?.is_none(),
         "Despawn left stale RTX geometry"
     );
+    let map_rgb = [193u8, 160, 236];
+    let normal_map = output.join("constant-normal.png");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([map_rgb[0], map_rgb[1], map_rgb[2], 255]))
+        .save(&normal_map)?;
+    let mut mapped_material = Material::preset("dynamic_rtx_mapped", PhysicalSurfaceType::Custom);
+    mapped_material.normal_texture = Some(normal_map.to_string_lossy().into_owned());
+    app.ctx.materials.write().insert(mapped_material);
+    let mapped_entity = app.ctx.world.write().spawn(
+        Entity::new("Posed normal-map receiver").with_mesh(&mesh.name, "dynamic_rtx_mapped"),
+    );
+    let aa = renderer.settings.raster_aa;
+    let view_mode = renderer.settings.view_mode;
+    renderer.settings.raster_aa = RasterAa::Native;
+    renderer.settings.view_mode = ViewportMode::Normals;
+    let mut normal_map_results = Vec::new();
+    for (step, morphs) in [[0.2, -0.2], [0.75, -0.3]].into_iter().enumerate() {
+        engine_animation::skin_morphed_vertices_into(
+            &mesh,
+            &pose,
+            &morphs,
+            &mut reference_vertices,
+        );
+        let (_, n, _) = reference(&reference_vertices, Vec3::ZERO, camera.position, direction);
+        let p = |index: usize| Vec3::from_array(reference_vertices[index].position);
+        let du = p(1) - p(0);
+        let dv = p(2) - p(0);
+        let t = (du - n * n.dot(du)).normalize();
+        let b = n.cross(t);
+        let handedness = b.dot(dv).signum();
+        let map_normal =
+            Vec3::from_array(map_rgb.map(|value| 2.0 * f32::from(value) / 255.0 - 1.0));
+        let expected =
+            (t * map_normal.x + b * handedness * map_normal.y + n * map_normal.z).normalize();
+        renderer.settings.rtx_production_mode = RtxProductionMode::Raster;
+        ensure!(renderer.queue_skin_pose_with_morphs(&mesh.name, &mesh, &pose, &morphs));
+        let raster_path = output.join(format!("normal-map-raster-{step}.png"));
+        renderer.request_screenshot_png(&app.ctx, &raster_path)?;
+        renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        renderer.flush_frame_captures()?;
+        let raster_pixels = image::open(&raster_path)?.to_rgb8();
+        let raster = Vec3::from_array(
+            raster_pixels
+                .get_pixel(x, y)
+                .0
+                .map(|value| 2.0 * f32::from(value) / 255.0 - 1.0),
+        );
+        renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
+        renderer.settings.view_mode = view_mode;
+        let rtx_path = output.join(format!("normal-map-rtx-{step}.png"));
+        renderer.request_screenshot_png(&app.ctx, &rtx_path)?;
+        renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        renderer.flush_frame_captures()?;
+        let rtx = Vec3::from_array(
+            renderer
+                .readback_rtx_hit(x, y)?
+                .context("Missing normal-mapped hit")?
+                .normal,
+        );
+        let raster_error = (raster - expected).abs().max_element();
+        let rtx_error = (rtx - expected).abs().max_element();
+        ensure!(raster_error < 0.035 && rtx_error < 0.025,
+            "Live material normal mismatch: Raster {raster:?} ({raster_error}), RTX {rtx:?} ({rtx_error}), reference {expected:?}");
+        normal_map_results.push(
+            json!({"expected": expected.to_array(), "raster": raster.to_array(),
+            "rtx": rtx.to_array(), "raster_error": raster_error, "rtx_error": rtx_error}),
+        );
+        renderer.settings.view_mode = ViewportMode::Normals;
+    }
+    renderer.settings.raster_aa = aa;
+    renderer.settings.view_mode = view_mode;
+    app.ctx.world.write().despawn(mapped_entity);
     let effects = off_camera_effects(&app.ctx, renderer, &camera, &mesh, &output, x, y)?;
     let validation = renderer.validation_counts();
     ensure!(
@@ -251,6 +334,8 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         serde_json::to_vec_pretty(&json!({
             "gpu": renderer.gpu_name, "viewport": [width, height], "pixel": [x, y],
             "validation": validation, "despawn": "miss", "samples": samples,
+            "secondary_joint": 270,
+            "deformed_uv_normal_maps": normal_map_results,
             "cpu_fallback": fallback, "gpu_resume": "hit", "off_camera_effects": effects
         }))?,
     )?;
@@ -278,6 +363,7 @@ fn off_camera_effects(
     let mut mirror_mesh = mesh.clone();
     mirror_mesh.name = "dynamic_rtx_mirror_surface".into();
     mirror_mesh.skin_weights.clear();
+    mirror_mesh.secondary_skin_weights.clear();
     mirror_mesh.morph_targets.clear();
     for vertex in &mut mirror_mesh.vertices {
         vertex.position[2] = 0.0;
@@ -338,7 +424,7 @@ fn off_camera_effects(
         }
         let mut samples = Vec::new();
         for (name, height) in [("in", 0.0), ("out", 3.0), ("return", 0.0)] {
-            let pose = [Mat4::from_translation(Vec3::Y * height); 3];
+            let pose = [Mat4::from_translation(Vec3::Y * height); 271];
             ensure!(renderer.queue_skin_pose_with_morphs(&mesh.name, mesh, &pose, &[0.4, -0.1]));
             let mut region = Vec::new();
             for frame in 0..if effect == "gi" { 12 } else { 1 } {

@@ -26,7 +26,10 @@ def crowd(root, output):
             phase_buckets=run["phase_buckets"],
             evaluated_pose_groups_mean=round(mean(f["evaluated_pose_groups"] for f in frames), 2),
             dispatches_mean=round(mean(f["compute_dispatches"] for f in frames), 2),
+            dispatched_vertices_mean=round(mean(f.get("dispatched_vertices", 0) for f in frames), 2)
+            if "dispatched_vertices" in frames[0] else "",
             lod_distribution=";".join(map(str, frames[-1]["lod_distribution"])),
+            shared_source_bindings=run.get("shared_source_bindings", 0),
         )
         rows.append(row)
     if not rows:

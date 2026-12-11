@@ -39,26 +39,40 @@ struct SkinUniform {
 
 @group(0) @binding(0) var<uniform> u_skin: SkinUniform;
 @group(0) @binding(1) var<storage, read> rest_verts: array<Vertex>;
-// Five words per vertex (packed joint IDs + four FP32 weights), followed by
+// Five words per influence set (packed joint IDs + four FP32 weights), followed by
 // target-major six-word morph records (position and normal deltas).
 @group(0) @binding(2) var<storage, read> skin_data: array<u32>;
 @group(0) @binding(3) var<storage, read_write> out_verts: array<Vertex>;
 @group(0) @binding(4) var<uniform> previous_skin: SkinUniform;
 @group(0) @binding(5) var<storage, read_write> previous_positions: array<array<f32, 3>>;
 
-fn skin_matrix(sw: SkinWeight, history: bool) -> mat4x4<f32> {
+fn skin_matrix(vertex: u32, history: bool) -> mat4x4<f32> {
     var flags = u_skin.flags;
     if history {
         flags = previous_skin.flags;
     }
-    if flags.x == 0u {
+    if (flags.x & 1u) == 0u {
         return mat4x4<f32>(
             vec4<f32>(1.0, 0.0, 0.0, 0.0), vec4<f32>(0.0, 1.0, 0.0, 0.0),
             vec4<f32>(0.0, 0.0, 1.0, 0.0), vec4<f32>(0.0, 0.0, 0.0, 1.0),
         );
     }
-    var m = mat4x4<f32>();
     let count = min(flags.y, 64u);
+    let has_secondary = (flags.x & 2u) != 0u;
+    let base = vertex * select(5u, 10u, has_secondary);
+    let primary = skin_four(base, history, count);
+    if has_secondary {
+        return primary + skin_four(base + 5u, history, count);
+    }
+    return primary;
+}
+
+fn skin_four(base: u32, history: bool, count: u32) -> mat4x4<f32> {
+    let sw = SkinWeight(skin_data[base], array<f32, 4>(
+        bitcast<f32>(skin_data[base + 1u]), bitcast<f32>(skin_data[base + 2u]),
+        bitcast<f32>(skin_data[base + 3u]), bitcast<f32>(skin_data[base + 4u]),
+    ));
+    var m = mat4x4<f32>();
     for (var influence = 0u; influence < 4u; influence++) {
         let joint = (sw.joints >> (influence * 8u)) & 255u;
         let weight = sw.weights[influence];
@@ -113,7 +127,8 @@ fn morphed(value: array<f32, 3>, vertex: u32, history: bool, channel: u32) -> ve
     for (var shape = 0u; shape < min(flags.w, 4u); shape++) {
         let weight = factors[shape];
         if weight != 0.0 {
-            let base = 5u * flags.z + 6u * (shape * flags.z + vertex);
+            let stride = select(5u, 10u, (flags.x & 2u) != 0u);
+            let base = stride * flags.z + 6u * (shape * flags.z + vertex);
             result += weight * delta_vec3(base + channel);
         }
     }
@@ -125,21 +140,16 @@ fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.x;
     if idx < u_skin.flags.z {
         let v = rest_verts[idx];
-        let b = idx * 5u;
-        let sw = SkinWeight(skin_data[b], array<f32, 4>(
-            bitcast<f32>(skin_data[b + 1u]), bitcast<f32>(skin_data[b + 2u]),
-            bitcast<f32>(skin_data[b + 3u]), bitcast<f32>(skin_data[b + 4u]),
-        ));
         var dst = v;
         if u_skin.flags.x != 0u || u_skin.flags.w != 0u {
-            let current = skin_matrix(sw, false);
+            let current = skin_matrix(idx, false);
             let pos = current * vec4<f32>(morphed(v.pos, idx, false, 0u), 1.0);
             dst.pos = array<f32, 3>(pos.x, pos.y, pos.z);
             let normal = skin_normal(current, morphed(v.normal, idx, false, 3u));
             dst.normal = array<f32, 3>(normal.x, normal.y, normal.z);
         }
         out_verts[idx] = dst;
-        let previous = skin_matrix(sw, true) * vec4<f32>(morphed(v.pos, idx, true, 0u), 1.0);
+        let previous = skin_matrix(idx, true) * vec4<f32>(morphed(v.pos, idx, true, 0u), 1.0);
         previous_positions[idx] = array<f32, 3>(previous.x, previous.y, previous.z);
     }
 }
@@ -149,7 +159,7 @@ fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
 #[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct GpuSkinningUniform {
     pub bones: [[[f32; 4]; 4]; MAX_SKIN_BONES],
-    /// `flags[0] = 1` when GPU skinning is active for the current draw call; `0` for static meshes.
+    /// Low bit of `flags[0]` enables skinning; bit 1 adds the secondary influence set.
     pub flags: [u32; 4],
     pub morph_weights: [f32; MAX_GPU_MORPH_TARGETS],
 }

@@ -376,6 +376,7 @@ pub struct VulkanRenderer {
     pub skinning_mode: SkinningMode,
     auto_skinning: compute_skinning::AutoSkinning,
     compute_skinning: Option<compute_skinning::ComputeSkinningPipeline>,
+    compute_skin_sources: Option<compute_skinning::SkinSourceCache>,
     compute_skinning_unavailable: bool,
     max_compute_skin_vertices: usize,
     last_compute_skinning: ComputeSkinningStats,
@@ -1541,6 +1542,9 @@ impl VulkanRenderer {
                 skinning_mode: SkinningMode::from_environment(),
                 auto_skinning: Default::default(),
                 compute_skinning: None,
+                compute_skin_sources: std::env::var_os("RDE_SKIN_SOURCE_SHARING")
+                    .is_some_and(|value| value == "1")
+                    .then(compute_skinning::SkinSourceCache::default),
                 compute_skinning_unavailable: !graphics_supports_compute,
                 max_compute_skin_vertices,
                 last_compute_skinning: ComputeSkinningStats::default(),

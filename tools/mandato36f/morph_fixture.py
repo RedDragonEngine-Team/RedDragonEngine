@@ -31,12 +31,15 @@ def generate(output: Path):
         return len(accessors) - 1
 
     normals = accessor([0, 0, 1] * 3, "VEC3", 3)
+    tangents = accessor([1, 0, 0, 1] * 3, "VEC4", 4)
     uv = accessor([0, 0, 1, 0, .5, 1], "VEC2", 2)
     joints = accessor([0, 0, 0, 0] * 3, "VEC4", 4, 5123)
-    skin_weights = accessor([1, 0, 0, 0] * 3, "VEC4", 4)
+    skin_weights = accessor([.65, 0, 0, 0] * 3, "VEC4", 4)
+    secondary_weights = accessor([.35, 0, 0, 0] * 3, "VEC4", 4)
     indices = accessor([0, 1, 2], kind=5123)
     shape_a = accessor([0, 0, 0, 0, 0, 0, .18, .25, .1], "VEC3", 3)
     shape_b = accessor([-.3, 0, -.15, 0, 0, 0, 0, 0, 0], "VEC3", 3)
+    tangent_delta = accessor([0, .1, 0] * 3, "VEC3", 3)
     times = accessor([0, 2], bounds=True)
     translation = accessor([0, 0, 0, 0, .08, 0], "VEC3", 3)
     meshes = []
@@ -46,11 +49,13 @@ def generate(output: Path):
     for i, interpolation in enumerate(("STEP", "LINEAR", "CUBICSPLINE")):
         x = (i - 1) * 1.4
         pos = accessor([x - .5, 0, 0, x + .5, 0, 0, x, 1, 0], "VEC3", 3, bounds=True)
-        meshes.append({"name": interpolation, "weights": [0, 1], "primitives": [{
-            "attributes": {"POSITION": pos, "NORMAL": normals, "TEXCOORD_0": uv,
-                           "JOINTS_0": joints, "WEIGHTS_0": skin_weights},
+        meshes.append({"name": interpolation, "weights": [0, 1],
+                       "extras": {"targetNames": ["Lift", "Spread"]}, "primitives": [{
+            "attributes": {"POSITION": pos, "NORMAL": normals, "TANGENT": tangents, "TEXCOORD_0": uv,
+                           "JOINTS_0": joints, "WEIGHTS_0": skin_weights,
+                           "JOINTS_1": joints, "WEIGHTS_1": secondary_weights},
             "indices": indices,
-            "targets": [{"POSITION": shape_a}, {"POSITION": shape_b}],
+            "targets": [{"POSITION": shape_a, "TANGENT": tangent_delta}, {"POSITION": shape_b}],
         }]})
         nodes.append({"mesh": i, "skin": 0})
         keys = [0, 1, 1, 0] if i != 2 else [0, 0, 0, 1, 2, -2, 0, 0, 1, 0, 0, 0]
