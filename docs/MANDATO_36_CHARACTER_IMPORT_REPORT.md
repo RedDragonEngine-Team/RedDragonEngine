@@ -55,3 +55,9 @@ This is a live CPU-skinning upload and raster velocity-path integration check fo
 - Capture report and PNGs are on the evidence volume at `E:\RedDragonEngine-M36-evidence\remy-bow-ik-20261211a`; they are not checked into the repository. The FBX remains unchanged.
 
 This verifies the external animation path through real import, hierarchy-aware retargeting, baked leg IK, CPU skin upload, and live TAA rasterization for one character and one clip. It does not establish support across other naming conventions or certify production character quality.
+
+## Cross-rig FBX retarget sample (2026-12-11)
+
+- The opt-in `selected_real_fbx_clip_retargets_to_zombie_rig` test applies the same read-only `bow_greeting.fbx` animation to the repository Zombie GLB's `Armature` (66 bones), then CPU-skins the largest weighted mesh over all 150 samples at 30 Hz.
+- It resolves 61 animation tracks, keeps all mesh vertices finite, measures maximum displacement of 0.7358 m, and records 0.01894 m maximum planted-foot error. This verifies a second target rig; it does not prove broad retarget compatibility.
+- The user asset `fsb_operator.glb` imports as 27 skeletons distributed across its modular mesh parts. No individual imported skeleton exposed unique complete left and right thigh/shin/foot chains for the whole-body contact regression, so it remains useful for modular skinning validation but not for this cross-rig IK sample.
