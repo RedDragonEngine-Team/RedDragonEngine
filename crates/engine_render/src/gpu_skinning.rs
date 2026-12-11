@@ -1,6 +1,6 @@
 //! GPU Skeletal Skinning Buffer (`GpuSkinningUniform` + `GpuSkinningSystem`).
-//! Supports up to 64 bone matrices per skinned character uploaded directly to Vulkan UBO/SSBO
-//! so skeletal animation runs on the GPU without per-frame CPU vertex buffer re-uploads.
+//! Contains a four-influence compute kernel and palette packing. Scene playback still
+//! uses CPU deformation until compute output is connected to the render passes.
 
 use bytemuck::{Pod, Zeroable};
 use glam::Mat4;
@@ -8,8 +8,7 @@ use glam::Mat4;
 pub const MAX_SKIN_BONES: usize = 64;
 
 /// GPU 4-bone Linear Blend Skinning (LBS) compute shader (Mandato 11B §8).
-/// Transforms rest-pose vertex positions and normals directly on the GPU into the target vertex buffer
-/// so shadows, PBR shading, outlines, and main passes consume skinned geometry without CPU deformation.
+/// Transforms positions and normals in the compute storage layout.
 pub const GPU_SKINNING_COMPUTE_WGSL: &str = r#"
 struct Vertex {
     pos: vec3<f32>,
@@ -48,13 +47,22 @@ fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let sw = weights[idx];
-    let m = u_skin.bones[min(sw.joints.x, 63u)] * sw.weights.x
-          + u_skin.bones[min(sw.joints.y, 63u)] * sw.weights.y
-          + u_skin.bones[min(sw.joints.z, 63u)] * sw.weights.z
-          + u_skin.bones[min(sw.joints.w, 63u)] * sw.weights.w;
+    var m = mat4x4<f32>();
+    let count = min(u_skin.flags.y, 64u);
+    for (var influence = 0u; influence < 4u; influence++) {
+        let joint = sw.joints[influence];
+        let weight = sw.weights[influence];
+        if weight > 0.0 && joint < count {
+            m += u_skin.bones[joint] * weight;
+        }
+    }
     var dst = v;
     dst.pos = (m * vec4<f32>(v.pos, 1.0)).xyz;
-    dst.normal = normalize((m * vec4<f32>(v.normal, 0.0)).xyz + vec3<f32>(0.0, 0.00001, 0.0));
+    let normal = (m * vec4<f32>(v.normal, 0.0)).xyz;
+    dst.normal = vec3<f32>(0.0);
+    if dot(normal, normal) > 0.0 {
+        dst.normal = normalize(normal);
+    }
     out_verts[idx] = dst;
 }
 "#;
@@ -91,6 +99,18 @@ impl GpuSkinningUniform {
         out.flags[0] = if enabled && count > 0 { 1 } else { 0 };
         out.flags[1] = count as u32;
         out
+    }
+
+    /// Pack a single compute dispatch. The caller must compact larger rigs or use CPU skinning.
+    pub fn for_compute(mats: &[Mat4], vertex_count: u32) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            mats.len() <= MAX_SKIN_BONES,
+            "skinning palette contains {} matrices; compute limit is {MAX_SKIN_BONES}",
+            mats.len()
+        );
+        let mut uniform = Self::from_matrices(mats, true);
+        uniform.flags[2] = vertex_count;
+        Ok(uniform)
     }
 }
 
