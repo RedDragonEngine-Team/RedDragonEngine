@@ -1411,6 +1411,7 @@ mod tests {
             gltf_diagnostics: None,
             mesh_skeleton_bindings: std::collections::HashMap::from([(mesh_name, 0)]),
             animation_skeleton_bindings: vec![],
+            morph_animations: Default::default(),
             node_instances: vec![],
             punctual_lights: vec![],
         };
@@ -1498,6 +1499,7 @@ mod tests {
             gltf_diagnostics: None,
             mesh_skeleton_bindings: Default::default(),
             animation_skeleton_bindings: Default::default(),
+            morph_animations: Default::default(),
             node_instances: vec![],
             punctual_lights: vec![],
         };
@@ -1587,6 +1589,7 @@ mod tests {
             gltf_diagnostics: None,
             mesh_skeleton_bindings: Default::default(),
             animation_skeleton_bindings: Default::default(),
+            morph_animations: Default::default(),
             node_instances: vec![],
             punctual_lights: vec![],
         };
