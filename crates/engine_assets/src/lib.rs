@@ -9,6 +9,7 @@
 pub mod content_packs;
 pub mod cooked;
 pub mod ddc;
+pub mod dragon_geometry;
 pub mod dragonvault;
 pub mod dragonvault_materials;
 mod gltf_images;

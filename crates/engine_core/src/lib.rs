@@ -7,6 +7,7 @@ pub mod audio_types;
 pub mod camera;
 pub mod capabilities;
 pub mod command;
+pub mod dragon_geometry;
 pub mod ecs;
 pub mod enhanced_input;
 pub mod events;

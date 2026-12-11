@@ -19,6 +19,7 @@ mod bench_vfx;
 mod bench_vulkan;
 mod bench_world_sim;
 mod blueprint_file;
+mod dragon_geometry;
 mod dragonscript_cmd;
 mod project_scaffold;
 mod showcase_cmd;
@@ -174,6 +175,13 @@ enum Commands {
     Entities,
     /// Run repeatable Release benchmark suite (Sponza DDC, BCn VRAM, 10k scaling, Physics, Streaming).
     Bench,
+    /// Cook a glTF/GLB into a standalone DragonGeometry scene with lossless index pages.
+    DragonGeometry {
+        source: PathBuf,
+        output: PathBuf,
+        #[arg(long, default_value_t = 128)]
+        leaf_triangles: u32,
+    },
     /// Run repeatable Release UI Framework benchmark suite (100..10k widgets, Layout Cache, Paint Batching, 1M Table, 100k Chart).
     BenchUi {
         #[arg(long)]
@@ -791,6 +799,13 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::Bench => {
             bench::run_all_benchmarks()?;
+        }
+        Commands::DragonGeometry {
+            source,
+            output,
+            leaf_triangles,
+        } => {
+            dragon_geometry::cook(&source, &output, leaf_triangles)?;
         }
         Commands::BenchUi { out } => {
             bench_ui::run_ui_benchmarks(out.as_deref())?;

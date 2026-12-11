@@ -175,6 +175,8 @@ pub struct MeshData {
     /// Optional JOINTS_1/WEIGHTS_1 values in the same palette as `skin_weights`.
     #[serde(default)]
     pub secondary_skin_weights: Vec<SkinWeight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dragon_geometry: Option<crate::dragon_geometry::GeometrySettings>,
     #[serde(default = "Aabb::empty", deserialize_with = "read_cached_bounds")]
     cached_aabb: Aabb,
 }
@@ -220,6 +222,7 @@ impl MeshData {
             morph_targets: Vec::new(),
             default_morph_weights: Vec::new(),
             secondary_skin_weights: Vec::new(),
+            dragon_geometry: None,
             cached_aabb,
         }
     }
