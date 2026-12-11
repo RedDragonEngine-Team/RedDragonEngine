@@ -99,3 +99,21 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(linear_to_srgb_ch(c.r), linear_to_srgb_ch(c.g), linear_to_srgb_ch(c.b));
 }
+
+// Mandato 39 WS09: Smooth highlight roll-off + local contrast preservation before display transform.
+fn filmic_highlight_rolloff(hdr: vec3<f32>, knee: f32, max_white: f32) -> vec3<f32> {
+    let c = max(hdr, vec3<f32>(0.0));
+    let k = max(knee, 0.25);
+    let m = max(max_white, k + 0.5);
+    let excess = max(c - vec3<f32>(k), vec3<f32>(0.0));
+    let rolled = vec3<f32>(k) + (excess * (m - k)) / (excess + vec3<f32>(m - k));
+    return min(c, rolled);
+}
+
+// Mandato 39 WS10: Stylized anime multi-band cel ramp with smooth artist-controlled terminator softness.
+fn eval_anime_cel_ramp(ndl: f32, shadow_threshold: f32, mid_threshold: f32, softness: f32) -> f32 {
+    let s = max(softness, 0.005);
+    let band1 = smoothstep(shadow_threshold - s, shadow_threshold + s, ndl);
+    let band2 = smoothstep(mid_threshold - s, mid_threshold + s, ndl);
+    return clamp(0.18 + 0.44 * band1 + 0.38 * band2, 0.0, 1.0);
+}

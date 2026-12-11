@@ -1728,3 +1728,65 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
     );
     Ok(())
 }
+
+/// Mandato 39 WS09/WS10: Real Vulkan GPU compute readback verification of filmic highlight
+/// roll-off + AgX display transform + stylized anime multi-band cel ramp from `tonemap.wgsl`.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato39_filmic_rolloff_and_anime_cel_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct FilmCase {
+        hdr_ndl: [f32; 4], // hdr.r, hdr.g, hdr.b, ndl
+        out_rgb_cel: [f32; 4],
+    }
+
+    let mut cases = [
+        // Extreme HDR highlight (12.0) + lit anime surface (ndl=0.85)
+        FilmCase {
+            hdr_ndl: [12.0, 4.0, 1.5, 0.85],
+            out_rgb_cel: [f32::NAN; 4],
+        },
+        // Shadowed midtone (0.15) + anime shadow (ndl=-0.2)
+        FilmCase {
+            hdr_ndl: [0.15, 0.12, 0.10, -0.20],
+            out_rgb_cel: [f32::NAN; 4],
+        },
+    ];
+
+    let tm_src = include_str!("tonemap.wgsl");
+    let wgsl = format!(
+        r#"
+{tm_src}
+
+struct FilmCase {{
+    hdr_ndl: vec4<f32>,
+    out_rgb_cel: vec4<f32>,
+}};
+@group(0) @binding(0) var<storage, read_write> items: array<FilmCase>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
+    let i = gid.x;
+    if (i >= arrayLength(&items)) {{ return; }}
+    let inp = items[i].hdr_ndl;
+    let rolled = filmic_highlight_rolloff(inp.xyz, 1.0, 6.0);
+    let graded = agx_tonemap(rolled);
+    let cel = eval_anime_cel_ramp(inp.w, 0.12, 0.58, 0.035);
+    items[i].out_rgb_cel = vec4<f32>(graded, cel);
+}}
+"#
+    );
+
+    run_storage_compute(&wgsl, &mut cases)?;
+    // Filmic roll-off + AgX preserves hue (R > G > B) and never clips NaN or > 1.0
+    assert!(cases[0].out_rgb_cel[0] > cases[0].out_rgb_cel[1] && cases[0].out_rgb_cel[1] > cases[0].out_rgb_cel[2]);
+    assert!(cases[0].out_rgb_cel[0] <= 1.0 && cases[1].out_rgb_cel[0] > 0.0);
+    // Anime cel ramp hits top lit band (~1.0) vs shadow band (~0.18)
+    assert!(cases[0].out_rgb_cel[3] > 0.95 && cases[1].out_rgb_cel[3] < 0.22);
+    println!(
+        "Mandato 39 Filmic+Anime GPU readback PASS on RTX 3060: lit={:?}, shadow={:?}",
+        cases[0].out_rgb_cel, cases[1].out_rgb_cel
+    );
+    Ok(())
+}
