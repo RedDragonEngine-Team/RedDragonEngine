@@ -825,6 +825,15 @@ impl CharacterDebugState {
                                 rtx.gpu_skin_morph_ms, rtx.gpu_attribute_gather_ms,
                                 rtx.gpu_dynamic_blas_ms, rtx.gpu_tlas_ms, rtx.gpu_rayquery_ms,
                             ));
+                            let memory = &rtx.profiler;
+                            ui.label(format!(
+                                "RTX buffer sizes (MiB): BLAS {:.1} · TLAS {:.1} · scratch {:.1} · triangles {:.1} · textures {:.1}",
+                                memory.blas_compacted_bytes as f64 / 1048576.0,
+                                memory.tlas_bytes as f64 / 1048576.0,
+                                memory.scratch_pool_bytes as f64 / 1048576.0,
+                                memory.mesh_tri_arena_bytes as f64 / 1048576.0,
+                                memory.texture_vram_bytes as f64 / 1048576.0,
+                            ));
                         }
                         ui.weak("Dynamic RTX history is not reused. Unsupported poses switch the viewport to Raster.");
                     } else {
@@ -1059,7 +1068,7 @@ impl CharacterDebugState {
                         ui.heading("Animation Clip & Montage Previewer");
                         ui.horizontal(|ui| {
                             ui.checkbox(&mut self.preview_active, "Override with Clip Preview");
-                            ui.add(egui::Slider::new(&mut self.preview_speed, 0.1..=2.0).text("Rate"));
+                            ui.add(egui::Slider::new(&mut self.preview_speed, 0.0..=2.0).text("Rate"));
                         });
                         egui::ComboBox::from_label("Full-Body Root Motion")
                             .selected_text(format!("{:?}", self.preview_root_motion_mode))
@@ -1082,6 +1091,15 @@ impl CharacterDebugState {
                                 egui::Slider::new(&mut self.preview_time_s, 0.0..=c.duration.max(0.05))
                                     .text("Scrub (s)"),
                             );
+                            ui.horizontal(|ui| {
+                                for (label, step) in [("−1/60 s", -1.0 / 60.0), ("+1/60 s", 1.0 / 60.0)] {
+                                    if ui.button(label).clicked() {
+                                        self.preview_active = true;
+                                        self.preview_speed = 0.0;
+                                        self.preview_time_s = (self.preview_time_s + step).clamp(0.0, c.duration.max(0.0));
+                                    }
+                                }
+                            });
                             ui.horizontal(|ui| {
                                 if ui.button("Trigger UpperBody Montage").clicked() {
                                     self.anim_graph.play_montage(
