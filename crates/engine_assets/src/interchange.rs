@@ -417,9 +417,60 @@ pub struct ImportedAssetValidationReport {
     pub unresolved_texture_dependencies: Vec<String>,
     pub import_warnings: Vec<String>,
     pub skeleton_warnings: Vec<String>,
+    #[serde(default)]
+    pub skin_bind_pose_warnings: Vec<String>,
     pub animation_warnings: Vec<String>,
     pub animation_errors: Vec<String>,
     pub valid: bool,
+}
+
+fn validate_skin_bind_poses(bundle: &crate::ImportedAssetBundle) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for mesh in &bundle.meshes {
+        if mesh.skin_weights.is_empty() || mesh.skin_weights.len() != mesh.vertices.len() {
+            continue;
+        }
+        let Some(&skeleton_index) = bundle.mesh_skeleton_bindings.get(&mesh.name) else {
+            continue;
+        };
+        let Some(skeleton) = bundle.skeletons.get(skeleton_index) else {
+            continue;
+        };
+        let bind_pose: Vec<_> = skeleton
+            .bones
+            .iter()
+            .map(|bone| bone.local_bind_pose)
+            .collect();
+        let matrices = skeleton.compute_skin_matrices(&bind_pose);
+        let deformed = engine_animation::apply_cpu_skinning_vertices(mesh, &matrices);
+        let mut offsets: Vec<f32> = mesh
+            .vertices
+            .iter()
+            .zip(deformed)
+            .filter_map(|(source, skinned)| {
+                let offset = (Vec3::from_array(source.position)
+                    - Vec3::from_array(skinned.position))
+                .length();
+                offset.is_finite().then_some(offset)
+            })
+            .collect();
+        if offsets.is_empty() {
+            continue;
+        }
+        let maximum = offsets.iter().copied().fold(0.0, f32::max);
+        let p95_index = ((offsets.len() - 1) * 95) / 100;
+        offsets.select_nth_unstable_by(p95_index, f32::total_cmp);
+        let p95 = offsets[p95_index];
+        let bounds = mesh.aabb();
+        let tolerance = ((bounds.max - bounds.min).length() * 0.01).max(0.005);
+        if p95 > tolerance {
+            warnings.push(format!(
+                "Mesh '{}' bind-pose skinning moves at least 5% of vertices by over tolerance (p95={p95:.4}m, max={maximum:.4}m, tolerance={tolerance:.4}m); verify mesh bind pose, joint palette and inverse bind matrices",
+                mesh.name
+            ));
+        }
+    }
+    warnings
 }
 
 /// Audit the source bundle without changing the model or any project content.
@@ -468,6 +519,7 @@ pub fn validate_imported_bundle(
         .iter()
         .flat_map(|skeleton| validate_skeleton(skeleton, 256))
         .collect();
+    let skin_bind_pose_warnings = validate_skin_bind_poses(bundle);
     let has_complete_animation_bindings = bundle.animation_skeleton_bindings.len()
         == bundle.animations.len()
         && bundle
@@ -542,6 +594,7 @@ pub fn validate_imported_bundle(
         (!meshes.is_empty() || !bundle.animations.is_empty() || !bundle.skeletons.is_empty())
             && meshes.iter().all(MeshValidationReport::is_valid)
             && skeleton_warnings.is_empty()
+            && skin_bind_pose_warnings.is_empty()
             && animation_errors.is_empty()
             && skin_binding_resolved
             && animation_binding_resolved
@@ -558,6 +611,7 @@ pub fn validate_imported_bundle(
         unresolved_texture_dependencies,
         import_warnings: bundle.warnings.clone(),
         skeleton_warnings,
+        skin_bind_pose_warnings,
         animation_warnings,
         animation_errors,
         valid,
@@ -1177,6 +1231,52 @@ impl ImportPreset {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imported_bundle_validator_detects_bind_pose_skinning_offset() {
+        use engine_animation::{Bone, BoneTransform, Skeleton};
+        use engine_core::mesh::SkinWeight;
+        use glam::Mat4;
+
+        let mut mesh = MeshData::cube(1.0);
+        let mesh_name = mesh.name.clone();
+        mesh.skin_weights = vec![
+            SkinWeight {
+                joints: [0; 4],
+                weights: [1.0, 0.0, 0.0, 0.0],
+            };
+            mesh.vertices.len()
+        ];
+        let skeleton = Skeleton {
+            name: "offset-rig".into(),
+            bones: vec![Bone {
+                name: "root".into(),
+                parent: None,
+                local_bind_pose: BoneTransform::default(),
+                inverse_bind_matrix: Mat4::from_translation(Vec3::new(0.1, 0.0, 0.0)),
+            }],
+            root_transform: Mat4::IDENTITY,
+        };
+        let bundle = crate::ImportedAssetBundle {
+            source_path: "offset.glb".into(),
+            meshes: vec![mesh],
+            materials: vec![],
+            skeletons: vec![skeleton],
+            animations: vec![],
+            warnings: vec![],
+            gltf_diagnostics: None,
+            mesh_skeleton_bindings: std::collections::HashMap::from([(mesh_name, 0)]),
+            animation_skeleton_bindings: vec![],
+            node_instances: vec![],
+            punctual_lights: vec![],
+        };
+
+        let report = validate_imported_bundle(&bundle, None);
+        assert!(!report.valid);
+        assert_eq!(report.skin_bind_pose_warnings.len(), 1);
+        assert!(report.skin_bind_pose_warnings[0].contains("p95="));
+        assert!(report.skin_bind_pose_warnings[0].contains("inverse bind matrices"));
+    }
 
     #[test]
     fn imported_bundle_validation_checks_skin_palette_and_animation_data_without_mutation() {
