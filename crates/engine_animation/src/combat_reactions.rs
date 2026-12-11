@@ -60,10 +60,18 @@ pub struct HitInfo {
 }
 
 /// Computes impact direction in the target character's local coordinate frame.
-pub fn compute_local_hit_direction(target_pos: Vec3, target_yaw_rad: f32, impact_origin: Vec3) -> HitDirection {
+pub fn compute_local_hit_direction(
+    target_pos: Vec3,
+    target_yaw_rad: f32,
+    impact_origin: Vec3,
+) -> HitDirection {
     let delta = impact_origin - target_pos;
     if delta.y.abs() > delta.x.hypot(delta.z) * 1.45 && delta.y.abs() > 0.75 {
-        return if delta.y > 0.0 { HitDirection::Above } else { HitDirection::Below };
+        return if delta.y > 0.0 {
+            HitDirection::Above
+        } else {
+            HitDirection::Below
+        };
     }
     let fwd = Vec3::new(target_yaw_rad.sin(), 0.0, target_yaw_rad.cos());
     let right = Vec3::new(target_yaw_rad.cos(), 0.0, -target_yaw_rad.sin());
@@ -71,7 +79,11 @@ pub fn compute_local_hit_direction(target_pos: Vec3, target_yaw_rad: f32, impact
     let f_dot = flat.dot(fwd);
     let r_dot = flat.dot(right);
     if f_dot.abs() >= r_dot.abs() {
-        if f_dot >= 0.0 { HitDirection::Front } else { HitDirection::Back }
+        if f_dot >= 0.0 {
+            HitDirection::Front
+        } else {
+            HitDirection::Back
+        }
     } else if r_dot >= 0.0 {
         HitDirection::Right
     } else {
@@ -136,14 +148,24 @@ impl Default for HitReactionController {
 }
 
 impl HitReactionController {
-    pub fn apply_hit(&mut self, target_pos: Vec3, target_yaw_rad: f32, hit: &HitInfo) -> HitIntensity {
+    pub fn apply_hit(
+        &mut self,
+        target_pos: Vec3,
+        target_yaw_rad: f32,
+        hit: &HitInfo,
+    ) -> HitIntensity {
         if self.phase == ReactionPhase::Defeated || self.posture.invulnerable {
             return HitIntensity::Light;
         }
         self.direction = compute_local_hit_direction(target_pos, target_yaw_rad, hit.origin_world);
         self.variant_cursor = self.variant_cursor.wrapping_add(1) % 3;
 
-        let push_dir = Vec3::new(target_pos.x - hit.origin_world.x, 0.0, target_pos.z - hit.origin_world.z).normalize_or_zero();
+        let push_dir = Vec3::new(
+            target_pos.x - hit.origin_world.x,
+            0.0,
+            target_pos.z - hit.origin_world.z,
+        )
+        .normalize_or_zero();
         if hit.is_lethal {
             self.intensity = HitIntensity::Defeat;
             self.phase = ReactionPhase::Defeated;
@@ -157,7 +179,13 @@ impl HitReactionController {
         let broken_posture = self.posture.posture <= 0.01 && !self.posture.super_armor;
 
         // Apply physical animation spring impulse to torso/head
-        let imp_mag = if hit.is_critical { 14.0 } else if hit.damage >= 35.0 { 10.0 } else { 6.5 };
+        let imp_mag = if hit.is_critical {
+            14.0
+        } else if hit.damage >= 35.0 {
+            10.0
+        } else {
+            6.5
+        };
         match self.direction {
             HitDirection::Front => self.spring_vel_pitch -= imp_mag,
             HitDirection::Back => self.spring_vel_pitch += imp_mag,
@@ -208,11 +236,14 @@ impl HitReactionController {
         let acc_r = -k * self.spring_roll_rad - damp * self.spring_vel_roll;
         self.spring_vel_pitch += acc_p * dt;
         self.spring_vel_roll += acc_r * dt;
-        self.spring_pitch_rad = (self.spring_pitch_rad + self.spring_vel_pitch * dt).clamp(-0.55, 0.55);
-        self.spring_roll_rad = (self.spring_roll_rad + self.spring_vel_roll * dt).clamp(-0.55, 0.55);
+        self.spring_pitch_rad =
+            (self.spring_pitch_rad + self.spring_vel_pitch * dt).clamp(-0.55, 0.55);
+        self.spring_roll_rad =
+            (self.spring_roll_rad + self.spring_vel_roll * dt).clamp(-0.55, 0.55);
 
         if self.phase == ReactionPhase::None {
-            self.posture.posture = (self.posture.posture + self.posture.recovery_per_s * dt).min(self.posture.max_posture);
+            self.posture.posture = (self.posture.posture + self.posture.recovery_per_s * dt)
+                .min(self.posture.max_posture);
         } else if self.phase != ReactionPhase::Defeated {
             self.elapsed_s += dt;
             if self.elapsed_s >= self.duration_s {
@@ -244,7 +275,12 @@ impl HitReactionController {
     }
 
     pub fn spine_recoil_quat(&self) -> Quat {
-        Quat::from_euler(glam::EulerRot::XYZ, self.spring_pitch_rad, 0.0, self.spring_roll_rad)
+        Quat::from_euler(
+            glam::EulerRot::XYZ,
+            self.spring_pitch_rad,
+            0.0,
+            self.spring_roll_rad,
+        )
     }
 
     pub fn blocks_movement(&self) -> bool {
@@ -287,7 +323,11 @@ impl JumpPhaseMachine {
                     self.airborne_time_s = 0.0;
                 }
                 JumpPhase::Landing | JumpPhase::HardLanding => {
-                    let dur = if self.phase == JumpPhase::HardLanding { 0.35 } else { 0.18 };
+                    let dur = if self.phase == JumpPhase::HardLanding {
+                        0.35
+                    } else {
+                        0.18
+                    };
                     if self.phase_time_s >= dur {
                         self.phase = JumpPhase::Grounded;
                         self.phase_time_s = 0.0;
@@ -342,14 +382,18 @@ mod tests {
         assert_eq!(dir, HitDirection::Back);
 
         // Light hit -> Flinch + physical spring recoil
-        let inten = hrc.apply_hit(Vec3::ZERO, 0.0, &HitInfo {
-            origin_world: Vec3::new(0.0, 1.0, 3.0),
-            damage: 15.0,
-            posture_damage: 20.0,
-            knockback_force: 1.5,
-            is_critical: false,
-            is_lethal: false,
-        });
+        let inten = hrc.apply_hit(
+            Vec3::ZERO,
+            0.0,
+            &HitInfo {
+                origin_world: Vec3::new(0.0, 1.0, 3.0),
+                damage: 15.0,
+                posture_damage: 20.0,
+                knockback_force: 1.5,
+                is_critical: false,
+                is_lethal: false,
+            },
+        );
         assert_eq!(inten, HitIntensity::Light);
         assert_eq!(hrc.phase, ReactionPhase::Flinch);
         let disp = hrc.tick(0.016);
@@ -357,24 +401,34 @@ mod tests {
         assert!(hrc.spring_pitch_rad.abs() > 0.001);
 
         // Heavy posture break -> KnockdownFall -> GroundedDown -> GetUpSupine -> None
-        let inten2 = hrc.apply_hit(Vec3::ZERO, 0.0, &HitInfo {
-            origin_world: Vec3::new(0.0, 1.0, 3.0),
-            damage: 30.0,
-            posture_damage: 90.0,
-            knockback_force: 6.0,
-            is_critical: true,
-            is_lethal: false,
-        });
+        let inten2 = hrc.apply_hit(
+            Vec3::ZERO,
+            0.0,
+            &HitInfo {
+                origin_world: Vec3::new(0.0, 1.0, 3.0),
+                damage: 30.0,
+                posture_damage: 90.0,
+                knockback_force: 6.0,
+                is_critical: true,
+                is_lethal: false,
+            },
+        );
         assert_eq!(inten2, HitIntensity::Knockdown);
         assert_eq!(hrc.phase, ReactionPhase::KnockdownFall);
         assert!(hrc.blocks_movement());
-        for _ in 0..45 { hrc.tick(0.02); }
+        for _ in 0..45 {
+            hrc.tick(0.02);
+        }
         assert_eq!(hrc.phase, ReactionPhase::GroundedDown);
         assert!(hrc.blocks_movement());
-        for _ in 0..45 { hrc.tick(0.02); }
+        for _ in 0..45 {
+            hrc.tick(0.02);
+        }
         assert_eq!(hrc.phase, ReactionPhase::GetUpSupine);
         assert!(hrc.blocks_movement());
-        for _ in 0..35 { hrc.tick(0.02); }
+        for _ in 0..35 {
+            hrc.tick(0.02);
+        }
         assert_eq!(hrc.phase, ReactionPhase::None);
         assert!(!hrc.blocks_movement());
 

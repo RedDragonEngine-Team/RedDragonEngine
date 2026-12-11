@@ -12,7 +12,9 @@ use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent,
+};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
@@ -67,14 +69,20 @@ impl EditorApp {
     ) -> bool {
         let pressed = state == ElementState::Pressed;
         if pressed && !self.pie_mouse_captured && !self.horror_main_menu.is_open() {
-            if let super::editor_tabs::EditorTab::InputMappingContextEditor(context) = &self.active_tab {
+            if let super::editor_tabs::EditorTab::InputMappingContextEditor(context) =
+                &self.active_tab
+            {
                 if crate::enhanced_input_editor::is_capturing_mapping_key(
                     &self.egui_ctx,
                     &self.current_project.content_dir(),
                     context,
                 ) {
                     if !synthesized {
-                        self.ctx.enhanced_input.write().last_pressed_key.get_or_insert(key);
+                        self.ctx
+                            .enhanced_input
+                            .write()
+                            .last_pressed_key
+                            .get_or_insert(key);
                     }
                     return true;
                 }
@@ -84,7 +92,12 @@ impl EditorApp {
         false
     }
 
-    fn build_editor_ui(&mut self, screen_w: f32, screen_h: f32, pixels_per_point: f32) -> egui::FullOutput {
+    fn build_editor_ui(
+        &mut self,
+        screen_w: f32,
+        screen_h: f32,
+        pixels_per_point: f32,
+    ) -> egui::FullOutput {
         let logical_w = screen_w / pixels_per_point;
         let logical_h = screen_h / pixels_per_point;
         let raw_input = egui::RawInput {
@@ -98,7 +111,11 @@ impl EditorApp {
             ..Default::default()
         };
 
-        let gpu_name = self.renderer.as_ref().map(|r| r.gpu_name.clone()).unwrap_or_else(|| "Vulkan GPU".into());
+        let gpu_name = self
+            .renderer
+            .as_ref()
+            .map(|r| r.gpu_name.clone())
+            .unwrap_or_else(|| "Vulkan GPU".into());
         let latest_metrics = self.ctx.profiler.latest();
         let level_name = self.ctx.world.read().level_name.clone();
 
@@ -128,11 +145,17 @@ impl EditorApp {
             {
                 let job = self.start_project_export(settings);
                 self.export_dialog.job = Some(job);
-                self.ctx.logger.info("Export", "Avviata esportazione e compilazione gioco standalone...");
+                self.ctx.logger.info(
+                    "Export",
+                    "Avviata esportazione e compilazione gioco standalone...",
+                );
             }
         })
     }
-    pub(crate) fn start_project_export(&self, settings: crate::packager::ExportSettings) -> crate::packager::SharedExportProgress {
+    pub(crate) fn start_project_export(
+        &self,
+        settings: crate::packager::ExportSettings,
+    ) -> crate::packager::SharedExportProgress {
         let remy_dir = Some(Self::resolve_remy_dir());
         let bp_lib = self.blueprints.read();
         let proj_ctx = crate::packager::ExportProjectContext {
@@ -143,7 +166,10 @@ impl EditorApp {
             active_widget_name: self.active_widget_name.clone(),
             remy_dir,
             #[cfg(feature = "plugin_prerendered_bg")]
-            prerendered_bg: self.prerendered_bg.enabled.then(|| self.prerendered_bg.clone()),
+            prerendered_bg: self
+                .prerendered_bg
+                .enabled
+                .then(|| self.prerendered_bg.clone()),
         };
         crate::packager::start_async_export(
             settings,
@@ -180,29 +206,54 @@ impl EditorApp {
             let panel = ext.panel;
             let full_output = ext.egui_ctx.run(raw_input, |ui_ctx| {
                 egui::TopBottomPanel::top("ext_win_bar")
-                    .frame(egui::Frame::none().fill(theme::UE5_BG_DARK).inner_margin(egui::Margin::symmetric(8.0, 5.0)))
+                    .frame(
+                        egui::Frame::none()
+                            .fill(theme::UE5_BG_DARK)
+                            .inner_margin(egui::Margin::symmetric(8.0, 5.0)),
+                    )
                     .show(ui_ctx, |ui| {
                         ui.horizontal(|ui| {
-                            ui.colored_label(theme::UE5_ACCENT, egui::RichText::new(panel.title()).strong());
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add(egui::Button::new("Dock Back into Editor").fill(theme::UE5_ADD_GREEN)).clicked() {
-                                    redock_clicked = true;
-                                }
-                            });
+                            ui.colored_label(
+                                theme::UE5_ACCENT,
+                                egui::RichText::new(panel.title()).strong(),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .add(
+                                            egui::Button::new("Dock Back into Editor")
+                                                .fill(theme::UE5_ADD_GREEN),
+                                        )
+                                        .clicked()
+                                    {
+                                        redock_clicked = true;
+                                    }
+                                },
+                            );
                         });
                     });
 
                 egui::CentralPanel::default()
-                    .frame(egui::Frame::none().fill(theme::UE5_PANEL).inner_margin(egui::Margin::same(8.0)))
+                    .frame(
+                        egui::Frame::none()
+                            .fill(theme::UE5_PANEL)
+                            .inner_margin(egui::Margin::same(8.0)),
+                    )
                     .show(ui_ctx, |ui| match panel {
                         DetachablePanel::BlueprintEditor => {
-                            let bp_names: Vec<String> = self.blueprints.read().graphs.keys().cloned().collect();
+                            let bp_names: Vec<String> =
+                                self.blueprints.read().graphs.keys().cloned().collect();
                             ui.horizontal(|ui| {
                                 egui::ComboBox::from_id_salt("ext_bp_switcher")
                                     .selected_text(&self.active_blueprint_name)
                                     .show_ui(ui, |ui| {
                                         for bn in &bp_names {
-                                            ui.selectable_value(&mut self.active_blueprint_name, bn.clone(), bn);
+                                            ui.selectable_value(
+                                                &mut self.active_blueprint_name,
+                                                bn.clone(),
+                                                bn,
+                                            );
                                         }
                                     });
                             });
@@ -210,13 +261,21 @@ impl EditorApp {
                             self.bp_state.project_content_dir = self.current_project.content_dir();
                             let mut lib = self.blueprints.write();
                             if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
-                                blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
+                                blueprint_editor::draw_blueprint_editor(
+                                    ui,
+                                    graph,
+                                    &mut self.bp_state,
+                                    &self.ctx,
+                                );
                             }
                             drop(lib);
                             if self.bp_state.save_requested {
                                 self.bp_state.save_requested = false;
                                 self.save_current_project();
-                                self.show_toast(format!("💾 Salvato Blueprint '{}'", self.active_blueprint_name));
+                                self.show_toast(format!(
+                                    "💾 Salvato Blueprint '{}'",
+                                    self.active_blueprint_name
+                                ));
                             }
                         }
                         DetachablePanel::UiDesigner => {
@@ -227,28 +286,65 @@ impl EditorApp {
                                     .selected_text(&self.active_widget_name)
                                     .show_ui(ui, |ui| {
                                         for wn in &wnames {
-                                            if ui.selectable_value(&mut self.active_widget_name, wn.clone(), wn).changed() {
+                                            if ui
+                                                .selectable_value(
+                                                    &mut self.active_widget_name,
+                                                    wn.clone(),
+                                                    wn,
+                                                )
+                                                .changed()
+                                            {
                                                 self.ui_designer_state.selected_widget = None;
                                             }
                                         }
                                     });
-                                if ui.add(egui::Button::new("+ New Widget").fill(theme::UE5_ADD_GREEN)).clicked() {
+                                if ui
+                                    .add(
+                                        egui::Button::new("+ New Widget")
+                                            .fill(theme::UE5_ADD_GREEN),
+                                    )
+                                    .clicked()
+                                {
                                     create_new_widget = true;
                                 }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    let is_graph = self.ui_designer_state.mode == ui_designer::WidgetEditorMode::Graph;
-                                    if ui.add(egui::Button::new("  Graph  ").fill(if is_graph { theme::UE5_ACCENT } else { theme::UE5_HEADER })).clicked() {
-                                        self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Graph;
-                                    }
-                                    if ui.add(egui::Button::new("  Designer  ").fill(if !is_graph { theme::UE5_ACCENT } else { theme::UE5_HEADER })).clicked() {
-                                        self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Designer;
-                                    }
-                                });
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        let is_graph = self.ui_designer_state.mode
+                                            == ui_designer::WidgetEditorMode::Graph;
+                                        if ui
+                                            .add(egui::Button::new("  Graph  ").fill(if is_graph {
+                                                theme::UE5_ACCENT
+                                            } else {
+                                                theme::UE5_HEADER
+                                            }))
+                                            .clicked()
+                                        {
+                                            self.ui_designer_state.mode =
+                                                ui_designer::WidgetEditorMode::Graph;
+                                        }
+                                        if ui
+                                            .add(egui::Button::new("  Designer  ").fill(
+                                                if !is_graph {
+                                                    theme::UE5_ACCENT
+                                                } else {
+                                                    theme::UE5_HEADER
+                                                },
+                                            ))
+                                            .clicked()
+                                        {
+                                            self.ui_designer_state.mode =
+                                                ui_designer::WidgetEditorMode::Designer;
+                                        }
+                                    },
+                                );
                             });
                             ui.separator();
                             match self.ui_designer_state.mode {
                                 ui_designer::WidgetEditorMode::Designer => {
-                                    if let Some(tree) = self.ui_widgets.get_mut(&self.active_widget_name) {
+                                    if let Some(tree) =
+                                        self.ui_widgets.get_mut(&self.active_widget_name)
+                                    {
                                         ui_designer::draw_ui_designer_window(
                                             ui,
                                             tree,
@@ -265,7 +361,8 @@ impl EditorApp {
                                         .entry(wname.clone())
                                         .or_insert_with(|| Self::make_default_widget_graph(&wname));
                                     self.widget_bp_state.allow_viewport = false;
-                                    self.widget_bp_state.project_content_dir = self.current_project.content_dir();
+                                    self.widget_bp_state.project_content_dir =
+                                        self.current_project.content_dir();
                                     blueprint_editor::draw_blueprint_editor(
                                         ui,
                                         wgraph,
@@ -287,7 +384,9 @@ impl EditorApp {
                             let rename_id = egui::Id::new("ext_outliner_renaming_actor");
                             let mut renaming: Option<(EntityId, String, bool)> = ui
                                 .ctx()
-                                .data_mut(|d| d.get_temp::<Option<(EntityId, String, bool)>>(rename_id))
+                                .data_mut(|d| {
+                                    d.get_temp::<Option<(EntityId, String, bool)>>(rename_id)
+                                })
                                 .flatten();
                             let mut commit_rename: Option<(EntityId, String)> = None;
                             let mut delete_id: Option<EntityId> = None;
@@ -298,13 +397,16 @@ impl EditorApp {
                                 .read()
                                 .entities
                                 .values()
-                                .filter(|e| !e.tags.contains("RemyPart") && !e.tags.contains("ImportedPart"))
+                                .filter(|e| {
+                                    !e.tags.contains("RemyPart") && !e.tags.contains("ImportedPart")
+                                })
                                 .map(|e| (e.id, e.name.clone(), e.active, e.class_name.clone()))
                                 .collect();
                             egui::ScrollArea::vertical().show(ui, |ui| {
                                 for (id, name, active, typ) in entities {
                                     ui.horizontal(|ui| {
-                                        if ui.small_button(if active { "👁" } else { "·" }).clicked() {
+                                        if ui.small_button(if active { "👁" } else { "·" }).clicked()
+                                        {
                                             let mut w = self.ctx.world.write();
                                             let new_active = !active;
                                             if let Some(e) = w.get_mut(id) {
@@ -316,16 +418,23 @@ impl EditorApp {
                                                 }
                                             }
                                         }
-                                        let is_renaming = renaming.as_ref().map(|(rid, _, _)| *rid == id).unwrap_or(false);
+                                        let is_renaming = renaming
+                                            .as_ref()
+                                            .map(|(rid, _, _)| *rid == id)
+                                            .unwrap_or(false);
                                         if is_renaming {
-                                            if let Some((_, ref mut draft, ref mut needs_focus)) = renaming {
+                                            if let Some((_, ref mut draft, ref mut needs_focus)) =
+                                                renaming
+                                            {
                                                 let ed = ui.text_edit_singleline(draft);
                                                 if *needs_focus {
                                                     ed.request_focus();
                                                     *needs_focus = false;
                                                 }
-                                                let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                                                let enter =
+                                                    ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                                let esc =
+                                                    ui.input(|i| i.key_pressed(egui::Key::Escape));
                                                 if esc {
                                                     renaming = None;
                                                 } else if enter || ed.lost_focus() {
@@ -337,7 +446,10 @@ impl EditorApp {
                                                 }
                                             }
                                         } else {
-                                            let resp = ui.selectable_label(self.selected_entity == Some(id), &name);
+                                            let resp = ui.selectable_label(
+                                                self.selected_entity == Some(id),
+                                                &name,
+                                            );
                                             if resp.clicked() {
                                                 self.selected_entity = Some(id);
                                             }
@@ -354,9 +466,12 @@ impl EditorApp {
                                                 }
                                             });
                                         }
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            ui.small(typ);
-                                        });
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.small(typ);
+                                            },
+                                        );
                                     });
                                 }
                             });
@@ -381,28 +496,73 @@ impl EditorApp {
                                 if let Some(ent) = w.get_mut(sel_id) {
                                     ui.strong(format!("{} ({})", ent.name, ent.class_name));
                                     ui.separator();
-                                    ue5_panels::draw_ue5_vec3_row(ui, "Location", &mut ent.transform.position, 0.1);
-                                    ue5_panels::draw_ue5_vec3_row(ui, "Scale", &mut ent.transform.scale, 0.05);
+                                    ue5_panels::draw_ue5_vec3_row(
+                                        ui,
+                                        "Location",
+                                        &mut ent.transform.position,
+                                        0.1,
+                                    );
+                                    ue5_panels::draw_ue5_vec3_row(
+                                        ui,
+                                        "Scale",
+                                        &mut ent.transform.scale,
+                                        0.05,
+                                    );
                                 }
                             } else {
                                 ui.small("Select an actor in the Outliner or 3D Viewport.");
                             }
                         }
                         DetachablePanel::PlaceActors => {
-                            if ue5_panels::draw_place_actor_card(ui, "■", "Actor (Cube)", "Static Mesh Primitive") {
-                                self.spawn_actor("SM_Cube", "cube", "plastic", Vec3::new(0.0, 1.5, 2.0), "StaticMeshActor");
+                            if ue5_panels::draw_place_actor_card(
+                                ui,
+                                "■",
+                                "Actor (Cube)",
+                                "Static Mesh Primitive",
+                            ) {
+                                self.spawn_actor(
+                                    "SM_Cube",
+                                    "cube",
+                                    "plastic",
+                                    Vec3::new(0.0, 1.5, 2.0),
+                                    "StaticMeshActor",
+                                );
                             }
-                            if ue5_panels::draw_place_actor_card(ui, "●", "Sphere", "PBR Metal Sphere") {
-                                self.spawn_actor("SM_Sphere", "sphere", "metal", Vec3::new(1.5, 1.5, 2.0), "StaticMeshActor");
+                            if ue5_panels::draw_place_actor_card(
+                                ui,
+                                "●",
+                                "Sphere",
+                                "PBR Metal Sphere",
+                            ) {
+                                self.spawn_actor(
+                                    "SM_Sphere",
+                                    "sphere",
+                                    "metal",
+                                    Vec3::new(1.5, 1.5, 2.0),
+                                    "StaticMeshActor",
+                                );
                             }
-                            if ue5_panels::draw_place_actor_card(ui, "=", "Blockout Stairs", "Level Prototyping") {
-                                self.spawn_actor("Blockout_Stairs", "stairs", "iron", Vec3::new(-3.5, 0.0, 3.0), "Blockout");
+                            if ue5_panels::draw_place_actor_card(
+                                ui,
+                                "=",
+                                "Blockout Stairs",
+                                "Level Prototyping",
+                            ) {
+                                self.spawn_actor(
+                                    "Blockout_Stairs",
+                                    "stairs",
+                                    "iron",
+                                    Vec3::new(-3.5, 0.0, 3.0),
+                                    "Blockout",
+                                );
                             }
                         }
                     });
             });
             let prims = ext.egui_ctx.tessellate(full_output.shapes, ppp);
-            let _ = ext.renderer.update_egui_textures(&full_output.textures_delta);
+            let _ = ext
+                .renderer
+                .update_egui_textures(&full_output.textures_delta);
             let _ = ext.renderer.render_frame(
                 &self.ctx,
                 &self.camera,
@@ -427,12 +587,15 @@ impl EditorApp {
 fn load_dragon_window_icon() -> Option<winit::window::Icon> {
     let candidates = [
         std::path::PathBuf::from("assets/icons/engine_dragon.png"),
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/engine_dragon.png"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/icons/engine_dragon.png"),
     ];
     for p in candidates {
         if p.exists() {
             if let Ok(img) = image::open(&p) {
-                let small = img.resize_exact(64, 64, image::imageops::FilterType::Lanczos3).to_rgba8();
+                let small = img
+                    .resize_exact(64, 64, image::imageops::FilterType::Lanczos3)
+                    .to_rgba8();
                 let (w, h) = small.dimensions();
                 if let Ok(icon) = winit::window::Icon::from_rgba(small.into_raw(), w, h) {
                     return Some(icon);
@@ -460,21 +623,23 @@ impl ApplicationHandler for EditorApp {
                 size.height,
                 self.engine_settings.frame_pacing.clone(),
             )
-                .expect("Failed to initialize Vulkan 1.3 Renderer");
+            .expect("Failed to initialize Vulkan 1.3 Renderer");
             Self::load_remy_gpu_textures(&self.ctx, &mut renderer);
             // Queue maps from the project opened via CLI or file association.
             let pbr_batch = engine_render::vulkan_renderer::material_pbr_batch(
                 self.ctx.materials.read().list(),
             );
-            renderer.queue_scene_material_maps(pbr_batch, Some(&self.current_project.project_dir()));
+            renderer
+                .queue_scene_material_maps(pbr_batch, Some(&self.current_project.project_dir()));
             super::panels::engine_settings_window::apply_render_settings(
                 &mut renderer.settings,
                 &self.engine_settings,
                 &self.atmosphere_director,
             );
-            self.ctx
-                .logger
-                .info("Vulkan", format!("Initialized Vulkan 1.3 on {}", renderer.gpu_name));
+            self.ctx.logger.info(
+                "Vulkan",
+                format!("Initialized Vulkan 1.3 on {}", renderer.gpu_name),
+            );
             win.request_redraw();
             self.window = Some(win);
             self.renderer = Some(renderer);
@@ -495,7 +660,9 @@ impl ApplicationHandler for EditorApp {
             if let Ok(win) = event_loop.create_window(attrs) {
                 let win = Arc::new(win);
                 let sz = win.inner_size();
-                if let Ok(renderer) = VulkanRenderer::new(win.as_ref(), sz.width.max(1), sz.height.max(1)) {
+                if let Ok(renderer) =
+                    VulkanRenderer::new(win.as_ref(), sz.width.max(1), sz.height.max(1))
+                {
                     let egui_ctx = egui::Context::default();
                     theme::apply_ue5_theme(&egui_ctx);
                     let wid = win.id();
@@ -565,7 +732,10 @@ impl ApplicationHandler for EditorApp {
     ) {
         if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
             if self.pie_active {
-                self.ctx.enhanced_input.write().add_mouse_delta(dx as f32, dy as f32);
+                self.ctx
+                    .enhanced_input
+                    .write()
+                    .add_mouse_delta(dx as f32, dy as f32);
             }
             if self.pie_active && self.pie_mouse_captured {
                 self.player_ctrl.look(dx as f32, dy as f32);
@@ -626,7 +796,13 @@ impl ApplicationHandler for EditorApp {
                     }
                 }
                 WindowEvent::KeyboardInput {
-                    event: KeyEvent { physical_key: PhysicalKey::Code(code), state: ElementState::Pressed, text, .. },
+                    event:
+                        KeyEvent {
+                            physical_key: PhysicalKey::Code(code),
+                            state: ElementState::Pressed,
+                            text,
+                            ..
+                        },
                     ..
                 } => {
                     if let Some(ext) = self.external_windows.get_mut(&id) {
@@ -705,7 +881,14 @@ impl ApplicationHandler for EditorApp {
                 self.import_dialog.queue_path(path);
             }
             WindowEvent::KeyboardInput {
-                event: KeyEvent { physical_key: PhysicalKey::Code(code), state, text, repeat, .. },
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(code),
+                        state,
+                        text,
+                        repeat,
+                        ..
+                    },
                 is_synthetic,
                 ..
             } => {
@@ -746,9 +929,11 @@ impl ApplicationHandler for EditorApp {
                     }
                     let cutscene_or_loading_locked = self.pie_active
                         && (self.horror_intro_cutscene.active
-                            || self.horror_main_menu.screen == crate::app::horror_main_menu::HorrorMenuScreen::Loading);
+                            || self.horror_main_menu.screen
+                                == crate::app::horror_main_menu::HorrorMenuScreen::Loading);
                     if code == KeyCode::KeyP && ctrl_held && !self.pie_active {
-                        self.pro_editor.show_command_palette = !self.pro_editor.show_command_palette;
+                        self.pro_editor.show_command_palette =
+                            !self.pro_editor.show_command_palette;
                     } else if code == KeyCode::F1 && shift_held && self.pie_active {
                         // UE5 Signature Shortcut: Shift+F1 releases/re-captures mouse cursor to edit live during PIE!
                         let next = !self.pie_mouse_captured;
@@ -786,8 +971,13 @@ impl ApplicationHandler for EditorApp {
                         } else {
                             "Character, Locomotion & IK 3D Debugger: CHIUSO [F8]"
                         });
-                    } else if code == KeyCode::Escape && self.pie_active && !self.horror_main_menu.is_open() {
-                        if self.active_widget_name == "WBP_Inventory" && self.ui_widgets.contains_key("WBP_MainHUD") {
+                    } else if code == KeyCode::Escape
+                        && self.pie_active
+                        && !self.horror_main_menu.is_open()
+                    {
+                        if self.active_widget_name == "WBP_Inventory"
+                            && self.ui_widgets.contains_key("WBP_MainHUD")
+                        {
                             self.active_widget_name = "WBP_MainHUD".into();
                             if self.horror_weapon_enabled {
                                 self.show_hud_overlay = false;
@@ -809,11 +999,20 @@ impl ApplicationHandler for EditorApp {
                     {
                         // Classic Resident Evil Remake 180-degree Quick-Turn!
                         self.quick_turn_remaining = std::f32::consts::PI;
-                    } else if code == KeyCode::KeyF && self.pie_active && self.horror_weapon_enabled && self.active_widget_name != "WBP_Inventory" {
+                    } else if code == KeyCode::KeyF
+                        && self.pie_active
+                        && self.horror_weapon_enabled
+                        && self.active_widget_name != "WBP_Inventory"
+                    {
                         self.fire_horror_pistol();
-                    } else if code == KeyCode::KeyV && self.pie_active && self.horror_weapon_enabled && self.active_widget_name != "WBP_Inventory" {
+                    } else if code == KeyCode::KeyV
+                        && self.pie_active
+                        && self.horror_weapon_enabled
+                        && self.active_widget_name != "WBP_Inventory"
+                    {
                         self.try_manual_defensive_dagger_stab();
-                    } else if code == KeyCode::KeyR && self.pie_active && self.horror_weapon_enabled {
+                    } else if code == KeyCode::KeyR && self.pie_active && self.horror_weapon_enabled
+                    {
                         self.horror_ammo = 12;
                         self.show_toast("Reloaded! Ammo: 12/12");
                     } else if self.pie_active {
@@ -831,10 +1030,15 @@ impl ApplicationHandler for EditorApp {
                             if !*enabled_map.get(bp_name).unwrap_or(&true) {
                                 continue;
                             }
-                            if (bp_name == "BP_MainMenuController" || bp_name == "WBP_MainMenu") && !menu_open {
+                            if (bp_name == "BP_MainMenuController" || bp_name == "WBP_MainMenu")
+                                && !menu_open
+                            {
                                 continue;
                             }
-                            if (bp_name == "BP_REmakeInventoryController" || bp_name == "WBP_Inventory") && !inv_open {
+                            if (bp_name == "BP_REmakeInventoryController"
+                                || bp_name == "WBP_Inventory")
+                                && !inv_open
+                            {
                                 continue;
                             }
                             graph.execute_event(&hook, 0.016, &self.ctx);
@@ -847,23 +1051,34 @@ impl ApplicationHandler for EditorApp {
                             KeyCode::KeyZ if !shift_held => {
                                 self.perform_undo();
                             }
-                            KeyCode::KeyY | KeyCode::KeyZ if shift_held || code == KeyCode::KeyY => {
+                            KeyCode::KeyY | KeyCode::KeyZ
+                                if shift_held || code == KeyCode::KeyY =>
+                            {
                                 self.perform_redo();
                             }
                             _ => {}
                         }
                     }
-                    if !self.right_mouse_down && !self.pie_active && !self.egui_ctx.wants_keyboard_input() {
+                    if !self.right_mouse_down
+                        && !self.pie_active
+                        && !self.egui_ctx.wants_keyboard_input()
+                    {
                         let ctrl = ctrl_held;
                         match code {
                             KeyCode::KeyD | KeyCode::KeyW if ctrl => {
                                 if let Some(sel) = self.selected_entity {
                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                    let dup = viewport_helpers::duplicate_entity(&mut self.ctx.world.write(), sel);
+                                    let dup = viewport_helpers::duplicate_entity(
+                                        &mut self.ctx.world.write(),
+                                        sel,
+                                    );
                                     if let Some(new_id) = dup {
                                         self.selected_entity = Some(new_id);
                                         self.show_toast("Duplicated actor (Ctrl+D / Ctrl+W)");
-                                        self.ctx.logger.info("Viewport", "Duplicated selected actor (Ctrl+D/W)");
+                                        self.ctx.logger.info(
+                                            "Viewport",
+                                            "Duplicated selected actor (Ctrl+D/W)",
+                                        );
                                     }
                                 }
                             }
@@ -874,8 +1089,15 @@ impl ApplicationHandler for EditorApp {
                             KeyCode::KeyF => {
                                 if let Some(sel) = self.selected_entity {
                                     let w = self.ctx.world.read();
-                                    if viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, sel) {
-                                        self.ctx.logger.info("Viewport", "Focused camera on selected actor (F)");
+                                    if viewport_helpers::focus_camera_on_entity(
+                                        &mut self.camera,
+                                        &w,
+                                        sel,
+                                    ) {
+                                        self.ctx.logger.info(
+                                            "Viewport",
+                                            "Focused camera on selected actor (F)",
+                                        );
                                     }
                                 }
                             }
@@ -890,14 +1112,23 @@ impl ApplicationHandler for EditorApp {
                                     if let Some((p, r, name, surface)) = snapped {
                                         self.physics.set_body_transform(sel, p, r);
                                         self.invalidate_collision_cache();
-                                        self.show_toast(format!("⬇ '{}' ancorato su '{}' (Y={:.2})", name, surface, p.y));
+                                        self.show_toast(format!(
+                                            "⬇ '{}' ancorato su '{}' (Y={:.2})",
+                                            name, surface, p.y
+                                        ));
                                     }
                                 }
                             }
                             KeyCode::Delete => {
                                 if let Some(sel) = self.selected_entity {
                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                    let name = self.ctx.world.read().get(sel).map(|e| e.name.clone()).unwrap_or_default();
+                                    let name = self
+                                        .ctx
+                                        .world
+                                        .read()
+                                        .get(sel)
+                                        .map(|e| e.name.clone())
+                                        .unwrap_or_default();
                                     let mut w = self.ctx.world.write();
                                     let children: Vec<EntityId> = w
                                         .entities
@@ -923,7 +1154,11 @@ impl ApplicationHandler for EditorApp {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                let ppp = self
+                    .window
+                    .as_ref()
+                    .map(|w| w.scale_factor() as f32)
+                    .unwrap_or(1.0);
                 let pos = egui::pos2(position.x as f32 / ppp, position.y as f32 / ppp);
                 let prev_logical = self.prev_mouse_logical;
                 self.mouse_pos = pos;
@@ -944,7 +1179,9 @@ impl ApplicationHandler for EditorApp {
                     } else if self.middle_mouse_down {
                         self.camera.pan(dx, dy);
                     } else if self.left_mouse_down {
-                        if let (Some(handle), Some(sel_id)) = (self.active_gizmo_handle, self.selected_entity) {
+                        if let (Some(handle), Some(sel_id)) =
+                            (self.active_gizmo_handle, self.selected_entity)
+                        {
                             let mut synced = None;
                             if let Some(ent) = self.ctx.world.write().get_mut(sel_id) {
                                 gizmo::apply_gizmo_drag_ex(
@@ -971,7 +1208,9 @@ impl ApplicationHandler for EditorApp {
                                 self.invalidate_collision_cache();
                             }
                             self.quests.notify_event("gizmo_moved", 1, &self.ctx);
-                        } else if self.landscape_state.mode != landscape_tools::LandscapeMode::Off && self.pointer_in_3d_viewport {
+                        } else if self.landscape_state.mode != landscape_tools::LandscapeMode::Off
+                            && self.pointer_in_3d_viewport
+                        {
                             let vp = self.viewport_rect_logical;
                             if let Some(hit) = viewport_helpers::raycast_ground(
                                 &self.camera,
@@ -992,7 +1231,9 @@ impl ApplicationHandler for EditorApp {
                                     }
                                 }
                             }
-                        } else if self.editor_mode == EditorMode::Landscape && self.pointer_in_3d_viewport {
+                        } else if self.editor_mode == EditorMode::Landscape
+                            && self.pointer_in_3d_viewport
+                        {
                             self.sculpt_terrain_at_mouse(pos);
                         }
                     }
@@ -1087,29 +1328,28 @@ impl ApplicationHandler for EditorApp {
                         } else if self.editor_mode == EditorMode::Landscape {
                             self.sculpt_terrain_at_mouse(self.mouse_pos);
                         } else {
-                            let hit_gizmo = if self.show_gizmo {
-                                self.selected_entity
-                                    .and_then(|id| {
-                                        self.ctx
-                                            .world
-                                            .read()
-                                            .get(id)
-                                            .map(|e| (e.transform.position, e.transform.rotation))
-                                    })
-                                    .and_then(|(pos, rot)| {
-                                        gizmo::hit_test_gizmo_ex(
-                                            &self.camera,
-                                            pos,
-                                            rot,
-                                            self.viewport_rect_logical,
-                                            self.mouse_pos,
-                                            self.gizmo_tool,
-                                            self.gizmo_space,
-                                        )
-                                    })
-                            } else {
-                                None
-                            };
+                            let hit_gizmo =
+                                if self.show_gizmo {
+                                    self.selected_entity
+                                        .and_then(|id| {
+                                            self.ctx.world.read().get(id).map(|e| {
+                                                (e.transform.position, e.transform.rotation)
+                                            })
+                                        })
+                                        .and_then(|(pos, rot)| {
+                                            gizmo::hit_test_gizmo_ex(
+                                                &self.camera,
+                                                pos,
+                                                rot,
+                                                self.viewport_rect_logical,
+                                                self.mouse_pos,
+                                                self.gizmo_tool,
+                                                self.gizmo_space,
+                                            )
+                                        })
+                                } else {
+                                    None
+                                };
                             if let Some(handle) = hit_gizmo {
                                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                                 // UE5 Shift + Axis Drag (or Alt + Axis Drag): duplicate Actor in place and drag the copy!
@@ -1119,7 +1359,10 @@ impl ApplicationHandler for EditorApp {
                                     || self.keys_held.contains(&KeyCode::AltRight);
                                 if dup_mod {
                                     if let Some(sel) = self.selected_entity {
-                                        let dup = viewport_helpers::duplicate_entity_in_place(&mut self.ctx.world.write(), sel);
+                                        let dup = viewport_helpers::duplicate_entity_in_place(
+                                            &mut self.ctx.world.write(),
+                                            sel,
+                                        );
                                         if let Some(new_id) = dup {
                                             self.selected_entity = Some(new_id);
                                             self.invalidate_collision_cache();
@@ -1162,9 +1405,17 @@ impl ApplicationHandler for EditorApp {
                     if self.pie_active {
                         self.player_ctrl.zoom(y);
                         // Two-way sync back to BP_ThirdPersonCharacter's CameraDistance variable
-                        if let Some(bp) = self.blueprints.write().graphs.get_mut("BP_ThirdPersonCharacter") {
-                            if let Some(v) = bp.var_defs.iter_mut().find(|v| v.name == "CameraDistance") {
-                                v.default_value = json!((self.player_ctrl.cam_distance * 100.0).round() / 100.0);
+                        if let Some(bp) = self
+                            .blueprints
+                            .write()
+                            .graphs
+                            .get_mut("BP_ThirdPersonCharacter")
+                        {
+                            if let Some(v) =
+                                bp.var_defs.iter_mut().find(|v| v.name == "CameraDistance")
+                            {
+                                v.default_value =
+                                    json!((self.player_ctrl.cam_distance * 100.0).round() / 100.0);
                             }
                         }
                     } else {
@@ -1232,7 +1483,8 @@ impl ApplicationHandler for EditorApp {
                     let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
                     let cam_up = cam_right.cross(forward).normalize_or_zero();
                     let (alpha, add) =
-                        self.niagara.build_dual_vfx_meshes(self.camera.position, cam_right, cam_up);
+                        self.niagara
+                            .build_dual_vfx_meshes(self.camera.position, cam_right, cam_up);
                     let lights = self
                         .niagara
                         .vfx
@@ -1245,22 +1497,29 @@ impl ApplicationHandler for EditorApp {
                 if let Some(r) = self.renderer.as_mut() {
                     // Sync FramePacingConfig (V-Sync, PresentMode, Frames-in-Flight) live if modified
                     if r.frame_pacing != self.engine_settings.frame_pacing {
-                        if let Err(error) = r.set_frame_pacing(self.engine_settings.frame_pacing.clone()) {
-                            self.ctx.logger.warn("Render", format!("Impostazioni di presentazione: {error}"));
+                        if let Err(error) =
+                            r.set_frame_pacing(self.engine_settings.frame_pacing.clone())
+                        {
+                            self.ctx
+                                .logger
+                                .warn("Render", format!("Impostazioni di presentazione: {error}"));
                         }
                     }
                     r.vfx_additive_mesh = vfx_add_mesh;
                     r.vfx_dynamic_lights = vfx_lights;
                     if let Err(e) = r.update_egui_textures(&full_out.textures_delta) {
-                        self.ctx.logger.error("Vulkan", format!("egui texture error: {}", e));
+                        self.ctx
+                            .logger
+                            .error("Vulkan", format!("egui texture error: {}", e));
                     }
                     // Keep the preview out of shared renderer state between frames, including PIE transitions.
-                    let previous_fog_density = super::panels::engine_settings_window::apply_biome_fog_preview(
-                        &mut r.settings,
-                        &self.atmosphere_director,
-                        self.preview_biome_fog,
-                        self.pie_active,
-                    );
+                    let previous_fog_density =
+                        super::panels::engine_settings_window::apply_biome_fog_preview(
+                            &mut r.settings,
+                            &self.atmosphere_director,
+                            self.preview_biome_fog,
+                            self.pie_active,
+                        );
                     let result = r.render_frame(
                         &self.ctx,
                         &self.camera,
@@ -1274,10 +1533,15 @@ impl ApplicationHandler for EditorApp {
                         r.settings.fog_density = density;
                     }
                     if let Err(e) = result {
-                        self.ctx.logger.error("Vulkan", format!("render_frame error: {}", e));
+                        self.ctx
+                            .logger
+                            .error("Vulkan", format!("render_frame error: {}", e));
                     }
                 }
-                let effective_cap = self.engine_settings.frame_pacing.effective_fps_cap(self.window_focused);
+                let effective_cap = self
+                    .engine_settings
+                    .frame_pacing
+                    .effective_fps_cap(self.window_focused);
                 let sleep_ms = engine_core::perf_budget::pace_frame_limiter(now, effective_cap);
                 self.ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
                 self.ctx.profiler.end_frame();
@@ -1303,14 +1567,40 @@ mod captured_mouse_tests {
         let mut left_down = false;
         let mut right_down = false;
 
-        update_pie_mouse_button_state(MouseButton::Left, ElementState::Pressed, &mut left_down, &mut right_down);
+        update_pie_mouse_button_state(
+            MouseButton::Left,
+            ElementState::Pressed,
+            &mut left_down,
+            &mut right_down,
+        );
         assert!(action.edge_trigger(0, left_down));
-        update_pie_mouse_button_state(MouseButton::Left, ElementState::Pressed, &mut left_down, &mut right_down);
-        assert!(!action.edge_trigger(0, left_down), "a held button must not restart an attack");
-        update_pie_mouse_button_state(MouseButton::Left, ElementState::Released, &mut left_down, &mut right_down);
+        update_pie_mouse_button_state(
+            MouseButton::Left,
+            ElementState::Pressed,
+            &mut left_down,
+            &mut right_down,
+        );
+        assert!(
+            !action.edge_trigger(0, left_down),
+            "a held button must not restart an attack"
+        );
+        update_pie_mouse_button_state(
+            MouseButton::Left,
+            ElementState::Released,
+            &mut left_down,
+            &mut right_down,
+        );
         assert!(!action.edge_trigger(0, left_down));
-        update_pie_mouse_button_state(MouseButton::Left, ElementState::Pressed, &mut left_down, &mut right_down);
-        assert!(action.edge_trigger(0, left_down), "release must rearm the next attack");
+        update_pie_mouse_button_state(
+            MouseButton::Left,
+            ElementState::Pressed,
+            &mut left_down,
+            &mut right_down,
+        );
+        assert!(
+            action.edge_trigger(0, left_down),
+            "release must rearm the next attack"
+        );
         assert!(!right_down);
     }
 }
@@ -1387,29 +1677,75 @@ fn map_winit_key(code: KeyCode) -> Option<egui::Key> {
 fn map_winit_to_enhanced_key(code: KeyCode) -> Option<engine_core::enhanced_input::InputKey> {
     use engine_core::enhanced_input::InputKey as IK;
     Some(match code {
-        KeyCode::KeyA => IK::KeyA, KeyCode::KeyB => IK::KeyB, KeyCode::KeyC => IK::KeyC, KeyCode::KeyD => IK::KeyD,
-        KeyCode::KeyE => IK::KeyE, KeyCode::KeyF => IK::KeyF, KeyCode::KeyG => IK::KeyG, KeyCode::KeyH => IK::KeyH,
-        KeyCode::KeyI => IK::KeyI, KeyCode::KeyJ => IK::KeyJ, KeyCode::KeyK => IK::KeyK, KeyCode::KeyL => IK::KeyL,
-        KeyCode::KeyM => IK::KeyM, KeyCode::KeyN => IK::KeyN, KeyCode::KeyO => IK::KeyO, KeyCode::KeyP => IK::KeyP,
-        KeyCode::KeyQ => IK::KeyQ, KeyCode::KeyR => IK::KeyR, KeyCode::KeyS => IK::KeyS, KeyCode::KeyT => IK::KeyT,
-        KeyCode::KeyU => IK::KeyU, KeyCode::KeyV => IK::KeyV, KeyCode::KeyW => IK::KeyW, KeyCode::KeyX => IK::KeyX,
-        KeyCode::KeyY => IK::KeyY, KeyCode::KeyZ => IK::KeyZ,
-        KeyCode::Digit0 => IK::Digit0, KeyCode::Digit1 => IK::Digit1, KeyCode::Digit2 => IK::Digit2,
-        KeyCode::Digit3 => IK::Digit3, KeyCode::Digit4 => IK::Digit4, KeyCode::Digit5 => IK::Digit5,
-        KeyCode::Digit6 => IK::Digit6, KeyCode::Digit7 => IK::Digit7, KeyCode::Digit8 => IK::Digit8,
+        KeyCode::KeyA => IK::KeyA,
+        KeyCode::KeyB => IK::KeyB,
+        KeyCode::KeyC => IK::KeyC,
+        KeyCode::KeyD => IK::KeyD,
+        KeyCode::KeyE => IK::KeyE,
+        KeyCode::KeyF => IK::KeyF,
+        KeyCode::KeyG => IK::KeyG,
+        KeyCode::KeyH => IK::KeyH,
+        KeyCode::KeyI => IK::KeyI,
+        KeyCode::KeyJ => IK::KeyJ,
+        KeyCode::KeyK => IK::KeyK,
+        KeyCode::KeyL => IK::KeyL,
+        KeyCode::KeyM => IK::KeyM,
+        KeyCode::KeyN => IK::KeyN,
+        KeyCode::KeyO => IK::KeyO,
+        KeyCode::KeyP => IK::KeyP,
+        KeyCode::KeyQ => IK::KeyQ,
+        KeyCode::KeyR => IK::KeyR,
+        KeyCode::KeyS => IK::KeyS,
+        KeyCode::KeyT => IK::KeyT,
+        KeyCode::KeyU => IK::KeyU,
+        KeyCode::KeyV => IK::KeyV,
+        KeyCode::KeyW => IK::KeyW,
+        KeyCode::KeyX => IK::KeyX,
+        KeyCode::KeyY => IK::KeyY,
+        KeyCode::KeyZ => IK::KeyZ,
+        KeyCode::Digit0 => IK::Digit0,
+        KeyCode::Digit1 => IK::Digit1,
+        KeyCode::Digit2 => IK::Digit2,
+        KeyCode::Digit3 => IK::Digit3,
+        KeyCode::Digit4 => IK::Digit4,
+        KeyCode::Digit5 => IK::Digit5,
+        KeyCode::Digit6 => IK::Digit6,
+        KeyCode::Digit7 => IK::Digit7,
+        KeyCode::Digit8 => IK::Digit8,
         KeyCode::Digit9 => IK::Digit9,
-        KeyCode::Space => IK::Space, KeyCode::Enter => IK::Enter, KeyCode::Escape => IK::Escape, KeyCode::Tab => IK::Tab,
-        KeyCode::Backspace => IK::Backspace, KeyCode::Delete => IK::Delete, KeyCode::Insert => IK::Insert,
-        KeyCode::Home => IK::Home, KeyCode::End => IK::End, KeyCode::PageUp => IK::PageUp, KeyCode::PageDown => IK::PageDown,
-        KeyCode::ShiftLeft => IK::ShiftLeft, KeyCode::ShiftRight => IK::ShiftRight,
-        KeyCode::ControlLeft => IK::ControlLeft, KeyCode::ControlRight => IK::ControlRight,
-        KeyCode::AltLeft => IK::AltLeft, KeyCode::AltRight => IK::AltRight,
-        KeyCode::ArrowUp => IK::ArrowUp, KeyCode::ArrowDown => IK::ArrowDown,
-        KeyCode::ArrowLeft => IK::ArrowLeft, KeyCode::ArrowRight => IK::ArrowRight,
-        KeyCode::F1 => IK::F1, KeyCode::F2 => IK::F2, KeyCode::F3 => IK::F3, KeyCode::F4 => IK::F4,
-        KeyCode::F5 => IK::F5, KeyCode::F6 => IK::F6, KeyCode::F7 => IK::F7, KeyCode::F8 => IK::F8,
-        KeyCode::F9 => IK::F9, KeyCode::F10 => IK::F10, KeyCode::F11 => IK::F11, KeyCode::F12 => IK::F12,
+        KeyCode::Space => IK::Space,
+        KeyCode::Enter => IK::Enter,
+        KeyCode::Escape => IK::Escape,
+        KeyCode::Tab => IK::Tab,
+        KeyCode::Backspace => IK::Backspace,
+        KeyCode::Delete => IK::Delete,
+        KeyCode::Insert => IK::Insert,
+        KeyCode::Home => IK::Home,
+        KeyCode::End => IK::End,
+        KeyCode::PageUp => IK::PageUp,
+        KeyCode::PageDown => IK::PageDown,
+        KeyCode::ShiftLeft => IK::ShiftLeft,
+        KeyCode::ShiftRight => IK::ShiftRight,
+        KeyCode::ControlLeft => IK::ControlLeft,
+        KeyCode::ControlRight => IK::ControlRight,
+        KeyCode::AltLeft => IK::AltLeft,
+        KeyCode::AltRight => IK::AltRight,
+        KeyCode::ArrowUp => IK::ArrowUp,
+        KeyCode::ArrowDown => IK::ArrowDown,
+        KeyCode::ArrowLeft => IK::ArrowLeft,
+        KeyCode::ArrowRight => IK::ArrowRight,
+        KeyCode::F1 => IK::F1,
+        KeyCode::F2 => IK::F2,
+        KeyCode::F3 => IK::F3,
+        KeyCode::F4 => IK::F4,
+        KeyCode::F5 => IK::F5,
+        KeyCode::F6 => IK::F6,
+        KeyCode::F7 => IK::F7,
+        KeyCode::F8 => IK::F8,
+        KeyCode::F9 => IK::F9,
+        KeyCode::F10 => IK::F10,
+        KeyCode::F11 => IK::F11,
+        KeyCode::F12 => IK::F12,
         _ => return None,
     })
 }
-

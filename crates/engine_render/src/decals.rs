@@ -73,7 +73,11 @@ impl DragonDecalPool {
         decal.id = id;
         if self.decals.len() >= self.max_active_decals {
             // Evict oldest transient decal first
-            if let Some(pos) = self.decals.iter().position(|d| d.remaining_lifetime_s.is_some()) {
+            if let Some(pos) = self
+                .decals
+                .iter()
+                .position(|d| d.remaining_lifetime_s.is_some())
+            {
                 self.decals.remove(pos);
             } else if !self.decals.is_empty() {
                 self.decals.remove(0);
@@ -258,7 +262,11 @@ mod tests {
 
     #[test]
     fn decal_pool_projects_obb_expires_lifetimes_and_enforces_budget() {
-        let mut pool = DragonDecalPool { max_active_decals: 2, max_draw_distance_m: 50.0, ..Default::default() };
+        let mut pool = DragonDecalPool {
+            max_active_decals: 2,
+            max_draw_distance_m: 50.0,
+            ..Default::default()
+        };
         let d = DecalInstance {
             id: 0,
             material_id: "decal_puddle".into(),
@@ -279,7 +287,11 @@ mod tests {
         pool.spawn(d.clone());
         pool.spawn(d.clone());
         pool.spawn(d);
-        assert_eq!(pool.decals.len(), 2, "budget cap must evict oldest transient decal");
+        assert_eq!(
+            pool.decals.len(),
+            2,
+            "budget cap must evict oldest transient decal"
+        );
         assert_eq!(pool.gather_visible(Vec3::new(10.0, 0.0, 0.0)).len(), 2);
         assert_eq!(pool.gather_visible(Vec3::new(100.0, 0.0, 0.0)).len(), 0);
         pool.tick(6.0);

@@ -55,9 +55,21 @@ impl GiAmbientCube {
     /// Injects directional light from direction `dir` (pointing FROM probe TOWARD light/surface).
     pub fn add_directional(&mut self, dir: Vec3, color: Vec3) {
         let d = dir.normalize_or_zero();
-        if d.x > 0.0 { self.pos_x += color * d.x; } else { self.neg_x += color * (-d.x); }
-        if d.y > 0.0 { self.pos_y += color * d.y; } else { self.neg_y += color * (-d.y); }
-        if d.z > 0.0 { self.pos_z += color * d.z; } else { self.neg_z += color * (-d.z); }
+        if d.x > 0.0 {
+            self.pos_x += color * d.x;
+        } else {
+            self.neg_x += color * (-d.x);
+        }
+        if d.y > 0.0 {
+            self.pos_y += color * d.y;
+        } else {
+            self.neg_y += color * (-d.y);
+        }
+        if d.z > 0.0 {
+            self.pos_z += color * d.z;
+        } else {
+            self.neg_z += color * (-d.z);
+        }
     }
 }
 
@@ -200,7 +212,11 @@ impl DynamicGiSystem {
             let sun_open = sun_gain > 0.0 && trace_axis(p.position, sun_n, 24.0).is_none();
             let sky_mult = if sky_open { 1.0 } else { 0.12 };
             let incident = sky_color * (0.18 * sky_mult)
-                + if sun_open { sun_incident * 0.35 } else { Vec3::ZERO };
+                + if sun_open {
+                    sun_incident * 0.35
+                } else {
+                    Vec3::ZERO
+                };
             let eval_dir = |dir: Vec3, miss_col: Vec3| -> Vec3 {
                 if let Some((dist, alb, em)) = trace_axis(p.position, dir, 18.0) {
                     let att = 1.0 / (1.0 + dist * dist * 0.09);
@@ -232,7 +248,10 @@ impl DynamicGiSystem {
                     let dir = to_l / d;
                     let occluded = trace_axis(p.position, dir, d - 0.15).is_some();
                     let vis = if occluded { 0.12 } else { 1.0 };
-                    let att = (1.0 - d / (l.radius * 1.4)).clamp(0.0, 1.0).powi(2) * l.intensity * 0.30 * vis;
+                    let att = (1.0 - d / (l.radius * 1.4)).clamp(0.0, 1.0).powi(2)
+                        * l.intensity
+                        * 0.30
+                        * vis;
                     let col = Vec3::from_array(l.color) * att;
                     target.add_directional(dir, col);
                 }
@@ -308,8 +327,14 @@ mod tests {
             );
         }
         let cube = gi.sample_cube(Vec3::ZERO);
-        assert!(cube.pos_x.x > cube.neg_x.x, "Red point light at +X should bleed warmer light into +X axis");
-        assert!(cube.pos_y.z > cube.neg_y.z, "Blue sky should dominate +Y axis");
+        assert!(
+            cube.pos_x.x > cube.neg_x.x,
+            "Red point light at +X should bleed warmer light into +X axis"
+        );
+        assert!(
+            cube.pos_y.z > cube.neg_y.z,
+            "Blue sky should dominate +Y axis"
+        );
         assert_eq!(GiQuality::Low.update_interval_frames(), 4);
     }
 

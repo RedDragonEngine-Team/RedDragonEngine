@@ -51,8 +51,7 @@ pub fn validate_gameplay_bundle(bundle: &GameplayBundleView<'_>) -> Vec<Gameplay
         .attributes
         .map(|s| s.attributes.iter().map(|a| a.id.as_str()).collect())
         .unwrap_or_default();
-    let known_abilities: HashSet<&str> =
-        bundle.abilities.iter().map(|a| a.id.as_str()).collect();
+    let known_abilities: HashSet<&str> = bundle.abilities.iter().map(|a| a.id.as_str()).collect();
 
     if let Some(schema) = bundle.attributes {
         if let Err(err) = schema.build_attribute_set() {
@@ -143,10 +142,7 @@ pub fn validate_gameplay_bundle(bundle: &GameplayBundleView<'_>) -> Vec<Gameplay
                         severity: ValidationSeverity::Warning,
                         domain: "Items".into(),
                         asset_id: item.id.clone(),
-                        message: format!(
-                            "Item grants unknown UniversalAbility '{}'",
-                            ab_id
-                        ),
+                        message: format!("Item grants unknown UniversalAbility '{}'", ab_id),
                     });
                 }
             }
@@ -267,9 +263,15 @@ pub fn find_gameplay_references(
         }
         for cue in &ab.timeline_cues {
             let sym = match &cue.event {
-                AbilityCuePayload::PlayAnimation { clip_name, .. } => Some(("timeline.animation", clip_name.as_str())),
-                AbilityCuePayload::PlayAudio { cue_id, .. } => Some(("timeline.audio", cue_id.as_str())),
-                AbilityCuePayload::SpawnVfx { preset_id, .. } => Some(("timeline.vfx", preset_id.as_str())),
+                AbilityCuePayload::PlayAnimation { clip_name, .. } => {
+                    Some(("timeline.animation", clip_name.as_str()))
+                }
+                AbilityCuePayload::PlayAudio { cue_id, .. } => {
+                    Some(("timeline.audio", cue_id.as_str()))
+                }
+                AbilityCuePayload::SpawnVfx { preset_id, .. } => {
+                    Some(("timeline.vfx", preset_id.as_str()))
+                }
                 _ => None,
             };
             if let Some((fp, s)) = sym {
@@ -287,7 +289,10 @@ pub fn find_gameplay_references(
 
     for graph in bundle.combo_graphs {
         for node in graph.nodes.values() {
-            if matches_q(&node.node_id) || matches_q(&node.animation_clip) || matches_q(&node.socket_bone) {
+            if matches_q(&node.node_id)
+                || matches_q(&node.animation_clip)
+                || matches_q(&node.socket_bone)
+            {
                 out.push(GameplayReferenceMatch {
                     asset_domain: "ComboNode".into(),
                     asset_id: format!("{}::{}", graph.id, node.node_id),
@@ -460,7 +465,8 @@ mod tests {
             chained_ability_ids: vec!["ab.missing_chain".into()],
         };
         let mut item = ItemDefinition::simple("wpn.test_blade", "Test Blade", 2.0, 1);
-        item.granted_universal_ability_ids.push("ab.test_slash".into());
+        item.granted_universal_ability_ids
+            .push("ab.test_slash".into());
         let catalog = ProjectItemCatalog {
             schema_version: 1,
             equipment_slots: ProjectItemCatalog::default_slots(),
@@ -480,7 +486,10 @@ mod tests {
         };
 
         let issues = validate_gameplay_bundle(&view);
-        assert!(issues.len() >= 2, "Must flag unknown attribute cost and missing chained ability");
+        assert!(
+            issues.len() >= 2,
+            "Must flag unknown attribute cost and missing chained ability"
+        );
 
         // Fix the ability and verify 0 validation issues!
         bad_ability.costs[0].attribute_id = "Stamina".into();

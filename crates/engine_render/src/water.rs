@@ -34,10 +34,30 @@ impl DragonWaterConfig {
     pub fn realistic_ocean() -> Self {
         Self {
             waves: [
-                GerstnerWave { direction_xz: [0.85, 0.52], steepness: 0.22, wavelength_m: 18.0, speed: 1.0 },
-                GerstnerWave { direction_xz: [0.32, 0.94], steepness: 0.16, wavelength_m: 11.0, speed: 1.15 },
-                GerstnerWave { direction_xz: [-0.62, 0.78], steepness: 0.12, wavelength_m: 6.5, speed: 1.3 },
-                GerstnerWave { direction_xz: [0.95, -0.30], steepness: 0.08, wavelength_m: 3.8, speed: 1.45 },
+                GerstnerWave {
+                    direction_xz: [0.85, 0.52],
+                    steepness: 0.22,
+                    wavelength_m: 18.0,
+                    speed: 1.0,
+                },
+                GerstnerWave {
+                    direction_xz: [0.32, 0.94],
+                    steepness: 0.16,
+                    wavelength_m: 11.0,
+                    speed: 1.15,
+                },
+                GerstnerWave {
+                    direction_xz: [-0.62, 0.78],
+                    steepness: 0.12,
+                    wavelength_m: 6.5,
+                    speed: 1.3,
+                },
+                GerstnerWave {
+                    direction_xz: [0.95, -0.30],
+                    steepness: 0.08,
+                    wavelength_m: 3.8,
+                    speed: 1.45,
+                },
             ],
             shallow_color: [0.12, 0.54, 0.58],
             deep_color: [0.02, 0.11, 0.22],
@@ -80,15 +100,29 @@ impl DragonWaterConfig {
             disp.z += d.y * (a * cos_f);
 
             let wa = k * a;
-            tangent += Vec3::new(-d.x * d.x * wa * sin_f, d.x * wa * cos_f, -d.x * d.y * wa * sin_f);
-            binormal += Vec3::new(-d.x * d.y * wa * sin_f, d.y * wa * cos_f, -d.y * d.y * wa * sin_f);
+            tangent += Vec3::new(
+                -d.x * d.x * wa * sin_f,
+                d.x * wa * cos_f,
+                -d.x * d.y * wa * sin_f,
+            );
+            binormal += Vec3::new(
+                -d.x * d.y * wa * sin_f,
+                d.y * wa * cos_f,
+                -d.y * d.y * wa * sin_f,
+            );
         }
         let normal = binormal.cross(tangent).normalize_or_zero();
         (Vec3::new(xz.x + disp.x, disp.y, xz.y + disp.z), normal)
     }
 
     /// Evaluates physically based Schlick Fresnel + Beer-Lambert depth absorption + shoreline foam.
-    pub fn shade_surface(&self, normal: Vec3, view_dir: Vec3, water_depth_m: f32, sky_refl: Vec3) -> Vec3 {
+    pub fn shade_surface(
+        &self,
+        normal: Vec3,
+        view_dir: Vec3,
+        water_depth_m: f32,
+        sky_refl: Vec3,
+    ) -> Vec3 {
         let n = normal.normalize_or_zero();
         let v = view_dir.normalize_or_zero();
         let ndv = n.dot(v).clamp(0.0, 1.0);
@@ -103,11 +137,16 @@ impl DragonWaterConfig {
         );
         let shallow = Vec3::from(self.shallow_color);
         let deep = Vec3::from(self.deep_color);
-        let refracted = deep.lerp(shallow, trans.y.clamp(0.0, 1.0)) * (Vec3::splat(0.35) + 0.65 * trans);
+        let refracted =
+            deep.lerp(shallow, trans.y.clamp(0.0, 1.0)) * (Vec3::splat(0.35) + 0.65 * trans);
 
         let foam_t = (1.0 - depth / self.foam_depth_threshold_m.max(0.05)).clamp(0.0, 1.0);
         let foam_factor = if self.stylized_anime {
-            if foam_t > 0.45 { 1.0 } else { 0.0 }
+            if foam_t > 0.45 {
+                1.0
+            } else {
+                0.0
+            }
         } else {
             foam_t * foam_t
         };
@@ -201,10 +240,30 @@ impl DragonWaterPreset {
             },
             Self::StormyOcean => DragonWaterConfig {
                 waves: [
-                    GerstnerWave { direction_xz: [0.90, 0.43], steepness: 0.46, wavelength_m: 26.0, speed: 1.45 },
-                    GerstnerWave { direction_xz: [0.40, 0.91], steepness: 0.34, wavelength_m: 15.0, speed: 1.55 },
-                    GerstnerWave { direction_xz: [-0.55, 0.83], steepness: 0.26, wavelength_m: 8.5, speed: 1.70 },
-                    GerstnerWave { direction_xz: [0.96, -0.25], steepness: 0.18, wavelength_m: 4.5, speed: 1.85 },
+                    GerstnerWave {
+                        direction_xz: [0.90, 0.43],
+                        steepness: 0.46,
+                        wavelength_m: 26.0,
+                        speed: 1.45,
+                    },
+                    GerstnerWave {
+                        direction_xz: [0.40, 0.91],
+                        steepness: 0.34,
+                        wavelength_m: 15.0,
+                        speed: 1.55,
+                    },
+                    GerstnerWave {
+                        direction_xz: [-0.55, 0.83],
+                        steepness: 0.26,
+                        wavelength_m: 8.5,
+                        speed: 1.70,
+                    },
+                    GerstnerWave {
+                        direction_xz: [0.96, -0.25],
+                        steepness: 0.18,
+                        wavelength_m: 4.5,
+                        speed: 1.85,
+                    },
                 ],
                 shallow_color: [0.14, 0.24, 0.28],
                 deep_color: [0.02, 0.05, 0.09],
@@ -213,10 +272,30 @@ impl DragonWaterPreset {
             },
             Self::Lake => DragonWaterConfig {
                 waves: [
-                    GerstnerWave { direction_xz: [0.8, 0.6], steepness: 0.06, wavelength_m: 6.0, speed: 0.65 },
-                    GerstnerWave { direction_xz: [-0.5, 0.86], steepness: 0.05, wavelength_m: 3.5, speed: 0.70 },
-                    GerstnerWave { direction_xz: [0.3, -0.95], steepness: 0.04, wavelength_m: 2.0, speed: 0.75 },
-                    GerstnerWave { direction_xz: [0.95, 0.3], steepness: 0.03, wavelength_m: 1.2, speed: 0.80 },
+                    GerstnerWave {
+                        direction_xz: [0.8, 0.6],
+                        steepness: 0.06,
+                        wavelength_m: 6.0,
+                        speed: 0.65,
+                    },
+                    GerstnerWave {
+                        direction_xz: [-0.5, 0.86],
+                        steepness: 0.05,
+                        wavelength_m: 3.5,
+                        speed: 0.70,
+                    },
+                    GerstnerWave {
+                        direction_xz: [0.3, -0.95],
+                        steepness: 0.04,
+                        wavelength_m: 2.0,
+                        speed: 0.75,
+                    },
+                    GerstnerWave {
+                        direction_xz: [0.95, 0.3],
+                        steepness: 0.03,
+                        wavelength_m: 1.2,
+                        speed: 0.80,
+                    },
                 ],
                 shallow_color: [0.14, 0.38, 0.36],
                 deep_color: [0.03, 0.10, 0.14],
@@ -225,10 +304,30 @@ impl DragonWaterPreset {
             },
             Self::River => DragonWaterConfig {
                 waves: [
-                    GerstnerWave { direction_xz: [1.0, 0.0], steepness: 0.14, wavelength_m: 4.5, speed: 1.80 },
-                    GerstnerWave { direction_xz: [0.95, 0.30], steepness: 0.10, wavelength_m: 2.8, speed: 1.95 },
-                    GerstnerWave { direction_xz: [0.95, -0.30], steepness: 0.08, wavelength_m: 1.9, speed: 2.05 },
-                    GerstnerWave { direction_xz: [1.0, 0.05], steepness: 0.06, wavelength_m: 1.1, speed: 2.20 },
+                    GerstnerWave {
+                        direction_xz: [1.0, 0.0],
+                        steepness: 0.14,
+                        wavelength_m: 4.5,
+                        speed: 1.80,
+                    },
+                    GerstnerWave {
+                        direction_xz: [0.95, 0.30],
+                        steepness: 0.10,
+                        wavelength_m: 2.8,
+                        speed: 1.95,
+                    },
+                    GerstnerWave {
+                        direction_xz: [0.95, -0.30],
+                        steepness: 0.08,
+                        wavelength_m: 1.9,
+                        speed: 2.05,
+                    },
+                    GerstnerWave {
+                        direction_xz: [1.0, 0.05],
+                        steepness: 0.06,
+                        wavelength_m: 1.1,
+                        speed: 2.20,
+                    },
                 ],
                 shallow_color: [0.18, 0.50, 0.46],
                 deep_color: [0.05, 0.18, 0.20],
@@ -245,10 +344,30 @@ impl DragonWaterPreset {
             },
             Self::Pool => DragonWaterConfig {
                 waves: [
-                    GerstnerWave { direction_xz: [0.7, 0.7], steepness: 0.03, wavelength_m: 2.4, speed: 0.55 },
-                    GerstnerWave { direction_xz: [-0.7, 0.7], steepness: 0.025, wavelength_m: 1.6, speed: 0.60 },
-                    GerstnerWave { direction_xz: [0.9, -0.4], steepness: 0.02, wavelength_m: 1.1, speed: 0.65 },
-                    GerstnerWave { direction_xz: [-0.4, -0.9], steepness: 0.015, wavelength_m: 0.8, speed: 0.70 },
+                    GerstnerWave {
+                        direction_xz: [0.7, 0.7],
+                        steepness: 0.03,
+                        wavelength_m: 2.4,
+                        speed: 0.55,
+                    },
+                    GerstnerWave {
+                        direction_xz: [-0.7, 0.7],
+                        steepness: 0.025,
+                        wavelength_m: 1.6,
+                        speed: 0.60,
+                    },
+                    GerstnerWave {
+                        direction_xz: [0.9, -0.4],
+                        steepness: 0.02,
+                        wavelength_m: 1.1,
+                        speed: 0.65,
+                    },
+                    GerstnerWave {
+                        direction_xz: [-0.4, -0.9],
+                        steepness: 0.015,
+                        wavelength_m: 0.8,
+                        speed: 0.70,
+                    },
                 ],
                 shallow_color: [0.22, 0.88, 0.96],
                 deep_color: [0.08, 0.56, 0.78],
@@ -345,7 +464,12 @@ impl Default for PhillipsSpectrumConfig {
 
 /// Evaluates Phillips spectrum energy `P_h(k)` for wavevector `k` (`rad/m`).
 #[inline]
-pub fn phillips_spectrum(k: glam::Vec2, wind_dir: glam::Vec2, wind_speed_mps: f32, amp: f32) -> f32 {
+pub fn phillips_spectrum(
+    k: glam::Vec2,
+    wind_dir: glam::Vec2,
+    wind_speed_mps: f32,
+    amp: f32,
+) -> f32 {
     let k_len2 = k.length_squared();
     if k_len2 < 1e-6 {
         return 0.0;
@@ -358,7 +482,11 @@ pub fn phillips_spectrum(k: glam::Vec2, wind_dir: glam::Vec2, wind_speed_mps: f3
 }
 
 /// Evaluates a `tile_n x tile_n` spectral inverse-DFT/FFT height & choppiness displacement tile at `time_s`.
-pub fn evaluate_phillips_fft_tile(cfg: &PhillipsSpectrumConfig, tile_n: usize, time_s: f32) -> Vec<[f32; 3]> {
+pub fn evaluate_phillips_fft_tile(
+    cfg: &PhillipsSpectrumConfig,
+    tile_n: usize,
+    time_s: f32,
+) -> Vec<[f32; 3]> {
     let n = tile_n.clamp(4, 32);
     let l_patch = cfg.patch_size_m.max(4.0);
     let wind = glam::Vec2::from(cfg.wind_dir_xz).normalize_or_zero();
@@ -609,15 +737,19 @@ mod tests {
 
     #[test]
     fn dragon_water_wgsl_compiles_and_gerstner_fresnel_foam_behave_physically() {
-        let spv = compile_wgsl_to_spirv(DRAGON_WATER_WGSL, "dragon_water_main", ShaderStage::Compute)
-            .expect("DRAGON_WATER_WGSL must compile via naga");
+        let spv =
+            compile_wgsl_to_spirv(DRAGON_WATER_WGSL, "dragon_water_main", ShaderStage::Compute)
+                .expect("DRAGON_WATER_WGSL must compile via naga");
         assert!(!spv.is_empty());
 
         assert_eq!(DragonWaterPreset::ALL.len(), 9);
         for preset in DragonWaterPreset::ALL {
             let cfg = preset.to_config();
             let (pos, n) = cfg.evaluate_gerstner(Vec2::new(4.0, 2.0), 1.5);
-            assert!(pos.is_finite() && n.y > 0.2, "{preset:?} invalid Gerstner normal {n:?}");
+            assert!(
+                pos.is_finite() && n.y > 0.2,
+                "{preset:?} invalid Gerstner normal {n:?}"
+            );
         }
 
         let lod0 = generate_water_grid_mesh("ocean_lod0", 100.0, 100.0, 0);
@@ -627,10 +759,18 @@ mod tests {
         let cfg = DragonWaterConfig::realistic_ocean();
         let shore = cfg.shade_surface(Vec3::Y, Vec3::Y, 0.05, Vec3::new(0.4, 0.7, 1.0));
         let deep = cfg.shade_surface(Vec3::Y, Vec3::Y, 20.0, Vec3::new(0.4, 0.7, 1.0));
-        assert!(shore.x > deep.x + 0.5, "shoreline must have bright foam vs deep water");
+        assert!(
+            shore.x > deep.x + 0.5,
+            "shoreline must have bright foam vs deep water"
+        );
 
         // Mandato 30 §12: Phillips FFT tile, dynamic ripples, river spline flow & Caustics SPIR-V
-        let spv_c = compile_wgsl_to_spirv(WATER_CAUSTICS_WGSL, "water_caustics_main", ShaderStage::Compute).unwrap();
+        let spv_c = compile_wgsl_to_spirv(
+            WATER_CAUSTICS_WGSL,
+            "water_caustics_main",
+            ShaderStage::Compute,
+        )
+        .unwrap();
         assert!(!spv_c.is_empty());
         let tile = evaluate_phillips_fft_tile(&PhillipsSpectrumConfig::default(), 8, 1.2);
         assert_eq!(tile.len(), 64);
@@ -639,7 +779,11 @@ mod tests {
         let mut ripples = DynamicRippleQueue::default();
         ripples.add_impulse([0.0, 0.0], 1.0, 0.4);
         assert!(ripples.sample_height([1.6, 0.0], 1.5).abs() > 0.01);
-        let flow = evaluate_river_flow_velocity(&[Vec3::ZERO, Vec3::new(0.0, -1.0, 10.0)], Vec3::new(1.0, 0.0, 5.0), 3.0);
+        let flow = evaluate_river_flow_velocity(
+            &[Vec3::ZERO, Vec3::new(0.0, -1.0, 10.0)],
+            Vec3::new(1.0, 0.0, 5.0),
+            3.0,
+        );
         assert!(flow.z > 2.5);
 
         // Mandato 31 WS11: 3-cascade ocean + Jacobian crest foam accumulation + waterline meniscus

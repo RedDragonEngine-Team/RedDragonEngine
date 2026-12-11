@@ -31,7 +31,11 @@ impl EditorApp {
     ) -> EntityId {
         let id = self.ctx.world.write().spawn(
             Entity::new(name)
-                .with_transform(Transform { position: pos, rotation: rot, scale: Vec3::ONE })
+                .with_transform(Transform {
+                    position: pos,
+                    rotation: rot,
+                    scale: Vec3::ONE,
+                })
                 .with_light(light),
         );
         id
@@ -40,11 +44,28 @@ impl EditorApp {
     pub(crate) fn spawn_default_level_lights(&mut self) {
         // Directional Sun Light pointing diagonally down (-Z rotated by pitch/yaw)
         let sun_rot = Quat::from_euler(glam::EulerRot::YXZ, 0.58, -0.82, 0.0);
-        self.spawn_light_actor("DirectionalLight_Sun", Vec3::new(0.0, 12.0, 0.0), sun_rot, LightComponent::directional());
-        self.spawn_light_actor("SkyLight_Atmosphere", Vec3::new(0.0, 14.0, 0.0), Quat::IDENTITY, LightComponent::sky_light([0.32, 0.52, 0.82], 0.85));
+        self.spawn_light_actor(
+            "DirectionalLight_Sun",
+            Vec3::new(0.0, 12.0, 0.0),
+            sun_rot,
+            LightComponent::directional(),
+        );
+        self.spawn_light_actor(
+            "SkyLight_Atmosphere",
+            Vec3::new(0.0, 14.0, 0.0),
+            Quat::IDENTITY,
+            LightComponent::sky_light([0.32, 0.52, 0.82], 0.85),
+        );
     }
 
-    pub(crate) fn spawn_actor(&mut self, prefix: &str, mesh: &str, material: &str, pos: Vec3, tag: &str) {
+    pub(crate) fn spawn_actor(
+        &mut self,
+        prefix: &str,
+        mesh: &str,
+        material: &str,
+        pos: Vec3,
+        tag: &str,
+    ) {
         self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
         let c = self.ctx.world.read().entities.len();
         let id = self.ctx.world.write().spawn(
@@ -70,15 +91,21 @@ impl EditorApp {
             .with_transform(Transform::from_xyz(pos.x, pos.y, pos.z))
             .with_tag("Niagara");
         if let Some(sys) = system_name {
-            ent.components.insert("niagara_system".into(), serde_json::json!(sys));
-            let _ = self.niagara.vfx.spawn_system_at_location(sys, pos, 1.0, name.clone(), None);
+            ent.components
+                .insert("niagara_system".into(), serde_json::json!(sys));
+            let _ = self
+                .niagara
+                .vfx
+                .spawn_system_at_location(sys, pos, 1.0, name.clone(), None);
         } else {
-            ent.components.insert("niagara_emitter".into(), serde_json::json!(name.clone()));
-            self.niagara.add_emitter(engine_render::particles::ParticleEmitterConfig {
-                name: name.clone(),
-                position: pos,
-                ..Default::default()
-            });
+            ent.components
+                .insert("niagara_emitter".into(), serde_json::json!(name.clone()));
+            self.niagara
+                .add_emitter(engine_render::particles::ParticleEmitterConfig {
+                    name: name.clone(),
+                    position: pos,
+                    ..Default::default()
+                });
         }
         let id = self.ctx.world.write().spawn(ent);
         self.selected_entity = Some(id);
@@ -95,13 +122,23 @@ impl EditorApp {
         {
             let mut w = self.ctx.world.write();
             for (cfg, _, _) in &self.niagara.emitters {
-                let exists = w.entities.values().any(|e| e.class_name == "NiagaraActor" && e.name == cfg.name);
+                let exists = w
+                    .entities
+                    .values()
+                    .any(|e| e.class_name == "NiagaraActor" && e.name == cfg.name);
                 if !exists {
                     let mut ent = Entity::new(cfg.name.clone())
                         .with_class("NiagaraActor")
-                        .with_transform(Transform::from_xyz(cfg.position.x, cfg.position.y, cfg.position.z))
+                        .with_transform(Transform::from_xyz(
+                            cfg.position.x,
+                            cfg.position.y,
+                            cfg.position.z,
+                        ))
                         .with_tag("Niagara");
-                    ent.components.insert("niagara_emitter".into(), serde_json::json!(cfg.name.clone()));
+                    ent.components.insert(
+                        "niagara_emitter".into(),
+                        serde_json::json!(cfg.name.clone()),
+                    );
                     w.spawn(ent);
                 }
             }
@@ -143,7 +180,12 @@ impl EditorApp {
         if !vp.contains(mouse) {
             return;
         }
-        let (origin, dir) = self.camera.screen_ray(mouse.x - vp.left(), mouse.y - vp.top(), vp.width(), vp.height());
+        let (origin, dir) = self.camera.screen_ray(
+            mouse.x - vp.left(),
+            mouse.y - vp.top(),
+            vp.width(),
+            vp.height(),
+        );
         if dir.y.abs() < 1e-4 {
             return;
         }
@@ -152,8 +194,15 @@ impl EditorApp {
             return;
         }
         let hit = origin + dir * t;
-        self.terrain.apply_brush(self.brush_kind, hit.x, hit.z, self.brush_radius, self.brush_strength * 0.15);
-        self.ctx.insert_mutable_mesh("terrain", self.terrain.to_mesh());
+        self.terrain.apply_brush(
+            self.brush_kind,
+            hit.x,
+            hit.z,
+            self.brush_radius,
+            self.brush_strength * 0.15,
+        );
+        self.ctx
+            .insert_mutable_mesh("terrain", self.terrain.to_mesh());
         if let Some(r) = self.renderer.as_mut() {
             r.invalidate_mesh("terrain");
         }
@@ -171,7 +220,9 @@ impl EditorApp {
         }
         let local_x = mouse.x - vp.left();
         let local_y = mouse.y - vp.top();
-        let (ray_origin, ray_dir) = self.camera.screen_ray(local_x, local_y, vp.width(), vp.height());
+        let (ray_origin, ray_dir) =
+            self.camera
+                .screen_ray(local_x, local_y, vp.width(), vp.height());
 
         fn ray_aabb_slab(origin: Vec3, dir: Vec3, min: Vec3, max: Vec3) -> Option<f32> {
             let mut tmin = 0.0_f32;
@@ -199,7 +250,11 @@ impl EditorApp {
                     }
                 }
             }
-            if tmax >= 0.0 { Some(tmin) } else { None }
+            if tmax >= 0.0 {
+                Some(tmin)
+            } else {
+                None
+            }
         }
 
         let world = self.ctx.world.read();
@@ -240,7 +295,8 @@ impl EditorApp {
                 None
             };
             if let Some(bpos) = billboard_pos {
-                if let Some([sx, sy]) = self.camera.project_to_screen(bpos, vp.width(), vp.height()) {
+                if let Some([sx, sy]) = self.camera.project_to_screen(bpos, vp.width(), vp.height())
+                {
                     let screen_p = egui::Pos2::new(vp.left() + sx, vp.top() + sy);
                     let px_dist = screen_p.distance(mouse);
                     if px_dist <= 22.0 {
@@ -269,7 +325,11 @@ impl EditorApp {
                 || ent.name.contains("Floor")
                 || ent.name == "Floor_Terrain";
 
-            let hit_t = if let Some(m) = ent.mesh.as_deref().and_then(|n| meshes.peek_mesh_by_name(n)) {
+            let hit_t = if let Some(m) = ent
+                .mesh
+                .as_deref()
+                .and_then(|n| meshes.peek_mesh_by_name(n))
+            {
                 let mut aabb = m.aabb();
                 // Ensure flat planes/thin parts have slight local thickness for reliable picking
                 let ext = aabb.extents();
@@ -301,14 +361,21 @@ impl EditorApp {
                 let disc = b * b - c;
                 if disc >= 0.0 {
                     let t = -b - disc.sqrt();
-                    if t > 0.0 { Some(t) } else { None }
+                    if t > 0.0 {
+                        Some(t)
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 }
             } else {
                 // Composite root (e.g. BP_ZombieEnemy_01 / Remy_Player): picked via its child sub-meshes
                 // or fallback capsule if no sub-meshes hit
-                if ent.class_name == "BP_ZombieEnemy" || ent.tags.contains("Zombie") || ent.tags.contains("Player") {
+                if ent.class_name == "BP_ZombieEnemy"
+                    || ent.tags.contains("Zombie")
+                    || ent.tags.contains("Player")
+                {
                     let p = ent.transform.position;
                     ray_aabb_slab(
                         ray_origin,
@@ -349,4 +416,3 @@ impl EditorApp {
         }
     }
 }
-

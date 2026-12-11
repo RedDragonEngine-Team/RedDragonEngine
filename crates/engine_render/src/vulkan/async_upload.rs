@@ -160,7 +160,13 @@ impl VulkanStagingRing {
                 let mut dst_off = 0usize;
                 while dst_off < bytes.len() {
                     let len = (bytes.len() - dst_off).min(max_chunk);
-                    self.submit_single_chunk(device, queue, &bytes[dst_off..dst_off + len], dst_buf, dst_off as vk::DeviceSize)?;
+                    self.submit_single_chunk(
+                        device,
+                        queue,
+                        &bytes[dst_off..dst_off + len],
+                        dst_buf,
+                        dst_off as vk::DeviceSize,
+                    )?;
                     dst_off += len;
                 }
             }
@@ -267,13 +273,20 @@ impl VulkanStagingRing {
             self.tail = self.slots[slot_idx].ring_end;
         }
         if self.head + aligned > self.capacity {
-            let pending: Vec<vk::Fence> = self.slots.iter().filter(|s| s.in_flight).map(|s| s.fence).collect();
+            let pending: Vec<vk::Fence> = self
+                .slots
+                .iter()
+                .filter(|s| s.in_flight)
+                .map(|s| s.fence)
+                .collect();
             if !pending.is_empty() {
                 let t0 = std::time::Instant::now();
                 device.wait_for_fences(&pending, true, u64::MAX)?;
                 self.last_wait_ms += t0.elapsed().as_secs_f64() * 1000.0;
                 self.backpressure_waits += 1;
-                for s in &mut self.slots { s.in_flight = false; }
+                for s in &mut self.slots {
+                    s.in_flight = false;
+                }
             }
             self.head = 0;
             self.tail = 0;
@@ -282,10 +295,21 @@ impl VulkanStagingRing {
         let fence = self.slots[slot_idx].fence;
         device.reset_fences(&[fence])?;
         device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
-        device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+        device.begin_command_buffer(
+            cmd,
+            &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+        )?;
         let offset = self.head;
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped_ptr.add(offset as usize), bytes.len());
-        let region = [vk::BufferCopy::default().src_offset(offset).dst_offset(dst_offset).size(bytes.len() as vk::DeviceSize)];
+        std::ptr::copy_nonoverlapping(
+            bytes.as_ptr(),
+            self.mapped_ptr.add(offset as usize),
+            bytes.len(),
+        );
+        let region = [vk::BufferCopy::default()
+            .src_offset(offset)
+            .dst_offset(dst_offset)
+            .size(bytes.len() as vk::DeviceSize)];
         device.cmd_copy_buffer(cmd, self.buffer.buffer, dst_buf, &region);
         self.head += aligned;
         self.total_bytes_staged += bytes.len() as u64;
@@ -402,7 +426,12 @@ impl AsyncUploadScheduler {
     }
 
     /// Enqueues a resource upload and returns a trackable `UploadTicket`.
-    pub fn enqueue(&mut self, label: impl Into<String>, byte_size: usize, priority: u8) -> UploadTicket {
+    pub fn enqueue(
+        &mut self,
+        label: impl Into<String>,
+        byte_size: usize,
+        priority: u8,
+    ) -> UploadTicket {
         let ticket = UploadTicket(self.next_ticket);
         self.next_ticket += 1;
         self.statuses.insert(ticket, UploadStatus::Queued);
@@ -434,7 +463,11 @@ impl AsyncUploadScheduler {
 
     /// Pops up to `budget.max_bytes_per_frame` / `budget.max_uploads_per_frame` items for a single
     /// batched transfer submission on `current_frame`.
-    pub fn pop_frame_batch(&mut self, current_frame: u64, latency_frames: u64) -> Vec<PendingUploadItem> {
+    pub fn pop_frame_batch(
+        &mut self,
+        current_frame: u64,
+        latency_frames: u64,
+    ) -> Vec<PendingUploadItem> {
         let mut batch = Vec::new();
         let mut bytes_used = 0usize;
 
@@ -448,8 +481,11 @@ impl AsyncUploadScheduler {
             let item = self.queue.pop_front().unwrap();
             bytes_used += item.byte_size;
             self.statuses.insert(item.ticket, UploadStatus::InFlight);
-            self.in_flight
-                .push((current_frame + latency_frames.max(1), item.ticket, item.byte_size));
+            self.in_flight.push((
+                current_frame + latency_frames.max(1),
+                item.ticket,
+                item.byte_size,
+            ));
             batch.push(item);
         }
 
@@ -496,7 +532,11 @@ impl AsyncUploadScheduler {
     /// Sorts pending queued uploads highest-priority first so near-camera meshes/colliders install first.
     pub fn sort_by_priority(&mut self) {
         let mut items: Vec<_> = self.queue.drain(..).collect();
-        items.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.ticket.0.cmp(&b.ticket.0)));
+        items.sort_by(|a, b| {
+            b.priority
+                .cmp(&a.priority)
+                .then_with(|| a.ticket.0.cmp(&b.ticket.0))
+        });
         self.queue = items.into();
     }
 }
@@ -586,7 +626,8 @@ impl UnifiedMemoryBudgetController {
         yaw_rate_rad_s: f32,
     ) -> u8 {
         let base = self.evaluate_predictive_prefetch_priority(asset_pos, cam_pos, cam_vel) as f32;
-        let rot = glam::Quat::from_rotation_y(yaw_rate_rad_s * self.lookahead_seconds.clamp(0.0, 2.0));
+        let rot =
+            glam::Quat::from_rotation_y(yaw_rate_rad_s * self.lookahead_seconds.clamp(0.0, 2.0));
         let predicted_fwd = (rot * cam_fwd.normalize_or_zero()).normalize_or_zero();
         let to_asset = (asset_pos - cam_pos).normalize_or_zero();
         let turn_bonus = (to_asset.dot(predicted_fwd) * 18.0).max(-10.0);
@@ -613,7 +654,12 @@ impl DeduplicatedStreamingPool {
     }
 
     /// Acquires or deduplicates an asset by content hash; evicts unreferenced LRU entries under pressure.
-    pub fn acquire_or_deduplicate(&mut self, content_hash: u64, byte_size: usize, frame: u64) -> bool {
+    pub fn acquire_or_deduplicate(
+        &mut self,
+        content_hash: u64,
+        byte_size: usize,
+        frame: u64,
+    ) -> bool {
         if let Some(entry) = self.by_content_hash.get_mut(&content_hash) {
             entry.1 += 1;
             entry.2 = frame;
@@ -637,7 +683,8 @@ impl DeduplicatedStreamingPool {
             }
         }
         self.vram_used_bytes += byte_size;
-        self.by_content_hash.insert(content_hash, (byte_size, 1, frame));
+        self.by_content_hash
+            .insert(content_hash, (byte_size, 1, frame));
         true
     }
 
@@ -698,9 +745,20 @@ mod tests {
         let mut mem = UnifiedMemoryBudgetController::default();
         let cam_pos = glam::Vec3::ZERO;
         let cam_vel = glam::Vec3::new(0.0, 0.0, -25.0); // moving fast toward -Z
-        let ahead_prio = mem.evaluate_predictive_prefetch_priority(glam::Vec3::new(0.0, 0.0, -40.0), cam_pos, cam_vel);
-        let behind_prio = mem.evaluate_predictive_prefetch_priority(glam::Vec3::new(0.0, 0.0, 40.0), cam_pos, cam_vel);
-        assert!(ahead_prio > behind_prio + 30, "predictive prefetch must prioritize forward path: {ahead_prio} vs {behind_prio}");
+        let ahead_prio = mem.evaluate_predictive_prefetch_priority(
+            glam::Vec3::new(0.0, 0.0, -40.0),
+            cam_pos,
+            cam_vel,
+        );
+        let behind_prio = mem.evaluate_predictive_prefetch_priority(
+            glam::Vec3::new(0.0, 0.0, 40.0),
+            cam_pos,
+            cam_vel,
+        );
+        assert!(
+            ahead_prio > behind_prio + 30,
+            "predictive prefetch must prioritize forward path: {ahead_prio} vs {behind_prio}"
+        );
         mem.vram_used_mb = 12_100.0;
         assert!(mem.required_eviction_mb(500.0) > 300.0);
         assert!(mem.vram_fragmentation_ratio() >= 0.0);

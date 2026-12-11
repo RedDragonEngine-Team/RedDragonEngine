@@ -189,7 +189,13 @@ impl Default for HiZCameraGuard {
 
 impl HiZCameraGuard {
     /// Returns `true` if previous-frame Hi-Z is safe to use this frame, and updates stored history.
-    pub fn evaluate_and_update(&mut self, eye: Vec3, forward: Vec3, view_proj: Mat4, is_cutscene_cut: bool) -> bool {
+    pub fn evaluate_and_update(
+        &mut self,
+        eye: Vec3,
+        forward: Vec3,
+        view_proj: Mat4,
+        is_cutscene_cut: bool,
+    ) -> bool {
         let dir = forward.normalize_or_zero();
         let valid = if is_cutscene_cut {
             false
@@ -273,7 +279,9 @@ pub fn cpu_hiz_cull_reference(
             let clip = prev_vp * Vec4::new(nearest.x, nearest.y, nearest.z, 1.0);
             if clip.w > 0.001 {
                 let ndc = clip.truncate() / clip.w;
-                let screen_r = ((radius / cam_pos.distance(center).max(0.1)) * hiz.height as f32 * 0.5).max(1.0);
+                let screen_r =
+                    ((radius / cam_pos.distance(center).max(0.1)) * hiz.height as f32 * 0.5)
+                        .max(1.0);
                 if hiz.is_occluded_ndc(ndc.x, ndc.y, ndc.z - depth_bias, screen_r) {
                     vis.push(false);
                     counters.hiz_occluded += 1;
@@ -327,7 +335,8 @@ mod tests {
             (Vec3::new(0.0, 2.0, -5.0), 0.5, true),  // Dynamic character -> never falsely culled
         ];
 
-        let (vis, stats) = cpu_hiz_cull_reference(&hiz, vp, &wide_frustum, cam_pos, true, 0.001, &spheres);
+        let (vis, stats) =
+            cpu_hiz_cull_reference(&hiz, vp, &wide_frustum, cam_pos, true, 0.001, &spheres);
         assert_eq!(vis, vec![true, false, true]);
         assert_eq!(stats.hiz_occluded, 1);
         assert_eq!(stats.dynamic_bypassed, 1);
@@ -336,15 +345,32 @@ mod tests {
         let mut guard = HiZCameraGuard::default();
         assert!(!guard.evaluate_and_update(cam_pos, -Vec3::Z, vp, false)); // first frame
         assert!(guard.evaluate_and_update(cam_pos + Vec3::new(0.2, 0.0, 0.0), -Vec3::Z, vp, false)); // smooth move
-        assert!(!guard.evaluate_and_update(cam_pos + Vec3::new(25.0, 0.0, 0.0), -Vec3::Z, vp, false)); // teleport!
+        assert!(!guard.evaluate_and_update(
+            cam_pos + Vec3::new(25.0, 0.0, 0.0),
+            -Vec3::Z,
+            vp,
+            false
+        )); // teleport!
     }
 
     #[test]
     fn screen_space_error_lod_preserves_near_silhouette() {
         let thresholds = [180.0, 72.0, 24.0];
-        assert_eq!(select_lod_by_projected_error(2.0, 5.0, 1.0, 1080.0, &thresholds), 0);
-        assert_eq!(select_lod_by_projected_error(2.0, 40.0, 1.0, 1080.0, &thresholds), 1);
-        assert_eq!(select_lod_by_projected_error(2.0, 120.0, 1.0, 1080.0, &thresholds), 2);
-        assert_eq!(select_lod_by_projected_error(2.0, 400.0, 1.0, 1080.0, &thresholds), 3);
+        assert_eq!(
+            select_lod_by_projected_error(2.0, 5.0, 1.0, 1080.0, &thresholds),
+            0
+        );
+        assert_eq!(
+            select_lod_by_projected_error(2.0, 40.0, 1.0, 1080.0, &thresholds),
+            1
+        );
+        assert_eq!(
+            select_lod_by_projected_error(2.0, 120.0, 1.0, 1080.0, &thresholds),
+            2
+        );
+        assert_eq!(
+            select_lod_by_projected_error(2.0, 400.0, 1.0, 1080.0, &thresholds),
+            3
+        );
     }
 }

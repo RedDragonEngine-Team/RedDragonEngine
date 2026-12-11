@@ -11,9 +11,14 @@ use engine_render::image_metrics::{compute_psnr_rgba8, compute_ssim_rgba8};
 use engine_render::meshlets::{build_meshlets, cull_meshlets};
 use engine_render::post_process::POST_FX_WGSL;
 use engine_render::render_graph::{PipelineViewKind, RenderGraph};
-use engine_render::shaders::{compile_wgsl_to_spirv, ShaderStage, EGUI_WGSL, PRERENDERED_WGSL, SCENE_WGSL, SHADOW_WGSL, SKY_WGSL};
+use engine_render::shaders::{
+    compile_wgsl_to_spirv, ShaderStage, EGUI_WGSL, PRERENDERED_WGSL, SCENE_WGSL, SHADOW_WGSL,
+    SKY_WGSL,
+};
 use engine_render::shadow_cache::ShadowAtlasCache;
-use engine_render::stylized_anime::{AnimeMaterialClass, AnimeMaterialProfile, StylizedAnimeRenderConfig};
+use engine_render::stylized_anime::{
+    AnimeMaterialClass, AnimeMaterialProfile, StylizedAnimeRenderConfig,
+};
 use engine_render::virtual_texture::{VirtualTextureCache, VtPageId};
 use glam::{Mat4, Vec3, Vec4};
 use serde_json::{json, Value};
@@ -44,7 +49,11 @@ pub fn run_render_validation(out_path: Option<&Path>) -> Result<Value> {
         (PRERENDERED_WGSL, "vs_prerendered", ShaderStage::Vertex),
         (PRERENDERED_WGSL, "fs_prerendered", ShaderStage::Fragment),
         (POST_FX_WGSL, "fs_post", ShaderStage::Fragment),
-        (GPU_CULL_COMPACT_WGSL, "cs_cull_compact", ShaderStage::Compute),
+        (
+            GPU_CULL_COMPACT_WGSL,
+            "cs_cull_compact",
+            ShaderStage::Compute,
+        ),
     ] {
         let spv = compile_wgsl_to_spirv(src, entry, stage)?;
         ensure!(!spv.is_empty(), "Empty SPIR-V for {entry}");
@@ -53,7 +62,15 @@ pub fn run_render_validation(out_path: Option<&Path>) -> Result<Value> {
     // 3. GPU-Driven Culling, Incremental Dirty Updates & Hi-Z Occlusion
     let mut gpu_mgr = GpuDrivenSceneManager::default();
     gpu_mgr.upsert_instance(1, Mat4::IDENTITY, Vec3::ZERO, 1.0, 0, 0, 1);
-    gpu_mgr.upsert_instance(2, Mat4::from_translation(Vec3::new(0.0, 0.0, 500.0)), Vec3::new(0.0, 0.0, 500.0), 1.0, 0, 0, 1);
+    gpu_mgr.upsert_instance(
+        2,
+        Mat4::from_translation(Vec3::new(0.0, 0.0, 500.0)),
+        Vec3::new(0.0, 0.0, 500.0),
+        1.0,
+        0,
+        0,
+        1,
+    );
     ensure!(gpu_mgr.take_dirty_count() == 2);
     let planes = [
         Vec4::new(1.0, 0.0, 0.0, 50.0),
@@ -79,7 +96,12 @@ pub fn run_render_validation(out_path: Option<&Path>) -> Result<Value> {
     // 5. Virtual Texture Cache Residency
     let mut vt = VirtualTextureCache::new(128, 1);
     let pages: Vec<VtPageId> = (0..128)
-        .map(|i| VtPageId { texture_id: 0, mip: 0, tile_x: i as u16, tile_y: 0 })
+        .map(|i| VtPageId {
+            texture_id: 0,
+            mip: 0,
+            tile_x: i as u16,
+            tile_y: 0,
+        })
         .collect();
     let _ = vt.request_pages(&pages, 1);
     ensure!(vt.evictions > 0 && vt.resident_tile_count() <= vt.max_physical_tiles);

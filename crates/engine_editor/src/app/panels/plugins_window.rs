@@ -71,11 +71,23 @@ fn paint_plugin_icon_badge(
 
     let bg_alpha = if enabled { 52 } else { 22 };
     let bg = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), bg_alpha);
-    let border_col = if enabled { accent } else { Color32::from_rgb(76, 82, 96) };
-    let fg = if enabled { Color32::WHITE } else { Color32::from_rgb(150, 156, 168) };
+    let border_col = if enabled {
+        accent
+    } else {
+        Color32::from_rgb(76, 82, 96)
+    };
+    let fg = if enabled {
+        Color32::WHITE
+    } else {
+        Color32::from_rgb(150, 156, 168)
+    };
 
     p.rect_filled(rect, Rounding::same((size * 0.18).clamp(6.0, 12.0)), bg);
-    p.rect_stroke(rect, Rounding::same((size * 0.18).clamp(6.0, 12.0)), Stroke::new(1.5_f32, border_col));
+    p.rect_stroke(
+        rect,
+        Rounding::same((size * 0.18).clamp(6.0, 12.0)),
+        Stroke::new(1.5_f32, border_col),
+    );
 
     let sheen = Rect::from_min_max(
         Pos2::new(rect.left() + 6.0, rect.top() + 3.0),
@@ -92,20 +104,44 @@ fn paint_plugin_icon_badge(
     let lower_id = plugin_id.to_lowercase();
     let lower_cat = category.to_lowercase();
 
-    if lower_id.contains("prerendered") || lower_cat.contains("camera") || lower_cat.contains("render") {
-        let body = Rect::from_center_size(c + Vec2::new(-3.0 * sc, 2.0 * sc), Vec2::new(22.0 * sc, 15.0 * sc));
+    if lower_id.contains("prerendered")
+        || lower_cat.contains("camera")
+        || lower_cat.contains("render")
+    {
+        let body = Rect::from_center_size(
+            c + Vec2::new(-3.0 * sc, 2.0 * sc),
+            Vec2::new(22.0 * sc, 15.0 * sc),
+        );
         p.rect_stroke(body, Rounding::same(3.0 * sc), Stroke::new(2.0_f32, fg));
         let lens = vec![
             Pos2::new(body.right() + 1.0 * sc, c.y + 2.0 * sc),
             Pos2::new(body.right() + 9.0 * sc, c.y - 4.0 * sc),
             Pos2::new(body.right() + 9.0 * sc, c.y + 8.0 * sc),
         ];
-        p.add(egui::Shape::convex_polygon(lens, Color32::TRANSPARENT, Stroke::new(2.0_f32, fg)));
-        p.circle_stroke(Pos2::new(body.left() + 6.0 * sc, body.top() - 4.0 * sc), 4.0 * sc, Stroke::new(1.8_f32, accent));
-        p.circle_stroke(Pos2::new(body.right() - 6.0 * sc, body.top() - 4.0 * sc), 4.0 * sc, Stroke::new(1.8_f32, accent));
+        p.add(egui::Shape::convex_polygon(
+            lens,
+            Color32::TRANSPARENT,
+            Stroke::new(2.0_f32, fg),
+        ));
+        p.circle_stroke(
+            Pos2::new(body.left() + 6.0 * sc, body.top() - 4.0 * sc),
+            4.0 * sc,
+            Stroke::new(1.8_f32, accent),
+        );
+        p.circle_stroke(
+            Pos2::new(body.right() - 6.0 * sc, body.top() - 4.0 * sc),
+            4.0 * sc,
+            Stroke::new(1.8_f32, accent),
+        );
         p.circle_filled(body.center(), 2.5 * sc, accent);
-    } else if lower_id.contains("horror") || lower_cat.contains("horror") || lower_cat.contains("genre") {
-        let handle = Rect::from_center_size(c + Vec2::new(-8.0 * sc, 5.0 * sc), Vec2::new(14.0 * sc, 7.0 * sc));
+    } else if lower_id.contains("horror")
+        || lower_cat.contains("horror")
+        || lower_cat.contains("genre")
+    {
+        let handle = Rect::from_center_size(
+            c + Vec2::new(-8.0 * sc, 5.0 * sc),
+            Vec2::new(14.0 * sc, 7.0 * sc),
+        );
         p.rect_filled(handle, Rounding::same(2.0 * sc), fg);
         let head = vec![
             Pos2::new(handle.right(), handle.top() - 2.0 * sc),
@@ -132,14 +168,25 @@ fn paint_plugin_icon_badge(
             .take(2)
             .collect::<String>()
             .to_uppercase();
-        let label = if initials.is_empty() { "PL".to_string() } else { initials };
-        p.text(c, Align2::CENTER_CENTER, label, FontId::proportional(20.0 * sc), fg);
+        let label = if initials.is_empty() {
+            "PL".to_string()
+        } else {
+            initials
+        };
+        p.text(
+            c,
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(20.0 * sc),
+            fg,
+        );
     }
 }
 
 impl EditorApp {
     pub(crate) fn draw_plugins_manager_window(&mut self, ui_ctx: &egui::Context) {
-        let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "plugins_manager", self.show_plugins_window);
+        let (t, frame) =
+            ue5_panels::animate_window_open(ui_ctx, "plugins_manager", self.show_plugins_window);
         if !self.show_plugins_window {
             return;
         }
@@ -150,11 +197,18 @@ impl EditorApp {
         let sel_id = egui::Id::new("plugins_manager_selected_pid");
         let wiz_id = egui::Id::new("plugins_manager_new_wizard");
 
-        let mut search_query = ui_ctx.data_mut(|d| d.get_temp::<String>(search_id).unwrap_or_default());
-        let mut selected_cat = ui_ctx.data_mut(|d| d.get_temp::<String>(cat_id).unwrap_or_else(|| "All".into()));
-        let mut status_filter = ui_ctx.data_mut(|d| d.get_temp::<PluginStatusFilter>(status_id).unwrap_or(PluginStatusFilter::All));
-        let mut selected_pid = ui_ctx.data_mut(|d| d.get_temp::<Option<String>>(sel_id).unwrap_or(None));
-        let mut wizard = ui_ctx.data_mut(|d| d.get_temp::<NewPluginWizard>(wiz_id).unwrap_or_default());
+        let mut search_query =
+            ui_ctx.data_mut(|d| d.get_temp::<String>(search_id).unwrap_or_default());
+        let mut selected_cat =
+            ui_ctx.data_mut(|d| d.get_temp::<String>(cat_id).unwrap_or_else(|| "All".into()));
+        let mut status_filter = ui_ctx.data_mut(|d| {
+            d.get_temp::<PluginStatusFilter>(status_id)
+                .unwrap_or(PluginStatusFilter::All)
+        });
+        let mut selected_pid =
+            ui_ctx.data_mut(|d| d.get_temp::<Option<String>>(sel_id).unwrap_or(None));
+        let mut wizard =
+            ui_ctx.data_mut(|d| d.get_temp::<NewPluginWizard>(wiz_id).unwrap_or_default());
 
         let mut open = self.show_plugins_window;
         let scr = ui_ctx.screen_rect();

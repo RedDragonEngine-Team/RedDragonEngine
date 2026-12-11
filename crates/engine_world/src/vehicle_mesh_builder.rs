@@ -216,7 +216,13 @@ fn append_steering_wheel_mesh(
 ) {
     let radius = (dimensions[0].max(dimensions[1]) * 0.48).max(0.08);
     let tube_r = (radius * 0.12).clamp(0.012, 0.028);
-    let segs = if lod_level == 0 { 28 } else if lod_level == 1 { 20 } else { 12 };
+    let segs = if lod_level == 0 {
+        28
+    } else if lod_level == 1 {
+        20
+    } else {
+        12
+    };
     let tilt = Quat::from_rotation_x(-0.32);
     let c = Vec3::from_array(center);
     let silver = [0.84, 0.87, 0.92, 1.0];
@@ -245,9 +251,25 @@ fn append_steering_wheel_mesh(
             silver,
         );
     }
-    append_colored_box(verts, indices, center, [radius * 0.56, radius * 0.48, tube_r * 1.9], hub_dark, true, lod_level);
+    append_colored_box(
+        verts,
+        indices,
+        center,
+        [radius * 0.56, radius * 0.48, tube_r * 1.9],
+        hub_dark,
+        true,
+        lod_level,
+    );
     let badge_c = c + tilt * Vec3::new(0.0, 0.0, -tube_r * 1.05);
-    append_colored_box(verts, indices, badge_c.to_array(), [radius * 0.24, radius * 0.24, 0.008], badge_blue, false, lod_level);
+    append_colored_box(
+        verts,
+        indices,
+        badge_c.to_array(),
+        [radius * 0.24, radius * 0.24, 0.008],
+        badge_blue,
+        false,
+        lod_level,
+    );
 }
 
 /// Perimeter rubber/chrome window frame leaving the center 100% open & transparent
@@ -262,10 +284,42 @@ fn append_window_frame_mesh(
     let [w, h, d] = dimensions.map(|v| v.max(0.012));
     let border = 0.032_f32.min(w * 0.12).min(h * 0.12);
     let seal = [0.10, 0.11, 0.14, 1.0];
-    append_colored_box(verts, indices, [center[0], center[1] + (h - border) * 0.5, center[2]], [w, border, d.max(0.024)], seal, false, lod_level);
-    append_colored_box(verts, indices, [center[0], center[1] - (h - border) * 0.5, center[2]], [w, border, d.max(0.024)], seal, false, lod_level);
-    append_colored_box(verts, indices, [center[0] - (w - border) * 0.5, center[1], center[2]], [border, h, d.max(0.024)], seal, false, lod_level);
-    append_colored_box(verts, indices, [center[0] + (w - border) * 0.5, center[1], center[2]], [border, h, d.max(0.024)], seal, false, lod_level);
+    append_colored_box(
+        verts,
+        indices,
+        [center[0], center[1] + (h - border) * 0.5, center[2]],
+        [w, border, d.max(0.024)],
+        seal,
+        false,
+        lod_level,
+    );
+    append_colored_box(
+        verts,
+        indices,
+        [center[0], center[1] - (h - border) * 0.5, center[2]],
+        [w, border, d.max(0.024)],
+        seal,
+        false,
+        lod_level,
+    );
+    append_colored_box(
+        verts,
+        indices,
+        [center[0] - (w - border) * 0.5, center[1], center[2]],
+        [border, h, d.max(0.024)],
+        seal,
+        false,
+        lod_level,
+    );
+    append_colored_box(
+        verts,
+        indices,
+        [center[0] + (w - border) * 0.5, center[1], center[2]],
+        [border, h, d.max(0.024)],
+        seal,
+        false,
+        lod_level,
+    );
 }
 
 /// Adds a lightweight alloy rim, hub and five spokes to a tire mesh. The wheel
@@ -514,8 +568,12 @@ pub fn synthesize_curved_assembly_mesh(
         let base = verts.len() as u32;
         let transform = part.articulation.and_then(|art| {
             let axis = Vec3::from_array(art.axis).normalize_or_zero();
-            (axis.length_squared() > 0.5 && art.angle_deg.is_finite())
-                .then(|| (Quat::from_axis_angle(axis, art.angle_deg.to_radians()), Vec3::from_array(art.pivot)))
+            (axis.length_squared() > 0.5 && art.angle_deg.is_finite()).then(|| {
+                (
+                    Quat::from_axis_angle(axis, art.angle_deg.to_radians()),
+                    Vec3::from_array(art.pivot),
+                )
+            })
         });
         for mut vertex in part_verts {
             let local = Vec3::from_array(vertex.position);
@@ -526,7 +584,9 @@ pub fn synthesize_curved_assembly_mesh(
             };
             vertex.position = (position + Vec3::from_array(part.local_offset)).to_array();
             if let Some((rotation, _)) = transform {
-                vertex.normal = (rotation * Vec3::from_array(vertex.normal)).normalize_or_zero().to_array();
+                vertex.normal = (rotation * Vec3::from_array(vertex.normal))
+                    .normalize_or_zero()
+                    .to_array();
             }
             verts.push(vertex);
         }
@@ -557,15 +617,27 @@ mod tests {
             }),
         };
         let mesh = synthesize_curved_assembly_mesh("hinged", &[], [0.0; 4], &[part], 4, true);
-        let min = mesh.vertices.iter().fold(Vec3::splat(f32::INFINITY), |acc, v| {
-            acc.min(Vec3::from_array(v.position))
-        });
-        let max = mesh.vertices.iter().fold(Vec3::splat(f32::NEG_INFINITY), |acc, v| {
-            acc.max(Vec3::from_array(v.position))
-        });
+        let min = mesh
+            .vertices
+            .iter()
+            .fold(Vec3::splat(f32::INFINITY), |acc, v| {
+                acc.min(Vec3::from_array(v.position))
+            });
+        let max = mesh
+            .vertices
+            .iter()
+            .fold(Vec3::splat(f32::NEG_INFINITY), |acc, v| {
+                acc.max(Vec3::from_array(v.position))
+            });
         let center = (min + max) * 0.5;
-        assert!((center.x - 1.0).abs() < 1e-4, "rotated box center x: {center:?}");
-        assert!((center.z + 1.0).abs() < 1e-4, "rotated box center z: {center:?}");
+        assert!(
+            (center.x - 1.0).abs() < 1e-4,
+            "rotated box center x: {center:?}"
+        );
+        assert!(
+            (center.z + 1.0).abs() < 1e-4,
+            "rotated box center z: {center:?}"
+        );
     }
 
     #[test]

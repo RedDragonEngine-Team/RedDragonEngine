@@ -3,7 +3,9 @@
 //! Zero hardcoded skill classes: all effects, variants, layers, deformations & modulators are
 //! declarative, versioned, serializable data assets shared across Editor, Rust API, CLI & MCP!
 
-use crate::niagara::nextgen_vfx::{EmissionShape, VfxCurve, VfxHdrGradient, VfxParamBlock, VfxParamDescriptor, VfxParamValue};
+use crate::niagara::nextgen_vfx::{
+    EmissionShape, VfxCurve, VfxHdrGradient, VfxParamBlock, VfxParamDescriptor, VfxParamValue,
+};
 use crate::niagara::procedural_shape::{DeformationOp, ParamModulator, ShapeMorphSpec};
 use engine_core::asset_registry::ContentHash;
 use serde::{Deserialize, Serialize};
@@ -59,15 +61,69 @@ impl VfxModuleRegistry {
     pub fn with_builtin_modules() -> Self {
         let mut r = Self::default();
         for (id, cat, stage, kw, gpu) in [
-            ("mod.force.gravity", "Forces", "Update", vec!["gravity", "fall"], true),
-            ("mod.force.vortex", "Forces", "Update", vec!["vortex", "swirl", "tornado"], true),
-            ("mod.force.turbulence", "Forces", "Update", vec!["noise", "turbulence", "curl"], true),
-            ("mod.shape.radial_expand", "Expansion", "Deform", vec!["expand", "allarga", "grow", "wave"], true),
-            ("mod.shape.morph", "Morph", "Deform", vec!["morph", "transform", "cambia forma"], true),
-            ("mod.shape.disperse", "Dispersion", "Update", vec!["disperse", "fragment", "reassemble"], true),
-            ("mod.mat.anime_energy", "Material", "Material", vec!["anime", "cel", "fresnel", "glow"], true),
-            ("mod.mat.dissolve", "Material", "Material", vec!["dissolve", "erosion", "fade"], true),
-            ("mod.event.impact_burst", "Events", "Event", vec!["impact", "hit", "shockwave"], false),
+            (
+                "mod.force.gravity",
+                "Forces",
+                "Update",
+                vec!["gravity", "fall"],
+                true,
+            ),
+            (
+                "mod.force.vortex",
+                "Forces",
+                "Update",
+                vec!["vortex", "swirl", "tornado"],
+                true,
+            ),
+            (
+                "mod.force.turbulence",
+                "Forces",
+                "Update",
+                vec!["noise", "turbulence", "curl"],
+                true,
+            ),
+            (
+                "mod.shape.radial_expand",
+                "Expansion",
+                "Deform",
+                vec!["expand", "allarga", "grow", "wave"],
+                true,
+            ),
+            (
+                "mod.shape.morph",
+                "Morph",
+                "Deform",
+                vec!["morph", "transform", "cambia forma"],
+                true,
+            ),
+            (
+                "mod.shape.disperse",
+                "Dispersion",
+                "Update",
+                vec!["disperse", "fragment", "reassemble"],
+                true,
+            ),
+            (
+                "mod.mat.anime_energy",
+                "Material",
+                "Material",
+                vec!["anime", "cel", "fresnel", "glow"],
+                true,
+            ),
+            (
+                "mod.mat.dissolve",
+                "Material",
+                "Material",
+                vec!["dissolve", "erosion", "fade"],
+                true,
+            ),
+            (
+                "mod.event.impact_burst",
+                "Events",
+                "Event",
+                vec!["impact", "hit", "shockwave"],
+                false,
+            ),
         ] {
             r.register(VfxModuleDescriptor {
                 id: id.into(),
@@ -105,7 +161,9 @@ impl VfxModuleRegistry {
                 q.is_empty()
                     || m.id.to_lowercase().contains(&q)
                     || m.category.to_lowercase().contains(&q)
-                    || m.search_keywords.iter().any(|k| k.to_lowercase().contains(&q))
+                    || m.search_keywords
+                        .iter()
+                        .any(|k| k.to_lowercase().contains(&q))
             })
             .collect()
     }
@@ -161,7 +219,10 @@ impl DeclarativeVfxAsset {
     pub fn validate(&self, registry: &VfxModuleRegistry) -> Result<(), Vec<String>> {
         let mut errs = Vec::new();
         if self.schema_version == 0 || self.schema_version > DECLARATIVE_VFX_SCHEMA_VERSION {
-            errs.push(format!("Unsupported schema_version {}", self.schema_version));
+            errs.push(format!(
+                "Unsupported schema_version {}",
+                self.schema_version
+            ));
         }
         if self.asset_id.trim().is_empty() || self.asset_id.contains("..") {
             errs.push("Invalid asset_id".into());
@@ -181,7 +242,11 @@ impl DeclarativeVfxAsset {
         if !self.duration_s.is_finite() || self.duration_s < 0.0 {
             errs.push("Invalid duration_s".into());
         }
-        if errs.is_empty() { Ok(()) } else { Err(errs) }
+        if errs.is_empty() {
+            Ok(())
+        } else {
+            Err(errs)
+        }
     }
 }
 
@@ -243,7 +308,13 @@ impl VfxBuilder {
         self
     }
 
-    pub fn float_param(mut self, name: impl Into<String>, default: f32, min: f32, max: f32) -> Self {
+    pub fn float_param(
+        mut self,
+        name: impl Into<String>,
+        default: f32,
+        min: f32,
+        max: f32,
+    ) -> Self {
         let n = name.into();
         self.asset.params.declare(VfxParamDescriptor {
             display_name: n.clone(),

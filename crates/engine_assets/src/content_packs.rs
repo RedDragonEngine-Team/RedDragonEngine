@@ -9,12 +9,15 @@
 
 use crate::cooked::cook_mesh_to_bytes;
 use crate::interchange::{
-    analyze_mesh, normalize_mesh_coordinates, repair_mesh_with_report, validate_archive_entry_limits,
-    validate_safe_relative_path, AssetSecurityPolicy, CoordinateSystem, LinearUnit,
+    analyze_mesh, normalize_mesh_coordinates, repair_mesh_with_report,
+    validate_archive_entry_limits, validate_safe_relative_path, AssetSecurityPolicy,
+    CoordinateSystem, LinearUnit,
 };
 use crate::mesh_opt::{generate_qem_lods, optimize_mesh_topology};
 use anyhow::{bail, Result};
-use engine_core::asset_governance::{AssetCatalog, AssetGuid, AssetRecord, AssetTypeId, LicenseInfo};
+use engine_core::asset_governance::{
+    AssetCatalog, AssetGuid, AssetRecord, AssetTypeId, LicenseInfo,
+};
 use engine_core::mesh::MeshData;
 use engine_core::plugin_sdk::{
     resolve_plugins, PluginCategory, PluginDependency, PluginDescriptor, SemVer,
@@ -78,8 +81,11 @@ impl ContentPackManifest {
         hasher.update(b"RDE_CONTENT_PACK_V1");
         hasher.update(self.id.as_bytes());
         hasher.update(
-            format!("{}.{}.{}", self.version.major, self.version.minor, self.version.patch)
-                .as_bytes(),
+            format!(
+                "{}.{}.{}",
+                self.version.major, self.version.minor, self.version.patch
+            )
+            .as_bytes(),
         );
         hasher.update(self.license.spdx_id.as_bytes());
         for a in &self.assets {
@@ -87,7 +93,9 @@ impl ContentPackManifest {
             hasher.update(a.content_hash_hex.as_bytes());
             hasher.update(&a.uncompressed_bytes.to_le_bytes());
         }
-        blake3::Hash::from(*hasher.finalize().as_bytes()).to_hex().to_string()
+        blake3::Hash::from(*hasher.finalize().as_bytes())
+            .to_hex()
+            .to_string()
     }
 
     pub fn finalize_checksum(&mut self) {
@@ -191,10 +199,9 @@ impl PackageManager {
     ) -> Result<(ProjectContentMount, PackageLockfile)> {
         let mut manifests = Vec::new();
         for id in requested_pack_ids {
-            let pack = self
-                .shared_cache
-                .get(*id)
-                .ok_or_else(|| anyhow::anyhow!("Requested Content Pack '{}' not found in shared cache", id))?;
+            let pack = self.shared_cache.get(*id).ok_or_else(|| {
+                anyhow::anyhow!("Requested Content Pack '{}' not found in shared cache", id)
+            })?;
             manifests.push(pack.to_plugin_descriptor_proxy());
             // Also include transitive required packs if present in cache
             for dep in &pack.required_packs {
@@ -255,9 +262,10 @@ impl PackageManager {
 
     /// Applies a project-local asset override without touching the shared cache or any other project.
     pub fn apply_project_override(mount: &mut ProjectContentMount, override_record: AssetRecord) {
-        mount
-            .local_overrides
-            .insert(override_record.logical_path.clone(), override_record.clone());
+        mount.local_overrides.insert(
+            override_record.logical_path.clone(),
+            override_record.clone(),
+        );
         mount.catalog.register(override_record);
     }
 }
@@ -275,7 +283,9 @@ pub fn compute_ddc_key(
     hasher.update(&pipeline_version.to_le_bytes());
     hasher.update(platform.tag().as_bytes());
     hasher.update(settings_salt.as_bytes());
-    blake3::Hash::from(*hasher.finalize().as_bytes()).to_hex().to_string()
+    blake3::Hash::from(*hasher.finalize().as_bytes())
+        .to_hex()
+        .to_string()
 }
 
 /// Configurable stage in the Asset Processing Graph (DAG).
@@ -332,7 +342,11 @@ impl AssetProcessingGraph {
         }
     }
 
-    pub fn execute_on_mesh(&self, mesh: &mut MeshData, source_hash_hex: &str) -> Result<ProcessingGraphOutput> {
+    pub fn execute_on_mesh(
+        &self,
+        mesh: &mut MeshData,
+        source_hash_hex: &str,
+    ) -> Result<ProcessingGraphOutput> {
         let settings_salt = serde_json::to_string(&self.stages).unwrap_or_default();
         let ddc_key = compute_ddc_key(
             source_hash_hex,
@@ -347,13 +361,19 @@ impl AssetProcessingGraph {
 
         for stage in &self.stages {
             match stage {
-                ProcessingStage::NormalizeCoordinates { src_coords, src_unit } => {
+                ProcessingStage::NormalizeCoordinates {
+                    src_coords,
+                    src_unit,
+                } => {
                     normalize_mesh_coordinates(mesh, *src_coords, *src_unit);
                     stages_executed.push("NormalizeCoordinates".into());
                 }
                 ProcessingStage::ValidateAndRepair => {
                     let pre = analyze_mesh(mesh);
-                    if !pre.is_valid() || pre.zero_length_normals > 0 || pre.degenerate_triangles > 0 {
+                    if !pre.is_valid()
+                        || pre.zero_length_normals > 0
+                        || pre.degenerate_triangles > 0
+                    {
                         let rep = repair_mesh_with_report(mesh, false);
                         warnings.push(format!(
                             "Auto-repaired: {} non-finite, {} oob tris, {} degen tris",
@@ -415,7 +435,11 @@ impl CookManifest {
         }
     }
 
-    pub fn insert(&mut self, logical_path: impl Into<String>, ddc_key: impl Into<String>) -> Result<()> {
+    pub fn insert(
+        &mut self,
+        logical_path: impl Into<String>,
+        ddc_key: impl Into<String>,
+    ) -> Result<()> {
         let lp = logical_path.into();
         let trimmed = lp.trim_start_matches('/');
         validate_safe_relative_path(trimmed)?;
@@ -480,8 +504,12 @@ mod tests {
             .unwrap();
         assert_eq!(pm.cached_pack_count(), 1);
 
-        let (mut proj_a, lock_a) = pm.mount_for_project("ProjectAlpha", &["pack.arch_stone"]).unwrap();
-        let (proj_b, lock_b) = pm.mount_for_project("ProjectBeta", &["pack.arch_stone"]).unwrap();
+        let (mut proj_a, lock_a) = pm
+            .mount_for_project("ProjectAlpha", &["pack.arch_stone"])
+            .unwrap();
+        let (proj_b, lock_b) = pm
+            .mount_for_project("ProjectBeta", &["pack.arch_stone"])
+            .unwrap();
 
         assert_eq!(lock_a.resolved_packs.len(), 1);
         assert_eq!(
@@ -541,7 +569,9 @@ mod tests {
         assert_eq!(out1.lod_count, 2);
 
         let mut build_v1 = CookManifest::new(CookTargetPlatform::WindowsVulkan, "build-001");
-        build_v1.insert("/Game/Meshes/Sphere", &out1.ddc_key).unwrap();
+        build_v1
+            .insert("/Game/Meshes/Sphere", &out1.ddc_key)
+            .unwrap();
         build_v1.insert("/Game/Meshes/OldProp", "hash_old").unwrap();
 
         let mut sphere2 = MeshData::sphere(1.0, 20, 24);
@@ -549,8 +579,12 @@ mod tests {
         assert_ne!(out1.ddc_key, out2.ddc_key);
 
         let mut build_v2 = CookManifest::new(CookTargetPlatform::WindowsVulkan, "build-002");
-        build_v2.insert("/Game/Meshes/Sphere", &out2.ddc_key).unwrap();
-        build_v2.insert("/Game/Meshes/NewHero", "hash_hero").unwrap();
+        build_v2
+            .insert("/Game/Meshes/Sphere", &out2.ddc_key)
+            .unwrap();
+        build_v2
+            .insert("/Game/Meshes/NewHero", "hash_hero")
+            .unwrap();
 
         let diff = build_v2.diff_against(&build_v1);
         assert_eq!(diff.added, vec!["/Game/Meshes/NewHero"]);
@@ -565,7 +599,11 @@ mod tests {
         let t_index = Instant::now();
         for i in 0..10_000u32 {
             let logical_path = format!("/Game/Library/Env_{:02}/Asset_{:05}", i % 50, i);
-            let tag = if i % 100 == 0 { "hero_prop" } else { "env_prop" };
+            let tag = if i % 100 == 0 {
+                "hero_prop"
+            } else {
+                "env_prop"
+            };
             catalog.register(AssetRecord {
                 guid: AssetGuid::deterministic("bench", &logical_path),
                 logical_path,

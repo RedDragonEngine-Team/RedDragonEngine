@@ -65,7 +65,11 @@ pub struct LabBuildSummary {
 }
 
 /// Builds one of the 5 mandatory demonstration laboratory scenes into `ctx`.
-pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale: usize) -> LabBuildSummary {
+pub fn build_lab_scene(
+    ctx: &EngineContext,
+    kind: LabSceneKind,
+    benchmark_scale: usize,
+) -> LabBuildSummary {
     let mut volumes = WorldVolumeRegistry::default();
     let mut mats_added = 0usize;
 
@@ -170,8 +174,13 @@ pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale:
                     }),
             );
             volumes.add(
-                WorldVolume::aabb("LowGravity_TestZone", VolumeKind::Physics, Vec3::new(-12.0, 0.0, 4.0), Vec3::new(-6.0, 6.0, 10.0))
-                    .with_prop("gravity_y", "-1.62"),
+                WorldVolume::aabb(
+                    "LowGravity_TestZone",
+                    VolumeKind::Physics,
+                    Vec3::new(-12.0, 0.0, 4.0),
+                    Vec3::new(-6.0, 6.0, 10.0),
+                )
+                .with_prop("gravity_y", "-1.62"),
             );
         }
         LabSceneKind::CharacterPhysicsLaboratory => {
@@ -221,7 +230,12 @@ pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale:
                         }),
                 );
             }
-            volumes.add(WorldVolume::aabb("Ragdoll_ImpactZone", VolumeKind::Trigger, Vec3::new(6.0, 0.0, 2.0), Vec3::new(11.0, 3.0, 7.0)));
+            volumes.add(WorldVolume::aabb(
+                "Ragdoll_ImpactZone",
+                VolumeKind::Trigger,
+                Vec3::new(6.0, 0.0, 2.0),
+                Vec3::new(11.0, 3.0, 7.0),
+            ));
         }
         LabSceneKind::MaterialTextureLaboratory => {
             let lib = default_17_category_library();
@@ -277,7 +291,10 @@ pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale:
                     bounds_max_xz: [22.0, 22.0],
                     target_count: 24,
                     min_spacing_m: 3.5,
-                    exclusion_zones: vec![PcgExclusionZone { center: Vec3::ZERO, radius_m: 11.0 }],
+                    exclusion_zones: vec![PcgExclusionZone {
+                        center: Vec3::ZERO,
+                        radius_m: 11.0,
+                    }],
                     ..Default::default()
                 },
                 Some(&terrain),
@@ -285,21 +302,59 @@ pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale:
             );
 
             let mut w = ctx.world.write();
-            w.spawn(Entity::new("Spline_MainRoad").with_class("SplineMesh").with_mesh("lab_spline_road", "M_Asphalt_Road"));
+            w.spawn(
+                Entity::new("Spline_MainRoad")
+                    .with_class("SplineMesh")
+                    .with_mesh("lab_spline_road", "M_Asphalt_Road"),
+            );
             // Multi-story enterable building (ground walls, upper floor slab, roof, interior stairs)
             for (name, pos, scale, mat) in [
-                ("Bldg_Wall_North", Vec3::new(0.0, 3.2, -5.0), Vec3::new(10.0, 6.4, 0.4), "M_Brick_RedMasonry"),
-                ("Bldg_Wall_West", Vec3::new(-5.0, 3.2, 0.0), Vec3::new(0.4, 6.4, 10.0), "M_Brick_RedMasonry"),
-                ("Bldg_Wall_East", Vec3::new(5.0, 3.2, 0.0), Vec3::new(0.4, 6.4, 10.0), "M_Brick_RedMasonry"),
-                ("Bldg_Floor_Level2", Vec3::new(-1.5, 3.2, 0.0), Vec3::new(6.8, 0.3, 9.6), "M_Concrete_Poured"),
-                ("Bldg_Roof", Vec3::new(0.0, 6.5, 0.0), Vec3::new(10.6, 0.35, 10.6), "M_Concrete_Poured"),
-                ("Bldg_Window_Glass", Vec3::new(0.0, 4.8, 5.0), Vec3::new(5.0, 2.0, 0.12), "M_Glass_Architectural"),
+                (
+                    "Bldg_Wall_North",
+                    Vec3::new(0.0, 3.2, -5.0),
+                    Vec3::new(10.0, 6.4, 0.4),
+                    "M_Brick_RedMasonry",
+                ),
+                (
+                    "Bldg_Wall_West",
+                    Vec3::new(-5.0, 3.2, 0.0),
+                    Vec3::new(0.4, 6.4, 10.0),
+                    "M_Brick_RedMasonry",
+                ),
+                (
+                    "Bldg_Wall_East",
+                    Vec3::new(5.0, 3.2, 0.0),
+                    Vec3::new(0.4, 6.4, 10.0),
+                    "M_Brick_RedMasonry",
+                ),
+                (
+                    "Bldg_Floor_Level2",
+                    Vec3::new(-1.5, 3.2, 0.0),
+                    Vec3::new(6.8, 0.3, 9.6),
+                    "M_Concrete_Poured",
+                ),
+                (
+                    "Bldg_Roof",
+                    Vec3::new(0.0, 6.5, 0.0),
+                    Vec3::new(10.6, 0.35, 10.6),
+                    "M_Concrete_Poured",
+                ),
+                (
+                    "Bldg_Window_Glass",
+                    Vec3::new(0.0, 4.8, 5.0),
+                    Vec3::new(5.0, 2.0, 0.12),
+                    "M_Glass_Architectural",
+                ),
             ] {
                 w.spawn(
                     Entity::new(name)
                         .with_class("StaticMesh")
                         .with_mesh("cube", mat)
-                        .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale }),
+                        .with_transform(Transform {
+                            position: pos,
+                            rotation: Quat::IDENTITY,
+                            scale,
+                        }),
                 );
             }
             w.spawn(
@@ -324,9 +379,24 @@ pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale:
                         }),
                 );
             }
-            volumes.add(WorldVolume::aabb("Building_Interior_Audio", VolumeKind::AudioRoom, Vec3::new(-5.0, 0.0, -5.0), Vec3::new(5.0, 6.5, 5.0)));
-            volumes.add(WorldVolume::aabb("Building_Weather_Shelter", VolumeKind::WeatherExclusion, Vec3::new(-5.0, 0.0, -5.0), Vec3::new(5.0, 6.5, 5.0)));
-            volumes.add(WorldVolume::aabb("Entrance_Trigger", VolumeKind::Trigger, Vec3::new(-2.0, 0.0, 4.0), Vec3::new(2.0, 2.5, 6.5)));
+            volumes.add(WorldVolume::aabb(
+                "Building_Interior_Audio",
+                VolumeKind::AudioRoom,
+                Vec3::new(-5.0, 0.0, -5.0),
+                Vec3::new(5.0, 6.5, 5.0),
+            ));
+            volumes.add(WorldVolume::aabb(
+                "Building_Weather_Shelter",
+                VolumeKind::WeatherExclusion,
+                Vec3::new(-5.0, 0.0, -5.0),
+                Vec3::new(5.0, 6.5, 5.0),
+            ));
+            volumes.add(WorldVolume::aabb(
+                "Entrance_Trigger",
+                VolumeKind::Trigger,
+                Vec3::new(-2.0, 0.0, 4.0),
+                Vec3::new(2.0, 2.5, 6.5),
+            ));
         }
         LabSceneKind::LargeWorldBenchmark => {
             let count = benchmark_scale.clamp(64, 5000);
@@ -349,7 +419,10 @@ pub fn build_lab_scene(ctx: &EngineContext, kind: LabSceneKind, benchmark_scale:
                 w.spawn(
                     Entity::new(format!("World_Prop_{}", i))
                         .with_class("StaticMesh")
-                        .with_mesh(if i % 5 == 0 { "sphere" } else { "cube" }, mats[i % mats.len()])
+                        .with_mesh(
+                            if i % 5 == 0 { "sphere" } else { "cube" },
+                            mats[i % mats.len()],
+                        )
                         .with_transform(Transform {
                             position: Vec3::new(x, h * 0.5, z),
                             rotation: Quat::IDENTITY,
@@ -384,7 +457,12 @@ mod tests {
             LabSceneKind::LargeWorldBenchmark,
         ] {
             let sum = build_lab_scene(&ctx, kind, 256);
-            assert!(sum.entities_spawned >= 10, "{} spawned too few entities: {}", sum.scene, sum.entities_spawned);
+            assert!(
+                sum.entities_spawned >= 10,
+                "{} spawned too few entities: {}",
+                sum.scene,
+                sum.entities_spawned
+            );
         }
     }
 }

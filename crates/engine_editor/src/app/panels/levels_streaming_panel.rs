@@ -39,7 +39,10 @@ impl EditorApp {
             let mut subs = Vec::new();
             for (cname, _) in &reg.classes {
                 if cname != "GameInstanceSubsystem"
-                    && reg.inheritance_chain(cname).iter().any(|p| p == "GameInstanceSubsystem")
+                    && reg
+                        .inheritance_chain(cname)
+                        .iter()
+                        .any(|p| p == "GameInstanceSubsystem")
                 {
                     if let Some(sbp) = bps.graphs.get(cname) {
                         let vars = sbp
@@ -82,7 +85,9 @@ impl EditorApp {
         let open_req = self.ctx.level_streaming.write().pending_open_level.take();
         if let Some(req) = open_req {
             let content_dir = self.current_project.content_dir();
-            if let Some(level_path) = LevelStreamingManager::resolve_level_file(&content_dir, &req.level_name_or_path) {
+            if let Some(level_path) =
+                LevelStreamingManager::resolve_level_file(&content_dir, &req.level_name_or_path)
+            {
                 match World::load_from_file(&level_path) {
                     Ok(loaded_world) => {
                         let prev_level = self.ctx.world.read().level_name.clone();
@@ -152,7 +157,10 @@ impl EditorApp {
                         let (travel_count, var_count) = {
                             let mut gi = self.ctx.game_instance.write();
                             gi.record_level_travel(&prev_level, &new_level);
-                            let gi_path = self.current_project.saved_dir().join("global_game_instance.json");
+                            let gi_path = self
+                                .current_project
+                                .saved_dir()
+                                .join("global_game_instance.json");
                             let _ = gi.save_to_file(&gi_path);
                             (gi.travel_count, gi.variables.len())
                         };
@@ -164,8 +172,16 @@ impl EditorApp {
                             "travel_count": travel_count,
                             "game_instance_vars_preserved": var_count,
                         });
-                        self.ctx.hooks.do_action("level.travel_completed", "level_streaming", &payload);
-                        self.ctx.hooks.do_action(core_hooks::LEVEL_LOADED, "level_streaming", &payload);
+                        self.ctx.hooks.do_action(
+                            "level.travel_completed",
+                            "level_streaming",
+                            &payload,
+                        );
+                        self.ctx.hooks.do_action(
+                            core_hooks::LEVEL_LOADED,
+                            "level_streaming",
+                            &payload,
+                        );
                         self.show_toast(format!(
                             "🚀 OpenLevel -> '{}' (GameInstance intatto: {} vars · Travel #{})",
                             new_level, var_count, travel_count
@@ -176,10 +192,11 @@ impl EditorApp {
                     }
                 }
             } else {
-                let avail: Vec<String> = LevelStreamingManager::discover_project_levels(&content_dir)
-                    .into_iter()
-                    .map(|(n, _)| n)
-                    .collect();
+                let avail: Vec<String> =
+                    LevelStreamingManager::discover_project_levels(&content_dir)
+                        .into_iter()
+                        .map(|(n, _)| n)
+                        .collect();
                 let avail_str = if avail.is_empty() {
                     "(nessuna mappa in Content/)".to_string()
                 } else {
@@ -205,11 +222,19 @@ impl EditorApp {
             ls.tick_streaming(player_pos, &content_dir, &mut w)
         };
         for name in loaded {
-            self.ctx.hooks.do_action("level.stream_loaded", "level_streaming", &json!({ "sub_level": name }));
+            self.ctx.hooks.do_action(
+                "level.stream_loaded",
+                "level_streaming",
+                &json!({ "sub_level": name }),
+            );
             self.show_toast(format!("⬇ Streamed IN Sub-Level '{}'", name));
         }
         for name in unloaded {
-            self.ctx.hooks.do_action("level.stream_unloaded", "level_streaming", &json!({ "sub_level": name }));
+            self.ctx.hooks.do_action(
+                "level.stream_unloaded",
+                "level_streaming",
+                &json!({ "sub_level": name }),
+            );
             self.show_toast(format!("⬆ Streamed OUT Sub-Level '{}'", name));
         }
     }
@@ -231,8 +256,16 @@ impl EditorApp {
                 "Classe attiva: {}  ·  Travel eseguiti: {}  ·  Ultima rotta: {} -> {}",
                 gi_r.class_name,
                 gi_r.travel_count,
-                if gi_r.previous_level.is_empty() { "-" } else { &gi_r.previous_level },
-                if gi_r.current_level.is_empty() { "-" } else { &gi_r.current_level },
+                if gi_r.previous_level.is_empty() {
+                    "-"
+                } else {
+                    &gi_r.previous_level
+                },
+                if gi_r.current_level.is_empty() {
+                    "-"
+                } else {
+                    &gi_r.current_level
+                },
             ));
         }
 
@@ -242,9 +275,21 @@ impl EditorApp {
         let mut new_v: String = ui.ctx().data(|d| d.get_temp(new_v_id).unwrap_or_default());
 
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut new_k).hint_text("Key (es. PlayerScore)").desired_width(145.0));
-            ui.add(egui::TextEdit::singleline(&mut new_v).hint_text("Value (es. 500, true, \"Key\")").desired_width(160.0));
-            if ui.add(egui::Button::new("+ Set Global Var").fill(theme::UE5_ACCENT)).clicked() && !new_k.trim().is_empty() {
+            ui.add(
+                egui::TextEdit::singleline(&mut new_k)
+                    .hint_text("Key (es. PlayerScore)")
+                    .desired_width(145.0),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut new_v)
+                    .hint_text("Value (es. 500, true, \"Key\")")
+                    .desired_width(160.0),
+            );
+            if ui
+                .add(egui::Button::new("+ Set Global Var").fill(theme::UE5_ACCENT))
+                .clicked()
+                && !new_k.trim().is_empty()
+            {
                 let parsed: serde_json::Value =
                     serde_json::from_str(new_v.trim()).unwrap_or_else(|_| json!(new_v.trim()));
                 self.ctx.game_instance.write().set_var(new_k.trim(), parsed);
@@ -252,27 +297,39 @@ impl EditorApp {
                 new_v.clear();
             }
             if ui.small_button("💾 Salva GI su Disco").clicked() {
-                let p = self.current_project.saved_dir().join("global_game_instance.json");
+                let p = self
+                    .current_project
+                    .saved_dir()
+                    .join("global_game_instance.json");
                 if self.ctx.game_instance.read().save_to_file(&p).is_ok() {
                     self.show_toast("💾 Salvato Saved/global_game_instance.json");
                 }
             }
             if ui.small_button("📂 Ricarica GI").clicked() {
-                let p = self.current_project.saved_dir().join("global_game_instance.json");
-                if let Some(loaded) = engine_core::game_instance::GlobalGameInstance::load_from_file(&p) {
+                let p = self
+                    .current_project
+                    .saved_dir()
+                    .join("global_game_instance.json");
+                if let Some(loaded) =
+                    engine_core::game_instance::GlobalGameInstance::load_from_file(&p)
+                {
                     *self.ctx.game_instance.write() = loaded;
                     self.show_toast("📂 Ricaricato Global GameInstance dal disco");
                 }
             }
             if ui
                 .small_button("🔄 Reset ai Default BP")
-                .on_hover_text("Riallinea le variabili ai valori di default del Blueprint GameInstance attivo")
+                .on_hover_text(
+                    "Riallinea le variabili ai valori di default del Blueprint GameInstance attivo",
+                )
                 .clicked()
             {
                 self.ctx.game_instance.write().variables.clear();
                 self.ctx.game_instance.write().subsystems.clear();
                 self.sync_game_instance_defaults();
-                self.show_toast("🔄 Variabili Global GameInstance riallineate ai default del Blueprint");
+                self.show_toast(
+                    "🔄 Variabili Global GameInstance riallineate ai default del Blueprint",
+                );
             }
         });
         ui.ctx().data_mut(|d| {
@@ -317,12 +374,17 @@ impl EditorApp {
         ui.separator();
         let content_dir = self.current_project.content_dir();
         let discovered = LevelStreamingManager::discover_project_levels(&content_dir);
-        ui.strong(format!("🚀 Map Travel (OpenLevel) — Mappe nel progetto ({})", discovered.len()));
+        ui.strong(format!(
+            "🚀 Map Travel (OpenLevel) — Mappe nel progetto ({})",
+            discovered.len()
+        ));
         ui.small("Cambia mappa in sicurezza mantenendo intatte tutte le variabili del Global GameInstance.");
 
         let tag_id = egui::Id::new("open_level_ps_tag");
         let fade_id = egui::Id::new("open_level_fade_s");
-        let mut ps_tag: String = ui.ctx().data(|d| d.get_temp(tag_id).unwrap_or_else(|| "Default".into()));
+        let mut ps_tag: String = ui
+            .ctx()
+            .data(|d| d.get_temp(tag_id).unwrap_or_else(|| "Default".into()));
         let mut fade_s: f32 = ui.ctx().data(|d| d.get_temp(fade_id).unwrap_or(0.45));
         ui.horizontal(|ui| {
             ui.small("PlayerStart Tag:");
@@ -341,7 +403,10 @@ impl EditorApp {
                 ui.horizontal(|ui| {
                     ui.colored_label(theme::UE5_ASSET_MAP, "🗺");
                     ui.label(lname);
-                    if ui.add(egui::Button::new("🚀 Open Level").fill(theme::UE5_ACCENT)).clicked() {
+                    if ui
+                        .add(egui::Button::new("🚀 Open Level").fill(theme::UE5_ACCENT))
+                        .clicked()
+                    {
                         self.ctx.level_streaming.write().request_open_level(
                             lpath.to_string_lossy().to_string(),
                             ps_tag.clone(),
@@ -380,7 +445,10 @@ impl EditorApp {
             let mut ls = self.ctx.level_streaming.write();
             ui.checkbox(&mut ls.enabled, "Enable Auto-Streaming");
             if ui.small_button("💾 Salva Config").clicked() {
-                let p = self.current_project.saved_dir().join("level_streaming.json");
+                let p = self
+                    .current_project
+                    .saved_dir()
+                    .join("level_streaming.json");
                 let _ = ls.save_to_file(&p);
             }
         });
@@ -395,8 +463,12 @@ impl EditorApp {
             } else {
                 for (idx, sub) in ls.sub_levels.iter_mut().enumerate() {
                     let (dot_col, state_lbl) = match sub.state {
-                        SubLevelState::LoadedVisible => (Color32::from_rgb(92, 224, 132), "LoadedVisible"),
-                        SubLevelState::LoadedHidden => (Color32::from_rgb(235, 192, 72), "LoadedHidden"),
+                        SubLevelState::LoadedVisible => {
+                            (Color32::from_rgb(92, 224, 132), "LoadedVisible")
+                        }
+                        SubLevelState::LoadedHidden => {
+                            (Color32::from_rgb(235, 192, 72), "LoadedHidden")
+                        }
                         SubLevelState::Unloaded => (Color32::from_gray(130), "Unloaded"),
                     };
                     egui::Frame::none()
@@ -407,12 +479,25 @@ impl EditorApp {
                             ui.horizontal_wrapped(|ui| {
                                 ui.colored_label(dot_col, "●");
                                 ui.strong(&sub.name);
-                                ui.small(format!("[{} · {} ents]", state_lbl, sub.spawned_entities.len()));
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button("✕").clicked() { action_remove = Some(idx); }
-                                    if ui.small_button("⬆ Unload").clicked() { action_unload = Some(idx); }
-                                    if ui.small_button("⬇ Load").clicked() { action_load = Some((idx, true)); }
-                                });
+                                ui.small(format!(
+                                    "[{} · {} ents]",
+                                    state_lbl,
+                                    sub.spawned_entities.len()
+                                ));
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui.small_button("✕").clicked() {
+                                            action_remove = Some(idx);
+                                        }
+                                        if ui.small_button("⬆ Unload").clicked() {
+                                            action_unload = Some(idx);
+                                        }
+                                        if ui.small_button("⬇ Load").clicked() {
+                                            action_load = Some((idx, true));
+                                        }
+                                    },
+                                );
                             });
                             ui.horizontal_wrapped(|ui| {
                                 ui.small("Metodo:");
@@ -429,10 +514,28 @@ impl EditorApp {
                                             ui.selectable_value(&mut sub.method, m, m.label());
                                         }
                                     });
-                                ui.add(egui::DragValue::new(&mut sub.load_radius_m).speed(0.5).range(2.0..=500.0).prefix("LoadR:"));
-                                ui.add(egui::DragValue::new(&mut sub.unload_radius_m).speed(0.5).range(4.0..=600.0).prefix("UnloadR:"));
-                                ui.add(egui::DragValue::new(&mut sub.world_offset[0]).speed(0.5).prefix("OffX:"));
-                                ui.add(egui::DragValue::new(&mut sub.world_offset[2]).speed(0.5).prefix("OffZ:"));
+                                ui.add(
+                                    egui::DragValue::new(&mut sub.load_radius_m)
+                                        .speed(0.5)
+                                        .range(2.0..=500.0)
+                                        .prefix("LoadR:"),
+                                );
+                                ui.add(
+                                    egui::DragValue::new(&mut sub.unload_radius_m)
+                                        .speed(0.5)
+                                        .range(4.0..=600.0)
+                                        .prefix("UnloadR:"),
+                                );
+                                ui.add(
+                                    egui::DragValue::new(&mut sub.world_offset[0])
+                                        .speed(0.5)
+                                        .prefix("OffX:"),
+                                );
+                                ui.add(
+                                    egui::DragValue::new(&mut sub.world_offset[2])
+                                        .speed(0.5)
+                                        .prefix("OffZ:"),
+                                );
                             });
                         });
                     ui.add_space(4.0);
@@ -473,7 +576,14 @@ impl EditorApp {
         {
             let mut wt = self.ctx.world_time.write();
             let ls = self.ctx.level_streaming.read();
-            let pid_count = self.ctx.world.read().entities.values().filter(|e| e.persistent_id.is_some()).count();
+            let pid_count = self
+                .ctx
+                .world
+                .read()
+                .entities
+                .values()
+                .filter(|e| e.persistent_id.is_some())
+                .count();
             ui.horizontal(|ui| {
                 ui.label(format!(
                     "Calendar: {:04}-{:02}-{:02} {:02}:{:02} | Scale: {:.2}x | Deltas: {} | Tombstones: {} | PersistentIDs: {}",

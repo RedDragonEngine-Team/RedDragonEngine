@@ -37,7 +37,10 @@ impl FixedTimestepClock {
     /// Clamps catch-up steps to `max_catchup_steps` to prevent spiral-of-death stalls!
     pub fn advance(&mut self, frame_dt: f32) -> (u32, f32) {
         if self.paused || !frame_dt.is_finite() || frame_dt <= 0.0 {
-            return (0, (self.accumulator / self.fixed_dt.max(1e-5)).clamp(0.0, 1.0));
+            return (
+                0,
+                (self.accumulator / self.fixed_dt.max(1e-5)).clamp(0.0, 1.0),
+            );
         }
         let max_dt = self.fixed_dt * self.max_catchup_steps.max(1) as f32;
         let scaled = (frame_dt * self.time_scale.max(0.0)).min(max_dt);
@@ -67,7 +70,11 @@ impl FixedTimestepClock {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum GravityFieldKind {
     Directional(Vec3),
-    RadialPoint { center: Vec3, surface_gravity: f32, reference_radius: f32 },
+    RadialPoint {
+        center: Vec3,
+        surface_gravity: f32,
+        reference_radius: f32,
+    },
     ZeroGravity,
 }
 
@@ -82,16 +89,23 @@ pub struct GravityVolume {
 
 impl GravityVolume {
     pub fn contains(&self, p: Vec3) -> bool {
-        p.x >= self.min.x && p.x <= self.max.x
-            && p.y >= self.min.y && p.y <= self.max.y
-            && p.z >= self.min.z && p.z <= self.max.z
+        p.x >= self.min.x
+            && p.x <= self.max.x
+            && p.y >= self.min.y
+            && p.y <= self.max.y
+            && p.z >= self.min.z
+            && p.z <= self.max.z
     }
 
     pub fn sample_accel(&self, p: Vec3) -> Vec3 {
         match self.field {
             GravityFieldKind::Directional(g) => g,
             GravityFieldKind::ZeroGravity => Vec3::ZERO,
-            GravityFieldKind::RadialPoint { center, surface_gravity, reference_radius } => {
+            GravityFieldKind::RadialPoint {
+                center,
+                surface_gravity,
+                reference_radius,
+            } => {
                 let to_center = center - p;
                 let dist = to_center.length().max(0.25);
                 let r = reference_radius.max(0.5);
@@ -125,7 +139,8 @@ impl WindVolume {
     /// Computes aerodynamic drag force in Newtons: `F = 0.5 * rho_air * Cd * A * |v_rel| * v_rel`.
     pub fn aerodynamic_force(&self, body_vel: Vec3, cross_section_m2: f32, time_s: f32) -> Vec3 {
         let dir = self.direction.normalize_or_zero();
-        let gust = (time_s * self.gust_frequency_hz * std::f32::consts::TAU).sin() * self.gust_amplitude_m_s;
+        let gust = (time_s * self.gust_frequency_hz * std::f32::consts::TAU).sin()
+            * self.gust_amplitude_m_s;
         let wind_vel = dir * (self.base_speed_m_s + gust).max(0.0);
         let rel = wind_vel - body_vel;
         let speed = rel.length();
@@ -158,7 +173,13 @@ impl Default for FluidVolume {
 
 impl FluidVolume {
     /// Returns `(buoyancy_plus_drag_force_N, submerged_fraction_0_to_1)` for a body of `volume_m3` & `half_height`.
-    pub fn compute_forces(&self, body_y: f32, half_height: f32, volume_m3: f32, body_vel: Vec3) -> (Vec3, f32) {
+    pub fn compute_forces(
+        &self,
+        body_y: f32,
+        half_height: f32,
+        volume_m3: f32,
+        body_vel: Vec3,
+    ) -> (Vec3, f32) {
         let bottom = body_y - half_height.max(0.05);
         let top = body_y + half_height.max(0.05);
         if bottom >= self.surface_y {

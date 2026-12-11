@@ -63,8 +63,12 @@ impl CharacterCollider {
             {
                 continue;
             }
-            let Some(mname) = ent.mesh.as_deref() else { continue };
-            let Some(mesh) = meshes.peek_mesh_by_name(mname) else { continue };
+            let Some(mname) = ent.mesh.as_deref() else {
+                continue;
+            };
+            let Some(mesh) = meshes.peek_mesh_by_name(mname) else {
+                continue;
+            };
             let aabb = mesh.aabb();
             if !aabb.min.is_finite() || !aabb.max.is_finite() || !aabb.min.cmple(aabb.max).all() {
                 continue;
@@ -96,7 +100,12 @@ impl CharacterCollider {
     }
 
     /// Resolve capsule at `pos` against `obstacles` with an explicit floor height `ground_y`.
-    pub fn resolve_with_ground(&self, mut pos: Vec3, obstacles: &[ObstacleBox], ground_y: f32) -> CollisionOutcome {
+    pub fn resolve_with_ground(
+        &self,
+        mut pos: Vec3,
+        obstacles: &[ObstacleBox],
+        ground_y: f32,
+    ) -> CollisionOutcome {
         let mut grounded = pos.y <= ground_y + 0.002;
         let mut hit_wall = false;
 
@@ -154,7 +163,11 @@ impl CharacterCollider {
             pos.y = ground_y;
             grounded = true;
         }
-        CollisionOutcome { position: pos, grounded, hit_wall }
+        CollisionOutcome {
+            position: pos,
+            grounded,
+            hit_wall,
+        }
     }
 }
 
@@ -230,13 +243,19 @@ mod tests {
         let col = CharacterCollider::default();
 
         // 1. Tall wall at X in [1.0..2.0], Y in [0.0..3.0], Z in [-2.0..2.0]
-        let wall = ObstacleBox { min: Vec3::new(1.0, 0.0, -2.0), max: Vec3::new(2.0, 3.0, 2.0) };
+        let wall = ObstacleBox {
+            min: Vec3::new(1.0, 0.0, -2.0),
+            max: Vec3::new(2.0, 3.0, 2.0),
+        };
         let res = col.resolve(Vec3::new(0.85, 0.0, 0.0), &[wall]);
         assert!(res.hit_wall);
         assert!(res.position.x <= 1.0 - col.radius + 0.01);
 
         // 2. Low stair step at Y in [0.0..0.35] -> character steps smoothly on top!
-        let step = ObstacleBox { min: Vec3::new(-1.0, 0.0, -1.0), max: Vec3::new(1.0, 0.35, 1.0) };
+        let step = ObstacleBox {
+            min: Vec3::new(-1.0, 0.0, -1.0),
+            max: Vec3::new(1.0, 0.35, 1.0),
+        };
         let res2 = col.resolve(Vec3::new(0.0, 0.0, 0.0), &[step]);
         assert!(!res2.hit_wall);
         assert!(res2.grounded);
@@ -246,16 +265,26 @@ mod tests {
     #[test]
     fn test_camera_spring_arm_wall_collision() {
         // Wall behind player at Z in [2.0..3.0]
-        let wall = ObstacleBox { min: Vec3::new(-4.0, 0.0, 2.0), max: Vec3::new(4.0, 4.0, 3.0) };
+        let wall = ObstacleBox {
+            min: Vec3::new(-4.0, 0.0, 2.0),
+            max: Vec3::new(4.0, 4.0, 3.0),
+        };
         let focus = Vec3::new(0.0, 1.4, 0.0);
         let desired = Vec3::new(0.0, 1.8, 4.8);
         let probe = 0.24;
 
         let blocked = resolve_camera_spring_arm(focus, desired, probe, &[wall]);
-        assert!(blocked.z <= 2.0 - probe + 0.02, "Camera must stop in front of wall (got z={})", blocked.z);
+        assert!(
+            blocked.z <= 2.0 - probe + 0.02,
+            "Camera must stop in front of wall (got z={})",
+            blocked.z
+        );
 
         let clear = resolve_camera_spring_arm(focus, desired, probe, &[]);
-        assert!((clear - desired).length() < 1e-3, "Unobstructed camera should reach full boom distance");
+        assert!(
+            (clear - desired).length() < 1e-3,
+            "Unobstructed camera should reach full boom distance"
+        );
     }
 
     #[test]
@@ -325,6 +354,9 @@ mod tests {
                 .with_tag("Dead"),
         );
         let obs = CharacterCollider::gather_world_obstacles(&world, &meshes);
-        assert!(obs.is_empty(), "character roles and dead entities must not become static walls");
+        assert!(
+            obs.is_empty(),
+            "character roles and dead entities must not become static walls"
+        );
     }
 }

@@ -14,8 +14,14 @@ fn test_rust_type_system_copy_rules_and_ue5_pin_colors() {
         RustType::Result(Box::new(RustType::F32), Box::new(RustType::String)).to_rust_syntax(),
         "Result<f32, String>"
     );
-    assert_eq!(OwnershipMode::MutRef.format_type(&RustType::Vec3), "&mut Vec3");
-    assert_ne!(RustType::Bool.ue5_pin_color_rgb(), RustType::String.ue5_pin_color_rgb());
+    assert_eq!(
+        OwnershipMode::MutRef.format_type(&RustType::Vec3),
+        "&mut Vec3"
+    );
+    assert_ne!(
+        RustType::Bool.ue5_pin_color_rgb(),
+        RustType::String.ue5_pin_color_rgb()
+    );
 }
 
 #[test]
@@ -38,13 +44,21 @@ fn test_borrow_checker_catches_use_after_move_and_mut_aliasing_and_non_exhaustiv
             params: vec![("label".into(), RustType::String, OwnershipMode::Owned)],
             return_type: RustType::Unit,
             ops: vec![
-                RustGraphOp::AccessVar { var: "label".into(), mode: OwnershipMode::Owned },
-                RustGraphOp::AccessVar { var: "label".into(), mode: OwnershipMode::SharedRef },
+                RustGraphOp::AccessVar {
+                    var: "label".into(),
+                    mode: OwnershipMode::Owned,
+                },
+                RustGraphOp::AccessVar {
+                    var: "label".into(),
+                    mode: OwnershipMode::SharedRef,
+                },
             ],
         }],
     };
     let diags = validate_blueprint_unit(&bad_move, &reg);
-    assert!(diags.iter().any(|d| matches!(d, CompileDiagnostic::UseAfterMove { var_name, .. } if var_name == "label")));
+    assert!(diags.iter().any(
+        |d| matches!(d, CompileDiagnostic::UseAfterMove { var_name, .. } if var_name == "label")
+    ));
 
     // 2. Mutable borrow conflict (&T + &mut T simultaneously)
     let bad_borrow = RustBlueprintUnit {
@@ -58,11 +72,21 @@ fn test_borrow_checker_catches_use_after_move_and_mut_aliasing_and_non_exhaustiv
             name: "test".into(),
             is_pure: false,
             generic_params: vec![],
-            params: vec![("buf".into(), RustType::Vec(Box::new(RustType::F32)), OwnershipMode::Owned)],
+            params: vec![(
+                "buf".into(),
+                RustType::Vec(Box::new(RustType::F32)),
+                OwnershipMode::Owned,
+            )],
             return_type: RustType::Unit,
             ops: vec![
-                RustGraphOp::AccessVar { var: "buf".into(), mode: OwnershipMode::SharedRef },
-                RustGraphOp::AccessVar { var: "buf".into(), mode: OwnershipMode::MutRef },
+                RustGraphOp::AccessVar {
+                    var: "buf".into(),
+                    mode: OwnershipMode::SharedRef,
+                },
+                RustGraphOp::AccessVar {
+                    var: "buf".into(),
+                    mode: OwnershipMode::MutRef,
+                },
             ],
         }],
     };
@@ -115,7 +139,12 @@ fn test_all_three_complete_rust_blueprints_validate_codegen_and_execute() {
     assert!(src_inv.contains("let item = maybe_item?;"));
     assert!(src_inv.contains("match item {"));
 
-    let res_none = IrVm::execute_fn(&inv, "use_selected_item", &[("maybe_item", RustVal::Option(None))]).unwrap();
+    let res_none = IrVm::execute_fn(
+        &inv,
+        "use_selected_item",
+        &[("maybe_item", RustVal::Option(None))],
+    )
+    .unwrap();
     assert!(res_none.early_returned_via_try);
     assert_eq!(res_none.return_value, Some(RustVal::Option(None)));
 
@@ -131,7 +160,9 @@ fn test_all_three_complete_rust_blueprints_validate_codegen_and_execute() {
     )
     .unwrap();
     assert_eq!(res_herb.return_value, Some(RustVal::F32(100.0)));
-    assert!(res_herb.emitted_dispatchers.contains(&"OnItemUsed".to_string()));
+    assert!(res_herb
+        .emitted_dispatchers
+        .contains(&"OnItemUsed".to_string()));
 
     // 2. Damage State Blueprint: Fire deals 40 -> 60 HP + spawns embers VFX
     let dmg = make_bp_rust_damage_state_system();
@@ -143,7 +174,9 @@ fn test_all_three_complete_rust_blueprints_validate_codegen_and_execute() {
     };
     let res_fire = IrVm::execute_fn(&dmg, "apply_damage", &[("damage", fire)]).unwrap();
     assert_eq!(res_fire.return_value, Some(RustVal::F32(60.0)));
-    assert!(res_fire.engine_calls.contains(&"vfx::spawn_burn_embers".to_string()));
+    assert!(res_fire
+        .engine_calls
+        .contains(&"vfx::spawn_burn_embers".to_string()));
 
     // 3. Universal Entity Controller: ForEach over 2 multipliers -> 5.0 + 0.75 * 2 = 6.5
     let ctrl = make_bp_rust_universal_controller();

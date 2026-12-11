@@ -159,7 +159,10 @@ impl SnapshotBlender {
         self.current.ambient_mult = lerp(self.current.ambient_mult, self.target.ambient_mult);
         self.current.ui_mult = lerp(self.current.ui_mult, self.target.ui_mult);
         self.current.voice_mult = lerp(self.current.voice_mult, self.target.voice_mult);
-        self.current.global_lowpass_hz = lerp(self.current.global_lowpass_hz, self.target.global_lowpass_hz);
+        self.current.global_lowpass_hz = lerp(
+            self.current.global_lowpass_hz,
+            self.target.global_lowpass_hz,
+        );
         self.current.reverb_send = lerp(self.current.reverb_send, self.target.reverb_send);
         if a >= 0.99 {
             self.current.preset = self.target.preset;

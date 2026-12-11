@@ -53,7 +53,10 @@ pub struct GrowableGpuBuffer {
 
 impl GrowableGpuBuffer {
     pub fn new(usage: vk::BufferUsageFlags) -> Self {
-        Self { buffer: None, usage }
+        Self {
+            buffer: None,
+            usage,
+        }
     }
 
     /// Uploads `bytes` in-place if the existing buffer has enough capacity; otherwise
@@ -107,7 +110,10 @@ impl GrowableGpuBuffer {
             shadow.clear();
             return Ok(BufferDelta::default());
         }
-        let buffer = self.buffer.as_ref().filter(|buffer| buffer.size >= next.len() as u64);
+        let buffer = self
+            .buffer
+            .as_ref()
+            .filter(|buffer| buffer.size >= next.len() as u64);
         let mut ranges = std::array::from_fn(|_| 0..0);
         if let Some((buffer, count)) = buffer.and_then(|buffer| {
             dirty_buffer_ranges(shadow, next, &mut ranges).map(|count| (buffer, count))
@@ -118,24 +124,41 @@ impl GrowableGpuBuffer {
             }
             // Memory is coherent and the slot fence has signaled. Map at offset zero once,
             // then copy the planned byte spans before the next submission owns this slot.
-            let mapped = device.map_memory(buffer.memory, 0, next.len() as u64, vk::MemoryMapFlags::empty())?;
+            let mapped = device.map_memory(
+                buffer.memory,
+                0,
+                next.len() as u64,
+                vk::MemoryMapFlags::empty(),
+            )?;
             let mut transferred = 0;
             shadow.resize(next.len(), 0);
             for range in &ranges[..count] {
                 let part = &next[range.clone()];
-                std::ptr::copy_nonoverlapping(part.as_ptr(), mapped.cast::<u8>().add(range.start), part.len());
+                std::ptr::copy_nonoverlapping(
+                    part.as_ptr(),
+                    mapped.cast::<u8>().add(range.start),
+                    part.len(),
+                );
                 shadow[range.clone()].copy_from_slice(part);
                 transferred += part.len();
             }
             device.unmap_memory(buffer.memory);
-            return Ok(BufferDelta { bytes: transferred, copies: count, allocation: false });
+            return Ok(BufferDelta {
+                bytes: transferred,
+                copies: count,
+                allocation: false,
+            });
         }
 
         let allocated = buffer.is_none();
         self.upload(instance, physical_device, device, next)?;
         shadow.clear();
         shadow.extend_from_slice(next);
-        Ok(BufferDelta { bytes: next.len(), copies: 1, allocation: allocated })
+        Ok(BufferDelta {
+            bytes: next.len(),
+            copies: 1,
+            allocation: allocated,
+        })
     }
 
     pub fn raw(&self) -> Option<vk::Buffer> {

@@ -104,10 +104,18 @@ impl Default for EnvironmentLightingConfig {
 
 impl EnvironmentLightingConfig {
     pub fn effective_lighting_env(&self) -> HdriEnvironmentId {
-        if self.physically_linked { self.visible_env } else { self.lighting_env }
+        if self.physically_linked {
+            self.visible_env
+        } else {
+            self.lighting_env
+        }
     }
     pub fn effective_reflection_env(&self) -> HdriEnvironmentId {
-        if self.physically_linked { self.visible_env } else { self.reflection_env }
+        if self.physically_linked {
+            self.visible_env
+        } else {
+            self.reflection_env
+        }
     }
 }
 
@@ -243,10 +251,20 @@ pub fn synthesize_hdri_environment(id: HdriEnvironmentId, width: u32, height: u3
         match id {
             HdriEnvironmentId::NeutralStudio => {
                 // Dark studio cyclorama + 3 high-dynamic-range softboxes (overhead 18.0, key 24.0, rim 14.0)
-                let mut c = if up >= 0.0 { Vec3::splat(0.14 + 0.08 * up) } else { Vec3::splat(0.08) };
-                if up > 0.72 && dir.x.abs() < 0.45 && dir.z.abs() < 0.55 { c += Vec3::new(18.0, 17.8, 17.5); }
-                if dir.dot(Vec3::new(0.68, 0.52, 0.52).normalize()) > 0.90 { c += Vec3::new(24.0, 22.8, 21.0); }
-                if dir.dot(Vec3::new(-0.72, 0.44, -0.53).normalize()) > 0.92 { c += Vec3::new(12.0, 14.2, 18.0); }
+                let mut c = if up >= 0.0 {
+                    Vec3::splat(0.14 + 0.08 * up)
+                } else {
+                    Vec3::splat(0.08)
+                };
+                if up > 0.72 && dir.x.abs() < 0.45 && dir.z.abs() < 0.55 {
+                    c += Vec3::new(18.0, 17.8, 17.5);
+                }
+                if dir.dot(Vec3::new(0.68, 0.52, 0.52).normalize()) > 0.90 {
+                    c += Vec3::new(24.0, 22.8, 21.0);
+                }
+                if dir.dot(Vec3::new(-0.72, 0.44, -0.53).normalize()) > 0.92 {
+                    c += Vec3::new(12.0, 14.2, 18.0);
+                }
                 c.to_array()
             }
             HdriEnvironmentId::OutdoorDaylight | HdriEnvironmentId::MediterraneanDaylight => {
@@ -269,7 +287,9 @@ pub fn synthesize_hdri_environment(id: HdriEnvironmentId, width: u32, height: u3
                 let sdot = dir.dot(sun_dir).max(0.0);
                 // Mie aureole + 120.0 peak solar disk (true >10-stop HDR!)
                 c += Vec3::new(1.0, 0.94, 0.82) * sdot.powf(12.0) * 1.6;
-                if sdot > 0.996 { c += Vec3::new(120.0, 112.0, 96.0); }
+                if sdot > 0.996 {
+                    c += Vec3::new(120.0, 112.0, 96.0);
+                }
                 c.to_array()
             }
             HdriEnvironmentId::GoldenHour => {
@@ -283,7 +303,9 @@ pub fn synthesize_hdri_environment(id: HdriEnvironmentId, width: u32, height: u3
                 };
                 let sdot = dir.dot(sun_dir).max(0.0);
                 c += Vec3::new(1.0, 0.52, 0.16) * sdot.powf(8.0) * 2.8;
-                if sdot > 0.994 { c += Vec3::new(95.0, 48.0, 14.0); }
+                if sdot > 0.994 {
+                    c += Vec3::new(95.0, 48.0, 14.0);
+                }
                 c.to_array()
             }
             HdriEnvironmentId::Overcast => {
@@ -304,22 +326,36 @@ pub fn synthesize_hdri_environment(id: HdriEnvironmentId, width: u32, height: u3
                 };
                 let mdot = dir.dot(moon_dir).max(0.0);
                 c += Vec3::new(0.32, 0.44, 0.72) * mdot.powf(24.0) * 0.6;
-                if mdot > 0.997 { c += Vec3::new(6.5, 7.2, 9.5); }
+                if mdot > 0.997 {
+                    c += Vec3::new(6.5, 7.2, 9.5);
+                }
                 c.to_array()
             }
             HdriEnvironmentId::InteriorStudio => {
                 // Warm architectural loft with bright daylight window (+X) & tungsten ceiling bounce
-                let mut c = if up >= 0.0 { Vec3::new(0.26, 0.22, 0.18) } else { Vec3::new(0.12, 0.10, 0.08) };
-                if dir.x > 0.78 && up > -0.15 && up < 0.55 { c += Vec3::new(14.0, 15.5, 18.0); }
-                if up > 0.84 { c += Vec3::new(8.5, 6.2, 3.8); }
+                let mut c = if up >= 0.0 {
+                    Vec3::new(0.26, 0.22, 0.18)
+                } else {
+                    Vec3::new(0.12, 0.10, 0.08)
+                };
+                if dir.x > 0.78 && up > -0.15 && up < 0.55 {
+                    c += Vec3::new(14.0, 15.5, 18.0);
+                }
+                if up > 0.84 {
+                    c += Vec3::new(8.5, 6.2, 3.8);
+                }
                 c.to_array()
             }
             HdriEnvironmentId::IndustrialInterior => {
                 // Steel hangar with rows of high-bay cool LED strips (32.0 HDR) + warm sodium dock door
                 let mut c = Vec3::new(0.06, 0.07, 0.08);
                 let stripe = ((dir.x * 5.0).sin().abs() > 0.86) && up > 0.72;
-                if stripe { c += Vec3::new(28.0, 31.0, 34.0); }
-                if dir.z < -0.82 && up > -0.10 && up < 0.35 { c += Vec3::new(11.0, 6.4, 2.2); }
+                if stripe {
+                    c += Vec3::new(28.0, 31.0, 34.0);
+                }
+                if dir.z < -0.82 && up > -0.10 && up < 0.35 {
+                    c += Vec3::new(11.0, 6.4, 2.2);
+                }
                 c.to_array()
             }
         }
@@ -335,7 +371,11 @@ pub fn synthesize_hdri_environment(id: HdriEnvironmentId, width: u32, height: u3
             pixels[y * w + x] = dir_eval(dir);
         }
     }
-    HdriImage { width: w as u32, height: h as u32, pixels }
+    HdriImage {
+        width: w as u32,
+        height: h as u32,
+        pixels,
+    }
 }
 
 /// Encodes linear FP32 RGB pixel into Radiance RGBE 4-byte format.
@@ -362,7 +402,11 @@ pub fn decode_rgbe(rgbe: [u8; 4]) -> [f32; 3] {
         return [0.0, 0.0, 0.0];
     }
     let scale = ((rgbe[3] as i32 - 128 - 8) as f32).exp2();
-    [rgbe[0] as f32 * scale, rgbe[1] as f32 * scale, rgbe[2] as f32 * scale]
+    [
+        rgbe[0] as f32 * scale,
+        rgbe[1] as f32 * scale,
+        rgbe[2] as f32 * scale,
+    ]
 }
 
 /// Writes an `HdriImage` to disk as a standard uncompressed Radiance `.hdr` file and returns FNV-1a checksum.
@@ -401,10 +445,18 @@ pub fn materialize_hdri_library(root_dir: &Path) -> anyhow::Result<Vec<HdriManif
         let mut min_nz = f32::MAX;
         for &px in &img.pixels {
             let l = crate::physical_lighting::linear_luminance(px);
-            if l > peak { peak = l; }
-            if l > 1e-4 && l < min_nz { min_nz = l; }
+            if l > peak {
+                peak = l;
+            }
+            if l > 1e-4 && l < min_nz {
+                min_nz = l;
+            }
         }
-        let stops = if peak > min_nz { (peak / min_nz).log2() } else { 0.0 };
+        let stops = if peak > min_nz {
+            (peak / min_nz).log2()
+        } else {
+            0.0
+        };
         entries.push(HdriManifestEntry {
             id,
             label: id.label().to_string(),
@@ -435,14 +487,20 @@ mod tests {
         for &v in &[0.01_f32, 0.18, 1.0, 12.5, 120.0] {
             let enc = encode_rgbe([v, v * 0.5, v * 0.25]);
             let dec = decode_rgbe(enc);
-            assert!(((dec[0] - v) / v).abs() < 0.02, "RGBE drift at {v}: {dec:?}");
+            assert!(
+                ((dec[0] - v) / v).abs() < 0.02,
+                "RGBE drift at {v}: {dec:?}"
+            );
         }
         // 2. All 8 HDRI environments have genuine HDR dynamic range (> 1.0 peak except Night/Overcast)
         let med = synthesize_hdri_environment(HdriEnvironmentId::MediterraneanDaylight, 64, 32);
         let sh = Sh9Irradiance::from_hdri(&med);
         let up_irr = sh.evaluate(Vec3::Y);
         let down_irr = sh.evaluate(Vec3::NEG_Y);
-        assert!(up_irr.length() > down_irr.length() * 2.0, "Sky upward irradiance must dominate ground bounce");
+        assert!(
+            up_irr.length() > down_irr.length() * 2.0,
+            "Sky upward irradiance must dominate ground bounce"
+        );
         assert!(up_irr.is_finite() && down_irr.is_finite());
 
         // 3. Multi-scattering BRDF LUT & Horizon specular occlusion

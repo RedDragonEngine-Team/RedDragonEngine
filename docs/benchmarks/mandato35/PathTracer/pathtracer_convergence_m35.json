@@ -1,0 +1,291 @@
+{
+  "camera_fov_deg": 60.0,
+  "convergence_vs_1024spp": {
+    "128_vs_1024": {
+      "heatmap_4x": "docs/benchmarks/mandato35/VisualComparison/diff_pt128_vs_pt1024_4x.png",
+      "metrics": {
+        "alignment_valid": true,
+        "log2_stops_rmse": 0.17229479556867516,
+        "luminance_error": 0.004014494407628355,
+        "mae": 0.024290231941624687,
+        "mean_luminance_a": 0.746349152619611,
+        "mean_luminance_b": 0.7503636470272393,
+        "psnr_db": 28.913279728272606,
+        "rmse": 0.03583736034792361,
+        "silhouette_iou": 0.8377715985147023,
+        "ssim": 0.6715194846444968
+      }
+    },
+    "256_vs_1024": {
+      "heatmap_4x": "docs/benchmarks/mandato35/VisualComparison/diff_pt256_vs_pt1024_4x.png",
+      "metrics": {
+        "alignment_valid": true,
+        "log2_stops_rmse": 0.11874278100437481,
+        "luminance_error": 0.0018947352511072824,
+        "mae": 0.016389914119985683,
+        "mean_luminance_a": 0.7484689117761321,
+        "mean_luminance_b": 0.7503636470272393,
+        "psnr_db": 32.035912877852134,
+        "rmse": 0.025015221693719596,
+        "silhouette_iou": 0.8773803572240149,
+        "ssim": 0.8074768037587091
+      }
+    },
+    "512_vs_1024": {
+      "heatmap_4x": "docs/benchmarks/mandato35/VisualComparison/diff_pt512_vs_pt1024_4x.png",
+      "metrics": {
+        "alignment_valid": true,
+        "log2_stops_rmse": 0.07113343640493908,
+        "luminance_error": 0.0007169717228068251,
+        "mae": 0.00959225822896717,
+        "mean_luminance_a": 0.7496466753044325,
+        "mean_luminance_b": 0.7503636470272393,
+        "psnr_db": 36.341601108601445,
+        "rmse": 0.015237718442779904,
+        "silhouette_iou": 0.9321613784307355,
+        "ssim": 0.9186352609170865
+      }
+    },
+    "64_vs_1024": {
+      "heatmap_4x": "docs/benchmarks/mandato35/VisualComparison/diff_pt64_vs_pt1024_4x.png",
+      "metrics": {
+        "alignment_valid": true,
+        "log2_stops_rmse": 0.2393938970799567,
+        "luminance_error": 0.0077017822267125835,
+        "mae": 0.03416998370806724,
+        "mean_luminance_a": 0.7426618648005268,
+        "mean_luminance_b": 0.7503636470272393,
+        "psnr_db": 26.255158436297236,
+        "rmse": 0.04866784073793865,
+        "silhouette_iou": 0.8862666942118631,
+        "ssim": 0.5257500638928059
+      }
+    }
+  },
+  "display_referred_parity_iq20": {
+    "raster_vs_pt1024": {
+      "heatmap_4x": "docs/benchmarks/mandato35/VisualComparison/diff_raster_vs_pt1024_4x.png",
+      "metrics": {
+        "alignment_valid": true,
+        "log2_stops_rmse": 0.4813506542718213,
+        "luminance_error": 0.03498191112767346,
+        "mae": 0.06914638943146988,
+        "mean_luminance_a": 0.7853455581549128,
+        "mean_luminance_b": 0.7503636470272393,
+        "psnr_db": 20.87793677837047,
+        "rmse": 0.09038641495552374,
+        "silhouette_iou": 0.4047562920335575,
+        "ssim": 0.7895786322235498
+      }
+    },
+    "raster_vs_rtx": {
+      "heatmap_4x": "docs/benchmarks/mandato35/VisualComparison/diff_raster_vs_rtx_4x.png",
+      "metrics": {
+        "alignment_valid": true,
+        "log2_stops_rmse": 0.6637815422497567,
+        "luminance_error": 0.011248378021042282,
+        "mae": 0.055709270402565576,
+        "mean_luminance_a": 0.7853455581549128,
+        "mean_luminance_b": 0.7740971801338705,
+        "psnr_db": 21.45404676096888,
+        "rmse": 0.08458583910805793,
+        "silhouette_iou": 0.4893090151963088,
+        "ssim": 0.5762563260034794
+      }
+    },
+    "rtx_vs_pt1024": {
+      "heatmap_4x": "docs/benchmarks/mandato35/VisualComparison/diff_rtx_vs_pt1024_4x.png",
+      "metrics": {
+        "alignment_valid": true,
+        "log2_stops_rmse": 0.7187644547676587,
+        "luminance_error": 0.023733533106631177,
+        "mae": 0.05732112709998616,
+        "mean_luminance_a": 0.7740971801338705,
+        "mean_luminance_b": 0.7503636470272393,
+        "psnr_db": 21.2301361300954,
+        "rmse": 0.08679469742378583,
+        "silhouette_iou": 0.6747870013166726,
+        "ssim": 0.5411954137843988
+      }
+    }
+  },
+  "editor_floor_grid_disabled": true,
+  "mandato": "MANDATO_35_WS27_WS30_UNIFIED_PATHTRACER_AND_IQ_SUITE_20",
+  "pt_720p_128spp_elapsed_s": 69.2412915,
+  "scene_linear_radiometric_rtx_vs_pt1024": {
+    "hdr_log2_stops_rmse": 0.7226460019467192,
+    "is_scene_linear_hdr": true,
+    "linear_mae": 0.3653776666155393,
+    "linear_rmse": 10.252850057293275,
+    "rtx_nan_inf_pixels": 0
+  },
+  "spp_convergence_ladder": [
+    {
+      "diagnostics": {
+        "firefly_clamped": 0,
+        "max_bounces": 5,
+        "mean_pixel_variance": 3319.794213115633,
+        "mean_scene_linear_luminance": 1.0338404605535674,
+        "nan_inf_rejected": 0,
+        "seed_offset": 1,
+        "spp": 64
+      },
+      "elapsed_s": 11.0454298,
+      "independent_seed_analysis": {
+        "empirical_mc_variance_linear": 49.36800929737685,
+        "seedA_vs_seedB_iq20": {
+          "alignment_valid": true,
+          "log2_stops_rmse": 0.3252868626763934,
+          "luminance_error": 0.00006798963362952826,
+          "mae": 0.046406435499074083,
+          "mean_luminance_a": 0.7426618648005268,
+          "mean_luminance_b": 0.7425938751668972,
+          "psnr_db": 23.413443325409173,
+          "rmse": 0.06750373975656629,
+          "silhouette_iou": 0.8288668169491138,
+          "ssim": 0.3363188963115065
+        },
+        "seedB_diagnostics": {
+          "firefly_clamped": 0,
+          "max_bounces": 5,
+          "mean_pixel_variance": 305.8934959112814,
+          "mean_scene_linear_luminance": 1.0033334364730093,
+          "nan_inf_rejected": 0,
+          "seed_offset": 2,
+          "spp": 64
+        }
+      },
+      "png": "docs/benchmarks/mandato35/PathTracer/ref_pt_64spp_seedA_512.png",
+      "spp": 64
+    },
+    {
+      "diagnostics": {
+        "firefly_clamped": 0,
+        "max_bounces": 5,
+        "mean_pixel_variance": 3550.6390056692435,
+        "mean_scene_linear_luminance": 1.0393256465735448,
+        "nan_inf_rejected": 0,
+        "seed_offset": 1,
+        "spp": 128
+      },
+      "elapsed_s": 21.8277783,
+      "independent_seed_analysis": {
+        "empirical_mc_variance_linear": 26.96381072691089,
+        "seedA_vs_seedB_iq20": {
+          "alignment_valid": true,
+          "log2_stops_rmse": 0.24674496608083868,
+          "luminance_error": 7.241049361894625e-6,
+          "mae": 0.03527026706278221,
+          "mean_luminance_a": 0.746349152619611,
+          "mean_luminance_b": 0.7463563936689729,
+          "psnr_db": 25.68097555208746,
+          "rmse": 0.05199375966787582,
+          "silhouette_iou": 0.7658263274877318,
+          "ssim": 0.45898511854547286
+        },
+        "seedB_diagnostics": {
+          "firefly_clamped": 0,
+          "max_bounces": 5,
+          "mean_pixel_variance": 1504.1978412050594,
+          "mean_scene_linear_luminance": 1.0191636979266696,
+          "nan_inf_rejected": 0,
+          "seed_offset": 2,
+          "spp": 128
+        }
+      },
+      "png": "docs/benchmarks/mandato35/PathTracer/ref_pt_128spp_seedA_512.png",
+      "spp": 128
+    },
+    {
+      "diagnostics": {
+        "firefly_clamped": 0,
+        "max_bounces": 5,
+        "mean_pixel_variance": 2660.2336116268198,
+        "mean_scene_linear_luminance": 1.0297878594451273,
+        "nan_inf_rejected": 0,
+        "seed_offset": 1,
+        "spp": 256
+      },
+      "elapsed_s": 44.0549371,
+      "independent_seed_analysis": {
+        "empirical_mc_variance_linear": 7.816481118722419,
+        "seedA_vs_seedB_iq20": {
+          "alignment_valid": true,
+          "log2_stops_rmse": 0.1838079344794859,
+          "luminance_error": 0.00002016655116376942,
+          "mae": 0.026141083162647485,
+          "mean_luminance_a": 0.7484689117761321,
+          "mean_luminance_b": 0.7484487452249683,
+          "psnr_db": 28.132863211858865,
+          "rmse": 0.03920638853066285,
+          "silhouette_iou": 0.8084590783703883,
+          "ssim": 0.594005311960545
+        },
+        "seedB_diagnostics": {
+          "firefly_clamped": 0,
+          "max_bounces": 5,
+          "mean_pixel_variance": 1752.481037028643,
+          "mean_scene_linear_luminance": 1.0248051141722012,
+          "nan_inf_rejected": 0,
+          "seed_offset": 2,
+          "spp": 256
+        }
+      },
+      "png": "docs/benchmarks/mandato35/PathTracer/ref_pt_256spp_seedA_512.png",
+      "spp": 256
+    },
+    {
+      "diagnostics": {
+        "firefly_clamped": 0,
+        "max_bounces": 5,
+        "mean_pixel_variance": 2041.0639276942939,
+        "mean_scene_linear_luminance": 1.023576078666391,
+        "nan_inf_rejected": 0,
+        "seed_offset": 1,
+        "spp": 512
+      },
+      "elapsed_s": 90.2460093,
+      "independent_seed_analysis": {
+        "empirical_mc_variance_linear": 1.3305610683545144,
+        "seedA_vs_seedB_iq20": {
+          "alignment_valid": true,
+          "log2_stops_rmse": 0.1381597208352628,
+          "luminance_error": 0.00003703580369107673,
+          "mae": 0.0191570705838118,
+          "mean_luminance_a": 0.7496466753044325,
+          "mean_luminance_b": 0.7496096395007414,
+          "psnr_db": 30.56609153334073,
+          "rmse": 0.029627528416151107,
+          "silhouette_iou": 0.8707516282754844,
+          "ssim": 0.7153958524456308
+        },
+        "seedB_diagnostics": {
+          "firefly_clamped": 0,
+          "max_bounces": 5,
+          "mean_pixel_variance": 1402.2208993751015,
+          "mean_scene_linear_luminance": 1.0213035609890682,
+          "nan_inf_rejected": 0,
+          "seed_offset": 2,
+          "spp": 512
+        }
+      },
+      "png": "docs/benchmarks/mandato35/PathTracer/ref_pt_512spp_seedA_512.png",
+      "spp": 512
+    },
+    {
+      "diagnostics": {
+        "firefly_clamped": 0,
+        "max_bounces": 5,
+        "mean_pixel_variance": 1888.24210525822,
+        "mean_scene_linear_luminance": 1.0212378987572386,
+        "nan_inf_rejected": 0,
+        "seed_offset": 1,
+        "spp": 1024
+      },
+      "elapsed_s": 181.3331928,
+      "independent_seed_analysis": null,
+      "png": "docs/benchmarks/mandato35/PathTracer/ref_pt_1024spp_seedA_512.png",
+      "spp": 1024
+    }
+  ]
+}

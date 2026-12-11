@@ -175,7 +175,12 @@ impl GraphRuntimeProfiler {
         let Some(sample) = self.per_node.get(&node_id) else {
             return 0.0;
         };
-        let peak = self.per_node.values().map(|s| s.total_us.max(s.calls)).max().unwrap_or(0);
+        let peak = self
+            .per_node
+            .values()
+            .map(|s| s.total_us.max(s.calls))
+            .max()
+            .unwrap_or(0);
         if peak == 0 {
             return 0.0;
         }
@@ -273,7 +278,10 @@ impl PersistentBlueprintSnapshot {
 
 impl crate::BlueprintGraph {
     /// Captures all variables marked `save_game == true && !transient` into a versioned snapshot (§58).
-    pub fn capture_persistent_state(&self, instance_id: impl Into<String>) -> PersistentBlueprintSnapshot {
+    pub fn capture_persistent_state(
+        &self,
+        instance_id: impl Into<String>,
+    ) -> PersistentBlueprintSnapshot {
         let mut saved_variables = HashMap::new();
         for vd in &self.var_defs {
             if vd.save_game && !vd.transient {
@@ -341,7 +349,11 @@ mod tests {
                 payload: json!({}),
             },
         );
-        let seq = bp.add_node("Seq", [110.0, 0.0], BlueprintNodeKind::Sequence { count: 2 });
+        let seq = bp.add_node(
+            "Seq",
+            [110.0, 0.0],
+            BlueprintNodeKind::Sequence { count: 2 },
+        );
         bp.connect(ev, "exec_out", seq, "exec_in");
         bp.connect(seq, "then_0", spawn, "exec_in");
         bp.connect(seq, "then_1", hook, "exec_in");
@@ -349,8 +361,14 @@ mod tests {
         bp.execute_event("BeginPlay", 0.016, &ctx);
         assert!(ctx.world.read().find_by_name("ForbiddenActor").is_none());
         assert_eq!(bp.profiler.violations.len(), 2);
-        assert_eq!(bp.profiler.violations[0].kind, SandboxViolationKind::WorldMutationDenied);
-        assert_eq!(bp.profiler.violations[1].kind, SandboxViolationKind::HookAccessDenied);
+        assert_eq!(
+            bp.profiler.violations[0].kind,
+            SandboxViolationKind::WorldMutationDenied
+        );
+        assert_eq!(
+            bp.profiler.violations[1].kind,
+            SandboxViolationKind::HookAccessDenied
+        );
     }
 
     #[test]
@@ -361,8 +379,18 @@ mod tests {
         bp.execution_budget.max_exec_steps = 10;
 
         let ev = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let fl = bp.add_node("BigLoop", [200.0, 0.0], BlueprintNodeKind::ForLoop { start: 0, end: 100 });
-        let set = bp.add_node("Count", [420.0, 0.0], BlueprintNodeKind::SetVariable { name: "Counter".into() });
+        let fl = bp.add_node(
+            "BigLoop",
+            [200.0, 0.0],
+            BlueprintNodeKind::ForLoop { start: 0, end: 100 },
+        );
+        let set = bp.add_node(
+            "Count",
+            [420.0, 0.0],
+            BlueprintNodeKind::SetVariable {
+                name: "Counter".into(),
+            },
+        );
         let one = bp.add_node("One", [200.0, 120.0], BlueprintNodeKind::ConstFloat(1.0));
         bp.connect(ev, "exec_out", fl, "exec_in");
         bp.connect(fl, "loop_body", set, "exec_in");
@@ -385,8 +413,16 @@ mod tests {
         bp.profiler.enabled = true;
 
         let ev = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let n1 = bp.add_node("SetA", [200.0, 0.0], BlueprintNodeKind::SetVariable { name: "A".into() });
-        let n2 = bp.add_node("SetB", [400.0, 0.0], BlueprintNodeKind::SetVariable { name: "B".into() });
+        let n1 = bp.add_node(
+            "SetA",
+            [200.0, 0.0],
+            BlueprintNodeKind::SetVariable { name: "A".into() },
+        );
+        let n2 = bp.add_node(
+            "SetB",
+            [400.0, 0.0],
+            BlueprintNodeKind::SetVariable { name: "B".into() },
+        );
         let c1 = bp.add_node("C1", [200.0, 120.0], BlueprintNodeKind::ConstFloat(10.0));
         let c2 = bp.add_node("C2", [400.0, 120.0], BlueprintNodeKind::ConstFloat(20.0));
         bp.connect(ev, "exec_out", n1, "exec_in");
@@ -426,7 +462,10 @@ mod tests {
         bp.variables.insert("FrameCounter".into(), json!(99));
 
         let snap = bp.capture_persistent_state("Door_01");
-        assert_eq!(snap.schema_version, PersistentBlueprintSnapshot::CURRENT_SCHEMA_VERSION);
+        assert_eq!(
+            snap.schema_version,
+            PersistentBlueprintSnapshot::CURRENT_SCHEMA_VERSION
+        );
         assert_eq!(snap.saved_variables.len(), 1);
         assert_eq!(snap.saved_variables.get("IsOpen"), Some(&json!(true)));
 
@@ -446,8 +485,17 @@ mod tests {
         assert!(schema.pin_types.len() >= 20);
         assert_eq!(schema.trust_policies.len(), 4);
         assert!(schema.nodes.len() >= 60);
-        assert!(schema.nodes.iter().any(|n| n.kind_id == "EventEnhancedInput"));
-        assert!(schema.nodes.iter().any(|n| n.kind_id == "SpawnEntity" && n.mutates_world));
-        assert!(schema.nodes.iter().any(|n| n.kind_id == "MathAdd" && n.is_pure));
+        assert!(schema
+            .nodes
+            .iter()
+            .any(|n| n.kind_id == "EventEnhancedInput"));
+        assert!(schema
+            .nodes
+            .iter()
+            .any(|n| n.kind_id == "SpawnEntity" && n.mutates_world));
+        assert!(schema
+            .nodes
+            .iter()
+            .any(|n| n.kind_id == "MathAdd" && n.is_pure));
     }
 }

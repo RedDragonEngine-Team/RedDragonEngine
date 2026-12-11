@@ -11,9 +11,8 @@ use engine_core::project::ProjectManifest;
 use engine_core::world::{Entity, LightComponent, Transform, World};
 use engine_core::EngineContext;
 use engine_gameplay::action_combat::{
-    build_minimap_snapshot, evaluate_attack_hits, AttackData, CharacterProgression,
-    CivilianAgent, CivilianCrowdSystem, CivilianState, ComboTracker, GroupCombatDirector,
-    TargetingSystem,
+    build_minimap_snapshot, evaluate_attack_hits, AttackData, CharacterProgression, CivilianAgent,
+    CivilianCrowdSystem, CivilianState, ComboTracker, GroupCombatDirector, TargetingSystem,
 };
 use engine_scripting::{BlueprintGraph, BlueprintLink, BlueprintNode, BlueprintNodeKind};
 use engine_ui::{Anchor, UiColor, UiRect, UiTree, Widget, WidgetKind};
@@ -27,23 +26,27 @@ use uuid::Uuid;
 fn f32_arr3(v: Option<&Value>, def: [f32; 3]) -> [f32; 3] {
     v.and_then(|a| a.as_array())
         .filter(|a| a.len() >= 3)
-        .map(|a| [
-            a[0].as_f64().unwrap_or(def[0] as f64) as f32,
-            a[1].as_f64().unwrap_or(def[1] as f64) as f32,
-            a[2].as_f64().unwrap_or(def[2] as f64) as f32,
-        ])
+        .map(|a| {
+            [
+                a[0].as_f64().unwrap_or(def[0] as f64) as f32,
+                a[1].as_f64().unwrap_or(def[1] as f64) as f32,
+                a[2].as_f64().unwrap_or(def[2] as f64) as f32,
+            ]
+        })
         .unwrap_or(def)
 }
 
 fn f32_arr4(v: Option<&Value>, def: [f32; 4]) -> [f32; 4] {
     v.and_then(|a| a.as_array())
         .filter(|a| a.len() >= 4)
-        .map(|a| [
-            a[0].as_f64().unwrap_or(def[0] as f64) as f32,
-            a[1].as_f64().unwrap_or(def[1] as f64) as f32,
-            a[2].as_f64().unwrap_or(def[2] as f64) as f32,
-            a[3].as_f64().unwrap_or(def[3] as f64) as f32,
-        ])
+        .map(|a| {
+            [
+                a[0].as_f64().unwrap_or(def[0] as f64) as f32,
+                a[1].as_f64().unwrap_or(def[1] as f64) as f32,
+                a[2].as_f64().unwrap_or(def[2] as f64) as f32,
+                a[3].as_f64().unwrap_or(def[3] as f64) as f32,
+            ]
+        })
         .unwrap_or(def)
 }
 
@@ -51,7 +54,8 @@ pub fn build_project_from_spec(spec_path: &Path) -> Result<()> {
     let t0 = Instant::now();
     let txt = std::fs::read_to_string(spec_path)
         .with_context(|| format!("Reading spec {:?}", spec_path))?;
-    let spec: Value = serde_json::from_str(&txt).with_context(|| "Parsing ProjectBuildSpec JSON")?;
+    let spec: Value =
+        serde_json::from_str(&txt).with_context(|| "Parsing ProjectBuildSpec JSON")?;
 
     let project_name = spec["project_name"].as_str().unwrap_or("NewProject");
     let level_name = spec["level_name"].as_str().unwrap_or("MainLevel");
@@ -93,7 +97,12 @@ pub fn build_project_from_spec(spec_path: &Path) -> Result<()> {
     if let Some(mats) = spec["materials"].as_array() {
         for ms in mats {
             let name = ms["name"].as_str().unwrap_or("mat_default");
-            let surf = match ms["surface"].as_str().unwrap_or("rock").to_lowercase().as_str() {
+            let surf = match ms["surface"]
+                .as_str()
+                .unwrap_or("rock")
+                .to_lowercase()
+                .as_str()
+            {
                 "metal" => PhysicalSurfaceType::Metal,
                 "wood" => PhysicalSurfaceType::Wood,
                 "glass" => PhysicalSurfaceType::Glass,
@@ -132,7 +141,10 @@ pub fn build_project_from_spec(spec_path: &Path) -> Result<()> {
     // 2. Build Native World Scene (GeoJSON import + Entities + Lights)
     let mut world = World::new(level_name);
     let mut geo_spawned = 0usize;
-    if let (Some(orig), Some(geo_rel)) = (spec["geojson_origin"].as_array(), spec["geojson_file"].as_str()) {
+    if let (Some(orig), Some(geo_rel)) = (
+        spec["geojson_origin"].as_array(),
+        spec["geojson_file"].as_str(),
+    ) {
         if orig.len() >= 2 {
             let geo_path = manifest.project_dir().join(geo_rel);
             if let Ok(geo_txt) = std::fs::read_to_string(&geo_path) {
@@ -145,7 +157,12 @@ pub fn build_project_from_spec(spec_path: &Path) -> Result<()> {
                     let geo_world = tmp_ctx.world.read();
                     for ge in geo_world.entities.values() {
                         let mut ent = ge.clone();
-                        if ent.mesh.as_deref().map(|m| !matches!(m, "cube" | "plane" | "sphere")).unwrap_or(false) {
+                        if ent
+                            .mesh
+                            .as_deref()
+                            .map(|m| !matches!(m, "cube" | "plane" | "sphere"))
+                            .unwrap_or(false)
+                        {
                             ent.mesh = Some("cube".into());
                         }
                         world.spawn(ent);
@@ -164,11 +181,13 @@ pub fn build_project_from_spec(spec_path: &Path) -> Result<()> {
             let rot_y = es["rotation_deg_y"].as_f64().unwrap_or(0.0) as f32;
             let scale = Vec3::from_array(f32_arr3(es.get("scale"), [1.0; 3]));
 
-            let mut e = Entity::new(name).with_class(class_name).with_transform(Transform {
-                position: pos,
-                rotation: Quat::from_rotation_y(rot_y.to_radians()),
-                scale,
-            });
+            let mut e = Entity::new(name)
+                .with_class(class_name)
+                .with_transform(Transform {
+                    position: pos,
+                    rotation: Quat::from_rotation_y(rot_y.to_radians()),
+                    scale,
+                });
             if let (Some(mesh), Some(mat)) = (es["mesh"].as_str(), es["material"].as_str()) {
                 e = e.with_mesh(mesh, mat);
             } else if let Some(mesh) = es["mesh"].as_str() {
@@ -272,42 +291,119 @@ pub fn build_project_from_spec(spec_path: &Path) -> Result<()> {
         let root_w = Widget::new(
             hud_name,
             WidgetKind::HudLayer,
-            UiRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 },
-        ).with_anchor(Anchor::Stretch);
+            UiRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1920.0,
+                height: 1080.0,
+            },
+        )
+        .with_anchor(Anchor::Stretch);
         let root = tree.add_root(root_w);
 
         let hp_bar = Widget::new(
             "Player_HP_Bar",
-            WidgetKind::ProgressBar { value: 1.0, min: 0.0, max: 1.0, fill_color: UiColor::rgba(0.92, 0.14, 0.24, 1.0), show_label: true },
-            UiRect { x: 28.0, y: 24.0, width: 280.0, height: 20.0 },
-        ).with_anchor(Anchor::TopLeft);
+            WidgetKind::ProgressBar {
+                value: 1.0,
+                min: 0.0,
+                max: 1.0,
+                fill_color: UiColor::rgba(0.92, 0.14, 0.24, 1.0),
+                show_label: true,
+            },
+            UiRect {
+                x: 28.0,
+                y: 24.0,
+                width: 280.0,
+                height: 20.0,
+            },
+        )
+        .with_anchor(Anchor::TopLeft);
         let energy_bar = Widget::new(
             "Player_Energy_Bar",
-            WidgetKind::ProgressBar { value: 0.75, min: 0.0, max: 1.0, fill_color: UiColor::from_array(accent), show_label: true },
-            UiRect { x: 28.0, y: 50.0, width: 240.0, height: 14.0 },
-        ).with_anchor(Anchor::TopLeft);
+            WidgetKind::ProgressBar {
+                value: 0.75,
+                min: 0.0,
+                max: 1.0,
+                fill_color: UiColor::from_array(accent),
+                show_label: true,
+            },
+            UiRect {
+                x: 28.0,
+                y: 50.0,
+                width: 240.0,
+                height: 14.0,
+            },
+        )
+        .with_anchor(Anchor::TopLeft);
         let combo_lbl = Widget::new(
             "Combo_Counter",
-            WidgetKind::Text { content: "COMBO x0 [D]".into(), font_size: 26.0, color: UiColor::rgba(0.18, 0.92, 1.0, 1.0) },
-            UiRect { x: -240.0, y: 36.0, width: 210.0, height: 36.0 },
-        ).with_anchor(Anchor::TopRight);
+            WidgetKind::Text {
+                content: "COMBO x0 [D]".into(),
+                font_size: 26.0,
+                color: UiColor::rgba(0.18, 0.92, 1.0, 1.0),
+            },
+            UiRect {
+                x: -240.0,
+                y: 36.0,
+                width: 210.0,
+                height: 36.0,
+            },
+        )
+        .with_anchor(Anchor::TopRight);
         let quest_lbl = Widget::new(
             "Quest_Tracker",
-            WidgetKind::Text { content: "Active Objective".into(), font_size: 16.0, color: UiColor::WHITE },
-            UiRect { x: -320.0, y: 84.0, width: 290.0, height: 28.0 },
-        ).with_anchor(Anchor::TopRight);
+            WidgetKind::Text {
+                content: "Active Objective".into(),
+                font_size: 16.0,
+                color: UiColor::WHITE,
+            },
+            UiRect {
+                x: -320.0,
+                y: 84.0,
+                width: 290.0,
+                height: 28.0,
+            },
+        )
+        .with_anchor(Anchor::TopRight);
         let minimap_panel = Widget::new(
             "Minimap_Panel",
-            WidgetKind::Panel { title: Some("Minimap".into()) },
-            UiRect { x: -200.0, y: -200.0, width: 176.0, height: 176.0 },
-        ).with_anchor(Anchor::BottomRight);
+            WidgetKind::Panel {
+                title: Some("Minimap".into()),
+            },
+            UiRect {
+                x: -200.0,
+                y: -200.0,
+                width: 176.0,
+                height: 176.0,
+            },
+        )
+        .with_anchor(Anchor::BottomRight);
         let boss_bar = Widget::new(
             "Target_Boss_Bar",
-            WidgetKind::ProgressBar { value: 1.0, min: 0.0, max: 1.0, fill_color: UiColor::rgba(0.96, 0.22, 0.52, 1.0), show_label: true },
-            UiRect { x: -220.0, y: 24.0, width: 440.0, height: 18.0 },
-        ).with_anchor(Anchor::TopCenter);
+            WidgetKind::ProgressBar {
+                value: 1.0,
+                min: 0.0,
+                max: 1.0,
+                fill_color: UiColor::rgba(0.96, 0.22, 0.52, 1.0),
+                show_label: true,
+            },
+            UiRect {
+                x: -220.0,
+                y: 24.0,
+                width: 440.0,
+                height: 18.0,
+            },
+        )
+        .with_anchor(Anchor::TopCenter);
 
-        for w in [hp_bar, energy_bar, combo_lbl, quest_lbl, minimap_panel, boss_bar] {
+        for w in [
+            hp_bar,
+            energy_bar,
+            combo_lbl,
+            quest_lbl,
+            minimap_panel,
+            boss_bar,
+        ] {
             tree.add_child(root, w);
         }
         tree.save_to_file(&ui_dir.join(format!("{}.ui.json", hud_name)))?;
@@ -352,7 +448,12 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
                 norm.put_pixel(
                     x as u32,
                     y as u32,
-                    image::Rgba([(nx * 255.0) as u8, (ny * 255.0) as u8, (nz * 255.0) as u8, 255]),
+                    image::Rgba([
+                        (nx * 255.0) as u8,
+                        (ny * 255.0) as u8,
+                        (nz * 255.0) as u8,
+                        255,
+                    ]),
                 );
             }
         }
@@ -360,13 +461,20 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
     };
 
     let mut facade_height = vec![0.5f32; 512 * 512];
-    let mut make_facade = |alb_path: &Path, em_path: &Path, plaster: [u8; 3], shutter: [u8; 3], warm_lit_seed: u32, write_height: bool| -> Result<()> {
+    let mut make_facade = |alb_path: &Path,
+                           em_path: &Path,
+                           plaster: [u8; 3],
+                           shutter: [u8; 3],
+                           warm_lit_seed: u32,
+                           write_height: bool|
+     -> Result<()> {
         let mut img = image::RgbaImage::new(512, 512);
         let mut emissive = image::RgbaImage::new(512, 512);
         for y in 0..512u32 {
             for x in 0..512u32 {
                 let fine = (((x * 37 ^ y * 91).wrapping_mul(17)) % 23) as i32 - 11;
-                let weather = (((x / 16).wrapping_mul(31) ^ (y / 24).wrapping_mul(59)) % 18) as i32 - 9;
+                let weather =
+                    (((x / 16).wrapping_mul(31) ^ (y / 24).wrapping_mul(59)) % 18) as i32 - 9;
                 let grime = if (y % 256) < 34 { -16 } else { 0 };
                 let mut r = (plaster[0] as i32 + fine + weather + grime).clamp(0, 255) as u8;
                 let mut g = (plaster[1] as i32 + fine + weather + grime).clamp(0, 255) as u8;
@@ -382,13 +490,16 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
                 // Real 3D windows, shutters, sills, marcapiano, shopfronts & balconies are now generated
                 // geometrically by `engine_world::building_grammar` + `building_arch`!
                 let coarse = ((x as f32 * 0.025).sin() * (y as f32 * 0.029).cos() * 8.0) as i32;
-                let fine = (((x.wrapping_mul(37) ^ y.wrapping_mul(73)).wrapping_mul(17)) % 12) as i32 - 6;
+                let fine =
+                    (((x.wrapping_mul(37) ^ y.wrapping_mul(73)).wrapping_mul(17)) % 12) as i32 - 6;
                 let seam = if (y % 128) < 2 { -10 } else { 0 };
                 let _ = (shutter, warm_lit_seed);
                 r = (r as i32 + coarse + fine + seam).clamp(32, 245) as u8;
                 g = (g as i32 + coarse + fine + seam).clamp(32, 245) as u8;
                 b = (b as i32 + coarse + fine + seam).clamp(32, 245) as u8;
-                let hval = (0.52 + (coarse as f32) * 0.015 + (fine as f32) * 0.012 + (seam as f32) * 0.01).clamp(0.1, 0.95);
+                let hval =
+                    (0.52 + (coarse as f32) * 0.015 + (fine as f32) * 0.012 + (seam as f32) * 0.01)
+                        .clamp(0.1, 0.95);
 
                 img.put_pixel(x, y, image::Rgba([r, g, b, 255]));
                 emissive.put_pixel(x, y, image::Rgba([0, 0, 0, 255]));
@@ -403,9 +514,30 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
     };
 
     // High-value neutral-warm plaster bases so per-building Art. 74 vertex tints produce rich variety!
-    make_facade(&tex_dir.join("tex_facade_ochre.png"), &tex_dir.join("tex_facade_emissive_ochre.png"), [228, 212, 186], [32, 78, 52], 0, true)?;
-    make_facade(&tex_dir.join("tex_facade_terracotta.png"), &tex_dir.join("tex_facade_emissive_terracotta.png"), [222, 198, 184], [38, 56, 70], 1, false)?;
-    make_facade(&tex_dir.join("tex_facade_cream.png"), &tex_dir.join("tex_facade_emissive_cream.png"), [232, 226, 214], [42, 72, 56], 2, false)?;
+    make_facade(
+        &tex_dir.join("tex_facade_ochre.png"),
+        &tex_dir.join("tex_facade_emissive_ochre.png"),
+        [228, 212, 186],
+        [32, 78, 52],
+        0,
+        true,
+    )?;
+    make_facade(
+        &tex_dir.join("tex_facade_terracotta.png"),
+        &tex_dir.join("tex_facade_emissive_terracotta.png"),
+        [222, 198, 184],
+        [38, 56, 70],
+        1,
+        false,
+    )?;
+    make_facade(
+        &tex_dir.join("tex_facade_cream.png"),
+        &tex_dir.join("tex_facade_emissive_cream.png"),
+        [232, 226, 214],
+        [42, 72, 56],
+        2,
+        false,
+    )?;
     height_to_normal(&facade_height, 512, 512, 3.2).save(tex_dir.join("tex_facade_normal.png"))?;
 
     // Sicilian curved terracotta `coppi` roof tiles (Albedo + Normal)
@@ -429,7 +561,8 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
         }
     }
     roof_img.save(tex_dir.join("tex_terracotta_roof.png"))?;
-    height_to_normal(&roof_h, 512, 512, 2.8).save(tex_dir.join("tex_terracotta_roof_normal.png"))?;
+    height_to_normal(&roof_h, 512, 512, 2.8)
+        .save(tex_dir.join("tex_terracotta_roof_normal.png"))?;
 
     // Wet night asphalt with dashed lane markings, curbs, aggregate normal & glossy wet puddles!
     let mut asphalt = image::RgbaImage::new(512, 512);
@@ -439,24 +572,34 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
         for x in 0..512u32 {
             let n = (((x * 53 ^ y * 97).wrapping_mul(29)) % 26) as u8;
             let puddle_wave = ((x as f32 * 0.025).sin() * (y as f32 * 0.021).cos()
-                + ((x + y) as f32 * 0.014).sin() * 0.5) * 0.5 + 0.5;
+                + ((x + y) as f32 * 0.014).sin() * 0.5)
+                * 0.5
+                + 0.5;
             let is_puddle = puddle_wave > 0.66 && x > 36 && x < 476;
             let mut r = 20 + n / 3;
             let mut g = 22 + n / 3;
             let mut b = 30 + n / 3;
             let mut rough = if is_puddle { 28u8 } else { 155u8 }; // glossy wet night reflection vs damp tarmac!
-            let mut hval = if is_puddle { 0.45 } else { 0.50 + (n as f32 / 26.0) * 0.14 };
+            let mut hval = if is_puddle {
+                0.45
+            } else {
+                0.50 + (n as f32 / 26.0) * 0.14
+            };
             if is_puddle {
                 r = (r as f32 * 0.72) as u8;
                 g = (g as f32 * 0.76) as u8;
                 b = (b as f32 * 0.92) as u8;
             }
             if x >= 248 && x <= 264 && (y % 128) < 76 {
-                r = 212; g = 208; b = 224;
+                r = 212;
+                g = 208;
+                b = 224;
                 rough = 120;
             }
             if x < 16 || x > 496 {
-                r = 88; g = 86; b = 98; // stone curb edge
+                r = 88;
+                g = 86;
+                b = 98; // stone curb edge
                 rough = 185;
                 hval = 0.85;
             }
@@ -491,7 +634,11 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
             let gx_base = (fx / period).floor() as i32;
             'fan_search: for dy in -1..=2 {
                 let row_i = gy_base + dy;
-                let stagger = if row_i.rem_euclid(2) != 0 { period * 0.5 } else { 0.0 };
+                let stagger = if row_i.rem_euclid(2) != 0 {
+                    period * 0.5
+                } else {
+                    0.0
+                };
                 for dx in -1..=2 {
                     let cx = (gx_base + dx) as f32 * period + stagger;
                     let cy = row_i as f32 * period;
@@ -518,16 +665,17 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
                     let arc_f = arc_pos.fract();
 
                     is_mortar = ring_f < 0.13 || ring_f > 0.91 || arc_f < 0.11 || arc_f > 0.91;
-                    is_bevel = !is_mortar && (ring_f < 0.22 || ring_f > 0.82 || arc_f < 0.20 || arc_f > 0.82);
+                    is_bevel = !is_mortar
+                        && (ring_f < 0.22 || ring_f > 0.82 || arc_f < 0.20 || arc_f > 0.82);
                     best_ring = ring_idx;
                     best_arc = arc_idx;
-                    best_cell_id = (row_i.wrapping_mul(73) ^ (gx_base + dx).wrapping_mul(131)).abs();
+                    best_cell_id =
+                        (row_i.wrapping_mul(73) ^ (gx_base + dx).wrapping_mul(131)).abs();
                     break 'fan_search;
                 }
             }
 
-            let h_seed = ((best_cell_id as u32)
-                .wrapping_mul(37)
+            let h_seed = ((best_cell_id as u32).wrapping_mul(37)
                 ^ (best_ring as u32).wrapping_mul(83)
                 ^ (best_arc as u32).wrapping_mul(149))
                 % 28;
@@ -544,7 +692,11 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
                 let base_g = ((112 + stone_var + grain) as f32 * bfac).clamp(62.0, 168.0) as u8;
                 let base_b = ((118 + stone_var + grain) as f32 * bfac).clamp(68.0, 178.0) as u8;
                 let rgh = if damp { 62u8 } else { 144u8 };
-                let hv = if is_bevel { 0.62 } else { 0.82 + (grain as f32) * 0.008 };
+                let hv = if is_bevel {
+                    0.62
+                } else {
+                    0.82 + (grain as f32) * 0.008
+                };
                 (base_r, base_g, base_b, rgh, hv)
             };
             stone.put_pixel(x, y, image::Rgba([r, g, b, 255]));
@@ -569,7 +721,12 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
             let (r, g, b, hv) = if joint {
                 (52u8, 54u8, 60u8, 0.25f32)
             } else {
-                ((128 + v).clamp(90, 165) as u8, (128 + v).clamp(90, 165) as u8, (134 + v).clamp(96, 172) as u8, 0.72f32)
+                (
+                    (128 + v).clamp(90, 165) as u8,
+                    (128 + v).clamp(90, 165) as u8,
+                    (134 + v).clamp(96, 172) as u8,
+                    0.72f32,
+                )
             };
             sw.put_pixel(x, y, image::Rgba([r, g, b, 255]));
             sw_h[(y * 512 + x) as usize] = hv;
@@ -643,7 +800,8 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
         for i in 0..n {
             let t = i as f32 / sr as f32;
             let env = (-t * 14.0).exp();
-            let punch = (2.0 * std::f32::consts::PI * (140.0 * (-t * 12.0).exp() + 42.0) * t).sin() * (-t * 18.0).exp();
+            let punch = (2.0 * std::f32::consts::PI * (140.0 * (-t * 12.0).exp() + 42.0) * t).sin()
+                * (-t * 18.0).exp();
             let gtr = dist_amp(saw(82.41 * t) * 0.6 + saw(123.47 * t) * 0.4, 5.5) * env * 0.55;
             let snap = noise() * (-t * 45.0).exp() * 0.45;
             let s = (punch * 0.65 + gtr + snap).clamp(-0.98, 0.98);
@@ -659,8 +817,12 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
         let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
         for i in 0..n {
             let t = i as f32 / sr as f32;
-            let sub = (2.0 * std::f32::consts::PI * (110.0 * (-t * 6.5).exp() + 34.0) * t).sin() * (-t * 5.2).exp();
-            let chord = dist_amp(saw(73.42 * t) + saw(110.0 * t) * 0.8 + saw(146.83 * t) * 0.5, 7.5) * (-t * 6.0).exp();
+            let sub = (2.0 * std::f32::consts::PI * (110.0 * (-t * 6.5).exp() + 34.0) * t).sin()
+                * (-t * 5.2).exp();
+            let chord = dist_amp(
+                saw(73.42 * t) + saw(110.0 * t) * 0.8 + saw(146.83 * t) * 0.5,
+                7.5,
+            ) * (-t * 6.0).exp();
             let crack = noise() * (-t * 28.0).exp() * 0.65;
             l[i] = (sub * 0.72 + chord * 0.48 + crack).tanh();
             r[i] = (sub * 0.72 + chord * 0.45 + noise() * (-t * 26.0).exp() * 0.55).tanh();
@@ -676,9 +838,17 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
             let t = i as f32 / sr as f32;
             let env = (t * 45.0).min(1.0) * (-t * 2.8).exp();
             let vib = 1.0 + 0.008 * (2.0 * std::f32::consts::PI * 6.2 * t).sin();
-            let g1 = saw(82.41 * vib * t) + saw(123.47 * vib * t) * 0.85 + saw(164.81 * vib * t) * 0.7 + saw(329.63 * vib * t) * 0.45;
-            let g2 = saw(82.95 * t) + saw(124.10 * t) * 0.85 + saw(165.4 * t) * 0.7 + saw(392.0 * t) * 0.35;
-            let pick = (2.0 * std::f32::consts::PI * (1800.0 * (-t * 8.0).exp() + 260.0) * t).sin() * (-t * 14.0).exp() * 0.4;
+            let g1 = saw(82.41 * vib * t)
+                + saw(123.47 * vib * t) * 0.85
+                + saw(164.81 * vib * t) * 0.7
+                + saw(329.63 * vib * t) * 0.45;
+            let g2 = saw(82.95 * t)
+                + saw(124.10 * t) * 0.85
+                + saw(165.4 * t) * 0.7
+                + saw(392.0 * t) * 0.35;
+            let pick = (2.0 * std::f32::consts::PI * (1800.0 * (-t * 8.0).exp() + 260.0) * t).sin()
+                * (-t * 14.0).exp()
+                * 0.4;
             let slash = noise() * (-t * 16.0).exp() * 0.38;
             l[i] = (dist_amp(g1 * 0.38, 8.5) * env * 0.82 + pick + slash).clamp(-0.98, 0.98);
             r[i] = (dist_amp(g2 * 0.38, 8.5) * env * 0.82 + pick - slash * 0.7).clamp(-0.98, 0.98);
@@ -695,11 +865,16 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
             let env = (t * 18.0).min(1.0) * (1.0 - ((t - 0.55) / 0.60).clamp(0.0, 1.0)).powf(1.4);
             let f0 = 64.0 - 16.0 * t;
             let rasp = saw(f0 * t) * 0.6 + saw(f0 * 1.503 * t) * 0.45 + noise() * 0.42;
-            let formant = (2.0 * std::f32::consts::PI * 340.0 * t).sin() * 0.5 + (2.0 * std::f32::consts::PI * 720.0 * t).sin() * 0.3;
+            let formant = (2.0 * std::f32::consts::PI * 340.0 * t).sin() * 0.5
+                + (2.0 * std::f32::consts::PI * 720.0 * t).sin() * 0.3;
             let growl = dist_amp(rasp * (0.7 + 0.5 * formant), 7.0) * env;
             let kick_t = t % 0.14;
-            let kick = (2.0 * std::f32::consts::PI * (120.0 * (-kick_t * 24.0).exp() + 42.0) * kick_t).sin() * (-kick_t * 18.0).exp();
-            let shock = (2.0 * std::f32::consts::PI * (48.0 - 12.0 * t) * t).sin() * (-t * 2.4).exp();
+            let kick =
+                (2.0 * std::f32::consts::PI * (120.0 * (-kick_t * 24.0).exp() + 42.0) * kick_t)
+                    .sin()
+                    * (-kick_t * 18.0).exp();
+            let shock =
+                (2.0 * std::f32::consts::PI * (48.0 - 12.0 * t) * t).sin() * (-t * 2.4).exp();
             l[i] = (growl * 0.68 + kick * 0.42 + shock * 0.40).tanh();
             r[i] = (growl * 0.64 + kick * 0.42 - shock * 0.38).tanh();
         }
@@ -713,14 +888,32 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
         for i in 0..n {
             let t = i as f32 / sr as f32;
             let env = (t * 16.0).min(1.0) * (1.0 - ((t - 1.0) / 0.80).clamp(0.0, 1.0)).powf(1.3);
-            let bend = 1.0 + 0.18 * (t * 2.2).min(1.0) + 0.015 * (2.0 * std::f32::consts::PI * 7.5 * t).sin();
-            let scream = dist_amp(saw(659.25 * bend * t) * 0.55 + saw(987.77 * bend * t) * 0.45, 9.5) * 0.55;
-            let riff = dist_amp(saw(82.41 * t) + saw(123.47 * t) + saw(164.81 * t) * 0.7, 8.0) * 0.52;
+            let bend = 1.0
+                + 0.18 * (t * 2.2).min(1.0)
+                + 0.015 * (2.0 * std::f32::consts::PI * 7.5 * t).sin();
+            let scream = dist_amp(
+                saw(659.25 * bend * t) * 0.55 + saw(987.77 * bend * t) * 0.45,
+                9.5,
+            ) * 0.55;
+            let riff = dist_amp(
+                saw(82.41 * t) + saw(123.47 * t) + saw(164.81 * t) * 0.7,
+                8.0,
+            ) * 0.52;
             let kick_t = t % 0.11;
-            let kick = (2.0 * std::f32::consts::PI * (135.0 * (-kick_t * 26.0).exp() + 38.0) * kick_t).sin() * (-kick_t * 20.0).exp();
-            let boom = (2.0 * std::f32::consts::PI * (55.0 * (-t * 1.5).exp() + 30.0) * t).sin() * (-t * 1.8).exp();
-            l[i] = ((scream + riff) * env * 0.72 + kick * 0.45 + boom * 0.45 + noise() * (-t * 4.0).exp() * 0.18).tanh();
-            r[i] = ((scream * 0.94 + riff * 1.04) * env * 0.72 + kick * 0.45 + boom * 0.42 - noise() * (-t * 4.0).exp() * 0.16).tanh();
+            let kick =
+                (2.0 * std::f32::consts::PI * (135.0 * (-kick_t * 26.0).exp() + 38.0) * kick_t)
+                    .sin()
+                    * (-kick_t * 20.0).exp();
+            let boom = (2.0 * std::f32::consts::PI * (55.0 * (-t * 1.5).exp() + 30.0) * t).sin()
+                * (-t * 1.8).exp();
+            l[i] = ((scream + riff) * env * 0.72
+                + kick * 0.45
+                + boom * 0.45
+                + noise() * (-t * 4.0).exp() * 0.18)
+                .tanh();
+            r[i] = ((scream * 0.94 + riff * 1.04) * env * 0.72 + kick * 0.45 + boom * 0.42
+                - noise() * (-t * 4.0).exp() * 0.16)
+                .tanh();
         }
         write_stereo_wav(&audio_dir.join("sfx_urlo_dannati.wav"), &l, &r)?;
     }
@@ -735,7 +928,8 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
             let sweep = (2.0 * std::f32::consts::PI * (420.0 * (-t * 7.0).exp() + 110.0) * t).sin();
             let air = noise() * env * 0.42;
             let s = (air + sweep * env * 0.22).clamp(-0.9, 0.9);
-            l[i] = s; r[i] = s * 0.92;
+            l[i] = s;
+            r[i] = s * 0.92;
         }
         write_stereo_wav(&audio_dir.join("sfx_guitar_whoosh.wav"), &l, &r)?;
     }
@@ -745,8 +939,11 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
         let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
         for i in 0..n {
             let t = i as f32 / sr as f32;
-            let thump = (2.0 * std::f32::consts::PI * (150.0 * (-t * 16.0).exp() + 48.0) * t).sin() * (-t * 15.0).exp();
-            let twang = dist_amp(saw(164.81 * t) * 0.6 + saw(246.94 * t) * 0.4, 4.5) * (-t * 12.0).exp() * 0.45;
+            let thump = (2.0 * std::f32::consts::PI * (150.0 * (-t * 16.0).exp() + 48.0) * t).sin()
+                * (-t * 15.0).exp();
+            let twang = dist_amp(saw(164.81 * t) * 0.6 + saw(246.94 * t) * 0.4, 4.5)
+                * (-t * 12.0).exp()
+                * 0.45;
             let crack = noise() * (-t * 48.0).exp() * 0.55;
             l[i] = (thump * 0.68 + twang + crack).tanh();
             r[i] = (thump * 0.68 + twang * 0.92 + crack * 0.85).tanh();
@@ -759,8 +956,12 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
         let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
         for i in 0..n {
             let t = i as f32 / sr as f32;
-            let boom = (2.0 * std::f32::consts::PI * (120.0 * (-t * 10.0).exp() + 36.0) * t).sin() * (-t * 8.0).exp();
-            let crunch = dist_amp(saw(82.41 * t) + saw(123.47 * t) * 0.8 + saw(164.81 * t) * 0.5, 7.5) * (-t * 7.5).exp();
+            let boom = (2.0 * std::f32::consts::PI * (120.0 * (-t * 10.0).exp() + 36.0) * t).sin()
+                * (-t * 8.0).exp();
+            let crunch = dist_amp(
+                saw(82.41 * t) + saw(123.47 * t) * 0.8 + saw(164.81 * t) * 0.5,
+                7.5,
+            ) * (-t * 7.5).exp();
             let crack = noise() * (-t * 32.0).exp() * 0.62;
             l[i] = (boom * 0.72 + crunch * 0.52 + crack).tanh();
             r[i] = (boom * 0.72 + crunch * 0.48 + crack * 0.88).tanh();
@@ -774,8 +975,12 @@ fn generate_metal_skill_sfx(audio_dir: &Path) -> Result<()> {
         for i in 0..n {
             let t = i as f32 / sr as f32;
             let vib = 1.0 + 0.02 * (2.0 * std::f32::consts::PI * 9.0 * t).sin();
-            let shriek = dist_amp(saw(880.0 * vib * t) * 0.6 + saw(1318.5 * vib * t) * 0.4, 9.5) * (-t * 5.2).exp();
-            let boom = (2.0 * std::f32::consts::PI * (140.0 * (-t * 9.0).exp() + 38.0) * t).sin() * (-t * 7.0).exp();
+            let shriek = dist_amp(
+                saw(880.0 * vib * t) * 0.6 + saw(1318.5 * vib * t) * 0.4,
+                9.5,
+            ) * (-t * 5.2).exp();
+            let boom = (2.0 * std::f32::consts::PI * (140.0 * (-t * 9.0).exp() + 38.0) * t).sin()
+                * (-t * 7.0).exp();
             let spark = noise() * (-t * 22.0).exp() * 0.45;
             l[i] = (shriek * 0.62 + boom * 0.68 + spark).tanh();
             r[i] = (shriek * 0.58 + boom * 0.68 - spark * 0.8).tanh();
@@ -845,9 +1050,16 @@ pub fn verify_project_vertical_slice(project_name: &str) -> Result<()> {
         (102, Vec3::new(3.0, 0.0, 1.5), true),
         (103, Vec3::new(-3.2, 0.0, 0.8), true),
     ];
-    let tgt_list: Vec<_> = enemies_sim.iter().map(|&(id, p, a)| (id, p, a, true)).collect();
+    let tgt_list: Vec<_> = enemies_sim
+        .iter()
+        .map(|&(id, p, a)| (id, p, a, true))
+        .collect();
     let locked = tgt.acquire_or_switch(Vec3::ZERO, Vec3::X, &tgt_list, false);
-    assert!(tokens.request_attack_token(101) && tokens.request_attack_token(102) && !tokens.request_attack_token(103));
+    assert!(
+        tokens.request_attack_token(101)
+            && tokens.request_attack_token(102)
+            && !tokens.request_attack_token(103)
+    );
 
     let mut total_hits = 0usize;
     let mut total_dmg = 0.0f32;
@@ -877,7 +1089,17 @@ pub fn verify_project_vertical_slice(project_name: &str) -> Result<()> {
         .entities
         .values()
         .filter(|e| e.tags.contains("Enemy") || e.tags.contains("NPC") || e.tags.contains("Quest"))
-        .map(|e| (e.name.clone(), if e.tags.contains("Enemy") { "enemy".into() } else { "npc".into() }, e.transform.position))
+        .map(|e| {
+            (
+                e.name.clone(),
+                if e.tags.contains("Enemy") {
+                    "enemy".into()
+                } else {
+                    "npc".into()
+                },
+                e.transform.position,
+            )
+        })
         .collect();
     let minimap = build_minimap_snapshot(Vec3::ZERO, 60.0, &markers_in);
 
@@ -950,14 +1172,23 @@ pub fn fuse_project_gis(config_path: &Path) -> Result<()> {
                 let cx = vt["center_xz"][0].as_f64().unwrap_or(0.0) as f32;
                 let cz = vt["center_xz"][1].as_f64().unwrap_or(0.0) as f32;
                 let meta = GisSourceMetadata {
-                    source_id: vt["source_id"].as_str().unwrap_or("volumetric_lidar").into(),
-                    name: vt["name"].as_str().unwrap_or("Municipal Volumetric + LiDAR").into(),
+                    source_id: vt["source_id"]
+                        .as_str()
+                        .unwrap_or("volumetric_lidar")
+                        .into(),
+                    name: vt["name"]
+                        .as_str()
+                        .unwrap_or("Municipal Volumetric + LiDAR")
+                        .into(),
                     url: vt["url"].as_str().unwrap_or("").into(),
                     license: vt["license"].as_str().unwrap_or("CC BY 4.0").into(),
                     share_alike_database: false,
                     publication_date: vt["publication_date"].as_str().unwrap_or("unknown").into(),
                     survey_date: vt["survey_date"].as_str().unwrap_or("unknown").into(),
-                    crs: vt["crs"].as_str().unwrap_or("ETRS89 / UTM 33N (EPSG:25833)").into(),
+                    crs: vt["crs"]
+                        .as_str()
+                        .unwrap_or("ETRS89 / UTM 33N (EPSG:25833)")
+                        .into(),
                     status: "imported".into(),
                     features_imported: 0,
                 };
@@ -983,7 +1214,10 @@ pub fn fuse_project_gis(config_path: &Path) -> Result<()> {
                         let meta = GisSourceMetadata {
                             source_id: format!("osm_2026_{}", fname),
                             name: format!("OpenStreetMap Live 2026 ({})", fname),
-                            url: osm["url"].as_str().unwrap_or("https://www.openstreetmap.org").into(),
+                            url: osm["url"]
+                                .as_str()
+                                .unwrap_or("https://www.openstreetmap.org")
+                                .into(),
                             license: "ODbL 1.0 (Open Database License)".into(),
                             share_alike_database: true,
                             publication_date: "2026-12-08 (live snapshot)".into(),
@@ -1002,11 +1236,17 @@ pub fn fuse_project_gis(config_path: &Path) -> Result<()> {
                 let meta = GisSourceMetadata {
                     source_id: osm["source_id"].as_str().unwrap_or("osm_live").into(),
                     name: osm["name"].as_str().unwrap_or("OpenStreetMap Live").into(),
-                    url: osm["url"].as_str().unwrap_or("https://www.openstreetmap.org").into(),
+                    url: osm["url"]
+                        .as_str()
+                        .unwrap_or("https://www.openstreetmap.org")
+                        .into(),
                     license: "ODbL 1.0 (Open Database License)".into(),
                     share_alike_database: true,
                     publication_date: osm["publication_date"].as_str().unwrap_or("2026").into(),
-                    survey_date: osm["survey_date"].as_str().unwrap_or("continuous-2026").into(),
+                    survey_date: osm["survey_date"]
+                        .as_str()
+                        .unwrap_or("continuous-2026")
+                        .into(),
                     crs: "WGS84 (EPSG:4326)".into(),
                     status: "imported".into(),
                     features_imported: 0,
@@ -1023,9 +1263,15 @@ pub fn fuse_project_gis(config_path: &Path) -> Result<()> {
             if let Ok(txt) = std::fs::read_to_string(&p) {
                 let meta = GisSourceMetadata {
                     source_id: gtfs["source_id"].as_str().unwrap_or("gtfs_transit").into(),
-                    name: gtfs["name"].as_str().unwrap_or("Official Municipal GTFS Transit").into(),
+                    name: gtfs["name"]
+                        .as_str()
+                        .unwrap_or("Official Municipal GTFS Transit")
+                        .into(),
                     url: gtfs["url"].as_str().unwrap_or("").into(),
-                    license: gtfs["license"].as_str().unwrap_or("CC BY 4.0 / IODL 2.0").into(),
+                    license: gtfs["license"]
+                        .as_str()
+                        .unwrap_or("CC BY 4.0 / IODL 2.0")
+                        .into(),
                     share_alike_database: false,
                     publication_date: gtfs["publication_date"].as_str().unwrap_or("2026").into(),
                     survey_date: gtfs["survey_date"].as_str().unwrap_or("2026").into(),
@@ -1142,8 +1388,10 @@ pub fn fuse_project_gis(config_path: &Path) -> Result<()> {
                             .with_mesh("mesh_bus_stop", "mat_iron_dark")
                             .with_tag("GIS")
                             .with_tag("BusStop");
-                        e.components.insert("persistent_id".into(), json!(poi.persistent_id));
-                        e.components.insert("source_id".into(), json!(poi.source_id));
+                        e.components
+                            .insert("persistent_id".into(), json!(poi.persistent_id));
+                        e.components
+                            .insert("source_id".into(), json!(poi.source_id));
                         if let Some(ref lbl) = poi.label {
                             e.components.insert("stop_name".into(), json!(lbl));
                         }
@@ -1161,7 +1409,8 @@ pub fn fuse_project_gis(config_path: &Path) -> Result<()> {
                             .with_mesh("mesh_sicilian_palm", "mat_palm_foliage")
                             .with_tag("GIS")
                             .with_tag("Tree");
-                        e.components.insert("persistent_id".into(), json!(poi.persistent_id));
+                        e.components
+                            .insert("persistent_id".into(), json!(poi.persistent_id));
                         world.spawn(e);
                         injected += 1;
                     }
@@ -1176,7 +1425,8 @@ pub fn fuse_project_gis(config_path: &Path) -> Result<()> {
                             .with_mesh("mesh_urban_bench", "mat_iron_dark")
                             .with_tag("GIS")
                             .with_tag("Furniture");
-                        e.components.insert("persistent_id".into(), json!(poi.persistent_id));
+                        e.components
+                            .insert("persistent_id".into(), json!(poi.persistent_id));
                         world.spawn(e);
                         injected += 1;
                     }
@@ -1230,16 +1480,23 @@ pub fn generate_project_poi_businesses(config_path: &Path) -> Result<()> {
     if let Some(rel) = cfg["osm_source"]["file"].as_str() {
         if let Ok(txt) = std::fs::read_to_string(proj_dir.join(rel)) {
             let meta = GisSourceMetadata {
-                source_id: "osm_live".into(), name: "OSM".into(), url: "".into(),
-                license: "ODbL 1.0".into(), share_alike_database: true,
-                publication_date: "2026".into(), survey_date: "2026".into(),
-                crs: "EPSG:4326".into(), status: "imported".into(), features_imported: 0,
+                source_id: "osm_live".into(),
+                name: "OSM".into(),
+                url: "".into(),
+                license: "ODbL 1.0".into(),
+                share_alike_database: true,
+                publication_date: "2026".into(),
+                survey_date: "2026".into(),
+                crs: "EPSG:4326".into(),
+                status: "imported".into(),
+                features_imported: 0,
             };
             let _ = gws.ingest_osm_json(&txt, meta);
         }
     }
 
-    let mut pws = PoiBusinessWorkspace::new(origin, radius_m, IdentityProtectionPolicy::AnonymizeGeneric);
+    let mut pws =
+        PoiBusinessWorkspace::new(origin, radius_m, IdentityProtectionPolicy::AnonymizeGeneric);
     if let Some(dir_rel) = cfg["osm_source"]["districts_dir"].as_str() {
         let dpath = proj_dir.join(dir_rel);
         if let Ok(entries) = std::fs::read_dir(&dpath) {
@@ -1252,13 +1509,19 @@ pub fn generate_project_poi_businesses(config_path: &Path) -> Result<()> {
             for p in paths {
                 if let Ok(txt) = std::fs::read_to_string(&p) {
                     let fname = p.file_stem().and_then(|s| s.to_str()).unwrap_or("district");
-                    let _ = pws.ingest_osm_pois(&txt, &format!("osm_2026_{}", fname), "https://www.openstreetmap.org");
+                    let _ = pws.ingest_osm_pois(
+                        &txt,
+                        &format!("osm_2026_{}", fname),
+                        "https://www.openstreetmap.org",
+                    );
                 }
             }
         }
     } else if let Some(rel) = cfg["osm_source"]["file"].as_str() {
         if let Ok(txt) = std::fs::read_to_string(proj_dir.join(rel)) {
-            let url = cfg["osm_source"]["url"].as_str().unwrap_or("https://www.openstreetmap.org");
+            let url = cfg["osm_source"]["url"]
+                .as_str()
+                .unwrap_or("https://www.openstreetmap.org");
             pws.ingest_osm_pois(&txt, "osm_live_2026", url)?;
         }
     }
@@ -1276,15 +1539,43 @@ pub fn generate_project_poi_businesses(config_path: &Path) -> Result<()> {
     }
     // Catalog additional open POI sources
     for (sid, name, url, lic, status) in [
-        ("overture_places", "Overture Maps Places", "https://docs.overturemaps.org/guides/places/", "CDLA Permissive 2.0 / ODbL", "cataloged_parquet_s3"),
-        ("foursquare_os_places", "Foursquare Open Source Places", "https://huggingface.co/datasets/foursquare/fsq-os-places", "Apache 2.0", "cataloged_parquet_hf"),
-        ("ministero_salute", "Ministero della Salute — Farmacie", "https://www.dati.salute.gov.it/it/dataset/farmacie/", "IODL 2.0", "cataloged_csv"),
-        ("dati_gov_it", "Catalogo Nazionale dati.gov.it", "https://www.dati.gov.it/", "CC BY 4.0 / IODL 2.0", "cataloged"),
+        (
+            "overture_places",
+            "Overture Maps Places",
+            "https://docs.overturemaps.org/guides/places/",
+            "CDLA Permissive 2.0 / ODbL",
+            "cataloged_parquet_s3",
+        ),
+        (
+            "foursquare_os_places",
+            "Foursquare Open Source Places",
+            "https://huggingface.co/datasets/foursquare/fsq-os-places",
+            "Apache 2.0",
+            "cataloged_parquet_hf",
+        ),
+        (
+            "ministero_salute",
+            "Ministero della Salute — Farmacie",
+            "https://www.dati.salute.gov.it/it/dataset/farmacie/",
+            "IODL 2.0",
+            "cataloged_csv",
+        ),
+        (
+            "dati_gov_it",
+            "Catalogo Nazionale dati.gov.it",
+            "https://www.dati.gov.it/",
+            "CC BY 4.0 / IODL 2.0",
+            "cataloged",
+        ),
     ] {
         if !pws.sources.iter().any(|s| s.source_id == sid) {
             pws.sources.push(PoiSourceAudit {
-                source_id: sid.into(), name: name.into(), url: url.into(),
-                license: lic.into(), raw_pois: 0, status: status.into(),
+                source_id: sid.into(),
+                name: name.into(),
+                url: url.into(),
+                license: lic.into(),
+                raw_pois: 0,
+                status: status.into(),
             });
         }
     }
@@ -1305,16 +1596,33 @@ pub fn generate_project_poi_businesses(config_path: &Path) -> Result<()> {
     let report = pws.build_report(area_name, gen_ms);
     let sim_night = pws.evaluate_simulation_lod([0.0, 0.0], 22);
 
-    std::fs::write(saved_dir.join("poi_businesses_report.json"), serde_json::to_string_pretty(&report)?)?;
-    std::fs::write(saved_dir.join("poi_businesses_catalog.json"), serde_json::to_string_pretty(&pws.businesses)?)?;
-    std::fs::write(saved_dir.join("poi_simulation_lod_night.json"), serde_json::to_string_pretty(&sim_night)?)?;
+    std::fs::write(
+        saved_dir.join("poi_businesses_report.json"),
+        serde_json::to_string_pretty(&report)?,
+    )?;
+    std::fs::write(
+        saved_dir.join("poi_businesses_catalog.json"),
+        serde_json::to_string_pretty(&pws.businesses)?,
+    )?;
+    std::fs::write(
+        saved_dir.join("poi_simulation_lod_night.json"),
+        serde_json::to_string_pretty(&sim_night)?,
+    )?;
 
     // Inject the 3 batched GPU business meshes into `Saved/main.scene.json` (persistent in Edit Mode!)
     let manifest = ProjectManifest::load_from_dir(&proj_dir)?;
     if let Ok(mut world) = World::load_from_file(&manifest.scene_path()) {
         for (ename, mesh, mat) in [
-            ("POI_Attivita_Vetrine", "poi_storefronts_base", "mat_iron_dark"),
-            ("POI_Attivita_Tendoni_Insegne", "poi_awnings_signs", "mat_metal_leather"),
+            (
+                "POI_Attivita_Vetrine",
+                "poi_storefronts_base",
+                "mat_iron_dark",
+            ),
+            (
+                "POI_Attivita_Tendoni_Insegne",
+                "poi_awnings_signs",
+                "mat_metal_leather",
+            ),
             ("POI_Attivita_Neon", "poi_neon_lights", "mat_neon_purple"),
         ] {
             if !world.entities.values().any(|e| e.name == ename) {
@@ -1347,9 +1655,16 @@ pub fn audit_project_buildings(project_name: &str) -> Result<()> {
     std::fs::create_dir_all(&saved_dir)?;
 
     // 1. Audit live project urban district (exact same single-source-of-truth pipeline as Editor!)
-    let cfg_path = proj_dir.join("Content").join("Data").join("urban_lidar_config.json");
+    let cfg_path = proj_dir
+        .join("Content")
+        .join("Data")
+        .join("urban_lidar_config.json");
     let cfg: Value = serde_json::from_str(&std::fs::read_to_string(&cfg_path)?)?;
-    let tdir = proj_dir.join(cfg["tiles_dir"].as_str().unwrap_or("Content/Data/palermo_tiles"));
+    let tdir = proj_dir.join(
+        cfg["tiles_dir"]
+            .as_str()
+            .unwrap_or("Content/Data/palermo_tiles"),
+    );
     let cx = cfg["center_xz"][0].as_f64().unwrap_or(0.0) as f32;
     let cz = cfg["center_xz"][1].as_f64().unwrap_or(0.0) as f32;
     let rad = cfg["radius_m"].as_f64().unwrap_or(650.0) as f32;
@@ -1367,8 +1682,15 @@ pub fn audit_project_buildings(project_name: &str) -> Result<()> {
         for i in 0..count {
             let gx = (i % cols) as f32 * 16.0;
             let gz = (i / cols) as f32 * 14.0;
-            let fp = [[gx, gz], [gx + 10.0, gz], [gx + 10.0, gz + 8.0], [gx, gz + 8.0]];
-            if let Some((mut b, _)) = build_arch_building(&format!("bench_{}", i), &fp, 0.0, 14.0, &prof) {
+            let fp = [
+                [gx, gz],
+                [gx + 10.0, gz],
+                [gx + 10.0, gz + 8.0],
+                [gx, gz + 8.0],
+            ];
+            if let Some((mut b, _)) =
+                build_arch_building(&format!("bench_{}", i), &fp, 0.0, 14.0, &prof)
+            {
                 generate_building_components(&mut b, &prof);
                 list.push(b);
             }
@@ -1396,7 +1718,10 @@ pub fn audit_project_buildings(project_name: &str) -> Result<()> {
         "arch_mesh_triangles": district.arch_components_mesh.indices.len() / 3,
         "stress_benchmarks": benchmarks
     });
-    std::fs::write(saved_dir.join("building_audit_report.json"), serde_json::to_string_pretty(&out)?)?;
+    std::fs::write(
+        saved_dir.join("building_audit_report.json"),
+        serde_json::to_string_pretty(&out)?,
+    )?;
     println!("{}", serde_json::to_string_pretty(&out)?);
     Ok(())
 }

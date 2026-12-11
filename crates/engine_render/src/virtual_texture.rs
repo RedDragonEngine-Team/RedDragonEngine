@@ -151,7 +151,11 @@ pub fn resolve_udim_tile(u: f32, v: f32) -> (u32, [f32; 2]) {
 /// Maps local `[0..1]^2` tile UV into physical border-padded tile UV so 8x/16x anisotropic
 /// hardware filtering never bleeds across neighboring physical atlas slots (`WS09`).
 #[inline]
-pub fn physical_tile_uv_with_border(in_tile_uv: [f32; 2], payload_px: u32, border_px: u32) -> [f32; 2] {
+pub fn physical_tile_uv_with_border(
+    in_tile_uv: [f32; 2],
+    payload_px: u32,
+    border_px: u32,
+) -> [f32; 2] {
     let p = payload_px.max(1) as f32;
     let b = border_px as f32;
     let total = p + 2.0 * b;
@@ -214,7 +218,9 @@ pub struct MultiResVtBenchmarkSummary {
 
 /// Simulates a massive `128`-texture (`32x 8K + 48x 4K + 48x 2K` = `14.5 GB` virtual!) scene
 /// streaming inside a fixed physical BC7 cache (`vram_budget_mb`, e.g. `256 MB`) (`WS09`).
-pub fn benchmark_massive_2k_4k_8k_virtual_texturing(physical_cache_mb: usize) -> MultiResVtBenchmarkSummary {
+pub fn benchmark_massive_2k_4k_8k_virtual_texturing(
+    physical_cache_mb: usize,
+) -> MultiResVtBenchmarkSummary {
     // Uncompressed RGBA8 + mip chain (~1.333x): 8K = 341.3 MB, 4K = 85.3 MB, 2K = 21.3 MB
     let virtual_mb = 32.0 * 341.33 + 48.0 * 85.33 + 48.0 * 21.33;
     let mut cache = VirtualTextureCache::new(128, physical_cache_mb.max(16));
@@ -224,10 +230,26 @@ pub fn benchmark_massive_2k_4k_8k_virtual_texturing(physical_cache_mb: usize) ->
     for frame in 1..=8u64 {
         let mut batch = Vec::with_capacity(256);
         for tex_id in 0..128u32 {
-            let mip = if tex_id < 16 { 0 } else if tex_id < 64 { 2 } else { 4 };
+            let mip = if tex_id < 16 {
+                0
+            } else if tex_id < 64 {
+                2
+            } else {
+                4
+            };
             let slide = ((frame - 1) / 4) as u16;
-            batch.push(VtPageId { texture_id: tex_id, mip, tile_x: slide, tile_y: 0 });
-            batch.push(VtPageId { texture_id: tex_id, mip, tile_x: slide + 1, tile_y: 0 });
+            batch.push(VtPageId {
+                texture_id: tex_id,
+                mip,
+                tile_x: slide,
+                tile_y: 0,
+            });
+            batch.push(VtPageId {
+                texture_id: tex_id,
+                mip,
+                tile_x: slide + 1,
+                tile_y: 0,
+            });
         }
         let faults_before = cache.page_faults;
         let _ = cache.request_pages(&batch, frame);
@@ -255,13 +277,22 @@ mod tests {
 
     #[test]
     fn virtual_texture_cache_diagnostics_and_wgsl_page_translation() {
-        let spv = compile_wgsl_to_spirv(VT_PAGE_TRANSLATE_WGSL, "vt_page_translate_main", ShaderStage::Compute)
-            .expect("VT_PAGE_TRANSLATE_WGSL must compile to SPIR-V");
+        let spv = compile_wgsl_to_spirv(
+            VT_PAGE_TRANSLATE_WGSL,
+            "vt_page_translate_main",
+            ShaderStage::Compute,
+        )
+        .expect("VT_PAGE_TRANSLATE_WGSL must compile to SPIR-V");
         assert!(!spv.is_empty());
 
         let mut vt = VirtualTextureCache::new(128, 1); // 1 MB RGBA8 = 16 physical tiles
         let batch: Vec<VtPageId> = (0..20)
-            .map(|i| VtPageId { texture_id: 1, mip: 0, tile_x: i, tile_y: 0 })
+            .map(|i| VtPageId {
+                texture_id: 1,
+                mip: 0,
+                tile_x: i,
+                tile_y: 0,
+            })
             .collect();
         let loaded = vt.request_pages(&batch, 1);
         assert_eq!(loaded, 20);
@@ -276,7 +307,8 @@ mod tests {
         assert!((luv[0] - 0.25).abs() < 1e-4 && (luv[1] - 0.75).abs() < 1e-4);
         let padded = physical_tile_uv_with_border([0.0, 1.0], 120, 4);
         assert!(padded[0] > 0.02 && padded[1] < 0.98);
-        let rvt = bake_rvt_terrain_decal_tile_rgba8(16, [0.7, 0.2, 0.1, 0.0], Some([0.1, 0.1, 0.1, 0.5]));
+        let rvt =
+            bake_rvt_terrain_decal_tile_rgba8(16, [0.7, 0.2, 0.1, 0.0], Some([0.1, 0.1, 0.1, 0.5]));
         assert_eq!(rvt.len(), 16 * 16 * 4);
         let summary = benchmark_massive_2k_4k_8k_virtual_texturing(64);
         assert!(summary.virtual_uncompressed_mb > 14_000.0);

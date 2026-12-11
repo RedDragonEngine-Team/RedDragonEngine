@@ -62,7 +62,12 @@ impl HorrorIntroCutsceneState {
     /// Starts a cutscene driven directly by a `CutsceneActor` placed in the level.
     /// Respects `cs.play_once` using `self.played_ids` so cutscenes never loop or replay unintentionally.
     /// Returns `true` if the cutscene actually started.
-    pub fn start_from_component(&mut self, cs: &engine_core::world::CutsceneComponent, pos: Vec3, yaw: f32) -> bool {
+    pub fn start_from_component(
+        &mut self,
+        cs: &engine_core::world::CutsceneComponent,
+        pos: Vec3,
+        yaw: f32,
+    ) -> bool {
         if cs.play_once && !cs.cutscene_id.is_empty() && self.played_ids.contains(&cs.cutscene_id) {
             return false;
         }
@@ -185,20 +190,29 @@ pub fn draw_horror_intro_cutscene_overlay(
                 // Classic 2.39:1 cinematic black letterbox bars
                 let bar_h = (vp_rect.height() * 0.105).clamp(28.0, 76.0);
                 p.rect_filled(
-                    Rect::from_min_max(vp_rect.min, Pos2::new(vp_rect.right(), vp_rect.top() + bar_h)),
+                    Rect::from_min_max(
+                        vp_rect.min,
+                        Pos2::new(vp_rect.right(), vp_rect.top() + bar_h),
+                    ),
                     Rounding::ZERO,
                     Color32::from_rgb(4, 4, 6),
                 );
                 p.rect_filled(
-                    Rect::from_min_max(Pos2::new(vp_rect.left(), vp_rect.bottom() - bar_h), vp_rect.max),
+                    Rect::from_min_max(
+                        Pos2::new(vp_rect.left(), vp_rect.bottom() - bar_h),
+                        vp_rect.max,
+                    ),
                     Rounding::ZERO,
                     Color32::from_rgb(4, 4, 6),
                 );
 
                 // Timed Dialogue Subtitle ("Dove mi trovo?")
-                if state.elapsed >= state.dialogue_start && state.elapsed <= state.dialogue_end + 0.4 {
+                if state.elapsed >= state.dialogue_start
+                    && state.elapsed <= state.dialogue_end + 0.4
+                {
                     let local_t = (state.elapsed - state.dialogue_start).max(0.0);
-                    let chars_visible = ((local_t * 24.0) as usize).min(state.dialogue_line.chars().count());
+                    let chars_visible =
+                        ((local_t * 24.0) as usize).min(state.dialogue_line.chars().count());
                     let shown: String = state.dialogue_line.chars().take(chars_visible).collect();
                     let sub_alpha = if state.elapsed > state.dialogue_end {
                         (1.0 - (state.elapsed - state.dialogue_end) / 0.4).clamp(0.0, 1.0)
@@ -207,7 +221,10 @@ pub fn draw_horror_intro_cutscene_overlay(
                     };
                     let a_u8 = (sub_alpha * 245.0) as u8;
                     let sub_y = vp_rect.bottom() - bar_h - 44.0;
-                    let pill = Rect::from_center_size(Pos2::new(vp_rect.center().x, sub_y), Vec2::new(360.0, 56.0));
+                    let pill = Rect::from_center_size(
+                        Pos2::new(vp_rect.center().x, sub_y),
+                        Vec2::new(360.0, 56.0),
+                    );
                     p.rect_filled(
                         pill,
                         Rounding::same(4.0),
@@ -216,7 +233,10 @@ pub fn draw_horror_intro_cutscene_overlay(
                     p.rect_stroke(
                         pill,
                         Rounding::same(4.0),
-                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(142, 42, 48, (sub_alpha * 140.0) as u8)),
+                        Stroke::new(
+                            1.0_f32,
+                            Color32::from_rgba_unmultiplied(142, 42, 48, (sub_alpha * 140.0) as u8),
+                        ),
                     );
                     p.text(
                         Pos2::new(pill.center().x, pill.top() + 14.0),

@@ -25,7 +25,9 @@ pub fn run_render_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     // 1. Render Graph DAG & Transient Aliasing
     let t_rg = Instant::now();
     let rg = RenderGraph::for_view_kind(PipelineViewKind::EditorViewport, 1920, 1080);
-    let rg_summary = rg.compile_and_cull("Swapchain_Final").map_err(|e| anyhow::anyhow!(e))?;
+    let rg_summary = rg
+        .compile_and_cull("Swapchain_Final")
+        .map_err(|e| anyhow::anyhow!(e))?;
     let render_graph_ms = t_rg.elapsed().as_secs_f64() * 1000.0;
 
     // 2. Shader SPIR-V Cache Warm Hit
@@ -40,7 +42,11 @@ pub fn run_render_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     // 3. GPU-Driven 10,000-Instance Culling + Indirect + Hi-Z Pyramid
     let mut gpu_mgr = GpuDrivenSceneManager::default();
     for i in 0..10_000u64 {
-        let pos = Vec3::new((i % 100) as f32 * 3.0 - 150.0, 0.0, (i / 100) as f32 * 3.0 - 150.0);
+        let pos = Vec3::new(
+            (i % 100) as f32 * 3.0 - 150.0,
+            0.0,
+            (i / 100) as f32 * 3.0 - 150.0,
+        );
         gpu_mgr.upsert_instance(
             i,
             Mat4::from_translation(pos),
@@ -61,9 +67,13 @@ pub fn run_render_benchmarks(out_path: Option<&Path>) -> Result<Value> {
         Vec4::new(0.0, 0.0, -1.0, 100.0),
     ];
     let t_cull = Instant::now();
-    let (cmds, visible) = gpu_mgr.cull_and_build_indirect(&planes, Vec3::ZERO, &[36, 128, 512, 1024]);
+    let (cmds, visible) =
+        gpu_mgr.cull_and_build_indirect(&planes, Vec3::ZERO, &[36, 128, 512, 1024]);
     let cull_10k_ms = t_cull.elapsed().as_secs_f64() * 1000.0;
-    ensure!(!visible.is_empty() && cmds.iter().map(|c| c.instance_count).sum::<u32>() == visible.len() as u32);
+    ensure!(
+        !visible.is_empty()
+            && cmds.iter().map(|c| c.instance_count).sum::<u32>() == visible.len() as u32
+    );
 
     let depth_buf = vec![0.85_f32; 256 * 256];
     let t_hiz = Instant::now();

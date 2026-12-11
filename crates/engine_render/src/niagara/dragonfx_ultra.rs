@@ -123,8 +123,16 @@ impl StatelessVfxSystem {
         }
         let u = (t_local / dur).clamp(0.0, 1.0);
         let s0 = stateless_hash(index.wrapping_mul(747_796_405).wrapping_add(self.seed));
-        let s1 = stateless_hash(index.wrapping_mul(2_891_336_453).wrapping_add(self.seed ^ 0x9e37));
-        let s2 = stateless_hash(index.wrapping_mul(1_664_525).wrapping_add(self.seed ^ 0x517c));
+        let s1 = stateless_hash(
+            index
+                .wrapping_mul(2_891_336_453)
+                .wrapping_add(self.seed ^ 0x9e37),
+        );
+        let s2 = stateless_hash(
+            index
+                .wrapping_mul(1_664_525)
+                .wrapping_add(self.seed ^ 0x517c),
+        );
         let angle = s0 * std::f32::consts::TAU;
         let orig = Vec3::from_array(self.origin);
 
@@ -141,7 +149,9 @@ impl StatelessVfxSystem {
                     elev.sin() * spd + 2.0,
                     angle.sin() * elev.cos() * spd,
                 );
-                let mut p = orig + v0 * t_local + Vec3::new(0.0, 0.5 * self.gravity_y * t_local * t_local, 0.0);
+                let mut p = orig
+                    + v0 * t_local
+                    + Vec3::new(0.0, 0.5 * self.gravity_y * t_local * t_local, 0.0);
                 if p.y < 0.0 {
                     p.y = 0.0;
                 }
@@ -159,7 +169,11 @@ impl StatelessVfxSystem {
             StatelessMotionKind::RisingEmbers => {
                 let r = self.base_radius * s1.sqrt();
                 let swirl = angle + t_local * 1.8;
-                orig + Vec3::new(swirl.cos() * r, t_local * self.expansion_speed * (0.5 + s2), swirl.sin() * r)
+                orig + Vec3::new(
+                    swirl.cos() * r,
+                    t_local * self.expansion_speed * (0.5 + s2),
+                    swirl.sin() * r,
+                )
             }
             StatelessMotionKind::ProjectileStreak => {
                 let dist = t_local * self.expansion_speed * (0.7 + 0.3 * s1);
@@ -168,7 +182,11 @@ impl StatelessVfxSystem {
             StatelessMotionKind::SpiralVortex => {
                 let theta = angle + t_local * 5.2;
                 let r = (self.base_radius * (1.0 - 0.55 * u) + 0.15 * s1).max(0.05);
-                orig + Vec3::new(theta.cos() * r, u * self.expansion_speed * 0.6 + s2 * 0.2, theta.sin() * r)
+                orig + Vec3::new(
+                    theta.cos() * r,
+                    u * self.expansion_speed * 0.6 + s2 * 0.2,
+                    theta.sin() * r,
+                )
             }
             StatelessMotionKind::HarmonicWave => {
                 let r = self.base_radius + u * self.expansion_speed;
@@ -177,11 +195,24 @@ impl StatelessVfxSystem {
             }
             StatelessMotionKind::CubicBezierPath => {
                 let p0 = orig;
-                let p1 = orig + Vec3::new(angle.cos() * self.base_radius, 2.5, angle.sin() * self.base_radius);
-                let p2 = orig + Vec3::new(-angle.cos() * self.base_radius, 1.5, self.expansion_speed * 0.6);
+                let p1 = orig
+                    + Vec3::new(
+                        angle.cos() * self.base_radius,
+                        2.5,
+                        angle.sin() * self.base_radius,
+                    );
+                let p2 = orig
+                    + Vec3::new(
+                        -angle.cos() * self.base_radius,
+                        1.5,
+                        self.expansion_speed * 0.6,
+                    );
                 let p3 = orig + Vec3::new(0.0, 0.5, self.expansion_speed);
                 let omt = 1.0 - u;
-                p0 * (omt * omt * omt) + p1 * (3.0 * omt * omt * u) + p2 * (3.0 * omt * u * u) + p3 * (u * u * u)
+                p0 * (omt * omt * omt)
+                    + p1 * (3.0 * omt * omt * u)
+                    + p2 * (3.0 * omt * u * u)
+                    + p3 * (u * u * u)
             }
             StatelessMotionKind::AttractorCollapse => {
                 let r = self.base_radius * (1.0 - u * u) * (0.5 + 0.5 * s1);
@@ -192,7 +223,8 @@ impl StatelessVfxSystem {
 
         let mut color_hdr = [0.0f32; 4];
         for c in 0..4 {
-            color_hdr[c] = self.color_start_hdr[c] + (self.color_end_hdr[c] - self.color_start_hdr[c]) * u;
+            color_hdr[c] =
+                self.color_start_hdr[c] + (self.color_end_hdr[c] - self.color_start_hdr[c]) * u;
         }
         let size = self.base_size * (1.0 - 0.65 * u).max(0.05);
         EvaluatedStatelessParticle {
@@ -227,7 +259,10 @@ pub fn recommend_execution_mode(
     uses_fluid_or_attractors: bool,
 ) -> (VfxExecutionMode, &'static str) {
     if uses_gameplay_events {
-        return (VfxExecutionMode::Hybrid, "Gameplay/audio events require CPU or Hybrid event buffer");
+        return (
+            VfxExecutionMode::Hybrid,
+            "Gameplay/audio events require CPU or Hybrid event buffer",
+        );
     }
     if !uses_collisions && !uses_fluid_or_attractors && particle_budget <= 2048 {
         return (
@@ -241,7 +276,10 @@ pub fn recommend_execution_mode(
             "High particle count benefits from persistent GPU compute simulation",
         );
     }
-    (VfxExecutionMode::CpuSimulated, "Low-budget stateful effect runs efficiently on CPU SoA")
+    (
+        VfxExecutionMode::CpuSimulated,
+        "Low-budget stateful effect runs efficiently on CPU SoA",
+    )
 }
 
 // ============================================================================
@@ -297,16 +335,24 @@ impl ParticleAttributeMask {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct CompactGpuVfxParticle {
-    pub pos_age: [f32; 4],    // 16B: xyz = world pos, w = age_s
-    pub color_rg_f16: u32,    //  4B: packed f16 R + f16 G (preserves full HDR dynamic range!)
-    pub color_ba_f16: u32,    //  4B: packed f16 B + f16 A
-    pub size_life_f16: u32,   //  4B: packed f16 size + f16 lifetime_s
-    pub seed_flags: u32,      //  4B: low 24 bits = seed, bit 31 = alive flag
+    pub pos_age: [f32; 4],  // 16B: xyz = world pos, w = age_s
+    pub color_rg_f16: u32,  //  4B: packed f16 R + f16 G (preserves full HDR dynamic range!)
+    pub color_ba_f16: u32,  //  4B: packed f16 B + f16 A
+    pub size_life_f16: u32, //  4B: packed f16 size + f16 lifetime_s
+    pub seed_flags: u32,    //  4B: low 24 bits = seed, bit 31 = alive flag
 }
 
 impl CompactGpuVfxParticle {
     #[inline]
-    pub fn pack(pos: [f32; 3], age: f32, life: f32, color_hdr: [f32; 4], size: f32, seed: u32, alive: bool) -> Self {
+    pub fn pack(
+        pos: [f32; 3],
+        age: f32,
+        life: f32,
+        color_hdr: [f32; 4],
+        size: f32,
+        seed: u32,
+        alive: bool,
+    ) -> Self {
         let pack2 = |a: f32, b: f32| -> u32 {
             let ha = half::f16::from_f32(a).to_bits() as u32;
             let hb = half::f16::from_f32(b).to_bits() as u32;
@@ -368,7 +414,12 @@ impl MultiEmitterGpuArena {
     }
 
     /// Allocates a particle slice for a new emitter (reusing freed slabs first — zero GPU realloc!).
-    pub fn allocate_emitter(&mut self, requested: u32, pipeline_hash: u64, material_id: u32) -> Option<ArenaEmitterSlice> {
+    pub fn allocate_emitter(
+        &mut self,
+        requested: u32,
+        pipeline_hash: u64,
+        material_id: u32,
+    ) -> Option<ArenaEmitterSlice> {
         let cap = requested.max(64).next_power_of_two();
         let offset = if let Some(idx) = self.free_slices.iter().position(|&(_, c)| c >= cap) {
             let (off, _) = self.free_slices.swap_remove(idx);
@@ -397,7 +448,8 @@ impl MultiEmitterGpuArena {
 
     pub fn release_emitter(&mut self, handle: u32) -> bool {
         if let Some(slice) = self.active_slices.remove(&handle) {
-            self.free_slices.push((slice.particle_offset, slice.particle_capacity));
+            self.free_slices
+                .push((slice.particle_offset, slice.particle_capacity));
             true
         } else {
             false
@@ -408,7 +460,9 @@ impl MultiEmitterGpuArena {
     pub fn grouped_dispatch_batches(&self) -> BTreeMap<(u64, u32), Vec<ArenaEmitterSlice>> {
         let mut map: BTreeMap<(u64, u32), Vec<ArenaEmitterSlice>> = BTreeMap::new();
         for s in self.active_slices.values() {
-            map.entry((s.pipeline_hash, s.material_id)).or_default().push(*s);
+            map.entry((s.pipeline_hash, s.material_id))
+                .or_default()
+                .push(*s);
         }
         map
     }
@@ -455,10 +509,38 @@ pub struct QualityProfileOverride {
 impl QualityProfileOverride {
     pub fn standard_profiles() -> [Self; 4] {
         [
-            Self { tier: QualityTier::Low, particle_density_scale: 0.35, geometry_lod_bias: 2, enable_lights: false, enable_distortion: false, enable_secondary_layers: false },
-            Self { tier: QualityTier::Medium, particle_density_scale: 0.65, geometry_lod_bias: 1, enable_lights: true, enable_distortion: false, enable_secondary_layers: true },
-            Self { tier: QualityTier::High, particle_density_scale: 1.0, geometry_lod_bias: 0, enable_lights: true, enable_distortion: true, enable_secondary_layers: true },
-            Self { tier: QualityTier::Ultra, particle_density_scale: 1.35, geometry_lod_bias: 0, enable_lights: true, enable_distortion: true, enable_secondary_layers: true },
+            Self {
+                tier: QualityTier::Low,
+                particle_density_scale: 0.35,
+                geometry_lod_bias: 2,
+                enable_lights: false,
+                enable_distortion: false,
+                enable_secondary_layers: false,
+            },
+            Self {
+                tier: QualityTier::Medium,
+                particle_density_scale: 0.65,
+                geometry_lod_bias: 1,
+                enable_lights: true,
+                enable_distortion: false,
+                enable_secondary_layers: true,
+            },
+            Self {
+                tier: QualityTier::High,
+                particle_density_scale: 1.0,
+                geometry_lod_bias: 0,
+                enable_lights: true,
+                enable_distortion: true,
+                enable_secondary_layers: true,
+            },
+            Self {
+                tier: QualityTier::Ultra,
+                particle_density_scale: 1.35,
+                geometry_lod_bias: 0,
+                enable_lights: true,
+                enable_distortion: true,
+                enable_secondary_layers: true,
+            },
         ]
     }
 }
@@ -516,10 +598,12 @@ impl DynamicVfxBudgetController {
     /// Hero abilities & Cinematics never drop below High even under heavy crowd pressure (§42).
     pub fn effective_tier_for(&self, category: EffectTypeCategory) -> QualityTier {
         match category {
-            EffectTypeCategory::HeroAbility | EffectTypeCategory::Cinematic => match self.current_tier {
-                QualityTier::Ultra => QualityTier::Ultra,
-                _ => QualityTier::High,
-            },
+            EffectTypeCategory::HeroAbility | EffectTypeCategory::Cinematic => {
+                match self.current_tier {
+                    QualityTier::Ultra => QualityTier::Ultra,
+                    _ => QualityTier::High,
+                }
+            }
             _ => self.current_tier,
         }
     }
@@ -573,20 +657,32 @@ impl VfxPhysicalSurface {
             Self::Metal => ("rde.official.vfx.metal_sparks", "sfx.impact.metal", 1.2),
             Self::Wood => ("rde.official.vfx.wood_impact", "sfx.impact.wood", 0.4),
             Self::Glass => ("rde.official.vfx.glass_impact", "sfx.impact.glass", 0.9),
-            Self::Concrete | Self::Asphalt => ("rde.official.vfx.stone_impact", "sfx.impact.stone", 0.6),
-            Self::Ground | Self::Sand => ("rde.official.vfx.impact_dust", "sfx.impact.ground", 0.35),
+            Self::Concrete | Self::Asphalt => {
+                ("rde.official.vfx.stone_impact", "sfx.impact.stone", 0.6)
+            }
+            Self::Ground | Self::Sand => {
+                ("rde.official.vfx.impact_dust", "sfx.impact.ground", 0.35)
+            }
             Self::Grass => ("rde.official.vfx.dust_ring", "sfx.impact.foliage", 0.25),
             Self::Water => ("rde.official.vfx.water_splash", "sfx.impact.water", 0.3),
             Self::Ice => ("rde.official.vfx.ice_shard_burst", "sfx.impact.ice", 0.8),
             Self::Snow => ("rde.official.vfx.snow_burst", "sfx.impact.snow", 0.2),
             Self::Plastic | Self::Fabric => ("rde.official.vfx.thin_smoke", "sfx.impact.soft", 0.2),
-            Self::Custom(_) => ("rde.official.vfx.heavy_punch_impact", "sfx.impact.generic", 0.8),
+            Self::Custom(_) => (
+                "rde.official.vfx.heavy_punch_impact",
+                "sfx.impact.generic",
+                0.8,
+            ),
         };
         CinematicImpactSpec {
             world_pos: [0.0, 0.0, 0.0],
             normal: [0.0, 1.0, 0.0],
             impulse_strength: strength,
-            camera_shake_amplitude: if grazing { 0.15 * strength } else { 0.45 * strength },
+            camera_shake_amplitude: if grazing {
+                0.15 * strength
+            } else {
+                0.45 * strength
+            },
             hit_stop_s: if strength > 1.2 { 0.055 } else { 0.0 },
             time_dilation_scale: if strength > 1.8 { 0.35 } else { 1.0 },
             time_dilation_duration_s: if strength > 1.8 { 0.18 } else { 0.0 },
@@ -631,7 +727,12 @@ impl Default for HalfResVfxConfig {
 }
 
 impl HalfResVfxConfig {
-    pub fn classify(&self, screen_radius_px: f32, is_soft_volumetric: bool, is_hero_sharp: bool) -> ParticleResolutionTier {
+    pub fn classify(
+        &self,
+        screen_radius_px: f32,
+        is_soft_volumetric: bool,
+        is_hero_sharp: bool,
+    ) -> ParticleResolutionTier {
         if !self.enabled || is_hero_sharp {
             return ParticleResolutionTier::FullRes;
         }
@@ -855,7 +956,13 @@ pub fn evaluate_thermal_vorticity_buoyancy(
 
 /// Evaluates radial shockwave screen-space UV refraction offset (`WS14`).
 #[inline]
-pub fn evaluate_shockwave_refraction_uv(uv: [f32; 2], center_uv: [f32; 2], radius_uv: f32, thickness_uv: f32, strength: f32) -> [f32; 2] {
+pub fn evaluate_shockwave_refraction_uv(
+    uv: [f32; 2],
+    center_uv: [f32; 2],
+    radius_uv: f32,
+    thickness_uv: f32,
+    strength: f32,
+) -> [f32; 2] {
     let dx = uv[0] - center_uv[0];
     let dy = uv[1] - center_uv[1];
     let r = (dx * dx + dy * dy).sqrt().max(1e-5);
@@ -880,15 +987,32 @@ mod tests {
         assert!(!spv.is_empty());
 
         let cfg = HalfResVfxConfig::default();
-        assert_eq!(cfg.classify(96.0, true, false), ParticleResolutionTier::HalfResBilateral);
-        assert_eq!(cfg.classify(96.0, true, true), ParticleResolutionTier::FullRes);
-        assert_eq!(cfg.classify(12.0, true, false), ParticleResolutionTier::FullRes);
+        assert_eq!(
+            cfg.classify(96.0, true, false),
+            ParticleResolutionTier::HalfResBilateral
+        );
+        assert_eq!(
+            cfg.classify(96.0, true, true),
+            ParticleResolutionTier::FullRes
+        );
+        assert_eq!(
+            cfg.classify(12.0, true, false),
+            ParticleResolutionTier::FullRes
+        );
     }
 
     #[test]
     fn compact_32b_particle_preserves_hdr_and_halves_vram() {
         assert_eq!(std::mem::size_of::<CompactGpuVfxParticle>(), 32);
-        let p = CompactGpuVfxParticle::pack([1.0, 2.0, 3.0], 0.5, 2.0, [6.0, 1.5, 0.25, 0.9], 0.12, 77, true);
+        let p = CompactGpuVfxParticle::pack(
+            [1.0, 2.0, 3.0],
+            0.5,
+            2.0,
+            [6.0, 1.5, 0.25, 0.9],
+            0.12,
+            77,
+            true,
+        );
         let c = p.unpack_color_hdr();
         assert!((c[0] - 6.0).abs() < 0.02);
         assert!((c[1] - 1.5).abs() < 0.02);
@@ -912,25 +1036,40 @@ mod tests {
         let mut arena = MultiEmitterGpuArena::new(1_000_000);
         let mut handles = Vec::new();
         for i in 0..1000u32 {
-            let s = arena.allocate_emitter(128, (i % 4) as u64, i % 8).expect("slab");
+            let s = arena
+                .allocate_emitter(128, (i % 4) as u64, i % 8)
+                .expect("slab");
             handles.push(s.emitter_handle);
         }
         assert_eq!(arena.total_active_particles(), 128_000);
         let batches = arena.grouped_dispatch_batches();
-        assert!(batches.len() <= 32, "1000 emitters grouped into <=32 pipeline/material batches");
+        assert!(
+            batches.len() <= 32,
+            "1000 emitters grouped into <=32 pipeline/material batches"
+        );
         assert!(arena.release_emitter(handles[0]));
         assert!(arena.allocate_emitter(128, 0, 0).is_some());
     }
 
     #[test]
     fn dynamic_budget_hysteresis_protects_hero_abilities() {
-        let mut ctrl = DynamicVfxBudgetController { target_gpu_ms: 4.0, hysteresis_frames: 3, ..Default::default() };
+        let mut ctrl = DynamicVfxBudgetController {
+            target_gpu_ms: 4.0,
+            hysteresis_frames: 3,
+            ..Default::default()
+        };
         for _ in 0..6 {
             ctrl.update(9.0);
         }
         assert_eq!(ctrl.current_tier, QualityTier::Low);
-        assert_eq!(ctrl.effective_tier_for(EffectTypeCategory::Ambient), QualityTier::Low);
-        assert_eq!(ctrl.effective_tier_for(EffectTypeCategory::HeroAbility), QualityTier::High);
+        assert_eq!(
+            ctrl.effective_tier_for(EffectTypeCategory::Ambient),
+            QualityTier::Low
+        );
+        assert_eq!(
+            ctrl.effective_tier_for(EffectTypeCategory::HeroAbility),
+            QualityTier::High
+        );
     }
 
     #[test]
@@ -943,7 +1082,8 @@ mod tests {
         .expect("DRAGONFX_CURL_SDF_SIM_WGSL must compile to SPIR-V");
         assert!(!spv.is_empty());
 
-        let (descriptors, systems) = crate::niagara::preset_catalog::build_complete_vfx_preset_catalog();
+        let (descriptors, systems) =
+            crate::niagara::preset_catalog::build_complete_vfx_preset_catalog();
         assert!(
             descriptors.len() >= 100 && systems.len() >= 100,
             "Mandato 30 §15 requires >= 100 presets, got {}",

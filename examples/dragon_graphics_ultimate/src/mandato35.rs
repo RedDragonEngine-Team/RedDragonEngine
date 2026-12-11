@@ -5,8 +5,8 @@
 //! Commands: `postopt`, `rtx_stress`, `pathtracer`, `showcase`, `validate`, `soak`, `interactive_setup`.
 
 use crate::mandato34::{
-    contaminated, entities_aabb, find_user_file, frame_stats, host_snapshot, process_working_set_mib,
-    prune_outliers_and_ground, SceneManifest,
+    contaminated, entities_aabb, find_user_file, frame_stats, host_snapshot,
+    process_working_set_mib, prune_outliers_and_ground, SceneManifest,
 };
 use crate::production_slices::{register_polyhaven_pbr_materials, ImportedModelStats, PACK_ROOT};
 use crate::ShowcaseApp;
@@ -24,9 +24,7 @@ use engine_gameplay::camera::Camera;
 use engine_render::color_grading::ToneMapperKind;
 use engine_render::graphics_profiles::GraphicsProfileKind;
 use engine_render::path_tracer::build_pt_scene_from_world;
-use engine_render::unified_scene::{
-    evaluate_rgba8_quality_20, ScientificComparisonDescriptor,
-};
+use engine_render::unified_scene::{evaluate_rgba8_quality_20, ScientificComparisonDescriptor};
 use engine_render::vulkan_renderer::rtx_production::RayBudgetPreset;
 use glam::{Mat4, Quat, Vec3};
 use serde_json::{json, Value};
@@ -282,12 +280,48 @@ fn ensure_m35_base_materials(ctx: &EngineContext, user: &Path) -> Vec<String> {
             m.roughness = rough;
             m
         };
-        mats.insert(mk("m35_gray18", PhysicalSurfaceType::Concrete, [0.18, 0.18, 0.18], 0.0, 0.70));
-        mats.insert(mk("m35_chrome", PhysicalSurfaceType::Iron, [0.95, 0.95, 0.97], 1.0, 0.045));
-        mats.insert(mk("m35_studio_floor", PhysicalSurfaceType::Concrete, [0.24, 0.24, 0.25], 0.0, 0.50));
-        mats.insert(mk("m35_studio_dark", PhysicalSurfaceType::Concrete, [0.06, 0.062, 0.068], 0.0, 0.34));
-        mats.insert(mk("m35_cyclorama", PhysicalSurfaceType::Concrete, [0.52, 0.53, 0.55], 0.0, 0.88));
-        mats.insert(mk("m35_red_plastic", PhysicalSurfaceType::Plastic, [0.78, 0.10, 0.08], 0.0, 0.22));
+        mats.insert(mk(
+            "m35_gray18",
+            PhysicalSurfaceType::Concrete,
+            [0.18, 0.18, 0.18],
+            0.0,
+            0.70,
+        ));
+        mats.insert(mk(
+            "m35_chrome",
+            PhysicalSurfaceType::Iron,
+            [0.95, 0.95, 0.97],
+            1.0,
+            0.045,
+        ));
+        mats.insert(mk(
+            "m35_studio_floor",
+            PhysicalSurfaceType::Concrete,
+            [0.24, 0.24, 0.25],
+            0.0,
+            0.50,
+        ));
+        mats.insert(mk(
+            "m35_studio_dark",
+            PhysicalSurfaceType::Concrete,
+            [0.06, 0.062, 0.068],
+            0.0,
+            0.34,
+        ));
+        mats.insert(mk(
+            "m35_cyclorama",
+            PhysicalSurfaceType::Concrete,
+            [0.52, 0.53, 0.55],
+            0.0,
+            0.88,
+        ));
+        mats.insert(mk(
+            "m35_red_plastic",
+            PhysicalSurfaceType::Plastic,
+            [0.78, 0.10, 0.08],
+            0.0,
+            0.22,
+        ));
 
         let mut car_red = Material::preset("m35_carpaint_rosso", PhysicalSurfaceType::Metal);
         car_red.base_color = [0.68, 0.03, 0.04, 1.0];
@@ -363,7 +397,8 @@ pub fn write_contact_sheet_png(inputs: &[&Path], out_path: &Path) -> anyhow::Res
     }
     let target_h = imgs[0].height();
     let total_w: u32 = imgs.iter().map(|im| im.width()).sum::<u32>() + (imgs.len() as u32 - 1) * 4;
-    let mut canvas = image::RgbaImage::from_pixel(total_w, target_h, image::Rgba([18, 20, 24, 255]));
+    let mut canvas =
+        image::RgbaImage::from_pixel(total_w, target_h, image::Rgba([18, 20, 24, 255]));
     let mut x_off = 0u32;
     for im in &imgs {
         let h_copy = im.height().min(target_h);
@@ -459,7 +494,9 @@ pub fn build_m35_architecture_interior(
         // Ensure architectural glass materials have true physical transmission & thin-pane refraction
         let all_names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
         for n in all_names {
-            if n.starts_with("m35_livingroom__") && (n.to_lowercase().contains("glass") || n.to_lowercase().contains("window")) {
+            if n.starts_with("m35_livingroom__")
+                && (n.to_lowercase().contains("glass") || n.to_lowercase().contains("window"))
+            {
                 if let Some(gm) = mats.get_mut(&n) {
                     gm.blend_mode = MaterialBlendMode::Translucent;
                     gm.pbr_ext.transmission = gm.pbr_ext.transmission.max(0.88);
@@ -472,13 +509,23 @@ pub fn build_m35_architecture_interior(
     }
 
     let mut bounds = (Vec3::new(-4.0, 0.0, -4.0), Vec3::new(4.0, 3.2, 4.0));
-    if let Some((removed, mn, mx)) = prune_outliers_and_ground(ctx, &mut w, "m35_livingroom", 40.0) {
+    if let Some((removed, mn, mx)) = prune_outliers_and_ground(ctx, &mut w, "m35_livingroom", 40.0)
+    {
         bounds = (mn, mx);
-        man.notes.push(format!("pruned sky/outlier meshes: {}", removed.len()));
+        man.notes
+            .push(format!("pruned sky/outlier meshes: {}", removed.len()));
         let c = (mn + mx) * 0.5;
         let h = (mx.y - mn.y).clamp(2.2, 3.8);
-        cam.position = Vec3::new(c.x - (mx.x - mn.x) * 0.28, mn.y + h * 0.46, c.z + (mx.z - mn.z) * 0.28);
-        cam.target = Vec3::new(c.x + (mx.x - mn.x) * 0.12, mn.y + h * 0.36, c.z - (mx.z - mn.z) * 0.12);
+        cam.position = Vec3::new(
+            c.x - (mx.x - mn.x) * 0.28,
+            mn.y + h * 0.46,
+            c.z + (mx.z - mn.z) * 0.28,
+        );
+        cam.target = Vec3::new(
+            c.x + (mx.x - mn.x) * 0.12,
+            mn.y + h * 0.36,
+            c.z - (mx.z - mn.z) * 0.12,
+        );
         spawn_light(
             &mut w,
             "M35_ArchSun",
@@ -534,7 +581,14 @@ pub fn build_m35_village(ctx: &EngineContext, user: &Path, cam: &mut Camera) -> 
         .find(|m| m.contains("ground103"))
         .cloned()
         .unwrap_or_else(|| "ph_forest_ground_04".to_string());
-    spawn_box(&mut w, "Ground", "cube", &ground, Vec3::new(0.0, -0.1, 0.0), Vec3::new(60.0, 0.2, 60.0));
+    spawn_box(
+        &mut w,
+        "Ground",
+        "cube",
+        &ground,
+        Vec3::new(0.0, -0.1, 0.0),
+        Vec3::new(60.0, 0.2, 60.0),
+    );
     if let Some(p) = find_user_file(user, "Cozy Stone Village House.glb") {
         if let Ok(rep) = spawn_gltf_m35(
             ctx,
@@ -592,15 +646,60 @@ pub fn build_m35_characters(ctx: &EngineContext, user: &Path, cam: &mut Camera) 
         ..Default::default()
     };
     let mut w = World::new("M35_Characters");
-    spawn_box(&mut w, "StudioFloor", "cube", "m35_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(14.0, 0.1, 10.0));
-    spawn_box(&mut w, "CalibGray", "sphere", "m35_gray18", Vec3::new(-2.1, 0.22, 1.3), Vec3::splat(0.44));
-    spawn_box(&mut w, "CalibChrome", "sphere", "m35_chrome", Vec3::new(2.1, 0.22, 1.3), Vec3::splat(0.44));
+    spawn_box(
+        &mut w,
+        "StudioFloor",
+        "cube",
+        "m35_studio_floor",
+        Vec3::new(0.0, -0.05, 0.0),
+        Vec3::new(14.0, 0.1, 10.0),
+    );
+    spawn_box(
+        &mut w,
+        "CalibGray",
+        "sphere",
+        "m35_gray18",
+        Vec3::new(-2.1, 0.22, 1.3),
+        Vec3::splat(0.44),
+    );
+    spawn_box(
+        &mut w,
+        "CalibChrome",
+        "sphere",
+        "m35_chrome",
+        Vec3::new(2.1, 0.22, 1.3),
+        Vec3::splat(0.44),
+    );
 
     for (aid, file, pos, yaw, h) in [
-        ("m35_char_operator", "fsb_operator.glb", Vec3::new(-0.75, 0.0, 0.0), 12.0, 1.82),
-        ("m35_char_basemesh", "base_mesh.glb", Vec3::new(0.75, 0.0, 0.0), -12.0, 1.78),
-        ("m35_prop_sword", "sword_08.glb", Vec3::new(-0.25, 0.0, 1.15), 85.0, 0.95),
-        ("m35_prop_mac10", "mac10.glb", Vec3::new(0.35, 0.35, 1.05), -25.0, 0.36),
+        (
+            "m35_char_operator",
+            "fsb_operator.glb",
+            Vec3::new(-0.75, 0.0, 0.0),
+            12.0,
+            1.82,
+        ),
+        (
+            "m35_char_basemesh",
+            "base_mesh.glb",
+            Vec3::new(0.75, 0.0, 0.0),
+            -12.0,
+            1.78,
+        ),
+        (
+            "m35_prop_sword",
+            "sword_08.glb",
+            Vec3::new(-0.25, 0.0, 1.15),
+            85.0,
+            0.95,
+        ),
+        (
+            "m35_prop_mac10",
+            "mac10.glb",
+            Vec3::new(0.35, 0.35, 1.05),
+            -25.0,
+            0.36,
+        ),
     ] {
         if let Some(p) = find_user_file(user, file) {
             if let Ok(rep) = spawn_gltf_m35(
@@ -646,8 +745,28 @@ pub fn build_m35_characters(ctx: &EngineContext, user: &Path, cam: &mut Camera) 
         30.0,
         true,
     );
-    spawn_light(&mut w, "M35_CharFill", Vec3::new(-2.8, 1.9, 2.4), Quat::IDENTITY, LightKind::Point, [0.76, 0.88, 1.0], 7.5, 14.0, false);
-    spawn_light(&mut w, "M35_CharRim", Vec3::new(0.0, 2.5, -2.3), Quat::IDENTITY, LightKind::Point, [1.0, 0.84, 0.62], 12.0, 12.0, false);
+    spawn_light(
+        &mut w,
+        "M35_CharFill",
+        Vec3::new(-2.8, 1.9, 2.4),
+        Quat::IDENTITY,
+        LightKind::Point,
+        [0.76, 0.88, 1.0],
+        7.5,
+        14.0,
+        false,
+    );
+    spawn_light(
+        &mut w,
+        "M35_CharRim",
+        Vec3::new(0.0, 2.5, -2.3),
+        Quat::IDENTITY,
+        LightKind::Point,
+        [1.0, 0.84, 0.62],
+        12.0,
+        12.0,
+        false,
+    );
     cam.position = Vec3::new(0.0, 1.35, 3.9);
     cam.target = Vec3::new(0.0, 1.0, 0.0);
     man.entities = w.entities.len();
@@ -684,29 +803,35 @@ pub fn build_m35_industrial_product_studio(
             .cloned()
             .unwrap_or_else(|| "m35_studio_floor".to_string())
     };
-    spawn_box(&mut w, "ProductFloor", "cube", &floor_mat, Vec3::new(0.0, -0.05, 0.0), Vec3::new(16.0, 0.1, 14.0));
+    spawn_box(
+        &mut w,
+        "ProductFloor",
+        "cube",
+        &floor_mat,
+        Vec3::new(0.0, -0.05, 0.0),
+        Vec3::new(16.0, 0.1, 14.0),
+    );
 
     let kh = PathBuf::from(PACK_ROOT).join("khronos_gltf");
     for (aid, opt_path, pos, yaw, h) in [
         (
-            "m35_ind_panel",
-            find_user_file(user, "industrial_sawmill_control_panel_metal_rusty_raw.glb"),
-            Vec3::new(-1.35, 0.0, -0.35),
-            24.0,
-            1.65,
-        ),
-        (
             "m35_ind_crate",
-            find_user_file(user, "military_crate_wood_old_03_raw.glb"),
-            Vec3::new(1.35, 0.0, -0.25),
+            find_user_file(
+                user,
+                "industrial_miscellaneous_military_crate_wood_old_03_wlkice0_raw.glb",
+            ),
+            Vec3::new(1.45, 0.0, -0.45),
             -22.0,
             0.85,
         ),
         (
             "m35_ind_elec",
-            find_user_file(user, "industrial_railway_station_electrical_metal_small_01_raw.glb"),
-            Vec3::new(0.0, 0.0, -1.15),
-            8.0,
+            find_user_file(
+                user,
+                "industrial_railway_station_electrical_metal_small_01_xmviaiw_raw.glb",
+            ),
+            Vec3::new(-1.45, 0.0, -0.55),
+            18.0,
             1.35,
         ),
         (
@@ -749,7 +874,14 @@ pub fn build_m35_industrial_product_studio(
     .enumerate()
     {
         let x = (i as f32 - 2.5) * 0.72;
-        spawn_box(&mut w, name, "sphere", mat, Vec3::new(x, 0.28, 1.65), Vec3::splat(0.56));
+        spawn_box(
+            &mut w,
+            name,
+            "sphere",
+            mat,
+            Vec3::new(x, 0.28, 1.65),
+            Vec3::splat(0.56),
+        );
     }
 
     let key_int = if dark_studio { 1.8 } else { 3.5 };
@@ -764,8 +896,28 @@ pub fn build_m35_industrial_product_studio(
         50.0,
         true,
     );
-    spawn_light(&mut w, "M35_ProdSoftStripL", Vec3::new(-3.0, 2.4, 1.8), Quat::IDENTITY, LightKind::Point, [0.90, 0.95, 1.0], 9.0, 12.0, false);
-    spawn_light(&mut w, "M35_ProdSoftStripR", Vec3::new(3.0, 2.2, 1.6), Quat::IDENTITY, LightKind::Point, [1.0, 0.90, 0.78], 8.5, 12.0, false);
+    spawn_light(
+        &mut w,
+        "M35_ProdSoftStripL",
+        Vec3::new(-3.0, 2.4, 1.8),
+        Quat::IDENTITY,
+        LightKind::Point,
+        [0.90, 0.95, 1.0],
+        9.0,
+        12.0,
+        false,
+    );
+    spawn_light(
+        &mut w,
+        "M35_ProdSoftStripR",
+        Vec3::new(3.0, 2.2, 1.6),
+        Quat::IDENTITY,
+        LightKind::Point,
+        [1.0, 0.90, 0.78],
+        8.5,
+        12.0,
+        false,
+    );
 
     cam.position = Vec3::new(-1.6, 1.45, 4.1);
     cam.target = Vec3::new(0.0, 0.68, 0.15);
@@ -791,12 +943,26 @@ pub fn build_m35_massive_framed(
         ..Default::default()
     };
     let mut w = World::new("M35_MassiveFramed");
-    spawn_box(&mut w, "MassiveGround", "cube", "ph_forest_ground_04", Vec3::new(0.0, -0.1, 0.0), Vec3::new(600.0, 0.2, 600.0));
+    spawn_box(
+        &mut w,
+        "MassiveGround",
+        "cube",
+        "ph_forest_ground_04",
+        Vec3::new(0.0, -0.1, 0.0),
+        Vec3::new(600.0, 0.2, 600.0),
+    );
 
     let sources = [
-        ("m35_ms_panel", "industrial_sawmill_control_panel_metal_rusty_raw.glb", 2.2f32),
-        ("m35_ms_crate", "military_crate_wood_old_03_raw.glb", 1.2),
-        ("m35_ms_elec", "industrial_railway_station_electrical_metal_small_01_raw.glb", 1.8),
+        (
+            "m35_ms_crate",
+            "industrial_miscellaneous_military_crate_wood_old_03_wlkice0_raw.glb",
+            1.2f32,
+        ),
+        (
+            "m35_ms_elec",
+            "industrial_railway_station_electrical_metal_small_01_xmviaiw_raw.glb",
+            1.8,
+        ),
         ("m35_ms_op", "fsb_operator.glb", 1.85),
         ("m35_ms_sword", "sword_08.glb", 1.1),
     ];
@@ -906,10 +1072,17 @@ impl ShowcaseApp {
 
     fn m35_release_unused(&mut self) -> Option<engine_render::vulkan_renderer::SceneReleaseReport> {
         let ctx = &self.ctx;
-        self.renderer.as_mut().map(|r| r.release_scene_gpu_resources(ctx))
+        self.renderer
+            .as_mut()
+            .map(|r| r.release_scene_gpu_resources(ctx))
     }
 
-    fn m35_apply_profile(&mut self, profile: GraphicsProfileKind, exposure: f32, tm: ToneMapperKind) {
+    fn m35_apply_profile(
+        &mut self,
+        profile: GraphicsProfileKind,
+        exposure: f32,
+        tm: ToneMapperKind,
+    ) {
         if let Some(r) = self.renderer.as_mut() {
             r.settings.apply_graphics_profile(profile);
             r.settings.tone_mapper = tm;
@@ -926,7 +1099,10 @@ impl ShowcaseApp {
         iters: usize,
         png: Option<&Path>,
     ) -> anyhow::Result<Value> {
-        let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+        let r = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
         // Timed steady-state offscreen loop WITHOUT PNG deflate inside timing!
         let m = r.benchmark_offscreen_raster_native(&self.ctx, cam, w, h, 8, iters, None)?;
         let samples = r.last_offscreen_gpu_samples_ms.clone();
@@ -954,7 +1130,10 @@ impl ShowcaseApp {
         budget: RayBudgetPreset,
         png: Option<&Path>,
     ) -> anyhow::Result<Value> {
-        let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+        let r = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
         if !r.rt_hw_enabled {
             return Ok(json!({"skipped": "rt_hw_disabled"}));
         }
@@ -965,7 +1144,8 @@ impl ShowcaseApp {
         let warm = 12usize;
         for f in 0..(warm + frames) {
             let t = Instant::now();
-            let m = r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, None)?;
+            let m =
+                r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, None)?;
             let elapsed_ms = t.elapsed().as_secs_f64() * 1e3;
             if f >= warm {
                 wall.push(elapsed_ms);
@@ -975,7 +1155,8 @@ impl ShowcaseApp {
         }
         let vram = r.device_local_usage_mib();
         if let Some(p) = png {
-            let _ = r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, Some(p))?;
+            let _ =
+                r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, Some(p))?;
         }
         let m = last.unwrap_or_default();
         Ok(json!({
@@ -1007,7 +1188,10 @@ impl ShowcaseApp {
         frames: usize,
         png: Option<&Path>,
     ) -> anyhow::Result<Value> {
-        let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+        let r = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
         if !r.rt_hw_enabled {
             return Ok(json!({"skipped": "rt_hw_disabled"}));
         }
@@ -1108,7 +1292,10 @@ impl ShowcaseApp {
                 let g = &v[gpu_key];
                 let blas_u = v["profiler"]["blas_unique_count"].as_u64().unwrap_or(0);
                 let tlas_i = v["profiler"]["tlas_instance_count"].as_u64().unwrap_or(0);
-                let blas_mib = v["profiler"]["blas_compacted_bytes"].as_f64().unwrap_or(0.0) / 1_048_576.0;
+                let blas_mib = v["profiler"]["blas_compacted_bytes"]
+                    .as_f64()
+                    .unwrap_or(0.0)
+                    / 1_048_576.0;
                 csv.push(format!(
                     "{slug},{mode},{res},{internal},{:.3},{:.3},{:.3},{:.3},{:.3},{:.1},{:.1},{:.1},{},{},{:.0},{blas_u},{tlas_i},{blas_mib:.2},{contam}",
                     g["avg_ms"].as_f64().unwrap_or(0.0),
@@ -1143,7 +1330,14 @@ impl ShowcaseApp {
                     }
                 }
                 let v = self.m35_offscreen_timed(&cam, 1920, 1080, 90, None)?;
-                push_row(prof_lbl, "1920x1080".into(), "1920x1080".into(), &v, "gpu", &mut csv);
+                push_row(
+                    prof_lbl,
+                    "1920x1080".into(),
+                    "1920x1080".into(),
+                    &v,
+                    "gpu",
+                    &mut csv,
+                );
                 modes.insert(format!("{prof_lbl}_1920x1080"), v);
             }
 
@@ -1151,26 +1345,62 @@ impl ShowcaseApp {
             for (w, h) in [(1280u32, 720u32), (1920, 1080), (2560, 1440), (3840, 2160)] {
                 let png = (w == 1920).then(|| shots.join(format!("{slug}_raster_high_1080p.png")));
                 let v = self.m35_offscreen_timed(&cam, w, h, 120, png.as_deref())?;
-                push_row("raster_offscreen", format!("{w}x{h}"), format!("{w}x{h}"), &v, "gpu", &mut csv);
+                push_row(
+                    "raster_offscreen",
+                    format!("{w}x{h}"),
+                    format!("{w}x{h}"),
+                    &v,
+                    "gpu",
+                    &mut csv,
+                );
                 modes.insert(format!("raster_offscreen_{w}x{h}"), v);
             }
 
             // 2. Hardware RTX Balanced (720p, 1080p, 1440p, 4K) + RTX Quality (1080p, 1440p) + RTX Performance1Spp (1080p)
-            let v_hybrid_1080 = self.m35_rtx_timed(&cam, 1920, 1080, 90, RayBudgetPreset::Performance1Spp, None)?;
-            push_row("rtx_hybrid_1spp", "1920x1080".into(), "1920x1080".into(), &v_hybrid_1080, "gpu", &mut csv);
+            let v_hybrid_1080 =
+                self.m35_rtx_timed(&cam, 1920, 1080, 90, RayBudgetPreset::Performance1Spp, None)?;
+            push_row(
+                "rtx_hybrid_1spp",
+                "1920x1080".into(),
+                "1920x1080".into(),
+                &v_hybrid_1080,
+                "gpu",
+                &mut csv,
+            );
             modes.insert("rtx_hybrid_1spp_1920x1080".into(), v_hybrid_1080);
 
             for (w, h) in [(1280u32, 720u32), (1920, 1080), (2560, 1440), (3840, 2160)] {
                 let png = (w == 1920).then(|| shots.join(format!("{slug}_rtx_balanced_1080p.png")));
                 let iters = if w == 3840 { 30 } else { 90 };
-                let v = self.m35_rtx_timed(&cam, w, h, iters, RayBudgetPreset::Balanced, png.as_deref())?;
-                push_row("rtx_balanced", format!("{w}x{h}"), format!("{w}x{h}"), &v, "gpu", &mut csv);
+                let v = self.m35_rtx_timed(
+                    &cam,
+                    w,
+                    h,
+                    iters,
+                    RayBudgetPreset::Balanced,
+                    png.as_deref(),
+                )?;
+                push_row(
+                    "rtx_balanced",
+                    format!("{w}x{h}"),
+                    format!("{w}x{h}"),
+                    &v,
+                    "gpu",
+                    &mut csv,
+                );
                 modes.insert(format!("rtx_balanced_{w}x{h}"), v);
             }
 
             for (w, h) in [(1920u32, 1080u32), (2560, 1440)] {
                 let v = self.m35_rtx_timed(&cam, w, h, 45, RayBudgetPreset::HighQuality, None)?;
-                push_row("rtx_quality", format!("{w}x{h}"), format!("{w}x{h}"), &v, "gpu", &mut csv);
+                push_row(
+                    "rtx_quality",
+                    format!("{w}x{h}"),
+                    format!("{w}x{h}"),
+                    &v,
+                    "gpu",
+                    &mut csv,
+                );
                 modes.insert(format!("rtx_quality_{w}x{h}"), v);
             }
 
@@ -1187,16 +1417,29 @@ impl ShowcaseApp {
                     .then(|| shots.join(format!("{slug}_tsr_4k_perf.png")));
                 let v = self.m35_tsr_timed(&cam, w, h, s, 60, png.as_deref())?;
                 let internal = format!("{}x{}", v["internal"][0], v["internal"][1]);
-                push_row(&format!("tsr_{lbl}"), format!("{w}x{h}"), internal, &v, "gpu", &mut csv);
+                push_row(
+                    &format!("tsr_{lbl}"),
+                    format!("{w}x{h}"),
+                    internal,
+                    &v,
+                    "gpu",
+                    &mut csv,
+                );
                 modes.insert(format!("tsr_{lbl}_{w}x{h}"), v);
             }
 
             let host_after = host_snapshot();
             eprintln!(
                 "[M35][postopt] {slug}: raster1080={:.3} ms, rtx1080={:.3} ms, rtx_vram={:.0} MiB",
-                modes["raster_offscreen_1920x1080"]["gpu"]["avg_ms"].as_f64().unwrap_or(0.0),
-                modes["rtx_balanced_1920x1080"]["gpu"]["avg_ms"].as_f64().unwrap_or(0.0),
-                modes["rtx_balanced_1920x1080"]["device_local_usage_mib"].as_f64().unwrap_or(0.0),
+                modes["raster_offscreen_1920x1080"]["gpu"]["avg_ms"]
+                    .as_f64()
+                    .unwrap_or(0.0),
+                modes["rtx_balanced_1920x1080"]["gpu"]["avg_ms"]
+                    .as_f64()
+                    .unwrap_or(0.0),
+                modes["rtx_balanced_1920x1080"]["device_local_usage_mib"]
+                    .as_f64()
+                    .unwrap_or(0.0),
             );
             scenes_json.push(json!({
                 "slug": slug,
@@ -1219,7 +1462,10 @@ impl ShowcaseApp {
             "png_save_excluded_from_timed_loop": true,
             "scenes": scenes_json,
         });
-        std::fs::write(out.join("benchmark_matrix.json"), serde_json::to_string_pretty(&report)?)?;
+        std::fs::write(
+            out.join("benchmark_matrix.json"),
+            serde_json::to_string_pretty(&report)?,
+        )?;
         std::fs::write(out.join("benchmark_matrix.csv"), csv.join("\n"))?;
         Ok(())
     }
@@ -1236,7 +1482,13 @@ impl ShowcaseApp {
         let man_village = build_m35_village(&self.ctx, &user, &mut cam);
         let _ = self.m35_release_unused();
         self.m35_apply_profile(GraphicsProfileKind::High, 1.05, ToneMapperKind::AgX);
-        let ras_village = self.m35_offscreen_timed(&cam, 1920, 1080, 30, Some(&out.join("village_raster_1080p.png")))?;
+        let ras_village = self.m35_offscreen_timed(
+            &cam,
+            1920,
+            1080,
+            30,
+            Some(&out.join("village_raster_1080p.png")),
+        )?;
         let rtx_village = self.m35_rtx_timed(
             &cam,
             1920,
@@ -1352,7 +1604,9 @@ impl ShowcaseApp {
                 RayBudgetPreset::Performance1Spp,
                 true,
                 false,
-                (target_n == 1_000).then(|| out.join("scaling_1000_instances_rtx.png")).as_deref(),
+                (target_n == 1_000)
+                    .then(|| out.join("scaling_1000_instances_rtx.png"))
+                    .as_deref(),
             )?;
             let vram = r.device_local_usage_mib().unwrap_or(0.0);
             let p = &m_first.profiler;
@@ -1382,30 +1636,51 @@ impl ShowcaseApp {
         }
 
         // Part C: Explicit Tier 2 (Material Edit) & Tier 3 (Direct ECS Transform Edit without `mark_dirty()`) at 10,000 instances
-        self.ctx.materials.write().get_mut("pro_gold").unwrap().roughness = 0.29;
-        let tier2_m = self.renderer.as_mut().unwrap().render_production_rtx_frame(
-            &self.ctx,
-            &cam,
-            1920,
-            1080,
-            RayBudgetPreset::Performance1Spp,
-            true,
-            false,
-            None,
-        )?;
+        self.ctx
+            .materials
+            .write()
+            .get_mut("pro_gold")
+            .unwrap()
+            .roughness = 0.29;
+        let tier2_m = self
+            .renderer
+            .as_mut()
+            .unwrap()
+            .render_production_rtx_frame(
+                &self.ctx,
+                &cam,
+                1920,
+                1080,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
         if let Some(id0) = first_spawned_id {
-            self.ctx.world.write().entities.get_mut(&id0).unwrap().transform.position.y += 1.5;
+            self.ctx
+                .world
+                .write()
+                .entities
+                .get_mut(&id0)
+                .unwrap()
+                .transform
+                .position
+                .y += 1.5;
         }
-        let tier3_m = self.renderer.as_mut().unwrap().render_production_rtx_frame(
-            &self.ctx,
-            &cam,
-            1920,
-            1080,
-            RayBudgetPreset::Performance1Spp,
-            true,
-            false,
-            None,
-        )?;
+        let tier3_m = self
+            .renderer
+            .as_mut()
+            .unwrap()
+            .render_production_rtx_frame(
+                &self.ctx,
+                &cam,
+                1920,
+                1080,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
 
         let report = json!({
             "mandato": "MANDATO_35_WS20_WS25_SHARED_BLAS_MULTI_INSTANCE_STRESS",
@@ -1421,7 +1696,10 @@ impl ShowcaseApp {
                 "tier3_direct_ecs_transform_edit": tier3_m.profiler,
             }
         });
-        std::fs::write(out.join("rtx_stress_report.json"), serde_json::to_string_pretty(&report)?)?;
+        std::fs::write(
+            out.join("rtx_stress_report.json"),
+            serde_json::to_string_pretty(&report)?,
+        )?;
         std::fs::write(out.join("rtx_instance_scaling.csv"), csv.join("\n"))?;
         Ok(())
     }
@@ -1441,12 +1719,54 @@ impl ShowcaseApp {
         cam.fov_degrees = 60.0;
         {
             let mut w = World::new("M35_UnifiedPTCalibration");
-            spawn_box(&mut w, "Floor", "cube", "m35_gray18", Vec3::new(0.0, -0.1, 0.0), Vec3::new(10.0, 0.2, 10.0));
-            spawn_box(&mut w, "BackWall", "cube", "m35_cyclorama", Vec3::new(0.0, 2.0, -2.6), Vec3::new(10.0, 4.0, 0.2));
-            spawn_box(&mut w, "GrayBall", "sphere", "m35_gray18", Vec3::new(-1.15, 0.55, 0.0), Vec3::splat(1.1));
-            spawn_box(&mut w, "ChromeBall", "sphere", "m35_chrome", Vec3::new(0.0, 0.55, 0.0), Vec3::splat(1.1));
-            spawn_box(&mut w, "RedBall", "sphere", "m35_red_plastic", Vec3::new(1.15, 0.55, 0.0), Vec3::splat(1.1));
-            spawn_box(&mut w, "GlassBall", "sphere", "m35_crystal_glass", Vec3::new(0.0, 0.34, 1.05), Vec3::splat(0.68));
+            spawn_box(
+                &mut w,
+                "Floor",
+                "cube",
+                "m35_gray18",
+                Vec3::new(0.0, -0.1, 0.0),
+                Vec3::new(10.0, 0.2, 10.0),
+            );
+            spawn_box(
+                &mut w,
+                "BackWall",
+                "cube",
+                "m35_cyclorama",
+                Vec3::new(0.0, 2.0, -2.6),
+                Vec3::new(10.0, 4.0, 0.2),
+            );
+            spawn_box(
+                &mut w,
+                "GrayBall",
+                "sphere",
+                "m35_gray18",
+                Vec3::new(-1.15, 0.55, 0.0),
+                Vec3::splat(1.1),
+            );
+            spawn_box(
+                &mut w,
+                "ChromeBall",
+                "sphere",
+                "m35_chrome",
+                Vec3::new(0.0, 0.55, 0.0),
+                Vec3::splat(1.1),
+            );
+            spawn_box(
+                &mut w,
+                "RedBall",
+                "sphere",
+                "m35_red_plastic",
+                Vec3::new(1.15, 0.55, 0.0),
+                Vec3::splat(1.1),
+            );
+            spawn_box(
+                &mut w,
+                "GlassBall",
+                "sphere",
+                "m35_crystal_glass",
+                Vec3::new(0.0, 0.34, 1.05),
+                Vec3::splat(0.68),
+            );
             spawn_light(
                 &mut w,
                 "Key",
@@ -1469,23 +1789,44 @@ impl ShowcaseApp {
 
         let hdri = find_user_file(&user, "bellapais_abbey_cloister_4k.exr");
         if let Some(ref hf) = hdri {
-            let _ = self.renderer.as_mut().unwrap().load_hdri_environment(hf, 0.0, 1.0, false)?;
+            let _ = self
+                .renderer
+                .as_mut()
+                .unwrap()
+                .load_hdri_environment(hf, 0.0, 1.0, false)?;
         }
 
         // 1. Scientific 512x512 Raster + Hardware RTX + Scene-Linear RTX FP16 HDR Readback
         let p_ras_512 = out_pt.join("ref_raster_512.png");
         let p_rtx_512 = out_pt.join("ref_rtx_512.png");
         let _ = self.m35_offscreen_timed(&cam, 512, 512, 8, Some(&p_ras_512))?;
-        let _ = self.m35_rtx_timed(&cam, 512, 512, 32, RayBudgetPreset::HighQuality, Some(&p_rtx_512))?;
-        let (_rw, _rh, rtx_hdr_512, rtx_nan_inf) =
-            self.renderer.as_mut().unwrap().readback_rtx_hdr_linear_image()?;
+        let _ = self.m35_rtx_timed(
+            &cam,
+            512,
+            512,
+            32,
+            RayBudgetPreset::HighQuality,
+            Some(&p_rtx_512),
+        )?;
+        let (_rw, _rh, rtx_hdr_512, rtx_nan_inf) = self
+            .renderer
+            .as_mut()
+            .unwrap()
+            .readback_rtx_hdr_linear_image()?;
 
         // High-res 1280x720 visual comparison renders too (`WS29`: "Utilizzare risoluzioni superiori per almeno alcuni confronti visivi")
         let p_ras_720 = out_vc.join("parity_raster_720p.png");
         let p_rtx_720 = out_vc.join("parity_rtx_720p.png");
         let p_pt_720 = out_vc.join("parity_pt128_720p.png");
         let _ = self.m35_offscreen_timed(&cam, 1280, 720, 8, Some(&p_ras_720))?;
-        let _ = self.m35_rtx_timed(&cam, 1280, 720, 24, RayBudgetPreset::HighQuality, Some(&p_rtx_720))?;
+        let _ = self.m35_rtx_timed(
+            &cam,
+            1280,
+            720,
+            24,
+            RayBudgetPreset::HighQuality,
+            Some(&p_rtx_720),
+        )?;
         if let Some(r) = self.renderer.as_mut() {
             r.clear_hdri_environment();
         }
@@ -1579,7 +1920,14 @@ impl ShowcaseApp {
         let save_iq = |name: &str, cand: &[u8], reference: &[u8]| -> anyhow::Result<Value> {
             let (rep, heat) = evaluate_rgba8_quality_20(&desc_512, cand, &desc_512, reference)?;
             let hp = out_vc.join(format!("diff_{name}_4x.png"));
-            image::save_buffer_with_format(&hp, &heat, 512, 512, image::ColorType::Rgba8, image::ImageFormat::Png)?;
+            image::save_buffer_with_format(
+                &hp,
+                &heat,
+                512,
+                512,
+                image::ColorType::Rgba8,
+                image::ImageFormat::Png,
+            )?;
             Ok(json!({
                 "metrics": rep,
                 "heatmap_4x": hp.to_string_lossy().replace('\\', "/"),
@@ -1611,7 +1959,11 @@ impl ShowcaseApp {
         });
 
         let _ = write_contact_sheet_png(
-            &[&p_ras_512, &p_rtx_512, &out_pt.join("ref_pt_1024spp_seedA_512.png")],
+            &[
+                &p_ras_512,
+                &p_rtx_512,
+                &out_pt.join("ref_pt_1024spp_seedA_512.png"),
+            ],
             &out_vc.join("contact_parity_raster_rtx_pt1024_512.png"),
         );
 
@@ -1662,7 +2014,8 @@ impl ShowcaseApp {
             .iter()
             .map(|p| {
                 let m = p.build();
-                let sem = engine_render::unified_scene::CanonicalMaterialSemantic::from_material(&m);
+                let sem =
+                    engine_render::unified_scene::CanonicalMaterialSemantic::from_material(&m);
                 json!({
                     "preset": format!("{p:?}"),
                     "slug": p.slug(),
@@ -1692,7 +2045,8 @@ impl ShowcaseApp {
         let ddc = engine_render::hdri_studio::default_ddc_dir();
         let mut hdri_catalog = Vec::new();
         for f in &verified_hdris {
-            let (img, cold_or_warm) = engine_render::hdri_studio::load_hdri_cached(f, 1024, Some(&ddc))?;
+            let (img, cold_or_warm) =
+                engine_render::hdri_studio::load_hdri_cached(f, 1024, Some(&ddc))?;
             let stats = engine_render::hdri_studio::compute_stats(&img, 0);
             let mut sun_probe = img.clone();
             let sun = engine_render::hdri_studio::extract_sun(&mut sun_probe, 3.0);
@@ -1714,18 +2068,22 @@ impl ShowcaseApp {
 
         let mut showcase_entries = Vec::new();
         let capture_pair = |this: &mut Self,
-                                slug: &str,
-                                cam: &Camera,
-                                w: u32,
-                                h: u32,
-                                exposure: f32,
-                                tm: ToneMapperKind,
-                                hdri_opt: Option<(&str, f32, f32)>|
+                            slug: &str,
+                            cam: &Camera,
+                            w: u32,
+                            h: u32,
+                            exposure: f32,
+                            tm: ToneMapperKind,
+                            hdri_opt: Option<(&str, f32, f32)>|
          -> anyhow::Result<Value> {
             this.m35_apply_profile(GraphicsProfileKind::High, exposure, tm);
             if let Some((hfile, rot, hint)) = hdri_opt {
                 if let Some(hp) = find_user_file(&user, hfile) {
-                    let rep = this.renderer.as_mut().unwrap().load_hdri_environment(&hp, rot, hint, true)?;
+                    let rep = this
+                        .renderer
+                        .as_mut()
+                        .unwrap()
+                        .load_hdri_environment(&hp, rot, hint, true)?;
                     this.m34_apply_sun_from_report(&rep, rot.to_radians());
                 }
             } else if let Some(r) = this.renderer.as_mut() {
@@ -1758,7 +2116,8 @@ impl ShowcaseApp {
         // 1A: Raw importer variant (preserving magenta UE placeholders for honest importer validation)
         self.m35_prepare_clean_scene();
         let mut cam = Camera::default();
-        let (man_arch_raw, magenta_list, _) = build_m35_architecture_interior(&self.ctx, &user, &mut cam, false);
+        let (man_arch_raw, magenta_list, _) =
+            build_m35_architecture_interior(&self.ctx, &user, &mut cam, false);
         let _ = self.m35_release_unused();
         showcase_entries.push(json!({
             "category": "WS33_Architecture_RawImporter",
@@ -1769,7 +2128,8 @@ impl ShowcaseApp {
 
         // 1B: Curated photorealistic non-destructive override across all 5 WS33 shots + 1440p & 4K hero shots!
         self.m35_prepare_clean_scene();
-        let (man_arch, _, (amn, amx)) = build_m35_architecture_interior(&self.ctx, &user, &mut cam, true);
+        let (man_arch, _, (amn, amx)) =
+            build_m35_architecture_interior(&self.ctx, &user, &mut cam, true);
         let _ = self.m35_release_unused();
         let ac = (amn + amx) * 0.5;
         let ah = (amx.y - amn.y).clamp(2.2, 3.8);
@@ -1784,7 +2144,9 @@ impl ShowcaseApp {
             1080,
             1.08,
             ToneMapperKind::AgX,
-            Some(("courtyard_night_4k.exr", 0.0, 0.0)).filter(|_| false).or(Some(("bellapais_abbey_cloister_4k.exr", 20.0, 1.15))),
+            Some(("courtyard_night_4k.exr", 0.0, 0.0))
+                .filter(|_| false)
+                .or(Some(("bellapais_abbey_cloister_4k.exr", 20.0, 1.15))),
         )?);
         arch_shots.push(capture_pair(
             self,
@@ -1827,8 +2189,16 @@ impl ShowcaseApp {
             Some(("courtyard_night_4k.exr", 0.0, 0.30)),
         )?);
         let mut cam_close = arch_cam_day.clone();
-        cam_close.position = Vec3::new(ac.x - (amx.x - amn.x) * 0.10, amn.y + ah * 0.34, ac.z + (amx.z - amn.z) * 0.12);
-        cam_close.target = Vec3::new(ac.x + (amx.x - amn.x) * 0.08, amn.y + ah * 0.26, ac.z - (amx.z - amn.z) * 0.06);
+        cam_close.position = Vec3::new(
+            ac.x - (amx.x - amn.x) * 0.10,
+            amn.y + ah * 0.34,
+            ac.z + (amx.z - amn.z) * 0.12,
+        );
+        cam_close.target = Vec3::new(
+            ac.x + (amx.x - amn.x) * 0.08,
+            amn.y + ah * 0.26,
+            ac.z - (amx.z - amn.z) * 0.06,
+        );
         cam_close.fov_degrees = 46.0;
         arch_shots.push(capture_pair(
             self,
@@ -1865,19 +2235,84 @@ impl ShowcaseApp {
         let _ = self.m35_release_unused();
         let mut char_shots = Vec::new();
         for (shot_slug, pos, tgt, fov, hdri_cfg, w, h) in [
-            ("char01_full_body", Vec3::new(0.0, 1.25, 3.8), Vec3::new(0.0, 0.95, 0.0), 55.0, ("dancing_hall_4k.exr", 35.0, 1.05), 1920u32, 1080u32),
-            ("char02_medium_shot", Vec3::new(-0.35, 1.38, 2.2), Vec3::new(-0.55, 1.22, 0.0), 48.0, ("dancing_hall_4k.exr", 35.0, 1.05), 1920, 1080),
-            ("char03_face_closeup", Vec3::new(-0.62, 1.64, 1.05), Vec3::new(-0.74, 1.60, 0.0), 38.0, ("dancing_hall_4k.exr", 35.0, 1.08), 1920, 1080),
-            ("char04_studio_portrait", Vec3::new(0.55, 1.56, 1.35), Vec3::new(0.74, 1.50, 0.0), 42.0, ("hangar_interior_4k.exr", 70.0, 1.10), 2560, 1440),
-            ("char04_studio_portrait_4k", Vec3::new(0.55, 1.56, 1.35), Vec3::new(0.74, 1.50, 0.0), 42.0, ("hangar_interior_4k.exr", 70.0, 1.10), 3840, 2160),
-            ("char05_backlight", Vec3::new(0.0, 1.30, 3.2), Vec3::new(0.0, 1.05, 0.0), 54.0, ("qwantani_sunset_puresky_4k.exr", 180.0, 1.20), 1920, 1080),
-            ("char06_material_detail", Vec3::new(0.15, 0.65, 1.85), Vec3::new(0.10, 0.35, 1.05), 40.0, ("hangar_interior_4k.exr", 40.0, 1.10), 1920, 1080),
+            (
+                "char01_full_body",
+                Vec3::new(0.0, 1.25, 3.8),
+                Vec3::new(0.0, 0.95, 0.0),
+                55.0,
+                ("dancing_hall_4k.exr", 35.0, 1.05),
+                1920u32,
+                1080u32,
+            ),
+            (
+                "char02_medium_shot",
+                Vec3::new(-0.35, 1.38, 2.2),
+                Vec3::new(-0.55, 1.22, 0.0),
+                48.0,
+                ("dancing_hall_4k.exr", 35.0, 1.05),
+                1920,
+                1080,
+            ),
+            (
+                "char03_face_closeup",
+                Vec3::new(-0.62, 1.64, 1.05),
+                Vec3::new(-0.74, 1.60, 0.0),
+                38.0,
+                ("dancing_hall_4k.exr", 35.0, 1.08),
+                1920,
+                1080,
+            ),
+            (
+                "char04_studio_portrait",
+                Vec3::new(0.55, 1.56, 1.35),
+                Vec3::new(0.74, 1.50, 0.0),
+                42.0,
+                ("hangar_interior_4k.exr", 70.0, 1.10),
+                2560,
+                1440,
+            ),
+            (
+                "char04_studio_portrait_4k",
+                Vec3::new(0.55, 1.56, 1.35),
+                Vec3::new(0.74, 1.50, 0.0),
+                42.0,
+                ("hangar_interior_4k.exr", 70.0, 1.10),
+                3840,
+                2160,
+            ),
+            (
+                "char05_backlight",
+                Vec3::new(0.0, 1.30, 3.2),
+                Vec3::new(0.0, 1.05, 0.0),
+                54.0,
+                ("qwantani_sunset_puresky_4k.exr", 180.0, 1.20),
+                1920,
+                1080,
+            ),
+            (
+                "char06_material_detail",
+                Vec3::new(0.15, 0.65, 1.85),
+                Vec3::new(0.10, 0.35, 1.05),
+                40.0,
+                ("hangar_interior_4k.exr", 40.0, 1.10),
+                1920,
+                1080,
+            ),
         ] {
             let mut sc = char_cam.clone();
             sc.position = pos;
             sc.target = tgt;
             sc.fov_degrees = fov;
-            char_shots.push(capture_pair(self, shot_slug, &sc, w, h, 1.06, ToneMapperKind::AgX, Some(hdri_cfg))?);
+            char_shots.push(capture_pair(
+                self,
+                shot_slug,
+                &sc,
+                w,
+                h,
+                1.06,
+                ToneMapperKind::AgX,
+                Some(hdri_cfg),
+            )?);
         }
         showcase_entries.push(json!({
             "category": "WS34_Character_Photorealistic",
@@ -1892,19 +2327,91 @@ impl ShowcaseApp {
         let _ = self.m35_release_unused();
         let mut prod_shots = Vec::new();
         for (shot_slug, pos, tgt, fov, ev, hdri_cfg, w, h) in [
-            ("prod01_studio_bright", Vec3::new(-1.6, 1.45, 4.1), Vec3::new(0.0, 0.68, 0.15), 56.0, 1.05, ("hangar_interior_4k.exr", 90.0, 1.15), 1920u32, 1080u32),
-            ("prod01_studio_bright_1440p", Vec3::new(-1.6, 1.45, 4.1), Vec3::new(0.0, 0.68, 0.15), 56.0, 1.05, ("hangar_interior_4k.exr", 90.0, 1.15), 2560, 1440),
-            ("prod02_studio_dark", Vec3::new(1.7, 1.35, 3.9), Vec3::new(0.0, 0.65, 0.15), 54.0, 0.92, ("future_parking_4k.exr", 45.0, 0.55), 1920, 1080),
-            ("prod03_outdoor_hdri", Vec3::new(-1.8, 1.50, 4.2), Vec3::new(0.0, 0.70, 0.0), 58.0, 1.05, ("docklands_02_4k.exr", 15.0, 1.10), 1920, 1080),
-            ("prod04_detail_shot", Vec3::new(-1.15, 1.05, 1.55), Vec3::new(-1.30, 0.85, -0.30), 42.0, 1.08, ("hangar_interior_4k.exr", 90.0, 1.15), 1920, 1080),
-            ("prod05_reflection_sweep", Vec3::new(0.0, 0.78, 3.25), Vec3::new(0.0, 0.30, 1.55), 45.0, 1.05, ("future_parking_4k.exr", 120.0, 1.15), 1920, 1080),
-            ("prod06_material_variation", Vec3::new(1.15, 0.95, 2.35), Vec3::new(0.35, 0.45, 0.65), 48.0, 1.05, ("hangar_interior_4k.exr", 30.0, 1.15), 1920, 1080),
+            (
+                "prod01_studio_bright",
+                Vec3::new(-1.6, 1.45, 4.1),
+                Vec3::new(0.0, 0.68, 0.15),
+                56.0,
+                1.05,
+                ("hangar_interior_4k.exr", 90.0, 1.15),
+                1920u32,
+                1080u32,
+            ),
+            (
+                "prod01_studio_bright_1440p",
+                Vec3::new(-1.6, 1.45, 4.1),
+                Vec3::new(0.0, 0.68, 0.15),
+                56.0,
+                1.05,
+                ("hangar_interior_4k.exr", 90.0, 1.15),
+                2560,
+                1440,
+            ),
+            (
+                "prod02_studio_dark",
+                Vec3::new(1.7, 1.35, 3.9),
+                Vec3::new(0.0, 0.65, 0.15),
+                54.0,
+                0.92,
+                ("future_parking_4k.exr", 45.0, 0.55),
+                1920,
+                1080,
+            ),
+            (
+                "prod03_outdoor_hdri",
+                Vec3::new(-1.8, 1.50, 4.2),
+                Vec3::new(0.0, 0.70, 0.0),
+                58.0,
+                1.05,
+                ("docklands_02_4k.exr", 15.0, 1.10),
+                1920,
+                1080,
+            ),
+            (
+                "prod04_detail_shot",
+                Vec3::new(-1.15, 1.05, 1.55),
+                Vec3::new(-1.30, 0.85, -0.30),
+                42.0,
+                1.08,
+                ("hangar_interior_4k.exr", 90.0, 1.15),
+                1920,
+                1080,
+            ),
+            (
+                "prod05_reflection_sweep",
+                Vec3::new(0.0, 0.78, 3.25),
+                Vec3::new(0.0, 0.30, 1.55),
+                45.0,
+                1.05,
+                ("future_parking_4k.exr", 120.0, 1.15),
+                1920,
+                1080,
+            ),
+            (
+                "prod06_material_variation",
+                Vec3::new(1.15, 0.95, 2.35),
+                Vec3::new(0.35, 0.45, 0.65),
+                48.0,
+                1.05,
+                ("hangar_interior_4k.exr", 30.0, 1.15),
+                1920,
+                1080,
+            ),
         ] {
             let mut sc = prod_cam.clone();
             sc.position = pos;
             sc.target = tgt;
             sc.fov_degrees = fov;
-            prod_shots.push(capture_pair(self, shot_slug, &sc, w, h, ev, ToneMapperKind::AgX, Some(hdri_cfg))?);
+            prod_shots.push(capture_pair(
+                self,
+                shot_slug,
+                &sc,
+                w,
+                h,
+                ev,
+                ToneMapperKind::AgX,
+                Some(hdri_cfg),
+            )?);
         }
         showcase_entries.push(json!({
             "category": "WS19_WS35_Industrial_Product_And_CarPaint",
@@ -1930,18 +2437,72 @@ impl ShowcaseApp {
                 .find(|n| n.contains("pavingstones150"))
                 .cloned()
                 .unwrap_or_else(|| "ph_cobblestone_floor_05".to_string());
-            spawn_box(&mut w, "Road", "cube", &road_mat, Vec3::new(0.0, -0.05, 5.0), Vec3::new(40.0, 0.1, 10.0));
-            spawn_box(&mut w, "Sidewalk", "cube", &walk_mat, Vec3::new(0.0, 0.04, -4.0), Vec3::new(40.0, 0.18, 12.0));
+            spawn_box(
+                &mut w,
+                "Road",
+                "cube",
+                &road_mat,
+                Vec3::new(0.0, -0.05, 5.0),
+                Vec3::new(40.0, 0.1, 10.0),
+            );
+            spawn_box(
+                &mut w,
+                "Sidewalk",
+                "cube",
+                &walk_mat,
+                Vec3::new(0.0, 0.04, -4.0),
+                Vec3::new(40.0, 0.18, 12.0),
+            );
             if let Some(p) = find_user_file(&user, "Cozy Stone Village House.glb") {
-                let _ = spawn_gltf_m35(&self.ctx, &mut w, "m35_urb_house", &p, Vec3::new(0.0, 0.12, -5.0), 0.0, 0.0, GltfLightImportMode::ConvertNormalizedScene, None);
+                let _ = spawn_gltf_m35(
+                    &self.ctx,
+                    &mut w,
+                    "m35_urb_house",
+                    &p,
+                    Vec3::new(0.0, 0.12, -5.0),
+                    0.0,
+                    0.0,
+                    GltfLightImportMode::ConvertNormalizedScene,
+                    None,
+                );
             }
             if kh.join("CesiumMilkTruck.glb").is_file() {
-                let _ = spawn_gltf_m35(&self.ctx, &mut w, "m35_urb_truck", &kh.join("CesiumMilkTruck.glb"), Vec3::new(5.5, 0.0, 5.2), -160.0, 2.4, GltfLightImportMode::IgnoreSourceLights, None);
+                let _ = spawn_gltf_m35(
+                    &self.ctx,
+                    &mut w,
+                    "m35_urb_truck",
+                    &kh.join("CesiumMilkTruck.glb"),
+                    Vec3::new(5.5, 0.0, 5.2),
+                    -160.0,
+                    2.4,
+                    GltfLightImportMode::IgnoreSourceLights,
+                    None,
+                );
             }
             if kh.join("ToyCar.glb").is_file() {
-                let _ = spawn_gltf_m35(&self.ctx, &mut w, "m35_urb_car", &kh.join("ToyCar.glb"), Vec3::new(-4.5, 0.0, 6.2), 20.0, 1.4, GltfLightImportMode::IgnoreSourceLights, None);
+                let _ = spawn_gltf_m35(
+                    &self.ctx,
+                    &mut w,
+                    "m35_urb_car",
+                    &kh.join("ToyCar.glb"),
+                    Vec3::new(-4.5, 0.0, 6.2),
+                    20.0,
+                    1.4,
+                    GltfLightImportMode::IgnoreSourceLights,
+                    None,
+                );
             }
-            spawn_light(&mut w, "Sun", Vec3::new(14.0, 18.0, 14.0), Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.6, 0.0), LightKind::Directional, [1.0, 0.94, 0.84], 4.0, 120.0, true);
+            spawn_light(
+                &mut w,
+                "Sun",
+                Vec3::new(14.0, 18.0, 14.0),
+                Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.6, 0.0),
+                LightKind::Directional,
+                [1.0, 0.94, 0.84],
+                4.0,
+                120.0,
+                true,
+            );
             *self.ctx.world.write() = w;
         }
         let _ = self.m35_release_unused();
@@ -1963,15 +2524,70 @@ impl ShowcaseApp {
                 .find(|n| n.contains("tiles138") || n.contains("rock050"))
                 .cloned()
                 .unwrap_or_else(|| "m35_gray18".to_string());
-            spawn_box(&mut w, "PoolBed", "cube", &bed_mat, Vec3::new(0.0, -0.45, 0.0), Vec3::new(18.0, 0.2, 18.0));
-            spawn_box(&mut w, "WaterSurface", "cube", "m35_refractive_water", Vec3::new(0.0, 0.0, 0.0), Vec3::new(18.0, 0.04, 18.0));
-            spawn_box(&mut w, "CrystalGlassOrb", "sphere", "m35_crystal_glass", Vec3::new(-1.35, 0.58, 0.45), Vec3::splat(1.1));
-            spawn_box(&mut w, "EmeraldBeerOrb", "sphere", "m35_emerald_beer_glass", Vec3::new(0.0, 0.46, 1.15), Vec3::splat(0.85));
-            spawn_box(&mut w, "ChromeOrb", "sphere", "m35_chrome", Vec3::new(1.35, 0.58, 0.45), Vec3::splat(1.1));
+            spawn_box(
+                &mut w,
+                "PoolBed",
+                "cube",
+                &bed_mat,
+                Vec3::new(0.0, -0.45, 0.0),
+                Vec3::new(18.0, 0.2, 18.0),
+            );
+            spawn_box(
+                &mut w,
+                "WaterSurface",
+                "cube",
+                "m35_refractive_water",
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(18.0, 0.04, 18.0),
+            );
+            spawn_box(
+                &mut w,
+                "CrystalGlassOrb",
+                "sphere",
+                "m35_crystal_glass",
+                Vec3::new(-1.35, 0.58, 0.45),
+                Vec3::splat(1.1),
+            );
+            spawn_box(
+                &mut w,
+                "EmeraldBeerOrb",
+                "sphere",
+                "m35_emerald_beer_glass",
+                Vec3::new(0.0, 0.46, 1.15),
+                Vec3::splat(0.85),
+            );
+            spawn_box(
+                &mut w,
+                "ChromeOrb",
+                "sphere",
+                "m35_chrome",
+                Vec3::new(1.35, 0.58, 0.45),
+                Vec3::splat(1.1),
+            );
             if kh.join("DragonAttenuation.glb").is_file() {
-                let _ = spawn_gltf_m35(&self.ctx, &mut w, "m35_water_dragon", &kh.join("DragonAttenuation.glb"), Vec3::new(0.0, 0.04, -0.65), 25.0, 1.35, GltfLightImportMode::IgnoreSourceLights, None);
+                let _ = spawn_gltf_m35(
+                    &self.ctx,
+                    &mut w,
+                    "m35_water_dragon",
+                    &kh.join("DragonAttenuation.glb"),
+                    Vec3::new(0.0, 0.04, -0.65),
+                    25.0,
+                    1.35,
+                    GltfLightImportMode::IgnoreSourceLights,
+                    None,
+                );
             }
-            spawn_light(&mut w, "Sun", Vec3::new(8.0, 10.0, 8.0), Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.55, 0.0), LightKind::Directional, [1.0, 0.93, 0.82], 3.8, 80.0, true);
+            spawn_light(
+                &mut w,
+                "Sun",
+                Vec3::new(8.0, 10.0, 8.0),
+                Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.55, 0.0),
+                LightKind::Directional,
+                [1.0, 0.93, 0.82],
+                3.8,
+                80.0,
+                true,
+            );
             *self.ctx.world.write() = w;
         }
         let _ = self.m35_release_unused();
@@ -2008,21 +2624,88 @@ impl ShowcaseApp {
                 .find(|n| n.contains("road009c"))
                 .cloned()
                 .unwrap_or_else(|| "m35_studio_dark".to_string());
-            spawn_box(&mut w, "NightFloor", "cube", &road_mat, Vec3::new(0.0, -0.05, 0.0), Vec3::new(22.0, 0.1, 22.0));
+            spawn_box(
+                &mut w,
+                "NightFloor",
+                "cube",
+                &road_mat,
+                Vec3::new(0.0, -0.05, 0.0),
+                Vec3::new(22.0, 0.1, 22.0),
+            );
             if let Some(p) = find_user_file(&user, "fsb_operator.glb") {
-                let _ = spawn_gltf_m35(&self.ctx, &mut w, "m35_night_op", &p, Vec3::new(-0.9, 0.0, 0.0), 15.0, 1.82, GltfLightImportMode::IgnoreSourceLights, None);
+                let _ = spawn_gltf_m35(
+                    &self.ctx,
+                    &mut w,
+                    "m35_night_op",
+                    &p,
+                    Vec3::new(-0.9, 0.0, 0.0),
+                    15.0,
+                    1.82,
+                    GltfLightImportMode::IgnoreSourceLights,
+                    None,
+                );
             }
             if let Some(p) = find_user_file(&user, "base_mesh.glb") {
-                let _ = spawn_gltf_m35(&self.ctx, &mut w, "m35_night_base", &p, Vec3::new(0.9, 0.0, 0.0), -15.0, 1.78, GltfLightImportMode::IgnoreSourceLights, None);
+                let _ = spawn_gltf_m35(
+                    &self.ctx,
+                    &mut w,
+                    "m35_night_base",
+                    &p,
+                    Vec3::new(0.9, 0.0, 0.0),
+                    -15.0,
+                    1.78,
+                    GltfLightImportMode::IgnoreSourceLights,
+                    None,
+                );
             }
-            let colors = [[1.0, 0.35, 0.15], [0.15, 0.75, 1.0], [1.0, 0.82, 0.35], [0.85, 0.25, 1.0], [0.2, 1.0, 0.5], [1.0, 0.25, 0.45], [0.35, 0.65, 1.0], [1.0, 0.65, 0.25]];
+            let colors = [
+                [1.0, 0.35, 0.15],
+                [0.15, 0.75, 1.0],
+                [1.0, 0.82, 0.35],
+                [0.85, 0.25, 1.0],
+                [0.2, 1.0, 0.5],
+                [1.0, 0.25, 0.45],
+                [0.35, 0.65, 1.0],
+                [1.0, 0.65, 0.25],
+            ];
             for i in 0..8usize {
                 let a = (i as f32) * std::f32::consts::TAU / 8.0;
                 let p = Vec3::new(a.cos() * 4.2, 2.2, a.sin() * 4.2);
-                spawn_light(&mut w, &format!("NightLight_{i}"), p, Quat::IDENTITY, LightKind::Point, colors[i], 5.5, 11.0, i < 4);
-                spawn_box(&mut w, &format!("Pylon_{i}"), "cube", if i % 2 == 0 { "m35_neon_cyan" } else { "m35_neon_amber" }, Vec3::new(p.x, 1.1, p.z), Vec3::new(0.16, 2.2, 0.16));
+                spawn_light(
+                    &mut w,
+                    &format!("NightLight_{i}"),
+                    p,
+                    Quat::IDENTITY,
+                    LightKind::Point,
+                    colors[i],
+                    5.5,
+                    11.0,
+                    i < 4,
+                );
+                spawn_box(
+                    &mut w,
+                    &format!("Pylon_{i}"),
+                    "cube",
+                    if i % 2 == 0 {
+                        "m35_neon_cyan"
+                    } else {
+                        "m35_neon_amber"
+                    },
+                    Vec3::new(p.x, 1.1, p.z),
+                    Vec3::new(0.16, 2.2, 0.16),
+                );
             }
-            spawn_light(&mut w, "MoonDim", Vec3::new(8.0, 12.0, 8.0), Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.7, 0.0), LightKind::Directional, [0.35, 0.48, 0.78], 0.18, 60.0, true);
+            spawn_light(
+                &mut w,
+                "MoonDim",
+                Vec3::new(8.0, 12.0, 8.0),
+                Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.7, 0.0),
+                LightKind::Directional,
+                [0.35, 0.48, 0.78],
+                0.18,
+                60.0,
+                true,
+            );
             *self.ctx.world.write() = w;
         }
         let _ = self.m35_release_unused();
@@ -2041,16 +2724,38 @@ impl ShowcaseApp {
         {
             let mut w = self.ctx.world.write();
             for (i, (rel, pos, h)) in [
-                ("anthurium_botany_01/anthurium_botany_01.gltf", Vec3::new(-3.5, 0.0, 6.2), 1.2),
-                ("calathea_orbifolia_01/calathea_orbifolia_01.gltf", Vec3::new(3.8, 0.0, 6.0), 1.1),
-                ("dead_quiver_trunk/dead_quiver_trunk.gltf", Vec3::new(9.0, 0.0, -2.0), 4.0),
+                (
+                    "anthurium_botany_01/anthurium_botany_01.gltf",
+                    Vec3::new(-3.5, 0.0, 6.2),
+                    1.2,
+                ),
+                (
+                    "calathea_orbifolia_01/calathea_orbifolia_01.gltf",
+                    Vec3::new(3.8, 0.0, 6.0),
+                    1.1,
+                ),
+                (
+                    "dead_quiver_trunk/dead_quiver_trunk.gltf",
+                    Vec3::new(9.0, 0.0, -2.0),
+                    4.0,
+                ),
             ]
             .into_iter()
             .enumerate()
             {
                 let p = ph.join(rel);
                 if p.is_file() {
-                    let _ = spawn_gltf_m35(&self.ctx, &mut w, &format!("m35_veg_{i}"), &p, pos, 40.0 * i as f32, h, GltfLightImportMode::IgnoreSourceLights, Some(MaterialShadingModel::TwoSidedFoliage));
+                    let _ = spawn_gltf_m35(
+                        &self.ctx,
+                        &mut w,
+                        &format!("m35_veg_{i}"),
+                        &p,
+                        pos,
+                        40.0 * i as f32,
+                        h,
+                        GltfLightImportMode::IgnoreSourceLights,
+                        Some(MaterialShadingModel::TwoSidedFoliage),
+                    );
                 }
             }
         }
@@ -2065,14 +2770,51 @@ impl ShowcaseApp {
         let _ = ensure_m35_base_materials(&self.ctx, &user);
         {
             let mut w = World::new("M35_Reg_Anime");
-            spawn_box(&mut w, "AnimeFloor", "cube", "m35_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(14.0, 0.1, 12.0));
+            spawn_box(
+                &mut w,
+                "AnimeFloor",
+                "cube",
+                "m35_studio_floor",
+                Vec3::new(0.0, -0.05, 0.0),
+                Vec3::new(14.0, 0.1, 12.0),
+            );
             if let Some(p) = find_user_file(&user, "base_mesh.glb") {
-                let _ = spawn_gltf_m35(&self.ctx, &mut w, "m35_anime_hero", &p, Vec3::new(-0.7, 0.0, 0.0), 14.0, 1.8, GltfLightImportMode::IgnoreSourceLights, Some(MaterialShadingModel::StylizedAnime));
+                let _ = spawn_gltf_m35(
+                    &self.ctx,
+                    &mut w,
+                    "m35_anime_hero",
+                    &p,
+                    Vec3::new(-0.7, 0.0, 0.0),
+                    14.0,
+                    1.8,
+                    GltfLightImportMode::IgnoreSourceLights,
+                    Some(MaterialShadingModel::StylizedAnime),
+                );
             }
             if kh.join("Fox.glb").is_file() {
-                let _ = spawn_gltf_m35(&self.ctx, &mut w, "m35_anime_fox", &kh.join("Fox.glb"), Vec3::new(1.0, 0.0, 0.4), -35.0, 0.95, GltfLightImportMode::IgnoreSourceLights, Some(MaterialShadingModel::StylizedAnime));
+                let _ = spawn_gltf_m35(
+                    &self.ctx,
+                    &mut w,
+                    "m35_anime_fox",
+                    &kh.join("Fox.glb"),
+                    Vec3::new(1.0, 0.0, 0.4),
+                    -35.0,
+                    0.95,
+                    GltfLightImportMode::IgnoreSourceLights,
+                    Some(MaterialShadingModel::StylizedAnime),
+                );
             }
-            spawn_light(&mut w, "AnimeKey", Vec3::new(3.0, 4.0, 3.0), Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.5, 0.0), LightKind::Directional, [1.0, 0.96, 0.90], 3.8, 40.0, true);
+            spawn_light(
+                &mut w,
+                "AnimeKey",
+                Vec3::new(3.0, 4.0, 3.0),
+                Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.5, 0.0),
+                LightKind::Directional,
+                [1.0, 0.96, 0.90],
+                3.8,
+                40.0,
+                true,
+            );
             *self.ctx.world.write() = w;
         }
         let _ = self.m35_release_unused();
@@ -2089,7 +2831,14 @@ impl ShowcaseApp {
         let discovered_lab = ensure_m35_base_materials(&self.ctx, &user);
         {
             let mut w = World::new("M35_Reg_MaterialLab");
-            spawn_box(&mut w, "LabFloor", "cube", "m35_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(18.0, 0.1, 12.0));
+            spawn_box(
+                &mut w,
+                "LabFloor",
+                "cube",
+                "m35_studio_floor",
+                Vec3::new(0.0, -0.05, 0.0),
+                Vec3::new(18.0, 0.1, 12.0),
+            );
             // 3x9 grid of all 27 WS18 Professional Material Presets + front row of 8 user 4K auto-imported PBR spheres!
             for (i, p) in ProfessionalMaterialPreset::ALL.iter().enumerate() {
                 let col = (i % 9) as f32 - 4.0;
@@ -2114,7 +2863,17 @@ impl ShowcaseApp {
                     Vec3::splat(0.74),
                 );
             }
-            spawn_light(&mut w, "LabKey", Vec3::new(3.0, 5.0, 4.0), Quat::from_euler(glam::EulerRot::YXZ, -0.5, -0.6, 0.0), LightKind::Directional, [1.0, 0.96, 0.92], 3.6, 40.0, true);
+            spawn_light(
+                &mut w,
+                "LabKey",
+                Vec3::new(3.0, 5.0, 4.0),
+                Quat::from_euler(glam::EulerRot::YXZ, -0.5, -0.6, 0.0),
+                LightKind::Directional,
+                [1.0, 0.96, 0.92],
+                3.6,
+                40.0,
+                true,
+            );
             *self.ctx.world.write() = w;
         }
         let _ = self.m35_release_unused();
@@ -2141,7 +2900,9 @@ impl ShowcaseApp {
             ToneMapperKind::AgX,
             Some(("kloofendal_48d_partly_cloudy_puresky_4k.exr", 0.0, 1.0)),
         )?;
-        let submitted_raster = mass_shot["raster"]["triangles_submitted"].as_u64().unwrap_or(0);
+        let submitted_raster = mass_shot["raster"]["triangles_submitted"]
+            .as_u64()
+            .unwrap_or(0);
         showcase_entries.push(json!({
             "category": "WS36_Massive_Geometry_Framed_5M_Raster_And_SharedBlas_RTX",
             "triangle_accounting": {
@@ -2165,7 +2926,11 @@ impl ShowcaseApp {
         let _ = self.m35_release_unused();
         self.m35_apply_profile(GraphicsProfileKind::High, 1.05, ToneMapperKind::AgX);
         if let Some(hp) = find_user_file(&user, "hangar_interior_4k.exr") {
-            let _ = self.renderer.as_mut().unwrap().load_hdri_environment(&hp, 90.0, 1.15, true)?;
+            let _ = self
+                .renderer
+                .as_mut()
+                .unwrap()
+                .load_hdri_environment(&hp, 90.0, 1.15, true)?;
         }
         let base_off = seq_cam.position - seq_cam.target;
         let mut prev_luma: Option<f64> = None;
@@ -2175,21 +2940,27 @@ impl ShowcaseApp {
             let mut c = seq_cam.clone();
             c.position = seq_cam.target + Quat::from_rotation_y(ang) * base_off;
             let fp = seq_dir.join(format!("seq_rtx_frame_{fi:02}.png"));
-            let _ = self.renderer.as_mut().unwrap().render_production_rtx_frame(
-                &self.ctx,
-                &c,
-                1280,
-                720,
-                RayBudgetPreset::Balanced,
-                true,
-                false,
-                Some(&fp),
-            )?;
+            let _ = self
+                .renderer
+                .as_mut()
+                .unwrap()
+                .render_production_rtx_frame(
+                    &self.ctx,
+                    &c,
+                    1280,
+                    720,
+                    RayBudgetPreset::Balanced,
+                    true,
+                    false,
+                    Some(&fp),
+                )?;
             let img = image::open(&fp)?.into_rgba8();
             let mean_luma: f64 = img
                 .as_raw()
                 .chunks_exact(4)
-                .map(|p| (0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64) / 255.0)
+                .map(|p| {
+                    (0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64) / 255.0
+                })
                 .sum::<f64>()
                 / (1280.0 * 720.0);
             if let Some(pl) = prev_luma {
@@ -2245,7 +3016,8 @@ impl ShowcaseApp {
                         "village"
                     }
                     _ => {
-                        let _ = build_m35_industrial_product_studio(&self.ctx, &user, &mut cam, false);
+                        let _ =
+                            build_m35_industrial_product_studio(&self.ctx, &user, &mut cam, false);
                         "industrial_product"
                     }
                 };
@@ -2254,7 +3026,11 @@ impl ShowcaseApp {
 
                 if let Some(h) = hdris.get((cycle * 3 + si) % hdris.len().max(1)) {
                     let rot = 30.0 * si as f32;
-                    let rep = self.renderer.as_mut().unwrap().load_hdri_environment(h, rot, 1.0, true)?;
+                    let rep = self
+                        .renderer
+                        .as_mut()
+                        .unwrap()
+                        .load_hdri_environment(h, rot, 1.0, true)?;
                     self.m34_apply_sun_from_report(&rep, rot.to_radians());
                 }
 
@@ -2275,30 +3051,105 @@ impl ShowcaseApp {
                 // Offscreen Raster + RTX Tier 4 -> Tier 0 -> Tier 2 (material edit) -> Tier 3 (entity spawn/move/despawn) + TSR!
                 let _ = self.m35_offscreen_timed(&cam, 1280, 720, 3, None)?;
                 let r = self.renderer.as_mut().unwrap();
-                let m_t4 = r.render_production_rtx_frame(&self.ctx, &cam, 960, 540, RayBudgetPreset::Performance1Spp, true, false, None)?;
-                let m_t0 = r.render_production_rtx_frame(&self.ctx, &cam, 960, 540, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                let m_t4 = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam,
+                    960,
+                    540,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
+                let m_t0 = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam,
+                    960,
+                    540,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
 
                 if let Some(mat) = self.ctx.materials.write().get_mut("m35_studio_floor") {
                     mat.roughness = (mat.roughness + 0.07).clamp(0.1, 0.9);
                 }
-                let m_t2 = r.render_production_rtx_frame(&self.ctx, &cam, 960, 540, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                let m_t2 = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam,
+                    960,
+                    540,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
 
                 let dyn_id = {
-                    let mut e = Entity::new("DynValidateOrb").with_mesh("sphere", "m35_crystal_glass");
+                    let mut e =
+                        Entity::new("DynValidateOrb").with_mesh("sphere", "m35_crystal_glass");
                     e.transform.position = Vec3::new(0.0, 1.2, 0.5);
                     self.ctx.world.write().spawn(e)
                 };
-                let m_t3_spawn = r.render_production_rtx_frame(&self.ctx, &cam, 960, 540, RayBudgetPreset::Performance1Spp, true, false, None)?;
-                self.ctx.world.write().entities.get_mut(&dyn_id).unwrap().transform.position.x += 0.8;
-                let m_t3_move = r.render_production_rtx_frame(&self.ctx, &cam, 960, 540, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                let m_t3_spawn = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam,
+                    960,
+                    540,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
+                self.ctx
+                    .world
+                    .write()
+                    .entities
+                    .get_mut(&dyn_id)
+                    .unwrap()
+                    .transform
+                    .position
+                    .x += 0.8;
+                let m_t3_move = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam,
+                    960,
+                    540,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
                 self.ctx.world.write().despawn(dyn_id);
-                let m_t3_despawn = r.render_production_rtx_frame(&self.ctx, &cam, 960, 540, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                let m_t3_despawn = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam,
+                    960,
+                    540,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
 
-                let _ = r.render_production_rtx_tsr_reconstructed_frame(&self.ctx, &cam, 1280, 720, 0.5, 0.22, RayBudgetPreset::Performance1Spp, None)?;
+                let _ = r.render_production_rtx_tsr_reconstructed_frame(
+                    &self.ctx,
+                    &cam,
+                    1280,
+                    720,
+                    0.5,
+                    0.22,
+                    RayBudgetPreset::Performance1Spp,
+                    None,
+                )?;
                 let (_, _, nan_inf) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 8)?;
                 anyhow::ensure!(nan_inf == 0, "NaN/Inf detected during VVL validation run!");
 
-                let vram = self.renderer.as_ref().and_then(|r| r.device_local_usage_mib());
+                let vram = self
+                    .renderer
+                    .as_ref()
+                    .and_then(|r| r.device_local_usage_mib());
                 eprintln!(
                     "[M35][validate:{tag}] cycle {cycle} {slug}: tiers=[{}, {}, {}, {}, {}, {}], vram={vram:?} MiB",
                     m_t4.profiler.update_tier,
@@ -2406,7 +3257,8 @@ impl ShowcaseApp {
                         let _ = build_m35_village(&self.ctx, &user, &mut cam);
                     }
                     "industrial_product" => {
-                        let _ = build_m35_industrial_product_studio(&self.ctx, &user, &mut cam, false);
+                        let _ =
+                            build_m35_industrial_product_studio(&self.ctx, &user, &mut cam, false);
                     }
                     _ => {
                         let _ = build_m35_architecture_interior(&self.ctx, &user, &mut cam, true);
@@ -2421,7 +3273,12 @@ impl ShowcaseApp {
             if cur != "interior" && !hdris.is_empty() && phase % 2 == 0 {
                 let h = &hdris[(phase as usize / 2) % hdris.len()];
                 let rot = (phase as f32 * 37.0) % 360.0;
-                match self.renderer.as_mut().unwrap().load_hdri_environment(h, rot, 1.0, true) {
+                match self
+                    .renderer
+                    .as_mut()
+                    .unwrap()
+                    .load_hdri_environment(h, rot, 1.0, true)
+                {
                     Ok(rep) => {
                         self.m34_apply_sun_from_report(&rep, rot.to_radians());
                         hdri_loads += 1;
@@ -2451,7 +3308,8 @@ impl ShowcaseApp {
                     self.ctx.world.write().despawn(id);
                     dyn_inst_ops += 1;
                 } else {
-                    let mut e = Entity::new("SoakDynGlassOrb").with_mesh("sphere", "m35_crystal_glass");
+                    let mut e =
+                        Entity::new("SoakDynGlassOrb").with_mesh("sphere", "m35_crystal_glass");
                     e.transform.position = cam.target + Vec3::new(0.35, 0.45, 0.35);
                     e.transform.scale = Vec3::splat(0.5);
                     dynamic_orb = Some(self.ctx.world.write().spawn(e));
@@ -2459,7 +3317,8 @@ impl ShowcaseApp {
                 }
             } else if let Some(id) = dynamic_orb {
                 if let Some(ent) = self.ctx.world.write().entities.get_mut(&id) {
-                    ent.transform.position.y = cam.target.y + 0.4 + ((phase as f32 * 0.4).sin() * 0.25);
+                    ent.transform.position.y =
+                        cam.target.y + 0.4 + ((phase as f32 * 0.4).sin() * 0.25);
                     dyn_inst_ops += 1;
                 }
             }

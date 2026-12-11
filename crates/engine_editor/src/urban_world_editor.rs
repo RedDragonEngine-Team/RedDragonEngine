@@ -233,13 +233,19 @@ impl UrbanWorldEditorState {
                         self.model.overrides.locked_ids.remove(&id);
                     }
                 }
-                if ui.add(egui::Slider::new(&mut floors, 1..=30).text("Floors")).changed() {
+                if ui
+                    .add(egui::Slider::new(&mut floors, 1..=30).text("Floors"))
+                    .changed()
+                {
                     self.push_undo();
                     self.model.set_building_floors(id, floors);
                 }
                 ui.horizontal(|ui| {
                     ui.label("Wall Color:");
-                    if ui.color_edit_button_rgba_unmultiplied(&mut wall_color).changed() {
+                    if ui
+                        .color_edit_button_rgba_unmultiplied(&mut wall_color)
+                        .changed()
+                    {
                         self.push_undo();
                         self.model.set_building_wall_color(id, wall_color);
                     }
@@ -254,7 +260,10 @@ impl UrbanWorldEditorState {
                             UrbanRoofStyle::Terrace,
                             UrbanRoofStyle::Dome,
                         ] {
-                            if ui.selectable_value(&mut roof, opt, format!("{opt:?}")).clicked() {
+                            if ui
+                                .selectable_value(&mut roof, opt, format!("{opt:?}"))
+                                .clicked()
+                            {
                                 self.push_undo();
                                 self.model.buildings[idx].roof_style = opt;
                                 self.model.overrides.building_roof_style.insert(id, opt);
@@ -264,13 +273,19 @@ impl UrbanWorldEditorState {
                 ui.horizontal(|ui| {
                     if ui.button("Add Balcony").clicked() {
                         self.push_undo();
-                        self.model.add_balcony_to_building(id, 1, 0, UrbanBalconyStyle::WroughtIron);
+                        self.model.add_balcony_to_building(
+                            id,
+                            1,
+                            0,
+                            UrbanBalconyStyle::WroughtIron,
+                        );
                         self.status_message = format!("Added balcony to Building #{id}");
                     }
                     if ui.button("Regenerate Selected").clicked() {
                         self.push_undo();
                         self.model.regenerate_building(id);
-                        self.status_message = format!("Regenerated Building #{id} (overrides kept)");
+                        self.status_message =
+                            format!("Regenerated Building #{id} (overrides kept)");
                     }
                     if ui.button("Reset Procedural").clicked() {
                         self.push_undo();
@@ -287,12 +302,18 @@ impl UrbanWorldEditorState {
                 let mut lanes = self.model.roads[idx].lanes;
                 let mut one_way = self.model.roads[idx].one_way;
                 ui.heading(format!("Road: {}", self.model.roads[idx].name));
-                if ui.add(egui::Slider::new(&mut width, 3.0..=30.0).text("Width (m)")).changed() {
+                if ui
+                    .add(egui::Slider::new(&mut width, 3.0..=30.0).text("Width (m)"))
+                    .changed()
+                {
                     self.push_undo();
                     self.model.roads[idx].width = width;
                     self.model.overrides.road_width.insert(id, width);
                 }
-                if ui.add(egui::Slider::new(&mut lanes, 1..=8).text("Lanes")).changed() {
+                if ui
+                    .add(egui::Slider::new(&mut lanes, 1..=8).text("Lanes"))
+                    .changed()
+                {
                     self.push_undo();
                     self.model.roads[idx].lanes = lanes;
                     self.model.overrides.road_lanes.insert(id, lanes);
@@ -309,7 +330,11 @@ impl UrbanWorldEditorState {
                 };
                 ui.heading(format!("Traffic Light #{id}"));
                 ui.horizontal(|ui| {
-                    for phase in [TrafficLightPhase::Red, TrafficLightPhase::Yellow, TrafficLightPhase::Green] {
+                    for phase in [
+                        TrafficLightPhase::Red,
+                        TrafficLightPhase::Yellow,
+                        TrafficLightPhase::Green,
+                    ] {
                         if ui.button(format!("{phase:?}")).clicked() {
                             self.push_undo();
                             self.model.set_traffic_light_phase(id, phase);

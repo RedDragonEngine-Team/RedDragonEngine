@@ -15,13 +15,25 @@ fn bench_skeleton_24_bones() -> Skeleton {
     let mut bones = Vec::with_capacity(24);
     for i in 0..24 {
         bones.push(Bone {
-            name: if i == 0 { "Hips".into() } else { format!("Bone_{}", i) },
+            name: if i == 0 {
+                "Hips".into()
+            } else {
+                format!("Bone_{}", i)
+            },
             parent: if i == 0 { None } else { Some((i - 1) / 2) },
-            local_bind_pose: BoneTransform { translation: Vec3::new(0.0, 0.15, 0.0), rotation: Quat::IDENTITY, scale: Vec3::ONE },
+            local_bind_pose: BoneTransform {
+                translation: Vec3::new(0.0, 0.15, 0.0),
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            },
             inverse_bind_matrix: Mat4::IDENTITY,
         });
     }
-    Skeleton { name: "BenchHumanoid24".into(), bones, root_transform: Mat4::IDENTITY }
+    Skeleton {
+        name: "BenchHumanoid24".into(),
+        bones,
+        root_transform: Mat4::IDENTITY,
+    }
 }
 
 pub fn run_animation_benchmarks() -> Result<()> {
@@ -29,7 +41,13 @@ pub fn run_animation_benchmarks() -> Result<()> {
     let skel = bench_skeleton_24_bones();
     let clip = generate_clip_from_prompt(&skel, "run forward", 1.5, 30.0);
     let mut mesh = MeshData::sphere(0.5, 12, 16); // ~200 verts per character LOD
-    mesh.skin_weights = vec![SkinWeight { joints: [0, 1, 2, 3], weights: [0.4, 0.3, 0.2, 0.1] }; mesh.vertices.len()];
+    mesh.skin_weights = vec![
+        SkinWeight {
+            joints: [0, 1, 2, 3],
+            weights: [0.4, 0.3, 0.2, 0.1]
+        };
+        mesh.vertices.len()
+    ];
 
     // Test L: 1, 10, 50, 100, 500, 1_000 characters
     let mut scaling = Vec::new();
@@ -57,7 +75,13 @@ pub fn run_animation_benchmarks() -> Result<()> {
 
         let t_ik = Instant::now();
         for _ in 0..chars {
-            let _ = solve_two_bone_ik(Vec3::Y, Vec3::new(0.0, 0.5, 0.0), Vec3::ZERO, Vec3::new(0.0, 0.2, 0.4), Vec3::Z);
+            let _ = solve_two_bone_ik(
+                Vec3::Y,
+                Vec3::new(0.0, 0.5, 0.0),
+                Vec3::ZERO,
+                Vec3::new(0.0, 0.2, 0.4),
+                Vec3::Z,
+            );
         }
         let ik_ms = t_ik.elapsed().as_secs_f64() * 1000.0;
 
@@ -76,7 +100,12 @@ pub fn run_animation_benchmarks() -> Result<()> {
     let t_fab = Instant::now();
     let mut max_fab_err_mm = 0.0f32;
     for i in 0..1_000 {
-        let mut chain = [Vec3::ZERO, Vec3::new(0.0, 0.4, 0.0), Vec3::new(0.0, 0.8, 0.0), Vec3::new(0.0, 1.2, 0.0)];
+        let mut chain = [
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.4, 0.0),
+            Vec3::new(0.0, 0.8, 0.0),
+            Vec3::new(0.0, 1.2, 0.0),
+        ];
         let target = Vec3::new((i % 10) as f32 * 0.08, 0.6, 0.4);
         let (_, err) = solve_fabrik(&mut chain, target, 12, 0.0005);
         max_fab_err_mm = max_fab_err_mm.max(err * 1000.0);
@@ -96,7 +125,12 @@ pub fn run_animation_benchmarks() -> Result<()> {
     }
     let t_mm = Instant::now();
     for _ in 0..100 {
-        let _ = db.query(Vec3::new(1.0, 0.0, 3.0), Vec3::new(0.0, 0.0, 1.5), Vec3::ZERO, Vec3::ZERO);
+        let _ = db.query(
+            Vec3::new(1.0, 0.0, 3.0),
+            Vec3::new(0.0, 0.0, 1.5),
+            Vec3::ZERO,
+            Vec3::ZERO,
+        );
     }
     let mm_query_avg_us = (t_mm.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
 
@@ -110,6 +144,9 @@ pub fn run_animation_benchmarks() -> Result<()> {
         }),
     );
 
-    println!("{}", serde_json::to_string_pretty(&serde_json::Value::Object(report))?);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::Value::Object(report))?
+    );
     Ok(())
 }

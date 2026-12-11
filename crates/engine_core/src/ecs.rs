@@ -315,7 +315,8 @@ impl TypedComponentRegistry {
         let tid = TypeId::of::<T>();
         self.columns.entry(tid).or_insert_with(|| {
             Box::new(
-                ComponentColumn::<T>::new().with_json_sync(json_key, |v| serde_json::to_value(v).ok()),
+                ComponentColumn::<T>::new()
+                    .with_json_sync(json_key, |v| serde_json::to_value(v).ok()),
             )
         });
     }
@@ -379,7 +380,10 @@ impl TypedComponentRegistry {
         }
     }
 
-    pub fn sync_all_to_json_bags(&self, entities: &mut std::collections::BTreeMap<EntityId, Entity>) {
+    pub fn sync_all_to_json_bags(
+        &self,
+        entities: &mut std::collections::BTreeMap<EntityId, Entity>,
+    ) {
         for col in self.columns.values() {
             col.sync_to_json_bag(entities);
         }
@@ -424,7 +428,9 @@ impl EcsCommandBuffer {
     }
 
     pub fn set_transform(&self, id: EntityId, transform: Transform) {
-        self.ops.lock().push(DeferredWorldOp::SetTransform(id, transform));
+        self.ops
+            .lock()
+            .push(DeferredWorldOp::SetTransform(id, transform));
     }
 
     pub fn set_active(&self, id: EntityId, active: bool) {
@@ -432,11 +438,15 @@ impl EcsCommandBuffer {
     }
 
     pub fn add_tag(&self, id: EntityId, tag: impl Into<String>) {
-        self.ops.lock().push(DeferredWorldOp::AddTag(id, tag.into()));
+        self.ops
+            .lock()
+            .push(DeferredWorldOp::AddTag(id, tag.into()));
     }
 
     pub fn remove_tag(&self, id: EntityId, tag: impl Into<String>) {
-        self.ops.lock().push(DeferredWorldOp::RemoveTag(id, tag.into()));
+        self.ops
+            .lock()
+            .push(DeferredWorldOp::RemoveTag(id, tag.into()));
     }
 
     pub fn set_component_json(&self, id: EntityId, key: impl Into<String>, value: Value) {
@@ -660,7 +670,11 @@ impl SystemScheduler {
         self.tick_frame_with_report(ctx, raw_dt);
     }
 
-    pub fn tick_frame_with_report(&mut self, ctx: &EngineContext, raw_dt: f32) -> SchedulerFrameReport {
+    pub fn tick_frame_with_report(
+        &mut self,
+        ctx: &EngineContext,
+        raw_dt: f32,
+    ) -> SchedulerFrameReport {
         let dt = raw_dt.clamp(0.0, 0.25);
         self.frame_number = self.frame_number.wrapping_add(1);
         self.fixed_accumulator += dt;
@@ -708,7 +722,10 @@ impl SystemScheduler {
 
         let first = self.systems.partition_point(|sys| sys.stage < stage);
         let mut systems_run = 0;
-        for sys in self.systems[first..].iter_mut().take_while(|sys| sys.stage == stage) {
+        for sys in self.systems[first..]
+            .iter_mut()
+            .take_while(|sys| sys.stage == stage)
+        {
             if !sys.enabled {
                 continue;
             }
@@ -744,7 +761,8 @@ impl SystemScheduler {
             (sys.callback)(&step_ctx);
             systems_run += 1;
             let elapsed_ms = t0.elapsed().as_secs_f64() as f32 * 1000.0;
-            ctx.profiler.record_scope(&sys.name, "ECS", elapsed_ms as f64);
+            ctx.profiler
+                .record_scope(&sys.name, "ECS", elapsed_ms as f64);
 
             sys.stats.last_duration_ms = elapsed_ms;
             sys.stats.max_duration_ms = sys.stats.max_duration_ms.max(elapsed_ms);
@@ -802,7 +820,9 @@ mod tests {
         let e1 = world.spawn(Entity::new("Mover1"));
         let e2 = world.spawn(Entity::new("Mover2"));
 
-        world.typed_components.register_serializable_column::<Velocity>("Velocity");
+        world
+            .typed_components
+            .register_serializable_column::<Velocity>("Velocity");
         world.typed_components.insert(e1, Velocity([1.0, 0.0, 0.0]));
         let tick_after_e1 = world.typed_components.current_tick();
         world.typed_components.insert(e2, Velocity([0.0, 2.0, 0.0]));

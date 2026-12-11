@@ -77,7 +77,9 @@ impl WorldEventRegistry {
     }
 
     pub fn try_trigger(&mut self, id: &str, game_time_s: f64) -> bool {
-        let Some(ev) = self.events.get_mut(id) else { return false };
+        let Some(ev) = self.events.get_mut(id) else {
+            return false;
+        };
         if ev.completed && !ev.repeatable {
             return false;
         }

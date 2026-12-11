@@ -47,7 +47,13 @@ pub struct EntityDeltaRecord {
 }
 
 impl EntityDeltaRecord {
-    pub fn from_transform(persistent_id: PersistentId, region_key: impl Into<String>, pos: Vec3, rot: Quat, scale: Vec3) -> Self {
+    pub fn from_transform(
+        persistent_id: PersistentId,
+        region_key: impl Into<String>,
+        pos: Vec3,
+        rot: Quat,
+        scale: Vec3,
+    ) -> Self {
         Self {
             persistent_id,
             region_key: region_key.into(),
@@ -182,7 +188,11 @@ impl WorldSavePackage {
         let mut pkg: Self = ron::from_str(&raw)?;
         let expected = pkg.compute_checksum()?;
         if !pkg.checksum_blake3.is_empty() && pkg.checksum_blake3 != expected {
-            bail!("Save checksum mismatch (expected {}, got {})", expected, pkg.checksum_blake3);
+            bail!(
+                "Save checksum mismatch (expected {}, got {})",
+                expected,
+                pkg.checksum_blake3
+            );
         }
         let mut migrated = None;
         if pkg.schema_version < CURRENT_SAVE_SCHEMA_VERSION {
@@ -203,7 +213,9 @@ impl WorldSavePackage {
     ) -> std::thread::JoinHandle<Result<usize>> {
         let mut snap = self.clone();
         std::thread::spawn(move || {
-            let _guard = slot_lock.lock().map_err(|_| anyhow::anyhow!("Save lock poisoned"))?;
+            let _guard = slot_lock
+                .lock()
+                .map_err(|_| anyhow::anyhow!("Save lock poisoned"))?;
             snap.save_atomic_verified(&path)
         })
     }

@@ -73,7 +73,8 @@ impl CutsceneTimeline {
                     let s = t * t * (3.0 - 2.0 * t);
                     camera.position = w[0].position.lerp(w[1].position, s);
                     camera.target = w[0].target.lerp(w[1].target, s);
-                    camera.fov_degrees = w[0].fov_degrees + (w[1].fov_degrees - w[0].fov_degrees) * s;
+                    camera.fov_degrees =
+                        w[0].fov_degrees + (w[1].fov_degrees - w[0].fov_degrees) * s;
                     break;
                 }
             }
@@ -87,7 +88,8 @@ impl CutsceneTimeline {
 
         for cue in &self.hook_cues {
             if cue.time > prev && cue.time <= self.current_time {
-                ctx.hooks.do_action(&cue.hook_name, "engine_gameplay::timeline", &cue.payload);
+                ctx.hooks
+                    .do_action(&cue.hook_name, "engine_gameplay::timeline", &cue.payload);
             }
         }
     }

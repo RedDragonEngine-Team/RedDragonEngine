@@ -15,8 +15,8 @@ pub enum HairSimStyle {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HairSimProfile {
     pub style: HairSimStyle,
-    pub stiffness: f32,       // 0..1 silhouette preservation
-    pub damping: f32,         // 0..1 velocity damping
+    pub stiffness: f32, // 0..1 silhouette preservation
+    pub damping: f32,   // 0..1 velocity damping
     pub gravity_scale: f32,
     pub wind_response: f32,
     pub max_stretch_ratio: f32,
@@ -25,11 +25,46 @@ pub struct HairSimProfile {
 impl HairSimProfile {
     pub fn preset(style: HairSimStyle) -> Self {
         match style {
-            HairSimStyle::Short => Self { style, stiffness: 0.82, damping: 0.25, gravity_scale: 0.6, wind_response: 0.35, max_stretch_ratio: 1.04 },
-            HairSimStyle::Long => Self { style, stiffness: 0.45, damping: 0.16, gravity_scale: 1.0, wind_response: 0.85, max_stretch_ratio: 1.08 },
-            HairSimStyle::Ponytail => Self { style, stiffness: 0.55, damping: 0.14, gravity_scale: 1.05, wind_response: 0.95, max_stretch_ratio: 1.06 },
-            HairSimStyle::AnimeStylized => Self { style, stiffness: 0.72, damping: 0.22, gravity_scale: 0.55, wind_response: 1.15, max_stretch_ratio: 1.03 },
-            HairSimStyle::Fur => Self { style, stiffness: 0.90, damping: 0.35, gravity_scale: 0.35, wind_response: 0.45, max_stretch_ratio: 1.02 },
+            HairSimStyle::Short => Self {
+                style,
+                stiffness: 0.82,
+                damping: 0.25,
+                gravity_scale: 0.6,
+                wind_response: 0.35,
+                max_stretch_ratio: 1.04,
+            },
+            HairSimStyle::Long => Self {
+                style,
+                stiffness: 0.45,
+                damping: 0.16,
+                gravity_scale: 1.0,
+                wind_response: 0.85,
+                max_stretch_ratio: 1.08,
+            },
+            HairSimStyle::Ponytail => Self {
+                style,
+                stiffness: 0.55,
+                damping: 0.14,
+                gravity_scale: 1.05,
+                wind_response: 0.95,
+                max_stretch_ratio: 1.06,
+            },
+            HairSimStyle::AnimeStylized => Self {
+                style,
+                stiffness: 0.72,
+                damping: 0.22,
+                gravity_scale: 0.55,
+                wind_response: 1.15,
+                max_stretch_ratio: 1.03,
+            },
+            HairSimStyle::Fur => Self {
+                style,
+                stiffness: 0.90,
+                damping: 0.35,
+                gravity_scale: 0.35,
+                wind_response: 0.45,
+                max_stretch_ratio: 1.02,
+            },
         }
     }
 }
@@ -50,7 +85,13 @@ pub struct HairStrandChain {
 }
 
 impl HairStrandChain {
-    pub fn new(root_pos: Vec3, seg_count: usize, seg_len: f32, dir: Vec3, profile: HairSimProfile) -> Self {
+    pub fn new(
+        root_pos: Vec3,
+        seg_count: usize,
+        seg_len: f32,
+        dir: Vec3,
+        profile: HairSimProfile,
+    ) -> Self {
         let d = dir.normalize_or_zero();
         let mut nodes = Vec::with_capacity(seg_count);
         for i in 0..seg_count {
@@ -62,10 +103,21 @@ impl HairStrandChain {
                 seg_len,
             });
         }
-        Self { profile, root_pos, nodes }
+        Self {
+            profile,
+            root_pos,
+            nodes,
+        }
     }
 
-    pub fn step(&mut self, dt: f32, new_root_pos: Vec3, wind: Vec3, head_center: Vec3, head_radius: f32) {
+    pub fn step(
+        &mut self,
+        dt: f32,
+        new_root_pos: Vec3,
+        wind: Vec3,
+        head_center: Vec3,
+        head_radius: f32,
+    ) {
         if dt <= 0.0 || !dt.is_finite() || self.nodes.is_empty() {
             return;
         }
@@ -75,7 +127,11 @@ impl HairStrandChain {
         let ext_acc = gravity + wind * self.profile.wind_response;
 
         for i in 0..self.nodes.len() {
-            let parent_pos = if i == 0 { self.root_pos } else { self.nodes[i - 1].pos };
+            let parent_pos = if i == 0 {
+                self.root_pos
+            } else {
+                self.nodes[i - 1].pos
+            };
             let target_rest = parent_pos + self.nodes[i].rest_local_offset;
             let n = &mut self.nodes[i];
             let vel = (n.pos - n.prev_pos) * damp;
@@ -95,7 +151,11 @@ impl HairStrandChain {
         // Distance constraint projection (3 iterations)
         for _ in 0..3 {
             for i in 0..self.nodes.len() {
-                let parent_pos = if i == 0 { self.root_pos } else { self.nodes[i - 1].pos };
+                let parent_pos = if i == 0 {
+                    self.root_pos
+                } else {
+                    self.nodes[i - 1].pos
+                };
                 let diff = self.nodes[i].pos - parent_pos;
                 let dist = diff.length().max(1e-5);
                 let max_l = self.nodes[i].seg_len * self.profile.max_stretch_ratio;

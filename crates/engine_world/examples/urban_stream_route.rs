@@ -35,7 +35,10 @@ fn main() -> Result<()> {
         .map(|value| value.to_string_lossy().parse::<usize>())
         .transpose()?
         .unwrap_or(1);
-    ensure!((1..=100).contains(&laps), "lap count must be between 1 and 100");
+    ensure!(
+        (1..=100).contains(&laps),
+        "lap count must be between 1 and 100"
+    );
     ensure!(
         background || mode == "sync-uncached" || mode == "inspect",
         "unknown mode"
@@ -122,7 +125,12 @@ fn main() -> Result<()> {
         [300.0, 300.0],
         [0.0, 0.0],
     ];
-    for (sample, center) in route.into_iter().cycle().take(route.len() * laps).enumerate() {
+    for (sample, center) in route
+        .into_iter()
+        .cycle()
+        .take(route.len() * laps)
+        .enumerate()
+    {
         let mut ticks = 0;
         let mut max_tick_ms = 0.0_f64;
         if !background {

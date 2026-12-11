@@ -71,7 +71,11 @@ impl GlobalGameInstance {
     }
 
     /// Seeds default variables from a GameInstance Blueprint without overwriting existing runtime values.
-    pub fn seed_defaults_if_missing(&mut self, class_name: &str, defaults: impl IntoIterator<Item = (String, Value)>) {
+    pub fn seed_defaults_if_missing(
+        &mut self,
+        class_name: &str,
+        defaults: impl IntoIterator<Item = (String, Value)>,
+    ) {
         if !class_name.trim().is_empty() {
             self.class_name = class_name.to_string();
         }
@@ -85,8 +89,10 @@ impl GlobalGameInstance {
         self.previous_level = from_level.to_string();
         self.current_level = to_level.to_string();
         self.travel_count += 1;
-        self.travel_history
-            .push(format!("#{} {} -> {}", self.travel_count, from_level, to_level));
+        self.travel_history.push(format!(
+            "#{} {} -> {}",
+            self.travel_count, from_level, to_level
+        ));
         if self.travel_history.len() > 32 {
             self.travel_history.remove(0);
         }
@@ -134,7 +140,10 @@ mod tests {
         assert_eq!(gi.current_level, "Courtyard");
         assert_eq!(gi.get_var("PlayerScore"), Some(&json!(4200)));
         assert_eq!(gi.get_var("HasMasterKey"), Some(&json!(true)));
-        assert_eq!(gi.get_subsystem_var("SaveSubsystem", "InkRibbons"), Some(&json!(3)));
+        assert_eq!(
+            gi.get_subsystem_var("SaveSubsystem", "InkRibbons"),
+            Some(&json!(3))
+        );
 
         // Verify atomic disk round-trip
         let tmp_path = std::env::temp_dir().join("test_global_gi_persist.json");
@@ -142,7 +151,10 @@ mod tests {
         let loaded = GlobalGameInstance::load_from_file(&tmp_path).expect("load GI");
         let _ = std::fs::remove_file(&tmp_path);
         assert_eq!(loaded.get_var("PlayerScore"), Some(&json!(4200)));
-        assert_eq!(loaded.get_subsystem_var("SaveSubsystem", "InkRibbons"), Some(&json!(3)));
+        assert_eq!(
+            loaded.get_subsystem_var("SaveSubsystem", "InkRibbons"),
+            Some(&json!(3))
+        );
         assert_eq!(loaded.travel_count, 2);
     }
 }

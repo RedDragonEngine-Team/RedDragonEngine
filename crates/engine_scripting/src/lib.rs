@@ -21,19 +21,18 @@ pub mod components;
 pub mod dragonscript_lang;
 pub mod math_transform;
 pub mod nodes;
-pub mod ue5_core_nodes;
 mod nodes_rust;
 pub mod rust_nodes;
 pub mod sandbox;
 pub mod schema;
 pub mod trace;
+pub mod ue5_core_nodes;
 pub mod vm;
 pub use components::{BlueprintComponent, BlueprintComponentKind};
 pub use nodes::{BlueprintNodeKind, NodeId, PinDef, PinType};
 pub use trace::BpHitResult;
 mod runtime;
 mod runtime_rust;
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlueprintNode {
@@ -160,7 +159,10 @@ impl BlueprintVariable {
 
     pub fn new(name: impl Into<String>, var_type: PinType) -> Self {
         let subtype = match var_type {
-            PinType::ObjectRef | PinType::ClassRef | PinType::SoftObjectRef | PinType::SoftClassRef => "Actor".into(),
+            PinType::ObjectRef
+            | PinType::ClassRef
+            | PinType::SoftObjectRef
+            | PinType::SoftClassRef => "Actor".into(),
             PinType::Interface => "BPI_Interactable".into(),
             PinType::Delegate => "EventDelegate".into(),
             PinType::Struct => "Vector2D".into(),
@@ -257,15 +259,13 @@ pub struct CommentBox {
     pub color: [u8; 3],
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum CompileStatus {
     #[default]
     UpToDate,
     Dirty,
     Error,
 }
-
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CompileReport {
@@ -459,12 +459,19 @@ impl BlueprintGraph {
         child.var_defs = self.var_defs.clone();
         child.variables = self.variables.clone();
         child.execution_budget = self.execution_budget;
-        let bp_node = child.add_node("Event BeginPlay (Override)", [60.0, 60.0], BlueprintNodeKind::EventBeginPlay);
+        let bp_node = child.add_node(
+            "Event BeginPlay (Override)",
+            [60.0, 60.0],
+            BlueprintNodeKind::EventBeginPlay,
+        );
         let log_node = child.add_node(
             format!("Child {} Ready", child_name),
             [320.0, 60.0],
             BlueprintNodeKind::PrintLog {
-                message: format!("[Child Blueprint] {} spawned (Parent: {})", child_name, self.name),
+                message: format!(
+                    "[Child Blueprint] {} spawned (Parent: {})",
+                    child_name, self.name
+                ),
             },
         );
         child.connect(bp_node, "exec_out", log_node, "exec_in");
@@ -490,14 +497,23 @@ impl BlueprintGraph {
                 BlueprintNodeKind::EventOnInterfaceMessage {
                     interface_name: i,
                     function_name: f,
-                } if i.eq_ignore_ascii_case(interface_name) && f.eq_ignore_ascii_case(function_name) => Some(id),
+                } if i.eq_ignore_ascii_case(interface_name)
+                    && f.eq_ignore_ascii_case(function_name) =>
+                {
+                    Some(id)
+                }
                 _ => None,
             })
             .collect();
         if matching_ids.is_empty() {
             return false;
         }
-        self.last_interface_payload = (sender.to_string(), float_val, string_val.to_string(), vec3_val);
+        self.last_interface_payload = (
+            sender.to_string(),
+            float_val,
+            string_val.to_string(),
+            vec3_val,
+        );
         for id in matching_ids {
             self.last_executed.insert(id);
             let mut steps = 0;
@@ -507,7 +523,8 @@ impl BlueprintGraph {
     }
 
     pub fn add_variable(&mut self, var: BlueprintVariable) {
-        self.variables.insert(var.name.clone(), var.default_value.clone());
+        self.variables
+            .insert(var.name.clone(), var.default_value.clone());
         if !self.var_defs.iter().any(|v| v.name == var.name) {
             self.var_defs.push(var);
         }
@@ -520,11 +537,7 @@ impl BlueprintGraph {
     }
 
     /// Adds a new UE5 Component to this Blueprint with a unique name and returns its ID.
-    pub fn add_component(
-        &mut self,
-        kind: BlueprintComponentKind,
-        parent_id: Option<u64>,
-    ) -> u64 {
+    pub fn add_component(&mut self, kind: BlueprintComponentKind, parent_id: Option<u64>) -> u64 {
         self.ensure_default_components();
         let id = self.next_component_id();
         let base = kind.default_base_name();
@@ -535,13 +548,18 @@ impl BlueprintGraph {
             idx += 1;
         }
         let parent = parent_id.or_else(|| self.components.first().map(|c| c.id));
-        self.components.push(BlueprintComponent::new(id, name, kind, parent));
+        self.components
+            .push(BlueprintComponent::new(id, name, kind, parent));
         self.compile_report.status = CompileStatus::Dirty;
         id
     }
 
     /// Attaches a reusable ActorComponent / SceneComponent Blueprint (`bp_class_name`) to this Blueprint's Components tree!
-    pub fn add_custom_blueprint_component(&mut self, bp_class_name: &str, parent_id: Option<u64>) -> u64 {
+    pub fn add_custom_blueprint_component(
+        &mut self,
+        bp_class_name: &str,
+        parent_id: Option<u64>,
+    ) -> u64 {
         self.ensure_default_components();
         let id = self.next_component_id();
         let mut name = bp_class_name.to_string();
@@ -551,7 +569,12 @@ impl BlueprintGraph {
             idx += 1;
         }
         let parent = parent_id.or_else(|| self.components.first().map(|c| c.id));
-        let mut comp = BlueprintComponent::new(id, name, BlueprintComponentKind::CustomBlueprintComponent, parent);
+        let mut comp = BlueprintComponent::new(
+            id,
+            name,
+            BlueprintComponentKind::CustomBlueprintComponent,
+            parent,
+        );
         comp.asset_path = bp_class_name.to_string();
         self.components.push(comp);
         self.compile_report.status = CompileStatus::Dirty;
@@ -595,9 +618,15 @@ impl BlueprintGraph {
         let entry = sub.add_node(
             format!("Fn Entry: {}", name),
             [40.0, 60.0],
-            BlueprintNodeKind::FunctionEntry { function_name: name.clone() },
+            BlueprintNodeKind::FunctionEntry {
+                function_name: name.clone(),
+            },
         );
-        let ret = sub.add_node("Return Node", [340.0, 60.0], BlueprintNodeKind::FunctionReturn);
+        let ret = sub.add_node(
+            "Return Node",
+            [340.0, 60.0],
+            BlueprintNodeKind::FunctionReturn,
+        );
         sub.connect(entry, "exec_out", ret, "exec_in");
         self.functions.push(BlueprintFunction {
             name: name.clone(),
@@ -620,9 +649,15 @@ impl BlueprintGraph {
         let entry = sub.add_node(
             format!("Macro Inputs: {}", name),
             [40.0, 60.0],
-            BlueprintNodeKind::MacroEntry { macro_name: name.clone() },
+            BlueprintNodeKind::MacroEntry {
+                macro_name: name.clone(),
+            },
         );
-        let out = sub.add_node("Macro Outputs", [340.0, 60.0], BlueprintNodeKind::MacroOutput);
+        let out = sub.add_node(
+            "Macro Outputs",
+            [340.0, 60.0],
+            BlueprintNodeKind::MacroOutput,
+        );
         sub.connect(entry, "exec_out", out, "exec_in");
         self.macros.push(BlueprintMacro {
             name: name.clone(),
@@ -666,33 +701,51 @@ impl BlueprintGraph {
             return false;
         }
         let self_bp = self.name.clone();
-        fn patch_graph_nodes(g: &mut BlueprintGraph, self_bp: &str, old_name: &str, new_name: &str) {
+        fn patch_graph_nodes(
+            g: &mut BlueprintGraph,
+            self_bp: &str,
+            old_name: &str,
+            new_name: &str,
+        ) {
             for node in g.nodes.values_mut() {
                 match &mut node.kind {
-                    BlueprintNodeKind::CallDispatcher { dispatcher_name } if dispatcher_name == old_name => {
+                    BlueprintNodeKind::CallDispatcher { dispatcher_name }
+                        if dispatcher_name == old_name =>
+                    {
                         *dispatcher_name = new_name.to_string();
                         if node.title == format!("Call {}", old_name) {
                             node.title = format!("Call {}", new_name);
                         }
                     }
-                    BlueprintNodeKind::BindEventToDispatcher { target_blueprint, dispatcher_name, .. }
-                        if dispatcher_name == old_name && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
+                    BlueprintNodeKind::BindEventToDispatcher {
+                        target_blueprint,
+                        dispatcher_name,
+                        ..
+                    } if dispatcher_name == old_name
+                        && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
                     {
                         *dispatcher_name = new_name.to_string();
                         if node.title == format!("Bind Event to {}", old_name) {
                             node.title = format!("Bind Event to {}", new_name);
                         }
                     }
-                    BlueprintNodeKind::UnbindEventFromDispatcher { target_blueprint, dispatcher_name, .. }
-                        if dispatcher_name == old_name && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
+                    BlueprintNodeKind::UnbindEventFromDispatcher {
+                        target_blueprint,
+                        dispatcher_name,
+                        ..
+                    } if dispatcher_name == old_name
+                        && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
                     {
                         *dispatcher_name = new_name.to_string();
                         if node.title == format!("Unbind Event from {}", old_name) {
                             node.title = format!("Unbind Event from {}", new_name);
                         }
                     }
-                    BlueprintNodeKind::UnbindAllFromDispatcher { target_blueprint, dispatcher_name }
-                        if dispatcher_name == old_name && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
+                    BlueprintNodeKind::UnbindAllFromDispatcher {
+                        target_blueprint,
+                        dispatcher_name,
+                    } if dispatcher_name == old_name
+                        && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
                     {
                         *dispatcher_name = new_name.to_string();
                         if node.title == format!("Unbind All from {}", old_name) {
@@ -770,10 +823,20 @@ impl BlueprintGraph {
                     if i.eq_ignore_ascii_case(interface_name) && f.eq_ignore_ascii_case(function_name)
             )
         });
-        in_main || self.extra_graphs.iter().any(|eg| eg.graph.has_interface_event(interface_name, function_name))
+        in_main
+            || self
+                .extra_graphs
+                .iter()
+                .any(|eg| eg.graph.has_interface_event(interface_name, function_name))
     }
 
-    pub fn add_comment(&mut self, title: impl Into<String>, pos: [f32; 2], size: [f32; 2], color: [u8; 3]) {
+    pub fn add_comment(
+        &mut self,
+        title: impl Into<String>,
+        pos: [f32; 2],
+        size: [f32; 2],
+        color: [u8; 3],
+    ) {
         self.comments.push(CommentBox {
             id: Uuid::new_v4(),
             title: title.into(),
@@ -794,15 +857,21 @@ impl BlueprintGraph {
 
         // Sync typed variable defaults
         for v in &self.var_defs {
-            self.variables.entry(v.name.clone()).or_insert_with(|| v.default_value.clone());
+            self.variables
+                .entry(v.name.clone())
+                .or_insert_with(|| v.default_value.clone());
         }
 
         // Remove stale links
         let before_links = self.links.len();
         let node_ids: HashSet<NodeId> = self.nodes.keys().copied().collect();
-        self.links.retain(|l| node_ids.contains(&l.from_node) && node_ids.contains(&l.to_node));
+        self.links
+            .retain(|l| node_ids.contains(&l.from_node) && node_ids.contains(&l.to_node));
         if self.links.len() < before_links {
-            warnings.push(format!("Cleaned {} stale link(s).", before_links - self.links.len()));
+            warnings.push(format!(
+                "Cleaned {} stale link(s).",
+                before_links - self.links.len()
+            ));
         }
 
         // Validate Function, Macro, Dispatcher & Variable nodes
@@ -810,23 +879,38 @@ impl BlueprintGraph {
             match &node.kind {
                 BlueprintNodeKind::CallFunction { function_name } => {
                     if !self.functions.iter().any(|f| f.name == *function_name) {
-                        errors.push(format!("Error: Function '{}' not found (node '{}')", function_name, node.title));
+                        errors.push(format!(
+                            "Error: Function '{}' not found (node '{}')",
+                            function_name, node.title
+                        ));
                     }
                 }
                 BlueprintNodeKind::CallMacro { macro_name } => {
                     if !self.macros.iter().any(|m| m.name == *macro_name) {
-                        errors.push(format!("Error: Macro '{}' not found (node '{}')", macro_name, node.title));
+                        errors.push(format!(
+                            "Error: Macro '{}' not found (node '{}')",
+                            macro_name, node.title
+                        ));
                     }
                 }
                 BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
                     if !self.dispatchers.iter().any(|d| d.name == *dispatcher_name) {
-                        warnings.push(format!("Warning: Event Dispatcher '{}' not declared", dispatcher_name));
+                        warnings.push(format!(
+                            "Warning: Event Dispatcher '{}' not declared",
+                            dispatcher_name
+                        ));
                     }
                 }
-                BlueprintNodeKind::GetVariable { name } | BlueprintNodeKind::SetVariable { name }
-                    if !self.variables.contains_key(name) && !self.var_defs.iter().any(|v| v.name == *name) => {
-                        warnings.push(format!("Warning: Variable '{}' is not declared in My Blueprint", name));
-                    }
+                BlueprintNodeKind::GetVariable { name }
+                | BlueprintNodeKind::SetVariable { name }
+                    if !self.variables.contains_key(name)
+                        && !self.var_defs.iter().any(|v| v.name == *name) =>
+                {
+                    warnings.push(format!(
+                        "Warning: Variable '{}' is not declared in My Blueprint",
+                        name
+                    ));
+                }
                 _ => {}
             }
         }
@@ -891,7 +975,12 @@ impl BlueprintGraph {
         }
     }
 
-    pub fn add_node(&mut self, title: impl Into<String>, pos: [f32; 2], kind: BlueprintNodeKind) -> NodeId {
+    pub fn add_node(
+        &mut self,
+        title: impl Into<String>,
+        pos: [f32; 2],
+        kind: BlueprintNodeKind,
+    ) -> NodeId {
         let id = Uuid::new_v4();
         self.nodes.insert(
             id,
@@ -922,7 +1011,10 @@ impl BlueprintGraph {
 
     pub fn connect(&mut self, from_node: NodeId, from_pin: &str, to_node: NodeId, to_pin: &str) {
         if !self.links.iter().any(|l| {
-            l.from_node == from_node && l.from_pin == from_pin && l.to_node == to_node && l.to_pin == to_pin
+            l.from_node == from_node
+                && l.from_pin == from_pin
+                && l.to_node == to_node
+                && l.to_pin == to_pin
         }) {
             self.links.push(BlueprintLink {
                 from_node,
@@ -942,7 +1034,12 @@ impl BlueprintGraph {
     }
 
     /// Splits an existing wire at `link_idx` by inserting a UE5 Reroute Node ("ponte") at `pos`.
-    pub fn insert_reroute_on_link(&mut self, link_idx: usize, pos: [f32; 2], pin_type: PinType) -> Option<NodeId> {
+    pub fn insert_reroute_on_link(
+        &mut self,
+        link_idx: usize,
+        pos: [f32; 2],
+        pin_type: PinType,
+    ) -> Option<NodeId> {
         if link_idx >= self.links.len() {
             return None;
         }
@@ -961,13 +1058,22 @@ impl BlueprintGraph {
 
     /// Removes a Reroute node and smartly reconnects its upstream source pin to all its downstream target pins!
     pub fn remove_reroute_and_reconnect(&mut self, reroute_id: NodeId) -> bool {
-        if !matches!(self.nodes.get(&reroute_id).map(|n| &n.kind), Some(BlueprintNodeKind::Reroute { .. })) {
+        if !matches!(
+            self.nodes.get(&reroute_id).map(|n| &n.kind),
+            Some(BlueprintNodeKind::Reroute { .. })
+        ) {
             return false;
         }
         let upstream = self.links.iter().find(|l| l.to_node == reroute_id).cloned();
-        let downstreams: Vec<BlueprintLink> = self.links.iter().filter(|l| l.from_node == reroute_id).cloned().collect();
+        let downstreams: Vec<BlueprintLink> = self
+            .links
+            .iter()
+            .filter(|l| l.from_node == reroute_id)
+            .cloned()
+            .collect();
         self.nodes.remove(&reroute_id);
-        self.links.retain(|l| l.from_node != reroute_id && l.to_node != reroute_id);
+        self.links
+            .retain(|l| l.from_node != reroute_id && l.to_node != reroute_id);
         if let Some(up) = upstream {
             for dn in downstreams {
                 self.connect(up.from_node, &up.from_pin, dn.to_node, &dn.to_pin);
@@ -1040,73 +1146,181 @@ impl BlueprintLibrary {
     /// Registers Engine Hooks so `CallDispatcher`, `BindEventToDispatcher`, `Unbind*`,
     /// and `SendInterfaceMessage` automatically communicate across ALL Blueprints in `lib`
     /// with zero casting and zero `RwLock` re-entrancy deadlocks!
-    pub fn install_communication_hooks(lib: std::sync::Arc<parking_lot::RwLock<Self>>, ctx: &EngineContext) {
+    pub fn install_communication_hooks(
+        lib: std::sync::Arc<parking_lot::RwLock<Self>>,
+        ctx: &EngineContext,
+    ) {
         let queue = lib.read().pending_messages.clone();
         let q_bind = queue.clone();
-        ctx.hooks.add_action("bp.dispatcher.bind", 10, "bp_comm_bus", move |_, payload| {
-            q_bind.lock().push(QueuedBpMessage::BindDispatcher {
-                source_bp: payload.get("source_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                dispatcher: payload.get("dispatcher").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                listener_bp: payload.get("listener_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                bound_event: payload.get("bound_event").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            });
-        });
+        ctx.hooks.add_action(
+            "bp.dispatcher.bind",
+            10,
+            "bp_comm_bus",
+            move |_, payload| {
+                q_bind.lock().push(QueuedBpMessage::BindDispatcher {
+                    source_bp: payload
+                        .get("source_bp")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    dispatcher: payload
+                        .get("dispatcher")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    listener_bp: payload
+                        .get("listener_bp")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    bound_event: payload
+                        .get("bound_event")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                });
+            },
+        );
         let q_unbind = queue.clone();
-        ctx.hooks.add_action("bp.dispatcher.unbind", 10, "bp_comm_bus", move |_, payload| {
-            q_unbind.lock().push(QueuedBpMessage::UnbindDispatcher {
-                source_bp: payload.get("source_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                dispatcher: payload.get("dispatcher").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                listener_bp: payload.get("listener_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                bound_event: payload.get("bound_event").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            });
-        });
+        ctx.hooks.add_action(
+            "bp.dispatcher.unbind",
+            10,
+            "bp_comm_bus",
+            move |_, payload| {
+                q_unbind.lock().push(QueuedBpMessage::UnbindDispatcher {
+                    source_bp: payload
+                        .get("source_bp")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    dispatcher: payload
+                        .get("dispatcher")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    listener_bp: payload
+                        .get("listener_bp")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    bound_event: payload
+                        .get("bound_event")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                });
+            },
+        );
         let q_unbind_all = queue.clone();
-        ctx.hooks.add_action("bp.dispatcher.unbind_all", 10, "bp_comm_bus", move |_, payload| {
-            q_unbind_all.lock().push(QueuedBpMessage::UnbindAllDispatcher {
-                source_bp: payload.get("source_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                dispatcher: payload.get("dispatcher").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            });
-        });
+        ctx.hooks.add_action(
+            "bp.dispatcher.unbind_all",
+            10,
+            "bp_comm_bus",
+            move |_, payload| {
+                q_unbind_all
+                    .lock()
+                    .push(QueuedBpMessage::UnbindAllDispatcher {
+                        source_bp: payload
+                            .get("source_bp")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        dispatcher: payload
+                            .get("dispatcher")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                    });
+            },
+        );
         let q_call = queue.clone();
-        ctx.hooks.add_action("bp.dispatcher.call", 10, "bp_comm_bus", move |_, payload| {
-            let v3 = payload
-                .get("vec3_val")
-                .and_then(|v| v.as_array())
-                .map(|a| [
-                    a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                    a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                    a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                ])
-                .unwrap_or([0.0; 3]);
-            q_call.lock().push(QueuedBpMessage::CallDispatcher {
-                source_bp: payload.get("source_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                dispatcher: payload.get("dispatcher").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                float_val: payload.get("float_val").and_then(|v| v.as_f64()).unwrap_or(0.0),
-                string_val: payload.get("string_val").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                vec3_val: v3,
-            });
-        });
+        ctx.hooks.add_action(
+            "bp.dispatcher.call",
+            10,
+            "bp_comm_bus",
+            move |_, payload| {
+                let v3 = payload
+                    .get("vec3_val")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        [
+                            a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                            a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                            a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                        ]
+                    })
+                    .unwrap_or([0.0; 3]);
+                q_call.lock().push(QueuedBpMessage::CallDispatcher {
+                    source_bp: payload
+                        .get("source_bp")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    dispatcher: payload
+                        .get("dispatcher")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    float_val: payload
+                        .get("float_val")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0),
+                    string_val: payload
+                        .get("string_val")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    vec3_val: v3,
+                });
+            },
+        );
         let q_bpi = queue;
-        ctx.hooks.add_action("bpi.message", 10, "bp_comm_bus", move |_, payload| {
-            let v3 = payload
-                .get("vec3_val")
-                .and_then(|v| v.as_array())
-                .map(|a| [
-                    a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                    a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                    a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                ])
-                .unwrap_or([0.0; 3]);
-            q_bpi.lock().push(QueuedBpMessage::InterfaceMessage {
-                interface_name: payload.get("interface").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                function_name: payload.get("function").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                target: payload.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                sender: payload.get("sender").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                float_val: payload.get("float_val").and_then(|v| v.as_f64()).unwrap_or(0.0),
-                string_val: payload.get("string_val").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                vec3_val: v3,
+        ctx.hooks
+            .add_action("bpi.message", 10, "bp_comm_bus", move |_, payload| {
+                let v3 = payload
+                    .get("vec3_val")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        [
+                            a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                            a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                            a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                        ]
+                    })
+                    .unwrap_or([0.0; 3]);
+                q_bpi.lock().push(QueuedBpMessage::InterfaceMessage {
+                    interface_name: payload
+                        .get("interface")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    function_name: payload
+                        .get("function")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    target: payload
+                        .get("target")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    sender: payload
+                        .get("sender")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    float_val: payload
+                        .get("float_val")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0),
+                    string_val: payload
+                        .get("string_val")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    vec3_val: v3,
+                });
             });
-        });
     }
 
     pub fn bind_dispatcher(
@@ -1122,12 +1336,21 @@ impl BlueprintLibrary {
             listener_bp: listener_bp.into(),
             bound_event: bound_event.into(),
         };
-        if !b.dispatcher_name.is_empty() && !b.bound_event.is_empty() && !self.dispatcher_bindings.contains(&b) {
+        if !b.dispatcher_name.is_empty()
+            && !b.bound_event.is_empty()
+            && !self.dispatcher_bindings.contains(&b)
+        {
             self.dispatcher_bindings.push(b);
         }
     }
 
-    pub fn unbind_dispatcher(&mut self, source_bp: &str, dispatcher_name: &str, listener_bp: &str, bound_event: &str) {
+    pub fn unbind_dispatcher(
+        &mut self,
+        source_bp: &str,
+        dispatcher_name: &str,
+        listener_bp: &str,
+        bound_event: &str,
+    ) {
         self.dispatcher_bindings.retain(|b| {
             !(b.dispatcher_name == dispatcher_name
                 && b.listener_bp == listener_bp
@@ -1167,10 +1390,18 @@ impl BlueprintLibrary {
                 continue;
             }
             if let Some(g) = self.graphs.get_mut(&listener_bp) {
-                g.last_interface_payload = (source_bp.to_string(), float_val, string_val.to_string(), vec3_val);
-                g.variables.insert("dispatcher_sender".into(), json!(source_bp));
-                g.variables.insert("dispatcher_float".into(), json!(float_val));
-                g.variables.insert("dispatcher_string".into(), json!(string_val));
+                g.last_interface_payload = (
+                    source_bp.to_string(),
+                    float_val,
+                    string_val.to_string(),
+                    vec3_val,
+                );
+                g.variables
+                    .insert("dispatcher_sender".into(), json!(source_bp));
+                g.variables
+                    .insert("dispatcher_float".into(), json!(float_val));
+                g.variables
+                    .insert("dispatcher_string".into(), json!(string_val));
                 g.execute_event(&bound_event, 0.016, ctx);
                 delivered += 1;
             }
@@ -1209,8 +1440,14 @@ impl BlueprintLibrary {
                 if !*self.enabled.get(*name).unwrap_or(&true) {
                     return false;
                 }
-                let implements = g.implemented_interfaces.iter().any(|i| i.eq_ignore_ascii_case(interface_name))
-                    || ctx.classes.read().implements_interface(name, interface_name);
+                let implements = g
+                    .implemented_interfaces
+                    .iter()
+                    .any(|i| i.eq_ignore_ascii_case(interface_name))
+                    || ctx
+                        .classes
+                        .read()
+                        .implements_interface(name, interface_name);
                 if !implements {
                     return false;
                 }
@@ -1223,7 +1460,15 @@ impl BlueprintLibrary {
         let mut delivered = 0;
         for tname in target_names {
             if let Some(g) = self.graphs.get_mut(&tname) {
-                if g.execute_interface_message(interface_name, function_name, sender, float_val, string_val, vec3_val, ctx) {
+                if g.execute_interface_message(
+                    interface_name,
+                    function_name,
+                    sender,
+                    float_val,
+                    string_val,
+                    vec3_val,
+                    ctx,
+                ) {
                     delivered += 1;
                 }
             }
@@ -1243,20 +1488,63 @@ impl BlueprintLibrary {
             };
             for msg in batch {
                 match msg {
-                    QueuedBpMessage::BindDispatcher { source_bp, dispatcher, listener_bp, bound_event } => {
+                    QueuedBpMessage::BindDispatcher {
+                        source_bp,
+                        dispatcher,
+                        listener_bp,
+                        bound_event,
+                    } => {
                         self.bind_dispatcher(source_bp, dispatcher, listener_bp, bound_event);
                     }
-                    QueuedBpMessage::UnbindDispatcher { source_bp, dispatcher, listener_bp, bound_event } => {
+                    QueuedBpMessage::UnbindDispatcher {
+                        source_bp,
+                        dispatcher,
+                        listener_bp,
+                        bound_event,
+                    } => {
                         self.unbind_dispatcher(&source_bp, &dispatcher, &listener_bp, &bound_event);
                     }
-                    QueuedBpMessage::UnbindAllDispatcher { source_bp, dispatcher } => {
+                    QueuedBpMessage::UnbindAllDispatcher {
+                        source_bp,
+                        dispatcher,
+                    } => {
                         self.unbind_all_dispatcher(&source_bp, &dispatcher);
                     }
-                    QueuedBpMessage::CallDispatcher { source_bp, dispatcher, float_val, string_val, vec3_val } => {
-                        self.broadcast_dispatcher(&source_bp, &dispatcher, float_val, &string_val, vec3_val, ctx);
+                    QueuedBpMessage::CallDispatcher {
+                        source_bp,
+                        dispatcher,
+                        float_val,
+                        string_val,
+                        vec3_val,
+                    } => {
+                        self.broadcast_dispatcher(
+                            &source_bp,
+                            &dispatcher,
+                            float_val,
+                            &string_val,
+                            vec3_val,
+                            ctx,
+                        );
                     }
-                    QueuedBpMessage::InterfaceMessage { interface_name, function_name, target, sender, float_val, string_val, vec3_val } => {
-                        self.send_interface_message(&interface_name, &function_name, &target, &sender, float_val, &string_val, vec3_val, ctx);
+                    QueuedBpMessage::InterfaceMessage {
+                        interface_name,
+                        function_name,
+                        target,
+                        sender,
+                        float_val,
+                        string_val,
+                        vec3_val,
+                    } => {
+                        self.send_interface_message(
+                            &interface_name,
+                            &function_name,
+                            &target,
+                            &sender,
+                            float_val,
+                            &string_val,
+                            vec3_val,
+                            ctx,
+                        );
                     }
                 }
             }
@@ -1313,7 +1601,9 @@ impl BlueprintLibrary {
         let position = json!(position.to_array());
         for (name, graph) in &mut self.graphs {
             if self.enabled.get(name).copied().unwrap_or(true) {
-                graph.variables.insert("__last_vfx_hit_pos".into(), position.clone());
+                graph
+                    .variables
+                    .insert("__last_vfx_hit_pos".into(), position.clone());
                 graph.execute_event(&tagged_event, dt, ctx);
                 graph.execute_event("OnVfxCollision", dt, ctx);
             }
@@ -1337,14 +1627,28 @@ mod tests {
         let mut graph = BlueprintGraph::new("VfxListener");
         for (label, filter) in [("all", ""), ("matching", "Sparks"), ("other", "Smoke")] {
             for (event, kind) in [
-                ("finish", BlueprintNodeKind::EventOnVfxFinished { tag_filter: filter.into() }),
-                ("hit", BlueprintNodeKind::EventOnVfxCollision { tag_filter: filter.into() }),
+                (
+                    "finish",
+                    BlueprintNodeKind::EventOnVfxFinished {
+                        tag_filter: filter.into(),
+                    },
+                ),
+                (
+                    "hit",
+                    BlueprintNodeKind::EventOnVfxCollision {
+                        tag_filter: filter.into(),
+                    },
+                ),
             ] {
                 let entry = graph.add_node(label, [0.0; 2], kind);
-                let count = graph.add_node("Count", [0.0; 2], BlueprintNodeKind::IncrementVar {
-                    name: format!("{event}_{label}"),
-                    delta: 1.0,
-                });
+                let count = graph.add_node(
+                    "Count",
+                    [0.0; 2],
+                    BlueprintNodeKind::IncrementVar {
+                        name: format!("{event}_{label}"),
+                        delta: 1.0,
+                    },
+                );
                 graph.connect(entry, "exec_out", count, "exec_in");
             }
         }
@@ -1373,9 +1677,10 @@ mod tests {
         let ctx = EngineContext::new();
         let fired = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let f_clone = std::sync::Arc::clone(&fired);
-        ctx.hooks.add_action("bp.test_triggered", 10, "test", move |_, _| {
-            f_clone.store(true, std::sync::atomic::Ordering::Relaxed);
-        });
+        ctx.hooks
+            .add_action("bp.test_triggered", 10, "test", move |_, _| {
+                f_clone.store(true, std::sync::atomic::Ordering::Relaxed);
+            });
 
         let mut bp = BlueprintGraph::new("DoorLogic");
         let start = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
@@ -1383,7 +1688,11 @@ mod tests {
         let c2 = bp.add_node("5", [0.0, 120.0], BlueprintNodeKind::ConstFloat(5.0));
         let cmp = bp.add_node("10 > 5", [120.0, 100.0], BlueprintNodeKind::CompareGreater);
         let branch = bp.add_node("Branch", [260.0, 0.0], BlueprintNodeKind::Branch);
-        let delay = bp.add_node("Delay 0.1s", [380.0, 0.0], BlueprintNodeKind::Delay { seconds: 0.1 });
+        let delay = bp.add_node(
+            "Delay 0.1s",
+            [380.0, 0.0],
+            BlueprintNodeKind::Delay { seconds: 0.1 },
+        );
         let hook = bp.add_node(
             "FireHook",
             [520.0, 0.0],
@@ -1401,9 +1710,15 @@ mod tests {
         bp.connect(delay, "completed", hook, "exec_in");
 
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        assert!(!fired.load(std::sync::atomic::Ordering::Relaxed), "Delay should not fire immediately");
+        assert!(
+            !fired.load(std::sync::atomic::Ordering::Relaxed),
+            "Delay should not fire immediately"
+        );
         bp.execute_event("Tick", 0.12, &ctx);
-        assert!(fired.load(std::sync::atomic::Ordering::Relaxed), "Delay should fire after 0.12s");
+        assert!(
+            fired.load(std::sync::atomic::Ordering::Relaxed),
+            "Delay should fire after 0.12s"
+        );
     }
 
     #[test]
@@ -1417,10 +1732,28 @@ mod tests {
         // 2. Function that sets Score = 42.0
         bp.add_function("AddBonus");
         {
-            let f = bp.functions.iter_mut().find(|f| f.name == "AddBonus").unwrap();
-            let entry = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).unwrap().id;
-            let c42 = f.graph.add_node("42", [100.0, 140.0], BlueprintNodeKind::ConstFloat(42.0));
-            let set_v = f.graph.add_node("Set Score", [200.0, 60.0], BlueprintNodeKind::SetVariable { name: "Score".into() });
+            let f = bp
+                .functions
+                .iter_mut()
+                .find(|f| f.name == "AddBonus")
+                .unwrap();
+            let entry = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. }))
+                .unwrap()
+                .id;
+            let c42 = f
+                .graph
+                .add_node("42", [100.0, 140.0], BlueprintNodeKind::ConstFloat(42.0));
+            let set_v = f.graph.add_node(
+                "Set Score",
+                [200.0, 60.0],
+                BlueprintNodeKind::SetVariable {
+                    name: "Score".into(),
+                },
+            );
             f.graph.connect(c42, "out", set_v, "value");
             f.graph.connect(entry, "exec_out", set_v, "exec_in");
         }
@@ -1432,9 +1765,27 @@ mod tests {
 
         // Wire BeginPlay -> CallFunction(AddBonus) -> CallMacro(LogMacro) -> CallDispatcher(OnScoreChanged)
         let begin = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let call_fn = bp.add_node("AddBonus", [160.0, 0.0], BlueprintNodeKind::CallFunction { function_name: "AddBonus".into() });
-        let call_mac = bp.add_node("LogMacro", [320.0, 0.0], BlueprintNodeKind::CallMacro { macro_name: "LogMacro".into() });
-        let call_disp = bp.add_node("Call OnScoreChanged", [480.0, 0.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnScoreChanged".into() });
+        let call_fn = bp.add_node(
+            "AddBonus",
+            [160.0, 0.0],
+            BlueprintNodeKind::CallFunction {
+                function_name: "AddBonus".into(),
+            },
+        );
+        let call_mac = bp.add_node(
+            "LogMacro",
+            [320.0, 0.0],
+            BlueprintNodeKind::CallMacro {
+                macro_name: "LogMacro".into(),
+            },
+        );
+        let call_disp = bp.add_node(
+            "Call OnScoreChanged",
+            [480.0, 0.0],
+            BlueprintNodeKind::CallDispatcher {
+                dispatcher_name: "OnScoreChanged".into(),
+            },
+        );
         bp.connect(begin, "exec_out", call_fn, "exec_in");
         bp.connect(call_fn, "exec_out", call_mac, "exec_in");
         bp.connect(call_mac, "exec_out", call_disp, "exec_in");
@@ -1443,7 +1794,10 @@ mod tests {
         assert_eq!(report.status, CompileStatus::UpToDate);
 
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        assert_eq!(bp.variables.get("Score").and_then(|v| v.as_f64()), Some(42.0));
+        assert_eq!(
+            bp.variables.get("Score").and_then(|v| v.as_f64()),
+            Some(42.0)
+        );
     }
 
     #[test]
@@ -1452,13 +1806,41 @@ mod tests {
         let mut bp = BlueprintGraph::new("BP_GameLogic");
 
         let begin = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let inc = bp.add_node("Score +10", [120.0, 0.0], BlueprintNodeKind::IncrementVar { name: "Score".into(), delta: 10.0 });
-        let gate = bp.add_node("Gate", [240.0, 0.0], BlueprintNodeKind::Gate { start_open: true });
-        let item = bp.add_node("Sword", [240.0, 100.0], BlueprintNodeKind::ConstString("IronSword".into()));
-        let push = bp.add_node("Add to Inventory", [360.0, 0.0], BlueprintNodeKind::ArrayPush { array_var: "Inventory".into() });
+        let inc = bp.add_node(
+            "Score +10",
+            [120.0, 0.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "Score".into(),
+                delta: 10.0,
+            },
+        );
+        let gate = bp.add_node(
+            "Gate",
+            [240.0, 0.0],
+            BlueprintNodeKind::Gate { start_open: true },
+        );
+        let item = bp.add_node(
+            "Sword",
+            [240.0, 100.0],
+            BlueprintNodeKind::ConstString("IronSword".into()),
+        );
+        let push = bp.add_node(
+            "Add to Inventory",
+            [360.0, 0.0],
+            BlueprintNodeKind::ArrayPush {
+                array_var: "Inventory".into(),
+            },
+        );
         let idx = bp.add_node("Case 1", [360.0, 100.0], BlueprintNodeKind::ConstInt(1));
         let sw = bp.add_node("SwitchOnInt", [480.0, 0.0], BlueprintNodeKind::SwitchOnInt);
-        let dmg = bp.add_node("Apply Damage", [600.0, 0.0], BlueprintNodeKind::ApplyDamage { target_name: "Goblin".into(), amount: 25.0 });
+        let dmg = bp.add_node(
+            "Apply Damage",
+            [600.0, 0.0],
+            BlueprintNodeKind::ApplyDamage {
+                target_name: "Goblin".into(),
+                amount: 25.0,
+            },
+        );
 
         bp.connect(begin, "exec_out", inc, "exec_in");
         bp.connect(inc, "exec_out", gate, "exec_in");
@@ -1469,16 +1851,29 @@ mod tests {
         bp.connect(sw, "case_1", dmg, "exec_in");
 
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        assert_eq!(bp.variables.get("Score").and_then(|v| v.as_f64()), Some(10.0));
-        assert_eq!(bp.variables.get("Inventory").and_then(|v| v.as_array()).map(|a| a.len()), Some(1));
-        assert_eq!(bp.variables.get("Goblin_HP").and_then(|v| v.as_f64()), Some(75.0));
+        assert_eq!(
+            bp.variables.get("Score").and_then(|v| v.as_f64()),
+            Some(10.0)
+        );
+        assert_eq!(
+            bp.variables
+                .get("Inventory")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len()),
+            Some(1)
+        );
+        assert_eq!(
+            bp.variables.get("Goblin_HP").and_then(|v| v.as_f64()),
+            Some(75.0)
+        );
     }
 
     #[test]
     fn blueprint_evaluates_shared_decision_asset_from_boolean_context_variables() {
         let ctx = EngineContext::new();
         let asset = engine_gameplay::ai_framework::DecisionAsset::example_assets()
-            .remove("BT_Guard_Default").unwrap();
+            .remove("BT_Guard_Default")
+            .unwrap();
         let dir = std::env::temp_dir().join(format!("bp-ai-decision-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let asset_path = dir.join("guard.json");
@@ -1488,14 +1883,33 @@ mod tests {
         bp.variables.insert("low_health".into(), json!(false));
         bp.variables.insert("has_line_of_sight".into(), json!(true));
         let begin = bp.add_node("Begin Play", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let evaluate = bp.add_node("Evaluate Decision", [180.0, 0.0], BlueprintNodeKind::GameEvaluateDecisionAsset { asset_path: asset_path.to_string_lossy().to_string() });
-        let set_action = bp.add_node("Store Selected Action", [380.0, 0.0], BlueprintNodeKind::SetVariable { name: "selected_action".into() });
+        let evaluate = bp.add_node(
+            "Evaluate Decision",
+            [180.0, 0.0],
+            BlueprintNodeKind::GameEvaluateDecisionAsset {
+                asset_path: asset_path.to_string_lossy().to_string(),
+            },
+        );
+        let set_action = bp.add_node(
+            "Store Selected Action",
+            [380.0, 0.0],
+            BlueprintNodeKind::SetVariable {
+                name: "selected_action".into(),
+            },
+        );
         bp.connect(begin, "exec_out", set_action, "exec_in");
         bp.connect(evaluate, "action_id", set_action, "value");
         bp.execute_event("BeginPlay", 1.0 / 60.0, &ctx);
 
-        assert_eq!(bp.variables.get("selected_action").and_then(Value::as_str), Some("engage"));
-        let outputs = BlueprintNodeKind::GameEvaluateDecisionAsset { asset_path: asset_path.to_string_lossy().to_string() }.pins().1;
+        assert_eq!(
+            bp.variables.get("selected_action").and_then(Value::as_str),
+            Some("engage")
+        );
+        let outputs = BlueprintNodeKind::GameEvaluateDecisionAsset {
+            asset_path: asset_path.to_string_lossy().to_string(),
+        }
+        .pins()
+        .1;
         assert!(outputs.iter().any(|pin| pin.name == "valid"));
         assert!(outputs.iter().any(|pin| pin.name == "priority"));
         std::fs::remove_dir_all(dir).unwrap();
@@ -1506,41 +1920,197 @@ mod tests {
         let ctx = EngineContext::new();
         let cmd_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let c1 = cmd_count.clone();
-        ctx.hooks.add_action("vfx.command", 10, "test_vfx_cmd", move |_, _| {
-            c1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        });
+        ctx.hooks
+            .add_action("vfx.command", 10, "test_vfx_cmd", move |_, _| {
+                c1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            });
         let c2 = cmd_count.clone();
-        ctx.hooks.add_action("niagara.spawn_at_location", 10, "test_vfx_spawn", move |_, _| {
-            c2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        });
+        ctx.hooks.add_action(
+            "niagara.spawn_at_location",
+            10,
+            "test_vfx_spawn",
+            move |_, _| {
+                c2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            },
+        );
         let c3 = cmd_count.clone();
-        ctx.hooks.add_action("niagara.set_user_param", 10, "test_vfx_param", move |_, _| {
-            c3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        });
+        ctx.hooks.add_action(
+            "niagara.set_user_param",
+            10,
+            "test_vfx_param",
+            move |_, _| {
+                c3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            },
+        );
 
         let mut bp = BlueprintGraph::new("BP_VfxControllerTest");
         let begin = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
         let chain = [
-            bp.add_node("SpawnVfx", [100.0, 0.0], BlueprintNodeKind::SpawnVfx { system_name: "NS_Fire_Campfire".into(), tag: "HeroFire".into() }),
-            bp.add_node("SpawnAttached", [200.0, 0.0], BlueprintNodeKind::SpawnVfxAttached { system_name: "NS_Anime_Aura".into(), entity_name: "Player".into(), socket_name: "spine_02".into(), tag: "HeroAura".into() }),
-            bp.add_node("SpawnAtLoc", [300.0, 0.0], BlueprintNodeKind::SpawnVfxAtLocation { system_name: "NS_Hit_Explosion".into(), location: [1.0, 2.0, 3.0], scale: 1.5, tag: "Boom".into() }),
-            bp.add_node("SpawnComp", [400.0, 0.0], BlueprintNodeKind::SpawnVfxComposition { composition_id: "COMP_CinematicEnergyBlast".into(), location: [0.0, 1.0, 0.0], scale: 1.0 }),
-            bp.add_node("SetParam", [500.0, 0.0], BlueprintNodeKind::SetVfxParameter { instance_tag: "HeroFire".into(), param_name: "User.Radius".into(), value: 2.5 }),
-            bp.add_node("SetColor", [600.0, 0.0], BlueprintNodeKind::SetVfxColor { instance_tag: "HeroFire".into(), rgba: [0.2, 0.7, 1.0, 1.0] }),
-            bp.add_node("SetIntensity", [700.0, 0.0], BlueprintNodeKind::SetVfxIntensity { instance_tag: "HeroFire".into(), intensity: 3.0 }),
-            bp.add_node("SetDir", [800.0, 0.0], BlueprintNodeKind::SetVfxDirection { instance_tag: "HeroFire".into(), direction: [0.0, 1.0, 0.0] }),
-            bp.add_node("SetScale", [900.0, 0.0], BlueprintNodeKind::SetVfxScale { instance_tag: "HeroFire".into(), scale: 1.8 }),
-            bp.add_node("SetQuality", [1000.0, 0.0], BlueprintNodeKind::SetVfxQuality { instance_tag: "HeroFire".into(), quality: "Ultra".into() }),
-            bp.add_node("Burst", [1100.0, 0.0], BlueprintNodeKind::TriggerVfxBurst { instance_tag: "HeroFire".into(), count: 32 }),
-            bp.add_node("EnableEm", [1200.0, 0.0], BlueprintNodeKind::EnableVfxEmitter { instance_tag: "HeroFire".into(), emitter_name: "*".into() }),
-            bp.add_node("DisableEm", [1300.0, 0.0], BlueprintNodeKind::DisableVfxEmitter { instance_tag: "HeroFire".into(), emitter_name: "Smoke".into() }),
-            bp.add_node("AttachSock", [1400.0, 0.0], BlueprintNodeKind::AttachVfxToSocket { instance_tag: "HeroFire".into(), entity_name: "Player".into(), socket_name: "hand_r".into() }),
-            bp.add_node("SetVF", [1500.0, 0.0], BlueprintNodeKind::SetVfxVectorField { instance_tag: "HeroFire".into(), strength: 2.5, frequency: 1.4 }),
-            bp.add_node("SetCol", [1600.0, 0.0], BlueprintNodeKind::SetVfxCollisionMode { instance_tag: "HeroFire".into(), enabled: true, restitution: 0.5 }),
-            bp.add_node("Pause", [1700.0, 0.0], BlueprintNodeKind::PauseVfx { instance_tag: "HeroFire".into() }),
-            bp.add_node("Play", [1800.0, 0.0], BlueprintNodeKind::PlayVfx { instance_tag: "HeroFire".into() }),
-            bp.add_node("Stop", [1900.0, 0.0], BlueprintNodeKind::StopVfx { instance_tag: "HeroFire".into() }),
-            bp.add_node("Destroy", [2000.0, 0.0], BlueprintNodeKind::DestroyVfx { instance_tag: "HeroAura".into() }),
+            bp.add_node(
+                "SpawnVfx",
+                [100.0, 0.0],
+                BlueprintNodeKind::SpawnVfx {
+                    system_name: "NS_Fire_Campfire".into(),
+                    tag: "HeroFire".into(),
+                },
+            ),
+            bp.add_node(
+                "SpawnAttached",
+                [200.0, 0.0],
+                BlueprintNodeKind::SpawnVfxAttached {
+                    system_name: "NS_Anime_Aura".into(),
+                    entity_name: "Player".into(),
+                    socket_name: "spine_02".into(),
+                    tag: "HeroAura".into(),
+                },
+            ),
+            bp.add_node(
+                "SpawnAtLoc",
+                [300.0, 0.0],
+                BlueprintNodeKind::SpawnVfxAtLocation {
+                    system_name: "NS_Hit_Explosion".into(),
+                    location: [1.0, 2.0, 3.0],
+                    scale: 1.5,
+                    tag: "Boom".into(),
+                },
+            ),
+            bp.add_node(
+                "SpawnComp",
+                [400.0, 0.0],
+                BlueprintNodeKind::SpawnVfxComposition {
+                    composition_id: "COMP_CinematicEnergyBlast".into(),
+                    location: [0.0, 1.0, 0.0],
+                    scale: 1.0,
+                },
+            ),
+            bp.add_node(
+                "SetParam",
+                [500.0, 0.0],
+                BlueprintNodeKind::SetVfxParameter {
+                    instance_tag: "HeroFire".into(),
+                    param_name: "User.Radius".into(),
+                    value: 2.5,
+                },
+            ),
+            bp.add_node(
+                "SetColor",
+                [600.0, 0.0],
+                BlueprintNodeKind::SetVfxColor {
+                    instance_tag: "HeroFire".into(),
+                    rgba: [0.2, 0.7, 1.0, 1.0],
+                },
+            ),
+            bp.add_node(
+                "SetIntensity",
+                [700.0, 0.0],
+                BlueprintNodeKind::SetVfxIntensity {
+                    instance_tag: "HeroFire".into(),
+                    intensity: 3.0,
+                },
+            ),
+            bp.add_node(
+                "SetDir",
+                [800.0, 0.0],
+                BlueprintNodeKind::SetVfxDirection {
+                    instance_tag: "HeroFire".into(),
+                    direction: [0.0, 1.0, 0.0],
+                },
+            ),
+            bp.add_node(
+                "SetScale",
+                [900.0, 0.0],
+                BlueprintNodeKind::SetVfxScale {
+                    instance_tag: "HeroFire".into(),
+                    scale: 1.8,
+                },
+            ),
+            bp.add_node(
+                "SetQuality",
+                [1000.0, 0.0],
+                BlueprintNodeKind::SetVfxQuality {
+                    instance_tag: "HeroFire".into(),
+                    quality: "Ultra".into(),
+                },
+            ),
+            bp.add_node(
+                "Burst",
+                [1100.0, 0.0],
+                BlueprintNodeKind::TriggerVfxBurst {
+                    instance_tag: "HeroFire".into(),
+                    count: 32,
+                },
+            ),
+            bp.add_node(
+                "EnableEm",
+                [1200.0, 0.0],
+                BlueprintNodeKind::EnableVfxEmitter {
+                    instance_tag: "HeroFire".into(),
+                    emitter_name: "*".into(),
+                },
+            ),
+            bp.add_node(
+                "DisableEm",
+                [1300.0, 0.0],
+                BlueprintNodeKind::DisableVfxEmitter {
+                    instance_tag: "HeroFire".into(),
+                    emitter_name: "Smoke".into(),
+                },
+            ),
+            bp.add_node(
+                "AttachSock",
+                [1400.0, 0.0],
+                BlueprintNodeKind::AttachVfxToSocket {
+                    instance_tag: "HeroFire".into(),
+                    entity_name: "Player".into(),
+                    socket_name: "hand_r".into(),
+                },
+            ),
+            bp.add_node(
+                "SetVF",
+                [1500.0, 0.0],
+                BlueprintNodeKind::SetVfxVectorField {
+                    instance_tag: "HeroFire".into(),
+                    strength: 2.5,
+                    frequency: 1.4,
+                },
+            ),
+            bp.add_node(
+                "SetCol",
+                [1600.0, 0.0],
+                BlueprintNodeKind::SetVfxCollisionMode {
+                    instance_tag: "HeroFire".into(),
+                    enabled: true,
+                    restitution: 0.5,
+                },
+            ),
+            bp.add_node(
+                "Pause",
+                [1700.0, 0.0],
+                BlueprintNodeKind::PauseVfx {
+                    instance_tag: "HeroFire".into(),
+                },
+            ),
+            bp.add_node(
+                "Play",
+                [1800.0, 0.0],
+                BlueprintNodeKind::PlayVfx {
+                    instance_tag: "HeroFire".into(),
+                },
+            ),
+            bp.add_node(
+                "Stop",
+                [1900.0, 0.0],
+                BlueprintNodeKind::StopVfx {
+                    instance_tag: "HeroFire".into(),
+                },
+            ),
+            bp.add_node(
+                "Destroy",
+                [2000.0, 0.0],
+                BlueprintNodeKind::DestroyVfx {
+                    instance_tag: "HeroAura".into(),
+                },
+            ),
         ];
         let mut prev = begin;
         for &n in &chain {
@@ -1549,18 +2119,63 @@ mod tests {
         }
 
         // Pure GetVfxStatus + 3 VFX Event entry nodes
-        let status = bp.add_node("GetStatus", [0.0, 140.0], BlueprintNodeKind::GetVfxStatus { instance_tag: "HeroFire".into() });
+        let status = bp.add_node(
+            "GetStatus",
+            [0.0, 140.0],
+            BlueprintNodeKind::GetVfxStatus {
+                instance_tag: "HeroFire".into(),
+            },
+        );
         assert_eq!(bp.nodes[&status].kind.pins().1.len(), 2);
-        let ev_fin = bp.add_node("OnFinished", [0.0, 220.0], BlueprintNodeKind::EventOnVfxFinished { tag_filter: "Boom".into() });
-        let inc_fin = bp.add_node("CountFin", [180.0, 220.0], BlueprintNodeKind::IncrementVar { name: "FinishedCount".into(), delta: 1.0 });
+        let ev_fin = bp.add_node(
+            "OnFinished",
+            [0.0, 220.0],
+            BlueprintNodeKind::EventOnVfxFinished {
+                tag_filter: "Boom".into(),
+            },
+        );
+        let inc_fin = bp.add_node(
+            "CountFin",
+            [180.0, 220.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "FinishedCount".into(),
+                delta: 1.0,
+            },
+        );
         bp.connect(ev_fin, "exec_out", inc_fin, "exec_in");
 
-        let ev_col = bp.add_node("OnCollision", [0.0, 300.0], BlueprintNodeKind::EventOnVfxCollision { tag_filter: "HeroFire".into() });
-        let inc_col = bp.add_node("CountCol", [180.0, 300.0], BlueprintNodeKind::IncrementVar { name: "CollisionCount".into(), delta: 1.0 });
+        let ev_col = bp.add_node(
+            "OnCollision",
+            [0.0, 300.0],
+            BlueprintNodeKind::EventOnVfxCollision {
+                tag_filter: "HeroFire".into(),
+            },
+        );
+        let inc_col = bp.add_node(
+            "CountCol",
+            [180.0, 300.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "CollisionCount".into(),
+                delta: 1.0,
+            },
+        );
         bp.connect(ev_col, "exec_out", inc_col, "exec_in");
 
-        let ev_cus = bp.add_node("OnVfxEvent", [0.0, 380.0], BlueprintNodeKind::EventOnVfxEvent { event_name: "ImpactPeak".into() });
-        let inc_cus = bp.add_node("CountEvt", [180.0, 380.0], BlueprintNodeKind::IncrementVar { name: "CustomEvtCount".into(), delta: 1.0 });
+        let ev_cus = bp.add_node(
+            "OnVfxEvent",
+            [0.0, 380.0],
+            BlueprintNodeKind::EventOnVfxEvent {
+                event_name: "ImpactPeak".into(),
+            },
+        );
+        let inc_cus = bp.add_node(
+            "CountEvt",
+            [180.0, 380.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "CustomEvtCount".into(),
+                delta: 1.0,
+            },
+        );
         bp.connect(ev_cus, "exec_out", inc_cus, "exec_in");
 
         bp.execute_event("BeginPlay", 0.016, &ctx);
@@ -1569,9 +2184,18 @@ mod tests {
         bp.execute_event("OnVfxFinished:Boom", 0.016, &ctx);
         bp.execute_event("OnVfxCollision:HeroFire", 0.016, &ctx);
         bp.execute_event("OnVfxEvent:ImpactPeak", 0.016, &ctx);
-        assert_eq!(bp.variables.get("FinishedCount").and_then(|v| v.as_f64()), Some(1.0));
-        assert_eq!(bp.variables.get("CollisionCount").and_then(|v| v.as_f64()), Some(1.0));
-        assert_eq!(bp.variables.get("CustomEvtCount").and_then(|v| v.as_f64()), Some(1.0));
+        assert_eq!(
+            bp.variables.get("FinishedCount").and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
+        assert_eq!(
+            bp.variables.get("CollisionCount").and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
+        assert_eq!(
+            bp.variables.get("CustomEvtCount").and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
     }
 
     #[test]
@@ -1583,8 +2207,20 @@ mod tests {
         // 1. Broadcaster Blueprint (`BP_Door`) declares `OnEvent_1`, renames it to `OnDoorUnlocked`
         let mut door = BlueprintGraph::new("BP_Door");
         door.add_dispatcher("OnEvent_1");
-        let n_trig = door.add_node("Event: OpenDoor", [0.0, 0.0], BlueprintNodeKind::EventCustom { event_name: "OpenDoor".into() });
-        let n_call = door.add_node("Call OnEvent_1", [220.0, 0.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnEvent_1".into() });
+        let n_trig = door.add_node(
+            "Event: OpenDoor",
+            [0.0, 0.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "OpenDoor".into(),
+            },
+        );
+        let n_call = door.add_node(
+            "Call OnEvent_1",
+            [220.0, 0.0],
+            BlueprintNodeKind::CallDispatcher {
+                dispatcher_name: "OnEvent_1".into(),
+            },
+        );
         door.connect(n_trig, "exec_out", n_call, "exec_in");
         assert!(door.rename_dispatcher("OnEvent_1", "OnDoorUnlocked"));
         assert_eq!(door.dispatchers[0].name, "OnDoorUnlocked");
@@ -1608,10 +2244,29 @@ mod tests {
             },
         );
         gm.connect(n_beg, "exec_out", n_bind, "exec_in");
-        let n_ev = gm.add_node("Custom Event", [0.0, 140.0], BlueprintNodeKind::EventCustom { event_name: "OnDoorUnlocked_Event".into() });
-        let n_inc = gm.add_node("Inc", [220.0, 140.0], BlueprintNodeKind::IncrementVar { name: "UnlockedCount".into(), delta: 1.0 });
+        let n_ev = gm.add_node(
+            "Custom Event",
+            [0.0, 140.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "OnDoorUnlocked_Event".into(),
+            },
+        );
+        let n_inc = gm.add_node(
+            "Inc",
+            [220.0, 140.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "UnlockedCount".into(),
+                delta: 1.0,
+            },
+        );
         gm.connect(n_ev, "exec_out", n_inc, "exec_in");
-        let n_ub_ev = gm.add_node("StopListening", [0.0, 260.0], BlueprintNodeKind::EventCustom { event_name: "StopListening".into() });
+        let n_ub_ev = gm.add_node(
+            "StopListening",
+            [0.0, 260.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "StopListening".into(),
+            },
+        );
         let n_ub = gm.add_node(
             "Unbind",
             [220.0, 260.0],
@@ -1632,12 +2287,24 @@ mod tests {
             assert_eq!(l.dispatcher_bindings.len(), 1);
             // Door fires CallDispatcher -> BP_GameMode receives it!
             l.dispatch_hook("OpenDoor", &ctx);
-            assert_eq!(l.graphs["BP_GameMode"].variables.get("UnlockedCount").and_then(|v| v.as_f64()), Some(1.0));
+            assert_eq!(
+                l.graphs["BP_GameMode"]
+                    .variables
+                    .get("UnlockedCount")
+                    .and_then(|v| v.as_f64()),
+                Some(1.0)
+            );
             // Unbind -> subsequent CallDispatcher no longer increments!
             l.dispatch_hook("StopListening", &ctx);
             assert!(l.dispatcher_bindings.is_empty());
             l.dispatch_hook("OpenDoor", &ctx);
-            assert_eq!(l.graphs["BP_GameMode"].variables.get("UnlockedCount").and_then(|v| v.as_f64()), Some(1.0));
+            assert_eq!(
+                l.graphs["BP_GameMode"]
+                    .variables
+                    .get("UnlockedCount")
+                    .and_then(|v| v.as_f64()),
+                Some(1.0)
+            );
         }
     }
 
@@ -1649,7 +2316,13 @@ mod tests {
 
         // Sender (`BP_Player`) does NOT implement `BPI_Interactable`!
         let mut player = BlueprintGraph::new("BP_Player");
-        let n_ev = player.add_node("PressE", [0.0, 0.0], BlueprintNodeKind::EventCustom { event_name: "PressE".into() });
+        let n_ev = player.add_node(
+            "PressE",
+            [0.0, 0.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "PressE".into(),
+            },
+        );
         let n_msg = player.add_node(
             "Send BPI",
             [220.0, 0.0],
@@ -1673,14 +2346,27 @@ mod tests {
                 function_name: "OnInteract".into(),
             },
         );
-        let n_inc = door.add_node("Inc", [220.0, 0.0], BlueprintNodeKind::IncrementVar { name: "Opened".into(), delta: 1.0 });
+        let n_inc = door.add_node(
+            "Inc",
+            [220.0, 0.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "Opened".into(),
+                delta: 1.0,
+            },
+        );
         door.connect(n_bpi, "exec_out", n_inc, "exec_in");
 
         let mut l = lib.write();
         l.insert(player);
         l.insert(door);
         l.dispatch_hook("PressE", &ctx);
-        assert_eq!(l.graphs["BP_SecretDoor"].variables.get("Opened").and_then(|v| v.as_f64()), Some(1.0));
+        assert_eq!(
+            l.graphs["BP_SecretDoor"]
+                .variables
+                .get("Opened")
+                .and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
     }
 
     #[test]
@@ -1693,25 +2379,45 @@ mod tests {
         bp.variables.insert("Result".into(), json!(0.0));
         let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
         let c42 = bp.add_node("42", [0.0, 120.0], BlueprintNodeKind::ConstFloat(42.0));
-        let set_v = bp.add_node("Set Result", [360.0, 0.0], BlueprintNodeKind::SetVariable { name: "Result".into() });
+        let set_v = bp.add_node(
+            "Set Result",
+            [360.0, 0.0],
+            BlueprintNodeKind::SetVariable {
+                name: "Result".into(),
+            },
+        );
         bp.connect(beg, "exec_out", set_v, "exec_in");
         bp.connect(c42, "value", set_v, "value");
 
         // Insert Exec Reroute on link 0 and Data Reroute on link 0 (the remaining data link)
-        let r_exec = bp.insert_reroute_on_link(0, [180.0, 0.0], PinType::Exec).expect("exec reroute");
-        let data_idx = bp.links.iter().position(|l| l.from_node == c42).expect("data link");
-        let r_data = bp.insert_reroute_on_link(data_idx, [180.0, 120.0], PinType::Float).expect("data reroute");
+        let r_exec = bp
+            .insert_reroute_on_link(0, [180.0, 0.0], PinType::Exec)
+            .expect("exec reroute");
+        let data_idx = bp
+            .links
+            .iter()
+            .position(|l| l.from_node == c42)
+            .expect("data link");
+        let r_data = bp
+            .insert_reroute_on_link(data_idx, [180.0, 120.0], PinType::Float)
+            .expect("data reroute");
 
         // Execute through both Reroute bridges!
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        assert_eq!(bp.variables.get("Result").and_then(|v| v.as_f64()), Some(42.0));
+        assert_eq!(
+            bp.variables.get("Result").and_then(|v| v.as_f64()),
+            Some(42.0)
+        );
 
         // Smart-delete both Reroute bridges and verify links reconnect transparently!
         assert!(bp.remove_reroute_and_reconnect(r_exec));
         assert!(bp.remove_reroute_and_reconnect(r_data));
         bp.variables.insert("Result".into(), json!(0.0));
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        assert_eq!(bp.variables.get("Result").and_then(|v| v.as_f64()), Some(42.0));
+        assert_eq!(
+            bp.variables.get("Result").and_then(|v| v.as_f64()),
+            Some(42.0)
+        );
     }
 
     #[test]
@@ -1726,27 +2432,74 @@ mod tests {
         let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
 
         // MakeTransform(loc=[10,0,0], rot=[0,0,90], scale=[2,2,2]) -> TransformLocation([0,0,1]) -> SetVariable
-        let loc = bp.add_node("Loc", [0.0, 100.0], BlueprintNodeKind::ConstVec3([10.0, 0.0, 0.0]));
-        let rot = bp.add_node("Rot", [0.0, 160.0], BlueprintNodeKind::ConstRotator([0.0, 0.0, 90.0]));
-        let scl = bp.add_node("Scl", [0.0, 220.0], BlueprintNodeKind::ConstVec3([2.0, 2.0, 2.0]));
-        let mk_tf = bp.add_node("MakeTransform", [180.0, 140.0], BlueprintNodeKind::MakeTransform);
+        let loc = bp.add_node(
+            "Loc",
+            [0.0, 100.0],
+            BlueprintNodeKind::ConstVec3([10.0, 0.0, 0.0]),
+        );
+        let rot = bp.add_node(
+            "Rot",
+            [0.0, 160.0],
+            BlueprintNodeKind::ConstRotator([0.0, 0.0, 90.0]),
+        );
+        let scl = bp.add_node(
+            "Scl",
+            [0.0, 220.0],
+            BlueprintNodeKind::ConstVec3([2.0, 2.0, 2.0]),
+        );
+        let mk_tf = bp.add_node(
+            "MakeTransform",
+            [180.0, 140.0],
+            BlueprintNodeKind::MakeTransform,
+        );
         bp.connect(loc, "value", mk_tf, "location");
         bp.connect(rot, "value", mk_tf, "rotation");
         bp.connect(scl, "value", mk_tf, "scale");
 
-        let pt = bp.add_node("Pt", [180.0, 240.0], BlueprintNodeKind::ConstVec3([0.0, 0.0, 1.0]));
-        let tf_loc = bp.add_node("TransformLocation", [360.0, 160.0], BlueprintNodeKind::TransformLocation);
+        let pt = bp.add_node(
+            "Pt",
+            [180.0, 240.0],
+            BlueprintNodeKind::ConstVec3([0.0, 0.0, 1.0]),
+        );
+        let tf_loc = bp.add_node(
+            "TransformLocation",
+            [360.0, 160.0],
+            BlueprintNodeKind::TransformLocation,
+        );
         bp.connect(mk_tf, "out", tf_loc, "t");
         bp.connect(pt, "value", tf_loc, "location");
 
         // InverseTransformLocation(T, TransformLocation(T, pt)) should round-trip back to [0,0,1]!
-        let inv_loc = bp.add_node("InvTransformLoc", [540.0, 160.0], BlueprintNodeKind::InverseTransformLocation);
+        let inv_loc = bp.add_node(
+            "InvTransformLoc",
+            [540.0, 160.0],
+            BlueprintNodeKind::InverseTransformLocation,
+        );
         bp.connect(mk_tf, "out", inv_loc, "t");
         bp.connect(tf_loc, "out", inv_loc, "location");
 
-        let set_rt = bp.add_node("Set RoundTrip", [720.0, 0.0], BlueprintNodeKind::SetVariable { name: "RoundTrip".into() });
-        let set_tf = bp.add_node("SetActorTransform", [920.0, 0.0], BlueprintNodeKind::SetActorTransform { entity_name: "Hero".into() });
-        let add_off = bp.add_node("AddOffset", [1120.0, 0.0], BlueprintNodeKind::AddActorWorldOffset { entity_name: "Hero".into(), delta: [0.0, 5.0, 0.0] });
+        let set_rt = bp.add_node(
+            "Set RoundTrip",
+            [720.0, 0.0],
+            BlueprintNodeKind::SetVariable {
+                name: "RoundTrip".into(),
+            },
+        );
+        let set_tf = bp.add_node(
+            "SetActorTransform",
+            [920.0, 0.0],
+            BlueprintNodeKind::SetActorTransform {
+                entity_name: "Hero".into(),
+            },
+        );
+        let add_off = bp.add_node(
+            "AddOffset",
+            [1120.0, 0.0],
+            BlueprintNodeKind::AddActorWorldOffset {
+                entity_name: "Hero".into(),
+                delta: [0.0, 5.0, 0.0],
+            },
+        );
         bp.connect(beg, "exec_out", set_rt, "exec_in");
         bp.connect(inv_loc, "out", set_rt, "value");
         bp.connect(set_rt, "exec_out", set_tf, "exec_in");
@@ -1755,11 +2508,26 @@ mod tests {
 
         bp.execute_event("BeginPlay", 0.016, &ctx);
 
-        let rt = crate::math_transform::parse_vec3(bp.variables.get("RoundTrip").cloned(), Vec3::ZERO);
-        assert!((rt - Vec3::new(0.0, 0.0, 1.0)).length() < 1e-3, "Round-trip TransformLocation failed: {:?}", rt);
+        let rt =
+            crate::math_transform::parse_vec3(bp.variables.get("RoundTrip").cloned(), Vec3::ZERO);
+        assert!(
+            (rt - Vec3::new(0.0, 0.0, 1.0)).length() < 1e-3,
+            "Round-trip TransformLocation failed: {:?}",
+            rt
+        );
 
-        let hero_pos = ctx.world.read().find_by_name("Hero").unwrap().transform.position;
-        assert!((hero_pos - Vec3::new(10.0, 5.0, 0.0)).length() < 1e-3, "Hero position mismatch: {:?}", hero_pos);
+        let hero_pos = ctx
+            .world
+            .read()
+            .find_by_name("Hero")
+            .unwrap()
+            .transform
+            .position;
+        assert!(
+            (hero_pos - Vec3::new(10.0, 5.0, 0.0)).length() < 1e-3,
+            "Hero position mismatch: {:?}",
+            hero_pos
+        );
     }
 
     #[test]
@@ -1768,23 +2536,42 @@ mod tests {
         let added = std::sync::Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
         let cursor = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let added_c = added.clone();
-        ctx.hooks.add_action("ui.add_to_viewport", 10, "test", move |_, p| {
-            if let Some(wc) = p.get("widget_class").and_then(|v| v.as_str()) {
-                added_c.lock().push(wc.to_string());
-            }
-        });
+        ctx.hooks
+            .add_action("ui.add_to_viewport", 10, "test", move |_, p| {
+                if let Some(wc) = p.get("widget_class").and_then(|v| v.as_str()) {
+                    added_c.lock().push(wc.to_string());
+                }
+            });
         let cursor_c = cursor.clone();
-        ctx.hooks.add_action("ui.set_show_mouse_cursor", 10, "test", move |_, p| {
-            if let Some(b) = p.get("show").and_then(|v| v.as_bool()) {
-                cursor_c.store(b, std::sync::atomic::Ordering::SeqCst);
-            }
-        });
+        ctx.hooks
+            .add_action("ui.set_show_mouse_cursor", 10, "test", move |_, p| {
+                if let Some(b) = p.get("show").and_then(|v| v.as_bool()) {
+                    cursor_c.store(b, std::sync::atomic::Ordering::SeqCst);
+                }
+            });
 
         let mut bp = BlueprintGraph::new("BP_MainMenu");
         let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let cw = bp.add_node("CreateWidget", [200.0, 0.0], BlueprintNodeKind::CreateWidget { widget_class: "WBP_MainMenu".into() });
-        let add = bp.add_node("AddToViewport", [400.0, 0.0], BlueprintNodeKind::AddToViewport { widget_class: String::new(), z_order: 0 });
-        let cur = bp.add_node("ShowCursor", [600.0, 0.0], BlueprintNodeKind::SetShowMouseCursor { show: true });
+        let cw = bp.add_node(
+            "CreateWidget",
+            [200.0, 0.0],
+            BlueprintNodeKind::CreateWidget {
+                widget_class: "WBP_MainMenu".into(),
+            },
+        );
+        let add = bp.add_node(
+            "AddToViewport",
+            [400.0, 0.0],
+            BlueprintNodeKind::AddToViewport {
+                widget_class: String::new(),
+                z_order: 0,
+            },
+        );
+        let cur = bp.add_node(
+            "ShowCursor",
+            [600.0, 0.0],
+            BlueprintNodeKind::SetShowMouseCursor { show: true },
+        );
         bp.connect(beg, "exec_out", cw, "exec_in");
         bp.connect(cw, "exec_out", add, "exec_in");
         bp.connect(cw, "widget", add, "target");
@@ -1807,19 +2594,40 @@ mod tests {
         bp.variables.insert("ReadIntensity".into(), json!(0.0));
 
         let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let get_comp = bp.add_node("Get FlashlightSpot", [0.0, 120.0], BlueprintNodeKind::GetVariable { name: "FlashlightSpot".into() });
+        let get_comp = bp.add_node(
+            "Get FlashlightSpot",
+            [0.0, 120.0],
+            BlueprintNodeKind::GetVariable {
+                name: "FlashlightSpot".into(),
+            },
+        );
         let c9 = bp.add_node("9.5", [0.0, 200.0], BlueprintNodeKind::ConstFloat(9.5));
         let set_int = bp.add_node(
             "Set Intensity",
             [240.0, 0.0],
-            BlueprintNodeKind::SetTargetProperty { target_name: String::new(), property_name: "Intensity".into(), value_type: PinType::Float, default_value: json!(9.5) },
+            BlueprintNodeKind::SetTargetProperty {
+                target_name: String::new(),
+                property_name: "Intensity".into(),
+                value_type: PinType::Float,
+                default_value: json!(9.5),
+            },
         );
         let get_int = bp.add_node(
             "Get Intensity",
             [240.0, 160.0],
-            BlueprintNodeKind::GetTargetProperty { target_name: String::new(), property_name: "Intensity".into(), value_type: PinType::Float },
+            BlueprintNodeKind::GetTargetProperty {
+                target_name: String::new(),
+                property_name: "Intensity".into(),
+                value_type: PinType::Float,
+            },
         );
-        let save_v = bp.add_node("Set ReadIntensity", [480.0, 0.0], BlueprintNodeKind::SetVariable { name: "ReadIntensity".into() });
+        let save_v = bp.add_node(
+            "Set ReadIntensity",
+            [480.0, 0.0],
+            BlueprintNodeKind::SetVariable {
+                name: "ReadIntensity".into(),
+            },
+        );
 
         bp.connect(beg, "exec_out", set_int, "exec_in");
         bp.connect(get_comp, "value", set_int, "target");
@@ -1829,8 +2637,18 @@ mod tests {
         bp.connect(get_int, "value", save_v, "value");
 
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        assert_eq!(bp.components.iter().find(|c| c.name == "FlashlightSpot").unwrap().intensity, 9.5);
-        assert_eq!(bp.variables.get("ReadIntensity").and_then(|v| v.as_f64()), Some(9.5));
+        assert_eq!(
+            bp.components
+                .iter()
+                .find(|c| c.name == "FlashlightSpot")
+                .unwrap()
+                .intensity,
+            9.5
+        );
+        assert_eq!(
+            bp.variables.get("ReadIntensity").and_then(|v| v.as_f64()),
+            Some(9.5)
+        );
     }
 
     #[test]
@@ -1850,38 +2668,126 @@ mod tests {
         bp.variables.insert("DoNHits".into(), json!(0.0));
         bp.variables.insert("Gate0".into(), json!(0.0));
         bp.variables.insert("Gate1".into(), json!(0.0));
-        bp.variables.insert("Items".into(), json!(["Key", "Medkit", "Ammo"]));
+        bp.variables
+            .insert("Items".into(), json!(["Key", "Medkit", "Ammo"]));
         bp.variables.insert("LoopCount".into(), json!(0.0));
 
         // 1. IsValid (exec): valid entity -> is_valid, missing -> is_not_valid
         let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let obj_ok = bp.add_node("Enemy_1", [100.0, 80.0], BlueprintNodeKind::ConstString("Enemy_1".into()));
+        let obj_ok = bp.add_node(
+            "Enemy_1",
+            [100.0, 80.0],
+            BlueprintNodeKind::ConstString("Enemy_1".into()),
+        );
         let iv_ok = bp.add_node("IsValid Ok", [160.0, 0.0], BlueprintNodeKind::IsValid);
-        let inc_ok = bp.add_node("Inc Valid", [320.0, 0.0], BlueprintNodeKind::IncrementVar { name: "ValidHits".into(), delta: 1.0 });
-        let obj_bad = bp.add_node("Missing", [420.0, 80.0], BlueprintNodeKind::ConstString("MissingActor".into()));
+        let inc_ok = bp.add_node(
+            "Inc Valid",
+            [320.0, 0.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "ValidHits".into(),
+                delta: 1.0,
+            },
+        );
+        let obj_bad = bp.add_node(
+            "Missing",
+            [420.0, 80.0],
+            BlueprintNodeKind::ConstString("MissingActor".into()),
+        );
         let iv_bad = bp.add_node("IsValid Bad", [480.0, 0.0], BlueprintNodeKind::IsValid);
-        let inc_bad = bp.add_node("Inc Invalid", [640.0, 0.0], BlueprintNodeKind::IncrementVar { name: "InvalidHits".into(), delta: 1.0 });
+        let inc_bad = bp.add_node(
+            "Inc Invalid",
+            [640.0, 0.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "InvalidHits".into(),
+                delta: 1.0,
+            },
+        );
 
         // 2. ForEachLoop over "Items" (3 elements)
-        let fe = bp.add_node("ForEach", [800.0, 0.0], BlueprintNodeKind::ForEachLoop { array_var: "Items".into() });
-        let inc_loop = bp.add_node("Inc Loop", [960.0, 0.0], BlueprintNodeKind::IncrementVar { name: "LoopCount".into(), delta: 1.0 });
+        let fe = bp.add_node(
+            "ForEach",
+            [800.0, 0.0],
+            BlueprintNodeKind::ForEachLoop {
+                array_var: "Items".into(),
+            },
+        );
+        let inc_loop = bp.add_node(
+            "Inc Loop",
+            [960.0, 0.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "LoopCount".into(),
+                delta: 1.0,
+            },
+        );
 
         // 3. AddActorTag + ArrayRemoveIndex
-        let add_tag = bp.add_node("AddTag", [960.0, 120.0], BlueprintNodeKind::AddActorTag { entity_name: "Door_1".into(), tag: "Locked".into() });
+        let add_tag = bp.add_node(
+            "AddTag",
+            [960.0, 120.0],
+            BlueprintNodeKind::AddActorTag {
+                entity_name: "Door_1".into(),
+                tag: "Locked".into(),
+            },
+        );
         let rem_i = bp.add_node("Idx1", [1080.0, 200.0], BlueprintNodeKind::ConstInt(1));
-        let rem_idx = bp.add_node("RemoveIdx", [1120.0, 120.0], BlueprintNodeKind::ArrayRemoveIndex { array_var: "Items".into() });
+        let rem_idx = bp.add_node(
+            "RemoveIdx",
+            [1120.0, 120.0],
+            BlueprintNodeKind::ArrayRemoveIndex {
+                array_var: "Items".into(),
+            },
+        );
 
         // 4. Pure checks saved into variables
-        let has_tag = bp.add_node("HasTag", [1120.0, 260.0], BlueprintNodeKind::ActorHasTag { entity_name: "Door_1".into(), tag: "Locked".into() });
-        let set_has_tag = bp.add_node("Set HasTag", [1280.0, 120.0], BlueprintNodeKind::SetVariable { name: "DoorLocked".into() });
+        let has_tag = bp.add_node(
+            "HasTag",
+            [1120.0, 260.0],
+            BlueprintNodeKind::ActorHasTag {
+                entity_name: "Door_1".into(),
+                tag: "Locked".into(),
+            },
+        );
+        let set_has_tag = bp.add_node(
+            "Set HasTag",
+            [1280.0, 120.0],
+            BlueprintNodeKind::SetVariable {
+                name: "DoorLocked".into(),
+            },
+        );
 
         let clamp_val = bp.add_node("V", [1260.0, 420.0], BlueprintNodeKind::ConstInt(250));
-        let clamp = bp.add_node("ClampInt", [1400.0, 420.0], BlueprintNodeKind::ClampInt { min: 0, max: 100 });
-        let set_clamp = bp.add_node("Set Clamp", [1440.0, 120.0], BlueprintNodeKind::SetVariable { name: "Clamped".into() });
+        let clamp = bp.add_node(
+            "ClampInt",
+            [1400.0, 420.0],
+            BlueprintNodeKind::ClampInt { min: 0, max: 100 },
+        );
+        let set_clamp = bp.add_node(
+            "Set Clamp",
+            [1440.0, 120.0],
+            BlueprintNodeKind::SetVariable {
+                name: "Clamped".into(),
+            },
+        );
 
-        let ammo_str = bp.add_node("Ammo", [1260.0, 500.0], BlueprintNodeKind::ConstString("Ammo".into()));
-        let arr_contains = bp.add_node("Contains", [1400.0, 500.0], BlueprintNodeKind::ArrayContains { array_var: "Items".into() });
-        let set_contains = bp.add_node("Set Contains", [1600.0, 120.0], BlueprintNodeKind::SetVariable { name: "HasAmmo".into() });
+        let ammo_str = bp.add_node(
+            "Ammo",
+            [1260.0, 500.0],
+            BlueprintNodeKind::ConstString("Ammo".into()),
+        );
+        let arr_contains = bp.add_node(
+            "Contains",
+            [1400.0, 500.0],
+            BlueprintNodeKind::ArrayContains {
+                array_var: "Items".into(),
+            },
+        );
+        let set_contains = bp.add_node(
+            "Set Contains",
+            [1600.0, 120.0],
+            BlueprintNodeKind::SetVariable {
+                name: "HasAmmo".into(),
+            },
+        );
 
         bp.connect(beg, "exec_out", iv_ok, "exec_in");
         bp.connect(obj_ok, "value", iv_ok, "object");
@@ -1904,12 +2810,46 @@ mod tests {
         bp.connect(arr_contains, "out", set_contains, "value");
 
         // 5. DoN (max 2) + MultiGate (cycles out_0 -> out_1)
-        let ev_step = bp.add_node("Step", [0.0, 300.0], BlueprintNodeKind::EventCustom { event_name: "Step".into() });
+        let ev_step = bp.add_node(
+            "Step",
+            [0.0, 300.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "Step".into(),
+            },
+        );
         let don = bp.add_node("DoN", [160.0, 300.0], BlueprintNodeKind::DoN { n: 2 });
-        let inc_don = bp.add_node("Inc DoN", [320.0, 300.0], BlueprintNodeKind::IncrementVar { name: "DoNHits".into(), delta: 1.0 });
-        let mg = bp.add_node("MultiGate", [480.0, 300.0], BlueprintNodeKind::MultiGate { start_index: 0, is_loop: true });
-        let inc_g0 = bp.add_node("Inc G0", [640.0, 260.0], BlueprintNodeKind::IncrementVar { name: "Gate0".into(), delta: 1.0 });
-        let inc_g1 = bp.add_node("Inc G1", [640.0, 340.0], BlueprintNodeKind::IncrementVar { name: "Gate1".into(), delta: 1.0 });
+        let inc_don = bp.add_node(
+            "Inc DoN",
+            [320.0, 300.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "DoNHits".into(),
+                delta: 1.0,
+            },
+        );
+        let mg = bp.add_node(
+            "MultiGate",
+            [480.0, 300.0],
+            BlueprintNodeKind::MultiGate {
+                start_index: 0,
+                is_loop: true,
+            },
+        );
+        let inc_g0 = bp.add_node(
+            "Inc G0",
+            [640.0, 260.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "Gate0".into(),
+                delta: 1.0,
+            },
+        );
+        let inc_g1 = bp.add_node(
+            "Inc G1",
+            [640.0, 340.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "Gate1".into(),
+                delta: 1.0,
+            },
+        );
         bp.connect(ev_step, "exec_out", don, "exec_in");
         bp.connect(don, "exec_out", inc_don, "exec_in");
         bp.connect(inc_don, "exec_out", mg, "exec_in");
@@ -1921,16 +2861,49 @@ mod tests {
             bp.execute_event("Step", 0.016, &ctx);
         }
 
-        assert_eq!(bp.variables.get("ValidHits").and_then(|v| v.as_f64()), Some(1.0));
-        assert_eq!(bp.variables.get("InvalidHits").and_then(|v| v.as_f64()), Some(1.0));
-        assert_eq!(bp.variables.get("LoopCount").and_then(|v| v.as_f64()), Some(3.0));
-        assert_eq!(bp.variables.get("DoorLocked").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(bp.variables.get("Clamped").and_then(|v| v.as_f64()), Some(100.0));
-        assert_eq!(bp.variables.get("HasAmmo").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(bp.variables.get("Items").and_then(|v| v.as_array()).map(|a| a.len()), Some(2));
-        assert_eq!(bp.variables.get("DoNHits").and_then(|v| v.as_f64()), Some(2.0));
-        assert_eq!(bp.variables.get("Gate0").and_then(|v| v.as_f64()), Some(1.0));
-        assert_eq!(bp.variables.get("Gate1").and_then(|v| v.as_f64()), Some(1.0));
+        assert_eq!(
+            bp.variables.get("ValidHits").and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
+        assert_eq!(
+            bp.variables.get("InvalidHits").and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
+        assert_eq!(
+            bp.variables.get("LoopCount").and_then(|v| v.as_f64()),
+            Some(3.0)
+        );
+        assert_eq!(
+            bp.variables.get("DoorLocked").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        assert_eq!(
+            bp.variables.get("Clamped").and_then(|v| v.as_f64()),
+            Some(100.0)
+        );
+        assert_eq!(
+            bp.variables.get("HasAmmo").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        assert_eq!(
+            bp.variables
+                .get("Items")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len()),
+            Some(2)
+        );
+        assert_eq!(
+            bp.variables.get("DoNHits").and_then(|v| v.as_f64()),
+            Some(2.0)
+        );
+        assert_eq!(
+            bp.variables.get("Gate0").and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
+        assert_eq!(
+            bp.variables.get("Gate1").and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
     }
 
     #[test]
@@ -1940,16 +2913,25 @@ mod tests {
         bp.variables.insert("Hits".into(), json!(0.0));
         bp.variables.insert("MyHandle".into(), json!(""));
 
-        let beg = bp.add_node("Event BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let beg = bp.add_node(
+            "Event BeginPlay",
+            [0.0, 0.0],
+            BlueprintNodeKind::EventBeginPlay,
+        );
         let ev_pulse = bp.add_node(
             "Custom Event: OnPulse",
             [0.0, 220.0],
-            BlueprintNodeKind::EventCustom { event_name: "OnPulse".into() },
+            BlueprintNodeKind::EventCustom {
+                event_name: "OnPulse".into(),
+            },
         );
         let inc_hits = bp.add_node(
             "Inc Hits",
             [240.0, 220.0],
-            BlueprintNodeKind::IncrementVar { name: "Hits".into(), delta: 1.0 },
+            BlueprintNodeKind::IncrementVar {
+                name: "Hits".into(),
+                delta: 1.0,
+            },
         );
         let set_tmr = bp.add_node(
             "Set Timer by Event",
@@ -1966,7 +2948,9 @@ mod tests {
         let store_handle = bp.add_node(
             "Set MyHandle",
             [480.0, 0.0],
-            BlueprintNodeKind::SetVariable { name: "MyHandle".into() },
+            BlueprintNodeKind::SetVariable {
+                name: "MyHandle".into(),
+            },
         );
 
         bp.connect(beg, "exec_out", set_tmr, "exec_in");
@@ -1976,30 +2960,114 @@ mod tests {
         bp.connect(ev_pulse, "exec_out", inc_hits, "exec_in");
 
         // Pause / Unpause / Clear events wired to MyHandle
-        let ev_pause = bp.add_node("PauseCmd", [0.0, 400.0], BlueprintNodeKind::EventCustom { event_name: "PauseCmd".into() });
-        let get_h1 = bp.add_node("Get MyHandle", [0.0, 480.0], BlueprintNodeKind::GetVariable { name: "MyHandle".into() });
-        let pause_n = bp.add_node("Pause Timer", [220.0, 400.0], BlueprintNodeKind::PauseTimerByHandle { event_name: String::new() });
+        let ev_pause = bp.add_node(
+            "PauseCmd",
+            [0.0, 400.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "PauseCmd".into(),
+            },
+        );
+        let get_h1 = bp.add_node(
+            "Get MyHandle",
+            [0.0, 480.0],
+            BlueprintNodeKind::GetVariable {
+                name: "MyHandle".into(),
+            },
+        );
+        let pause_n = bp.add_node(
+            "Pause Timer",
+            [220.0, 400.0],
+            BlueprintNodeKind::PauseTimerByHandle {
+                event_name: String::new(),
+            },
+        );
         bp.connect(ev_pause, "exec_out", pause_n, "exec_in");
         bp.connect(get_h1, "value", pause_n, "handle");
 
-        let ev_unpause = bp.add_node("UnpauseCmd", [0.0, 560.0], BlueprintNodeKind::EventCustom { event_name: "UnpauseCmd".into() });
-        let unpause_n = bp.add_node("Unpause Timer", [220.0, 560.0], BlueprintNodeKind::UnPauseTimerByHandle { event_name: String::new() });
+        let ev_unpause = bp.add_node(
+            "UnpauseCmd",
+            [0.0, 560.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "UnpauseCmd".into(),
+            },
+        );
+        let unpause_n = bp.add_node(
+            "Unpause Timer",
+            [220.0, 560.0],
+            BlueprintNodeKind::UnPauseTimerByHandle {
+                event_name: String::new(),
+            },
+        );
         bp.connect(ev_unpause, "exec_out", unpause_n, "exec_in");
         bp.connect(get_h1, "value", unpause_n, "handle");
 
-        let ev_clear = bp.add_node("ClearCmd", [0.0, 680.0], BlueprintNodeKind::EventCustom { event_name: "ClearCmd".into() });
-        let clear_n = bp.add_node("Clear Timer", [220.0, 680.0], BlueprintNodeKind::ClearTimer { event_name: String::new() });
+        let ev_clear = bp.add_node(
+            "ClearCmd",
+            [0.0, 680.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "ClearCmd".into(),
+            },
+        );
+        let clear_n = bp.add_node(
+            "Clear Timer",
+            [220.0, 680.0],
+            BlueprintNodeKind::ClearTimer {
+                event_name: String::new(),
+            },
+        );
         bp.connect(ev_clear, "exec_out", clear_n, "exec_in");
         bp.connect(get_h1, "value", clear_n, "handle");
 
         // Pure query snapshot event
-        let ev_query = bp.add_node("QueryCmd", [0.0, 800.0], BlueprintNodeKind::EventCustom { event_name: "QueryCmd".into() });
-        let q_act = bp.add_node("IsActive", [200.0, 800.0], BlueprintNodeKind::IsTimerActiveByHandle { event_name: String::new() });
-        let q_pau = bp.add_node("IsPaused", [200.0, 860.0], BlueprintNodeKind::IsTimerPausedByHandle { event_name: String::new() });
-        let q_rem = bp.add_node("Remaining", [200.0, 920.0], BlueprintNodeKind::GetTimerRemainingTimeByHandle { event_name: String::new() });
-        let set_act = bp.add_node("Set Active", [420.0, 800.0], BlueprintNodeKind::SetVariable { name: "QActive".into() });
-        let set_pau = bp.add_node("Set Paused", [620.0, 800.0], BlueprintNodeKind::SetVariable { name: "QPaused".into() });
-        let set_rem = bp.add_node("Set Rem", [820.0, 800.0], BlueprintNodeKind::SetVariable { name: "QRem".into() });
+        let ev_query = bp.add_node(
+            "QueryCmd",
+            [0.0, 800.0],
+            BlueprintNodeKind::EventCustom {
+                event_name: "QueryCmd".into(),
+            },
+        );
+        let q_act = bp.add_node(
+            "IsActive",
+            [200.0, 800.0],
+            BlueprintNodeKind::IsTimerActiveByHandle {
+                event_name: String::new(),
+            },
+        );
+        let q_pau = bp.add_node(
+            "IsPaused",
+            [200.0, 860.0],
+            BlueprintNodeKind::IsTimerPausedByHandle {
+                event_name: String::new(),
+            },
+        );
+        let q_rem = bp.add_node(
+            "Remaining",
+            [200.0, 920.0],
+            BlueprintNodeKind::GetTimerRemainingTimeByHandle {
+                event_name: String::new(),
+            },
+        );
+        let set_act = bp.add_node(
+            "Set Active",
+            [420.0, 800.0],
+            BlueprintNodeKind::SetVariable {
+                name: "QActive".into(),
+            },
+        );
+        let set_pau = bp.add_node(
+            "Set Paused",
+            [620.0, 800.0],
+            BlueprintNodeKind::SetVariable {
+                name: "QPaused".into(),
+            },
+        );
+        let set_rem = bp.add_node(
+            "Set Rem",
+            [820.0, 800.0],
+            BlueprintNodeKind::SetVariable {
+                name: "QRem".into(),
+            },
+        );
         bp.connect(get_h1, "value", q_act, "handle");
         bp.connect(get_h1, "value", q_pau, "handle");
         bp.connect(get_h1, "value", q_rem, "handle");
@@ -2012,17 +3080,39 @@ mod tests {
 
         // 1. BeginPlay starts timer with initial_start_delay = 1.0s
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        let h_str = bp.variables.get("MyHandle").and_then(|v| v.as_str()).unwrap_or("");
-        assert!(h_str.starts_with("TimerHandle::"), "expected valid timer handle, got {:?}", h_str);
+        let h_str = bp
+            .variables
+            .get("MyHandle")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        assert!(
+            h_str.starts_with("TimerHandle::"),
+            "expected valid timer handle, got {:?}",
+            h_str
+        );
 
         // 2. Tick 0.6s -> hasn't fired yet, remaining ~0.4s
         bp.execute_event("Tick", 0.6, &ctx);
         assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(0.0));
         bp.execute_event("QueryCmd", 0.016, &ctx);
-        assert_eq!(bp.variables.get("QActive").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(bp.variables.get("QPaused").and_then(|v| v.as_bool()), Some(false));
-        let rem = bp.variables.get("QRem").and_then(|v| v.as_f64()).unwrap_or(-1.0);
-        assert!((rem - 0.4).abs() < 0.02, "expected remaining ~0.4s, got {}", rem);
+        assert_eq!(
+            bp.variables.get("QActive").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        assert_eq!(
+            bp.variables.get("QPaused").and_then(|v| v.as_bool()),
+            Some(false)
+        );
+        let rem = bp
+            .variables
+            .get("QRem")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(-1.0);
+        assert!(
+            (rem - 0.4).abs() < 0.02,
+            "expected remaining ~0.4s, got {}",
+            rem
+        );
 
         // 3. Tick 0.5s -> fires first time (1.1s >= 1.0s), next loop resets to rate = 0.5s
         bp.execute_event("Tick", 0.5, &ctx);
@@ -2037,8 +3127,14 @@ mod tests {
         bp.execute_event("Tick", 2.0, &ctx);
         assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(2.0));
         bp.execute_event("QueryCmd", 0.016, &ctx);
-        assert_eq!(bp.variables.get("QActive").and_then(|v| v.as_bool()), Some(false));
-        assert_eq!(bp.variables.get("QPaused").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(
+            bp.variables.get("QActive").and_then(|v| v.as_bool()),
+            Some(false)
+        );
+        assert_eq!(
+            bp.variables.get("QPaused").and_then(|v| v.as_bool()),
+            Some(true)
+        );
 
         // 6. Unpause -> resumes and fires again
         bp.execute_event("UnpauseCmd", 0.016, &ctx);
@@ -2050,8 +3146,14 @@ mod tests {
         bp.execute_event("Tick", 2.0, &ctx);
         assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(3.0));
         bp.execute_event("QueryCmd", 0.016, &ctx);
-        assert_eq!(bp.variables.get("QActive").and_then(|v| v.as_bool()), Some(false));
-        assert_eq!(bp.variables.get("QRem").and_then(|v| v.as_f64()), Some(-1.0));
+        assert_eq!(
+            bp.variables.get("QActive").and_then(|v| v.as_bool()),
+            Some(false)
+        );
+        assert_eq!(
+            bp.variables.get("QRem").and_then(|v| v.as_f64()),
+            Some(-1.0)
+        );
     }
 
     /// Exercise a diamond graph and independent read-only inputs from four threads.
@@ -2065,7 +3167,11 @@ mod tests {
         let add2 = bp.add_node("Add2", [240.0, 0.0], BlueprintNodeKind::MathAdd);
         let add3 = bp.add_node("Add3", [360.0, 0.0], BlueprintNodeKind::MathAdd);
         let ev = bp.add_node("Tick", [0.0, 120.0], BlueprintNodeKind::EventTick);
-        let set_v = bp.add_node("SetOut", [480.0, 120.0], BlueprintNodeKind::SetVariable { name: "Out".into() });
+        let set_v = bp.add_node(
+            "SetOut",
+            [480.0, 120.0],
+            BlueprintNodeKind::SetVariable { name: "Out".into() },
+        );
 
         bp.connect(c1, "value", add1, "a");
         bp.connect(c2, "value", add1, "b");
@@ -2088,13 +3194,16 @@ mod tests {
             let c = std::sync::Arc::clone(&ctx);
             handles.push(std::thread::spawn(move || {
                 for _ in 0..200 {
-                    let v = g.eval_data_input(set_v, "value", &c).and_then(|x| x.as_f64());
+                    let v = g
+                        .eval_data_input(set_v, "value", &c)
+                        .and_then(|x| x.as_f64());
                     assert_eq!(v, Some(17.0));
                 }
             }));
         }
         for h in handles {
-            h.join().expect("Concurrent PureMemo evaluation must not panic or deadlock");
+            h.join()
+                .expect("Concurrent PureMemo evaluation must not panic or deadlock");
         }
     }
 
@@ -2107,7 +3216,11 @@ mod tests {
         let make = bp.add_node("Tuple", [0.0; 2], BlueprintNodeKind::RustMakeTuple);
         let split = bp.add_node("Split", [0.0; 2], BlueprintNodeKind::RustBreakTuple);
         let sum = bp.add_node("Sum", [0.0; 2], BlueprintNodeKind::MathAdd);
-        let set = bp.add_node("Out", [0.0; 2], BlueprintNodeKind::SetVariable { name: "Out".into() });
+        let set = bp.add_node(
+            "Out",
+            [0.0; 2],
+            BlueprintNodeKind::SetVariable { name: "Out".into() },
+        );
         bp.connect(a, "value", make, "first");
         bp.connect(b, "value", make, "second");
         bp.connect(make, "out", split, "tuple");
@@ -2127,13 +3240,21 @@ mod tests {
         let mut bp = BlueprintGraph::new("CyclicData");
         let begin = bp.add_node("Begin", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
         let add = bp.add_node("Cyclic add", [0.0; 2], BlueprintNodeKind::MathAdd);
-        let set = bp.add_node("Out", [0.0; 2], BlueprintNodeKind::SetVariable { name: "Out".into() });
+        let set = bp.add_node(
+            "Out",
+            [0.0; 2],
+            BlueprintNodeKind::SetVariable { name: "Out".into() },
+        );
         bp.connect(begin, "exec_out", set, "exec_in");
         bp.connect(add, "out", add, "a");
         bp.connect(add, "out", set, "value");
         bp.execute_event("BeginPlay", 0.016, &ctx);
         assert!(!bp.variables.contains_key("Out"));
-        assert!(ctx.logger.entries().iter().any(|entry| entry.message.contains("cyclic data dependency")));
+        assert!(ctx
+            .logger
+            .entries()
+            .iter()
+            .any(|entry| entry.message.contains("cyclic data dependency")));
     }
 
     #[test]
@@ -2141,19 +3262,46 @@ mod tests {
         let ctx = EngineContext::new();
         let mut bp = BlueprintGraph::new("LoopIndex");
         let begin = bp.add_node("Begin", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
-        let loop_node = bp.add_node("Loop", [0.0; 2], BlueprintNodeKind::ForLoop { start: 0, end: 4 });
-        let get = bp.add_node("Index", [0.0; 2], BlueprintNodeKind::GetVariable { name: "_loop_index".into() });
+        let loop_node = bp.add_node(
+            "Loop",
+            [0.0; 2],
+            BlueprintNodeKind::ForLoop { start: 0, end: 4 },
+        );
+        let get = bp.add_node(
+            "Index",
+            [0.0; 2],
+            BlueprintNodeKind::GetVariable {
+                name: "_loop_index".into(),
+            },
+        );
         // Printing the data pin does not mutate Blueprint variables or clear the previous memo.
-        let log = bp.add_node("Log", [0.0; 2], BlueprintNodeKind::PrintLog { message: String::new() });
+        let log = bp.add_node(
+            "Log",
+            [0.0; 2],
+            BlueprintNodeKind::PrintLog {
+                message: String::new(),
+            },
+        );
         bp.connect(begin, "exec_out", loop_node, "exec_in");
         bp.connect(loop_node, "loop_body", log, "exec_in");
         bp.connect(get, "value", log, "msg");
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        let messages: Vec<_> = ctx.logger.entries().into_iter()
+        let messages: Vec<_> = ctx
+            .logger
+            .entries()
+            .into_iter()
             .filter(|entry| entry.category == "Blueprint")
             .map(|entry| entry.message)
             .collect();
-        assert_eq!(messages, ["[LoopIndex] 0", "[LoopIndex] 1", "[LoopIndex] 2", "[LoopIndex] 3"]);
+        assert_eq!(
+            messages,
+            [
+                "[LoopIndex] 0",
+                "[LoopIndex] 1",
+                "[LoopIndex] 2",
+                "[LoopIndex] 3"
+            ]
+        );
     }
 
     #[test]
@@ -2164,21 +3312,32 @@ mod tests {
         bp.variables.insert("JumpHits".into(), json!(0.0));
 
         // BeginPlay -> AddMappingContext("IMC_BaseGameplay", 5) -> HasMappingContext
-        let beg = bp.add_node("Event BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let beg = bp.add_node(
+            "Event BeginPlay",
+            [0.0, 0.0],
+            BlueprintNodeKind::EventBeginPlay,
+        );
         let add_imc = bp.add_node(
             "Add Mapping Context",
             [200.0, 0.0],
-            BlueprintNodeKind::AddMappingContext { context_name: "IMC_BaseGameplay".into(), priority: 5 },
+            BlueprintNodeKind::AddMappingContext {
+                context_name: "IMC_BaseGameplay".into(),
+                priority: 5,
+            },
         );
         let has_imc = bp.add_node(
             "Has Mapping Context",
             [200.0, 120.0],
-            BlueprintNodeKind::HasMappingContext { context_name: "IMC_BaseGameplay".into() },
+            BlueprintNodeKind::HasMappingContext {
+                context_name: "IMC_BaseGameplay".into(),
+            },
         );
         let set_has = bp.add_node(
             "Set HasIMC",
             [440.0, 0.0],
-            BlueprintNodeKind::SetVariable { name: "HasIMC".into() },
+            BlueprintNodeKind::SetVariable {
+                name: "HasIMC".into(),
+            },
         );
         bp.connect(beg, "exec_out", add_imc, "exec_in");
         bp.connect(add_imc, "exec_out", set_has, "exec_in");
@@ -2188,12 +3347,16 @@ mod tests {
         let ev_move = bp.add_node(
             "EnhancedInputAction IA_Move",
             [0.0, 260.0],
-            BlueprintNodeKind::EventEnhancedInput { action_name: "IA_Move".into() },
+            BlueprintNodeKind::EventEnhancedInput {
+                action_name: "IA_Move".into(),
+            },
         );
         let set_my = bp.add_node(
             "Set MoveY",
             [280.0, 260.0],
-            BlueprintNodeKind::SetVariable { name: "MoveY".into() },
+            BlueprintNodeKind::SetVariable {
+                name: "MoveY".into(),
+            },
         );
         bp.connect(ev_move, "triggered", set_my, "exec_in");
         bp.connect(ev_move, "value_y", set_my, "value");
@@ -2202,32 +3365,55 @@ mod tests {
         let ev_jump = bp.add_node(
             "EnhancedInputAction IA_Jump",
             [0.0, 440.0],
-            BlueprintNodeKind::EventEnhancedInput { action_name: "IA_Jump".into() },
+            BlueprintNodeKind::EventEnhancedInput {
+                action_name: "IA_Jump".into(),
+            },
         );
         let inc_jump = bp.add_node(
             "Inc JumpHits",
             [280.0, 440.0],
-            BlueprintNodeKind::IncrementVar { name: "JumpHits".into(), delta: 1.0 },
+            BlueprintNodeKind::IncrementVar {
+                name: "JumpHits".into(),
+                delta: 1.0,
+            },
         );
         bp.connect(ev_jump, "triggered", inc_jump, "exec_in");
 
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        assert_eq!(bp.variables.get("HasIMC").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(
+            bp.variables.get("HasIMC").and_then(|v| v.as_bool()),
+            Some(true)
+        );
 
         // Simulate W + Space pressed -> evaluate EnhancedInputSubsystem -> dispatch to Blueprint!
         let fired = {
             let mut ei = ctx.enhanced_input.write();
             ei.set_digital(engine_core::enhanced_input::InputKey::KeyW, true);
             ei.set_digital(engine_core::enhanced_input::InputKey::Space, true);
-            ei.evaluate(0.016, false, engine_core::enhanced_input::InputModifierContext::default())
+            ei.evaluate(
+                0.016,
+                false,
+                engine_core::enhanced_input::InputModifierContext::default(),
+            )
         };
         for st in &fired {
             bp.execute_enhanced_input(st, 0.016, &ctx);
         }
 
-        let move_y = bp.variables.get("MoveY").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        assert!(move_y > 0.8, "expected IA_Move Value Y ~1.0, got {}", move_y);
-        assert_eq!(bp.variables.get("JumpHits").and_then(|v| v.as_f64()), Some(1.0));
+        let move_y = bp
+            .variables
+            .get("MoveY")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0);
+        assert!(
+            move_y > 0.8,
+            "expected IA_Move Value Y ~1.0, got {}",
+            move_y
+        );
+        assert_eq!(
+            bp.variables.get("JumpHits").and_then(|v| v.as_f64()),
+            Some(1.0)
+        );
     }
 
     #[test]
@@ -2241,11 +3427,19 @@ mod tests {
         let event = bp.add_node(
             "Move",
             [0.0; 2],
-            BlueprintNodeKind::EventEnhancedInput { action_name: "IA_Move".into() },
+            BlueprintNodeKind::EventEnhancedInput {
+                action_name: "IA_Move".into(),
+            },
         );
         let sum = bp.add_node("Sum", [0.0; 2], BlueprintNodeKind::MathAdd);
         let other_sum = bp.add_node("Other sum", [0.0; 2], BlueprintNodeKind::MathAdd);
-        let set = bp.add_node("Store", [0.0; 2], BlueprintNodeKind::SetVariable { name: "Total".into() });
+        let set = bp.add_node(
+            "Store",
+            [0.0; 2],
+            BlueprintNodeKind::SetVariable {
+                name: "Total".into(),
+            },
+        );
         for math in [sum, other_sum] {
             bp.connect(event, "value_x", math, "a");
             bp.connect(event, "value_y", math, "b");

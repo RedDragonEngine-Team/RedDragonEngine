@@ -7,7 +7,9 @@ use crate::layout::UiLayoutCache;
 use crate::paint::UiPaintStats;
 use crate::prefab::apply_theme_to_tree;
 use crate::style::ThemeTokens;
-use crate::{Anchor, ShapeKind, UiColor, UiDrawCommand, UiRect, UiTree, Widget, WidgetId, WidgetKind};
+use crate::{
+    Anchor, ShapeKind, UiColor, UiDrawCommand, UiRect, UiTree, Widget, WidgetId, WidgetKind,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -30,11 +32,19 @@ impl Default for UiBuilder {
 
 impl UiBuilder {
     pub fn new() -> Self {
-        Self { tree: UiTree::new(), parent_stack: Vec::new(), last_id: None }
+        Self {
+            tree: UiTree::new(),
+            parent_stack: Vec::new(),
+            last_id: None,
+        }
     }
 
     pub fn from_tree(tree: UiTree) -> Self {
-        Self { tree, parent_stack: Vec::new(), last_id: None }
+        Self {
+            tree,
+            parent_stack: Vec::new(),
+            last_id: None,
+        }
     }
 
     fn insert_widget(&mut self, widget: Widget) -> WidgetId {
@@ -48,7 +58,14 @@ impl UiBuilder {
     }
 
     /// Pushes a container widget onto the builder stack, executes `f`, and pops it.
-    pub fn container<F>(&mut self, name: impl Into<String>, kind: WidgetKind, rect: UiRect, anchor: Anchor, f: F) -> WidgetId
+    pub fn container<F>(
+        &mut self,
+        name: impl Into<String>,
+        kind: WidgetKind,
+        rect: UiRect,
+        anchor: Anchor,
+        f: F,
+    ) -> WidgetId
     where
         F: FnOnce(&mut Self),
     {
@@ -64,67 +81,245 @@ impl UiBuilder {
     where
         F: FnOnce(&mut Self),
     {
-        self.container(name, WidgetKind::HudLayer, UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 }, Anchor::Stretch, f)
+        self.container(
+            name,
+            WidgetKind::HudLayer,
+            UiRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1280.0,
+                height: 720.0,
+            },
+            Anchor::Stretch,
+            f,
+        )
     }
 
-    pub fn panel<F>(&mut self, name: impl Into<String>, title: Option<&str>, rect: UiRect, anchor: Anchor, f: F) -> WidgetId
+    pub fn panel<F>(
+        &mut self,
+        name: impl Into<String>,
+        title: Option<&str>,
+        rect: UiRect,
+        anchor: Anchor,
+        f: F,
+    ) -> WidgetId
     where
         F: FnOnce(&mut Self),
     {
-        self.container(name, WidgetKind::Panel { title: title.map(String::from) }, rect, anchor, f)
+        self.container(
+            name,
+            WidgetKind::Panel {
+                title: title.map(String::from),
+            },
+            rect,
+            anchor,
+            f,
+        )
     }
 
-    pub fn vstack<F>(&mut self, name: impl Into<String>, spacing: f32, rect: UiRect, f: F) -> WidgetId
+    pub fn vstack<F>(
+        &mut self,
+        name: impl Into<String>,
+        spacing: f32,
+        rect: UiRect,
+        f: F,
+    ) -> WidgetId
     where
         F: FnOnce(&mut Self),
     {
-        self.container(name, WidgetKind::VerticalBox { spacing }, rect, Anchor::TopLeft, f)
+        self.container(
+            name,
+            WidgetKind::VerticalBox { spacing },
+            rect,
+            Anchor::TopLeft,
+            f,
+        )
     }
 
-    pub fn hstack<F>(&mut self, name: impl Into<String>, spacing: f32, rect: UiRect, f: F) -> WidgetId
+    pub fn hstack<F>(
+        &mut self,
+        name: impl Into<String>,
+        spacing: f32,
+        rect: UiRect,
+        f: F,
+    ) -> WidgetId
     where
         F: FnOnce(&mut Self),
     {
-        self.container(name, WidgetKind::HorizontalBox { spacing }, rect, Anchor::TopLeft, f)
+        self.container(
+            name,
+            WidgetKind::HorizontalBox { spacing },
+            rect,
+            Anchor::TopLeft,
+            f,
+        )
     }
 
-    pub fn grid<F>(&mut self, name: impl Into<String>, columns: usize, spacing: f32, rect: UiRect, f: F) -> WidgetId
+    pub fn grid<F>(
+        &mut self,
+        name: impl Into<String>,
+        columns: usize,
+        spacing: f32,
+        rect: UiRect,
+        f: F,
+    ) -> WidgetId
     where
         F: FnOnce(&mut Self),
     {
-        self.container(name, WidgetKind::GridPanel { columns, spacing }, rect, Anchor::TopLeft, f)
+        self.container(
+            name,
+            WidgetKind::GridPanel { columns, spacing },
+            rect,
+            Anchor::TopLeft,
+            f,
+        )
     }
 
-    pub fn text(&mut self, name: impl Into<String>, content: impl Into<String>, font_size: f32, color: UiColor, rect: UiRect) -> WidgetId {
-        self.insert_widget(Widget::new(name, WidgetKind::Text { content: content.into(), font_size, color }, rect))
-    }
-
-    pub fn rich_text(&mut self, name: impl Into<String>, content: impl Into<String>, font_size: f32, color: UiColor, highlight: UiColor, rect: UiRect) -> WidgetId {
-        self.insert_widget(Widget::new(name, WidgetKind::RichText { content: content.into(), font_size, color, highlight_color: highlight }, rect))
-    }
-
-    pub fn button(&mut self, name: impl Into<String>, label: impl Into<String>, hook: impl Into<String>, rect: UiRect) -> WidgetId {
-        self.insert_widget(Widget::new(name, WidgetKind::Button { label: label.into(), on_click_hook: hook.into() }, rect))
-    }
-
-    pub fn progress_bar(&mut self, name: impl Into<String>, value: f32, max: f32, fill: UiColor, rect: UiRect) -> WidgetId {
-        self.insert_widget(Widget::new(name, WidgetKind::ProgressBar { value, min: 0.0, max, fill_color: fill, show_label: true }, rect))
-    }
-
-    pub fn radial_gauge(&mut self, name: impl Into<String>, label: impl Into<String>, value: f32, max: f32, fill: UiColor, rect: UiRect) -> WidgetId {
-        self.insert_widget(Widget::new(name, WidgetKind::RadialGauge { value, min: 0.0, max, fill_color: fill, thickness: 8.0, label: label.into() }, rect))
-    }
-
-    pub fn slot(&mut self, name: impl Into<String>, index: u32, item: Option<&str>, count: u32, size: f32) -> WidgetId {
+    pub fn text(
+        &mut self,
+        name: impl Into<String>,
+        content: impl Into<String>,
+        font_size: f32,
+        color: UiColor,
+        rect: UiRect,
+    ) -> WidgetId {
         self.insert_widget(Widget::new(
             name,
-            WidgetKind::Slot { slot_index: index, item_id: item.map(String::from), count, icon: None },
-            UiRect { x: 0.0, y: 0.0, width: size, height: size },
+            WidgetKind::Text {
+                content: content.into(),
+                font_size,
+                color,
+            },
+            rect,
         ))
     }
 
-    pub fn shape(&mut self, name: impl Into<String>, kind: ShapeKind, fill: UiColor, stroke: UiColor, stroke_width: f32, rect: UiRect) -> WidgetId {
-        self.insert_widget(Widget::new(name, WidgetKind::Shape { kind, fill, stroke, stroke_width }, rect))
+    pub fn rich_text(
+        &mut self,
+        name: impl Into<String>,
+        content: impl Into<String>,
+        font_size: f32,
+        color: UiColor,
+        highlight: UiColor,
+        rect: UiRect,
+    ) -> WidgetId {
+        self.insert_widget(Widget::new(
+            name,
+            WidgetKind::RichText {
+                content: content.into(),
+                font_size,
+                color,
+                highlight_color: highlight,
+            },
+            rect,
+        ))
+    }
+
+    pub fn button(
+        &mut self,
+        name: impl Into<String>,
+        label: impl Into<String>,
+        hook: impl Into<String>,
+        rect: UiRect,
+    ) -> WidgetId {
+        self.insert_widget(Widget::new(
+            name,
+            WidgetKind::Button {
+                label: label.into(),
+                on_click_hook: hook.into(),
+            },
+            rect,
+        ))
+    }
+
+    pub fn progress_bar(
+        &mut self,
+        name: impl Into<String>,
+        value: f32,
+        max: f32,
+        fill: UiColor,
+        rect: UiRect,
+    ) -> WidgetId {
+        self.insert_widget(Widget::new(
+            name,
+            WidgetKind::ProgressBar {
+                value,
+                min: 0.0,
+                max,
+                fill_color: fill,
+                show_label: true,
+            },
+            rect,
+        ))
+    }
+
+    pub fn radial_gauge(
+        &mut self,
+        name: impl Into<String>,
+        label: impl Into<String>,
+        value: f32,
+        max: f32,
+        fill: UiColor,
+        rect: UiRect,
+    ) -> WidgetId {
+        self.insert_widget(Widget::new(
+            name,
+            WidgetKind::RadialGauge {
+                value,
+                min: 0.0,
+                max,
+                fill_color: fill,
+                thickness: 8.0,
+                label: label.into(),
+            },
+            rect,
+        ))
+    }
+
+    pub fn slot(
+        &mut self,
+        name: impl Into<String>,
+        index: u32,
+        item: Option<&str>,
+        count: u32,
+        size: f32,
+    ) -> WidgetId {
+        self.insert_widget(Widget::new(
+            name,
+            WidgetKind::Slot {
+                slot_index: index,
+                item_id: item.map(String::from),
+                count,
+                icon: None,
+            },
+            UiRect {
+                x: 0.0,
+                y: 0.0,
+                width: size,
+                height: size,
+            },
+        ))
+    }
+
+    pub fn shape(
+        &mut self,
+        name: impl Into<String>,
+        kind: ShapeKind,
+        fill: UiColor,
+        stroke: UiColor,
+        stroke_width: f32,
+        rect: UiRect,
+    ) -> WidgetId {
+        self.insert_widget(Widget::new(
+            name,
+            WidgetKind::Shape {
+                kind,
+                fill,
+                stroke,
+                stroke_width,
+            },
+            rect,
+        ))
     }
 
     pub fn bind_last(&mut self, key: impl Into<String>) -> &mut Self {
@@ -203,12 +398,25 @@ impl CustomWidgetRegistry {
     }
 
     /// Instantiates a registered custom widget into `tree` as a tagged composable Panel subtree.
-    pub fn instantiate(&self, type_id: &str, name: impl Into<String>, pos: [f32; 2], tree: &mut UiTree) -> Option<WidgetId> {
+    pub fn instantiate(
+        &self,
+        type_id: &str,
+        name: impl Into<String>,
+        pos: [f32; 2],
+        tree: &mut UiTree,
+    ) -> Option<WidgetId> {
         let d = self.descriptors.get(type_id)?;
         let w = Widget::new(
             name,
-            WidgetKind::Panel { title: Some(d.display_name.clone()) },
-            UiRect { x: pos[0], y: pos[1], width: d.default_size[0], height: d.default_size[1] },
+            WidgetKind::Panel {
+                title: Some(d.display_name.clone()),
+            },
+            UiRect {
+                x: pos[0],
+                y: pos[1],
+                width: d.default_size[0],
+                height: d.default_size[1],
+            },
         )
         .with_semantic_tag(format!("UI.Custom.{}", d.type_id));
         Some(tree.add_root(w))

@@ -136,7 +136,11 @@ impl DialogueGraph {
                 true_next,
                 false_next,
                 ..
-            } => true_next.into_iter().chain(false_next.into_iter()).copied().collect(),
+            } => true_next
+                .into_iter()
+                .chain(false_next.into_iter())
+                .copied()
+                .collect(),
             DialogueNodeKind::RandomBranch { targets } => targets.clone(),
             DialogueNodeKind::Jump { target } => vec![*target],
         }
@@ -225,7 +229,10 @@ impl NarrativeMemory {
     }
 
     pub fn modify_relationship(&mut self, character_id: &str, delta: i32) -> i32 {
-        let entry = self.relationships.entry(character_id.to_string()).or_insert(0);
+        let entry = self
+            .relationships
+            .entry(character_id.to_string())
+            .or_insert(0);
         *entry = (*entry + delta).clamp(-100, 100);
         *entry
     }
@@ -312,7 +319,8 @@ impl DialogueSessionManager {
                 return false;
             }
         }
-        self.ambient_cooldowns.insert(ambient_id.to_string(), cooldown_sec);
+        self.ambient_cooldowns
+            .insert(ambient_id.to_string(), cooldown_sec);
         true
     }
 
@@ -387,7 +395,11 @@ mod tests {
 
         let g = DialogueGraph::new("s1");
         let compiled = g.compile();
-        let sid = mgr.start_session(&compiled, vec![("Player".into(), ParticipantKind::Player)], 1);
+        let sid = mgr.start_session(
+            &compiled,
+            vec![("Player".into(), ParticipantKind::Player)],
+            1,
+        );
         assert!(mgr.pause_session(sid));
         assert_eq!(mgr.sessions[&sid].state, SessionState::Paused);
         assert!(mgr.resume_session(sid));

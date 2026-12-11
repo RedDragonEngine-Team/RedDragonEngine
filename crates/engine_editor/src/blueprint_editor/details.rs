@@ -17,7 +17,12 @@ fn draw_details_hero(ui: &mut egui::Ui, glyph: &str, title: &str, badge: &str, a
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.colored_label(accent, egui::RichText::new(glyph).size(13.0).strong());
-                ui.label(egui::RichText::new(title).size(12.2).strong().color(Color32::WHITE));
+                ui.label(
+                    egui::RichText::new(title)
+                        .size(12.2)
+                        .strong()
+                        .color(Color32::WHITE),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let pill_fill = Color32::from_rgb(
                         ((accent.r() as u16 * 3 + 235) / 4) as u8,
@@ -96,13 +101,21 @@ pub(super) fn draw_bp_details_panel(
             class_settings::draw_class_settings_panel(ui, graph, state, ctx);
         }
         BpSelection::ClassDefaults => {
-            draw_details_hero(ui, "◆", &graph.name, "CLASS DEFAULTS", Color32::from_rgb(64, 168, 248));
+            draw_details_hero(
+                ui,
+                "◆",
+                &graph.name,
+                "CLASS DEFAULTS",
+                Color32::from_rgb(64, 168, 248),
+            );
             let dq = state.details_search.trim().to_lowercase();
             if graph.var_defs.is_empty() {
                 draw_details_card(ui, |ui| {
                     ui.small(
-                        egui::RichText::new("Nessuna variabile definita. Clicca '+' su VARIABLES in My Blueprint.")
-                            .color(Color32::from_rgb(142, 152, 168)),
+                        egui::RichText::new(
+                            "Nessuna variabile definita. Clicca '+' su VARIABLES in My Blueprint.",
+                        )
+                        .color(Color32::from_rgb(142, 152, 168)),
                     );
                 });
             } else {
@@ -154,7 +167,13 @@ pub(super) fn draw_bp_details_panel(
             let mut del_comment = false;
             let active = active_graph_mut(graph, &state.active_tab);
             if let Some(c) = active.comments.iter_mut().find(|c| c.id == cid) {
-                draw_details_hero(ui, "▣", "Comment Box", "COMMENT", Color32::from_rgb(92, 162, 238));
+                draw_details_hero(
+                    ui,
+                    "▣",
+                    "Comment Box",
+                    "COMMENT",
+                    Color32::from_rgb(92, 162, 238),
+                );
                 draw_details_card(ui, |ui| {
                     ui.small("Titolo:");
                     ui.text_edit_singleline(&mut c.title);
@@ -170,7 +189,15 @@ pub(super) fn draw_bp_details_panel(
                             ("Slate", [86, 94, 108]),
                         ] {
                             let col = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
-                            if ui.add(egui::Button::new(egui::RichText::new(lbl).color(Color32::WHITE).size(10.0)).fill(col)).clicked() {
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new(lbl).color(Color32::WHITE).size(10.0),
+                                    )
+                                    .fill(col),
+                                )
+                                .clicked()
+                            {
                                 c.color = rgb;
                             }
                         }
@@ -178,12 +205,27 @@ pub(super) fn draw_bp_details_panel(
                     ui.add_space(5.0);
                     ui.horizontal(|ui| {
                         ui.small("Size:");
-                        ui.add(egui::DragValue::new(&mut c.size[0]).range(150.0..=1400.0).prefix("W:"));
-                        ui.add(egui::DragValue::new(&mut c.size[1]).range(80.0..=900.0).prefix("H:"));
+                        ui.add(
+                            egui::DragValue::new(&mut c.size[0])
+                                .range(150.0..=1400.0)
+                                .prefix("W:"),
+                        );
+                        ui.add(
+                            egui::DragValue::new(&mut c.size[1])
+                                .range(80.0..=900.0)
+                                .prefix("H:"),
+                        );
                     });
                 });
                 if ui
-                    .add(egui::Button::new(egui::RichText::new("Delete Comment (Del)").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(168, 46, 52)))
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("Delete Comment (Del)")
+                                .color(Color32::WHITE)
+                                .size(10.5),
+                        )
+                        .fill(Color32::from_rgb(168, 46, 52)),
+                    )
                     .clicked()
                 {
                     del_comment = true;
@@ -199,15 +241,35 @@ pub(super) fn draw_bp_details_panel(
             let mut sync_var: Option<(String, serde_json::Value)> = None;
             if let Some(vd) = graph.var_defs.iter_mut().find(|v| v.name == vname) {
                 let vcol = pin_color(vd.var_type);
-                draw_details_hero(ui, "◉", &vd.name.clone(), vd.container.label().to_uppercase().as_str(), vcol);
+                draw_details_hero(
+                    ui,
+                    "◉",
+                    &vd.name.clone(),
+                    vd.container.label().to_uppercase().as_str(),
+                    vcol,
+                );
                 draw_details_card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Variable Name").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                        ui.add_sized(
+                            [82.0, 18.0],
+                            egui::Label::new(
+                                egui::RichText::new("Variable Name")
+                                    .size(10.5)
+                                    .color(Color32::from_rgb(176, 184, 198)),
+                            ),
+                        );
                         ui.text_edit_singleline(&mut vd.name);
                     });
                     ui.add_space(3.0);
                     ui.horizontal(|ui| {
-                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Variable Type").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                        ui.add_sized(
+                            [82.0, 18.0],
+                            egui::Label::new(
+                                egui::RichText::new("Variable Type")
+                                    .size(10.5)
+                                    .color(Color32::from_rgb(176, 184, 198)),
+                            ),
+                        );
                         if type_picker::draw_ue5_type_picker(
                             ui,
                             format!("var_type_picker_{}", vname),
@@ -215,7 +277,10 @@ pub(super) fn draw_bp_details_panel(
                             &mut vd.subtype,
                             ctx,
                         ) {
-                            vd.default_value = BlueprintVariable::default_value_for_container(vd.var_type, vd.container);
+                            vd.default_value = BlueprintVariable::default_value_for_container(
+                                vd.var_type,
+                                vd.container,
+                            );
                         }
                         if type_picker::draw_ue5_container_picker(
                             ui,
@@ -223,13 +288,23 @@ pub(super) fn draw_bp_details_panel(
                             vd.var_type,
                             &mut vd.container,
                         ) {
-                            vd.default_value = BlueprintVariable::default_value_for_container(vd.var_type, vd.container);
+                            vd.default_value = BlueprintVariable::default_value_for_container(
+                                vd.var_type,
+                                vd.container,
+                            );
                         }
                     });
                     if vd.container == engine_scripting::VariableContainer::Map {
                         ui.add_space(3.0);
                         ui.horizontal(|ui| {
-                            ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Map Value Type").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                            ui.add_sized(
+                                [82.0, 18.0],
+                                egui::Label::new(
+                                    egui::RichText::new("Map Value Type")
+                                        .size(10.5)
+                                        .color(Color32::from_rgb(176, 184, 198)),
+                                ),
+                            );
                             if type_picker::draw_ue5_type_picker(
                                 ui,
                                 format!("var_map_val_picker_{}", vname),
@@ -239,7 +314,8 @@ pub(super) fn draw_bp_details_panel(
                             ) {
                                 if let Some(obj) = vd.default_value.as_object_mut() {
                                     for v in obj.values_mut() {
-                                        *v = BlueprintVariable::default_value_for(vd.map_value_type);
+                                        *v =
+                                            BlueprintVariable::default_value_for(vd.map_value_type);
                                     }
                                 }
                             }
@@ -247,29 +323,53 @@ pub(super) fn draw_bp_details_panel(
                     }
                     ui.add_space(3.0);
                     ui.horizontal(|ui| {
-                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Description").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                        ui.add_sized(
+                            [82.0, 18.0],
+                            egui::Label::new(
+                                egui::RichText::new("Description")
+                                    .size(10.5)
+                                    .color(Color32::from_rgb(176, 184, 198)),
+                            ),
+                        );
                         ui.text_edit_singleline(&mut vd.tooltip);
                     });
                     ui.add_space(3.0);
                     if vd.container == engine_scripting::VariableContainer::Single {
                         ui.horizontal(|ui| {
-                            ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Default").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                            ui.add_sized(
+                                [82.0, 18.0],
+                                egui::Label::new(
+                                    egui::RichText::new("Default")
+                                        .size(10.5)
+                                        .color(Color32::from_rgb(176, 184, 198)),
+                                ),
+                            );
                             type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
                         });
                         ui.add_space(3.0);
                     }
                     ui.horizontal(|ui| {
-                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Category").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                        ui.add_sized(
+                            [82.0, 18.0],
+                            egui::Label::new(
+                                egui::RichText::new("Category")
+                                    .size(10.5)
+                                    .color(Color32::from_rgb(176, 184, 198)),
+                            ),
+                        );
                         ui.text_edit_singleline(&mut vd.category);
                     });
                 });
                 if vd.container != engine_scripting::VariableContainer::Single {
                     draw_details_card(ui, |ui| {
                         ui.label(
-                            egui::RichText::new(format!("DEFAULT VALUE ({})", vd.container.label().to_uppercase()))
-                                .size(9.2)
-                                .strong()
-                                .color(Color32::from_rgb(138, 148, 166)),
+                            egui::RichText::new(format!(
+                                "DEFAULT VALUE ({})",
+                                vd.container.label().to_uppercase()
+                            ))
+                            .size(9.2)
+                            .strong()
+                            .color(Color32::from_rgb(138, 148, 166)),
                         );
                         ui.add_space(4.0);
                         type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
@@ -283,17 +383,29 @@ pub(super) fn draw_bp_details_panel(
                     ui.checkbox(&mut vd.is_private, "Private");
                     ui.checkbox(&mut vd.replicated, "Replicated (Network)");
                 });
-                egui::CollapsingHeader::new(egui::RichText::new("Advanced").size(10.5).strong().color(Color32::from_rgb(176, 184, 198)))
-                    .default_open(false)
-                    .show(ui, |ui| {
-                        draw_details_card(ui, |ui| {
-                            ui.checkbox(&mut vd.transient, "Transient");
-                            ui.checkbox(&mut vd.save_game, "SaveGame");
-                        });
+                egui::CollapsingHeader::new(
+                    egui::RichText::new("Advanced")
+                        .size(10.5)
+                        .strong()
+                        .color(Color32::from_rgb(176, 184, 198)),
+                )
+                .default_open(false)
+                .show(ui, |ui| {
+                    draw_details_card(ui, |ui| {
+                        ui.checkbox(&mut vd.transient, "Transient");
+                        ui.checkbox(&mut vd.save_game, "SaveGame");
                     });
+                });
                 ui.add_space(4.0);
                 if ui
-                    .add(egui::Button::new(egui::RichText::new("Delete Variable").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(168, 46, 52)))
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("Delete Variable")
+                                .color(Color32::WHITE)
+                                .size(10.5),
+                        )
+                        .fill(Color32::from_rgb(168, 46, 52)),
+                    )
                     .clicked()
                 {
                     delete_var = true;
@@ -310,7 +422,13 @@ pub(super) fn draw_bp_details_panel(
         }
         BpSelection::Function(fname) => {
             if let Some(f) = graph.functions.iter_mut().find(|f| f.name == fname) {
-                draw_details_hero(ui, "ƒ", &f.name.clone(), "FUNCTION", Color32::from_rgb(76, 206, 134));
+                draw_details_hero(
+                    ui,
+                    "ƒ",
+                    &f.name.clone(),
+                    "FUNCTION",
+                    Color32::from_rgb(76, 206, 134),
+                );
                 draw_details_card(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.small("Category:");
@@ -319,7 +437,12 @@ pub(super) fn draw_bp_details_panel(
                     ui.checkbox(&mut f.is_pure, "Pure Function (No Exec)");
                 });
                 draw_details_card(ui, |ui| {
-                    ui.label(egui::RichText::new("PARAMETERS").size(9.2).strong().color(Color32::from_rgb(138, 148, 166)));
+                    ui.label(
+                        egui::RichText::new("PARAMETERS")
+                            .size(9.2)
+                            .strong()
+                            .color(Color32::from_rgb(138, 148, 166)),
+                    );
                     ui.add_space(3.0);
                     for (pname, pt) in &f.inputs {
                         ui.horizontal(|ui| {
@@ -328,20 +451,40 @@ pub(super) fn draw_bp_details_panel(
                         });
                     }
                     ui.horizontal(|ui| {
-                        ui.add_sized([82.0, 18.0], egui::TextEdit::singleline(&mut state.new_param_name));
+                        ui.add_sized(
+                            [82.0, 18.0],
+                            egui::TextEdit::singleline(&mut state.new_param_name),
+                        );
                         egui::ComboBox::from_id_salt("fn_param_type")
                             .selected_text(pin_short_badge(state.new_param_type))
                             .width(46.0)
                             .show_ui(ui, |ui| {
-                                for &pt in PinType::core_types().iter().chain(PinType::reference_types()) {
-                                    ui.selectable_value(&mut state.new_param_type, pt, pt.ue5_name());
+                                for &pt in PinType::core_types()
+                                    .iter()
+                                    .chain(PinType::reference_types())
+                                {
+                                    ui.selectable_value(
+                                        &mut state.new_param_type,
+                                        pt,
+                                        pt.ue5_name(),
+                                    );
                                 }
                             });
-                        if ui.small_button("+In").clicked() && !state.new_param_name.trim().is_empty() {
-                            f.inputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                        if ui.small_button("+In").clicked()
+                            && !state.new_param_name.trim().is_empty()
+                        {
+                            f.inputs.push((
+                                state.new_param_name.trim().to_string(),
+                                state.new_param_type,
+                            ));
                         }
-                        if ui.small_button("+Out").clicked() && !state.new_param_name.trim().is_empty() {
-                            f.outputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                        if ui.small_button("+Out").clicked()
+                            && !state.new_param_name.trim().is_empty()
+                        {
+                            f.outputs.push((
+                                state.new_param_name.trim().to_string(),
+                                state.new_param_type,
+                            ));
                         }
                     });
                     if !f.outputs.is_empty() {
@@ -359,19 +502,42 @@ pub(super) fn draw_bp_details_panel(
         }
         BpSelection::Macro(mname) => {
             if let Some(m) = graph.macros.iter_mut().find(|m| m.name == mname) {
-                draw_details_hero(ui, "❖", &m.name.clone(), "MACRO", Color32::from_rgb(92, 202, 236));
+                draw_details_hero(
+                    ui,
+                    "❖",
+                    &m.name.clone(),
+                    "MACRO",
+                    Color32::from_rgb(92, 202, 236),
+                );
                 draw_details_card(ui, |ui| {
                     ui.small("Description:");
                     ui.text_edit_singleline(&mut m.description);
                     ui.add_space(4.0);
-                    ui.small(format!("Inputs: {} | Outputs: {}", m.inputs.len(), m.outputs.len()));
+                    ui.small(format!(
+                        "Inputs: {} | Outputs: {}",
+                        m.inputs.len(),
+                        m.outputs.len()
+                    ));
                     ui.horizontal(|ui| {
-                        ui.add_sized([92.0, 18.0], egui::TextEdit::singleline(&mut state.new_param_name));
-                        if ui.small_button("+In").clicked() && !state.new_param_name.trim().is_empty() {
-                            m.inputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                        ui.add_sized(
+                            [92.0, 18.0],
+                            egui::TextEdit::singleline(&mut state.new_param_name),
+                        );
+                        if ui.small_button("+In").clicked()
+                            && !state.new_param_name.trim().is_empty()
+                        {
+                            m.inputs.push((
+                                state.new_param_name.trim().to_string(),
+                                state.new_param_type,
+                            ));
                         }
-                        if ui.small_button("+Out").clicked() && !state.new_param_name.trim().is_empty() {
-                            m.outputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                        if ui.small_button("+Out").clicked()
+                            && !state.new_param_name.trim().is_empty()
+                        {
+                            m.outputs.push((
+                                state.new_param_name.trim().to_string(),
+                                state.new_param_type,
+                            ));
                         }
                     });
                 });
@@ -384,7 +550,9 @@ pub(super) fn draw_bp_details_panel(
             let mut spawn_assign = false;
             let self_bp_name = graph.name.clone();
             if let Some(d) = graph.dispatchers.iter_mut().find(|d| d.name == dname) {
-                if state.dispatcher_rename_buf.is_empty() && state.dispatcher_inline_rename.is_none() {
+                if state.dispatcher_rename_buf.is_empty()
+                    && state.dispatcher_inline_rename.is_none()
+                {
                     state.dispatcher_rename_buf = d.name.clone();
                 }
                 ui.horizontal(|ui| {
@@ -417,13 +585,24 @@ pub(super) fn draw_bp_details_panel(
                 let mut remove_idx: Option<usize> = None;
                 for (pi, (pname, ptype)) in d.params.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
-                        ui.colored_label(pin_color(*ptype), format!("[{}]", pin_short_badge(*ptype)));
+                        ui.colored_label(
+                            pin_color(*ptype),
+                            format!("[{}]", pin_short_badge(*ptype)),
+                        );
                         ui.add_sized([88.0, 18.0], egui::TextEdit::singleline(pname));
                         egui::ComboBox::from_id_salt(format!("disp_param_ty_{}_{}", dname, pi))
                             .selected_text(format!("{:?}", ptype))
                             .width(72.0)
                             .show_ui(ui, |ui| {
-                                for pt in [PinType::Bool, PinType::Int, PinType::Float, PinType::String, PinType::Vec3, PinType::ObjectRef, PinType::Interface] {
+                                for pt in [
+                                    PinType::Bool,
+                                    PinType::Int,
+                                    PinType::Float,
+                                    PinType::String,
+                                    PinType::Vec3,
+                                    PinType::ObjectRef,
+                                    PinType::Interface,
+                                ] {
                                     ui.selectable_value(ptype, pt, format!("{:?}", pt));
                                 }
                             });
@@ -436,24 +615,49 @@ pub(super) fn draw_bp_details_panel(
                     d.params.remove(ri);
                 }
                 ui.horizontal(|ui| {
-                    ui.add_sized([88.0, 18.0], egui::TextEdit::singleline(&mut state.new_param_name));
+                    ui.add_sized(
+                        [88.0, 18.0],
+                        egui::TextEdit::singleline(&mut state.new_param_name),
+                    );
                     egui::ComboBox::from_id_salt("disp_new_param_ty")
                         .selected_text(format!("{:?}", state.new_param_type))
                         .width(72.0)
                         .show_ui(ui, |ui| {
-                            for pt in [PinType::Bool, PinType::Int, PinType::Float, PinType::String, PinType::Vec3, PinType::ObjectRef, PinType::Interface] {
-                                ui.selectable_value(&mut state.new_param_type, pt, format!("{:?}", pt));
+                            for pt in [
+                                PinType::Bool,
+                                PinType::Int,
+                                PinType::Float,
+                                PinType::String,
+                                PinType::Vec3,
+                                PinType::ObjectRef,
+                                PinType::Interface,
+                            ] {
+                                ui.selectable_value(
+                                    &mut state.new_param_type,
+                                    pt,
+                                    format!("{:?}", pt),
+                                );
                             }
                         });
-                    if ui.small_button("+ Param").clicked() && !state.new_param_name.trim().is_empty() {
-                        d.params.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                    if ui.small_button("+ Param").clicked()
+                        && !state.new_param_name.trim().is_empty()
+                    {
+                        d.params.push((
+                            state.new_param_name.trim().to_string(),
+                            state.new_param_type,
+                        ));
                     }
                 });
                 ui.separator();
                 ui.small("Azioni UE5 (aggiungi nodi all'EventGraph):");
                 ui.horizontal_wrapped(|ui| {
                     if ui.small_button("⚡ Call").clicked() {
-                        spawn_req = Some((format!("Call {}", d.name), BlueprintNodeKind::CallDispatcher { dispatcher_name: d.name.clone() }));
+                        spawn_req = Some((
+                            format!("Call {}", d.name),
+                            BlueprintNodeKind::CallDispatcher {
+                                dispatcher_name: d.name.clone(),
+                            },
+                        ));
                     }
                     if ui.small_button("🔗 Bind").clicked() {
                         spawn_req = Some((
@@ -517,7 +721,9 @@ pub(super) fn draw_bp_details_panel(
                 let ev_id = graph.add_node(
                     ev_name.clone(),
                     [base_pos[0] - 230.0, base_pos[1] + 95.0],
-                    BlueprintNodeKind::EventCustom { event_name: ev_name },
+                    BlueprintNodeKind::EventCustom {
+                        event_name: ev_name,
+                    },
                 );
                 // Auto-wire UE5 red Delegate pin from Custom Event header to Bind Event!
                 graph.connect(ev_id, "delegate_out", bind_id, "event_delegate");
@@ -546,7 +752,11 @@ pub(super) fn draw_bp_details_panel(
                         commit_rename = Some(buf.trim().to_string());
                     }
                 });
-                ui.small(format!("Nodi: {} | Collegamenti: {}", eg.graph.nodes.len(), eg.graph.links.len()));
+                ui.small(format!(
+                    "Nodi: {} | Collegamenti: {}",
+                    eg.graph.nodes.len(),
+                    eg.graph.links.len()
+                ));
                 ui.separator();
                 if ui.button("🗑 Delete Event Graph").clicked() {
                     delete_sg = true;
@@ -604,7 +814,9 @@ pub(super) fn draw_bp_details_panel(
             }
             if del_node {
                 active.nodes.remove(&nid);
-                active.links.retain(|l| l.from_node != nid && l.to_node != nid);
+                active
+                    .links
+                    .retain(|l| l.from_node != nid && l.to_node != nid);
                 state.selection = BpSelection::ClassDefaults;
             }
         }
@@ -633,17 +845,23 @@ struct BpPickerContext {
 
 impl BpPickerContext {
     fn collect(graph: &BlueprintGraph, state: &BlueprintEditorState, ctx: &EngineContext) -> Self {
-        let levels: Vec<String> = engine_core::level_streaming::LevelStreamingManager::discover_project_levels(
-            &state.project_content_dir,
-        )
-        .into_iter()
-        .map(|(n, _)| n)
-        .collect();
+        let levels: Vec<String> =
+            engine_core::level_streaming::LevelStreamingManager::discover_project_levels(
+                &state.project_content_dir,
+            )
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
 
         let (actors, tags, player_start_tags) = {
             let w = ctx.world.read();
             let mut acts: Vec<String> = vec!["Player".into(), "Self".into()];
-            let mut tgs: Vec<String> = vec!["Player".into(), "Enemy".into(), "NPC".into(), "Projectile".into()];
+            let mut tgs: Vec<String> = vec![
+                "Player".into(),
+                "Enemy".into(),
+                "NPC".into(),
+                "Projectile".into(),
+            ];
             let mut ptags: Vec<String> = vec!["Default".into()];
             for e in w.entities.values() {
                 if !acts.contains(&e.name) {
@@ -705,11 +923,15 @@ impl BpPickerContext {
             ifaces.sort();
             let mut imethods = std::collections::HashMap::new();
             for (iname, bpi) in &reg.interfaces {
-                imethods.insert(iname.clone(), bpi.methods.iter().map(|m| m.name.clone()).collect());
+                imethods.insert(
+                    iname.clone(),
+                    bpi.methods.iter().map(|m| m.name.clone()).collect(),
+                );
             }
             (cls, ifaces, imethods)
         };
-        let mut dispatchers: Vec<String> = graph.dispatchers.iter().map(|d| d.name.clone()).collect();
+        let mut dispatchers: Vec<String> =
+            graph.dispatchers.iter().map(|d| d.name.clone()).collect();
         dispatchers.sort();
         let mut custom_events: Vec<String> = graph
             .nodes
@@ -786,9 +1008,26 @@ fn draw_ue5_picker(
     });
 }
 
-fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pctx: &BpPickerContext) {
+fn edit_node_kind_properties(
+    ui: &mut egui::Ui,
+    kind: &mut BlueprintNodeKind,
+    pctx: &BpPickerContext,
+) {
     let key_presets: Vec<String> = [
-        "E", "F", "Space", "LeftShift", "Tab", "Q", "R", "1", "2", "3", "4", "LeftMouse", "RightMouse", "Escape",
+        "E",
+        "F",
+        "Space",
+        "LeftShift",
+        "Tab",
+        "Q",
+        "R",
+        "1",
+        "2",
+        "3",
+        "4",
+        "LeftMouse",
+        "RightMouse",
+        "Escape",
     ]
     .iter()
     .map(|s| s.to_string())
@@ -804,13 +1043,24 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
 
     match kind {
         BlueprintNodeKind::EventInputKey { key } => {
-            draw_ue5_picker(ui, "bp_pk_key", "Input Key:", key, &key_presets, "Seleziona tasto...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_key",
+                "Input Key:",
+                key,
+                &key_presets,
+                "Seleziona tasto...",
+            );
         }
         BlueprintNodeKind::EventOnOverlap { tag_filter } => {
             let mut opts = vec![String::new()];
             opts.extend(pctx.tags.iter().cloned());
             ui.small("Overlap Tag Filter (vuoto = qualsiasi attore):");
-            let preview = if tag_filter.trim().is_empty() { "(Qualsiasi Attore)" } else { tag_filter.as_str() };
+            let preview = if tag_filter.trim().is_empty() {
+                "(Qualsiasi Attore)"
+            } else {
+                tag_filter.as_str()
+            };
             egui::ComboBox::from_id_salt("bp_pk_overlap_tag")
                 .width(ui.available_width().max(140.0))
                 .selected_text(preview)
@@ -822,20 +1072,39 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 });
             ui.text_edit_singleline(tag_filter);
         }
-        BlueprintNodeKind::EventTimer { timer_name, interval } => {
+        BlueprintNodeKind::EventTimer {
+            timer_name,
+            interval,
+        } => {
             ui.small("Timer Name:");
             ui.text_edit_singleline(timer_name);
-            ui.add(egui::DragValue::new(interval).speed(0.1).range(0.05..=60.0).suffix(" s"));
+            ui.add(
+                egui::DragValue::new(interval)
+                    .speed(0.1)
+                    .range(0.05..=60.0)
+                    .suffix(" s"),
+            );
         }
-        BlueprintNodeKind::EventCustom { event_name } | BlueprintNodeKind::CallCustomEvent { event_name } => {
+        BlueprintNodeKind::EventCustom { event_name }
+        | BlueprintNodeKind::CallCustomEvent { event_name } => {
             ui.small("Event Name:");
             ui.text_edit_singleline(event_name);
         }
         BlueprintNodeKind::Sequence { count } => {
-            ui.small(format!("Execution Outputs: Then 0 .. Then {}", (*count).clamp(2, 12) - 1));
+            ui.small(format!(
+                "Execution Outputs: Then 0 .. Then {}",
+                (*count).clamp(2, 12) - 1
+            ));
             ui.horizontal(|ui| {
                 if ui
-                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(38, 138, 76)))
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("+ Add Pin")
+                                .color(Color32::WHITE)
+                                .size(10.5),
+                        )
+                        .fill(Color32::from_rgb(38, 138, 76)),
+                    )
                     .clicked()
                     && *count < 12
                 {
@@ -846,24 +1115,44 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 }
             });
         }
-        BlueprintNodeKind::ForLoop { start, end } | BlueprintNodeKind::ForLoopWithBreak { start, end } => {
+        BlueprintNodeKind::ForLoop { start, end }
+        | BlueprintNodeKind::ForLoopWithBreak { start, end } => {
             ui.add(egui::DragValue::new(start).prefix("First Index: "));
             ui.add(egui::DragValue::new(end).prefix("Last Index: "));
         }
         BlueprintNodeKind::WhileLoop { max_iterations } => {
-            ui.add(egui::DragValue::new(max_iterations).range(1..=256).prefix("Max Iter: "));
+            ui.add(
+                egui::DragValue::new(max_iterations)
+                    .range(1..=256)
+                    .prefix("Max Iter: "),
+            );
         }
         BlueprintNodeKind::Gate { start_open } => {
             ui.checkbox(start_open, "Start Open");
         }
-        BlueprintNodeKind::SwitchOnIntCases { start_index, case_count, has_default } => {
+        BlueprintNodeKind::SwitchOnIntCases {
+            start_index,
+            case_count,
+            has_default,
+        } => {
             ui.add(egui::DragValue::new(start_index).prefix("Start Index: "));
             ui.checkbox(has_default, "Has Default Pin");
             ui.add_space(4.0);
-            ui.small(format!("Case Pins: {} .. {}", *start_index, *start_index + (*case_count).clamp(1, 16) as i64 - 1));
+            ui.small(format!(
+                "Case Pins: {} .. {}",
+                *start_index,
+                *start_index + (*case_count).clamp(1, 16) as i64 - 1
+            ));
             ui.horizontal(|ui| {
                 if ui
-                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(38, 138, 76)))
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("+ Add Pin")
+                                .color(Color32::WHITE)
+                                .size(10.5),
+                        )
+                        .fill(Color32::from_rgb(38, 138, 76)),
+                    )
                     .clicked()
                     && *case_count < 16
                 {
@@ -880,14 +1169,25 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ui.small("Case B:");
             ui.text_edit_singleline(case_b);
         }
-        BlueprintNodeKind::SwitchOnStringList { cases, case_sensitive, has_default } => {
+        BlueprintNodeKind::SwitchOnStringList {
+            cases,
+            case_sensitive,
+            has_default,
+        } => {
             ui.checkbox(case_sensitive, "Case Sensitive");
             ui.checkbox(has_default, "Has Default Pin");
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.small(format!("Pin Names ({}):", cases.len()));
                 if ui
-                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.0)).fill(Color32::from_rgb(38, 138, 76)))
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("+ Add Pin")
+                                .color(Color32::WHITE)
+                                .size(10.0),
+                        )
+                        .fill(Color32::from_rgb(38, 138, 76)),
+                    )
                     .clicked()
                     && cases.len() < 16
                 {
@@ -914,7 +1214,14 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ui.horizontal(|ui| {
                 ui.small(format!("Name Pins ({}):", cases.len()));
                 if ui
-                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.0)).fill(Color32::from_rgb(38, 138, 76)))
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("+ Add Pin")
+                                .color(Color32::WHITE)
+                                .size(10.0),
+                        )
+                        .fill(Color32::from_rgb(38, 138, 76)),
+                    )
                     .clicked()
                     && cases.len() < 16
                 {
@@ -935,7 +1242,11 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 cases.remove(ri);
             }
         }
-        BlueprintNodeKind::SwitchOnEnum { enum_name, cases, has_default } => {
+        BlueprintNodeKind::SwitchOnEnum {
+            enum_name,
+            cases,
+            has_default,
+        } => {
             ui.horizontal(|ui| {
                 ui.small("Enum:");
                 ui.text_edit_singleline(enum_name);
@@ -943,11 +1254,21 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ui.horizontal_wrapped(|ui| {
                 if ui.small_button("AIState").clicked() {
                     *enum_name = "EAIState".into();
-                    *cases = vec!["Idle".into(), "Patrol".into(), "Chase".into(), "Attack".into()];
+                    *cases = vec![
+                        "Idle".into(),
+                        "Patrol".into(),
+                        "Chase".into(),
+                        "Attack".into(),
+                    ];
                 }
                 if ui.small_button("Weapon").clicked() {
                     *enum_name = "EWeaponType".into();
-                    *cases = vec!["Unarmed".into(), "Pistol".into(), "Shotgun".into(), "Knife".into()];
+                    *cases = vec![
+                        "Unarmed".into(),
+                        "Pistol".into(),
+                        "Shotgun".into(),
+                        "Knife".into(),
+                    ];
                 }
                 if ui.small_button("Mobility").clicked() {
                     *enum_name = "EMobility".into();
@@ -959,7 +1280,14 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ui.horizontal(|ui| {
                 ui.small(format!("Enum Values ({}):", cases.len()));
                 if ui
-                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.0)).fill(Color32::from_rgb(38, 138, 76)))
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("+ Add Pin")
+                                .color(Color32::WHITE)
+                                .size(10.0),
+                        )
+                        .fill(Color32::from_rgb(38, 138, 76)),
+                    )
                     .clicked()
                     && cases.len() < 16
                 {
@@ -981,7 +1309,12 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             }
         }
         BlueprintNodeKind::Delay { seconds } => {
-            ui.add(egui::DragValue::new(seconds).speed(0.1).range(0.05..=60.0).suffix(" s"));
+            ui.add(
+                egui::DragValue::new(seconds)
+                    .speed(0.1)
+                    .range(0.05..=60.0)
+                    .suffix(" s"),
+            );
         }
         BlueprintNodeKind::ConstFloat(v) => {
             ui.add(egui::DragValue::new(v).speed(0.1));
@@ -999,17 +1332,38 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             edit_vec3_inline(ui, "Vec3", v);
         }
         BlueprintNodeKind::GetVariable { name } | BlueprintNodeKind::SetVariable { name } => {
-            draw_ue5_picker(ui, "bp_pk_var", "Blueprint Variable:", name, &pctx.bp_vars, "Seleziona variabile...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_var",
+                "Blueprint Variable:",
+                name,
+                &pctx.bp_vars,
+                "Seleziona variabile...",
+            );
         }
         BlueprintNodeKind::IncrementVar { name, delta } => {
-            draw_ue5_picker(ui, "bp_pk_inc_var", "Blueprint Variable:", name, &pctx.bp_vars, "Seleziona variabile...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_inc_var",
+                "Blueprint Variable:",
+                name,
+                &pctx.bp_vars,
+                "Seleziona variabile...",
+            );
             ui.add(egui::DragValue::new(delta).speed(0.5).prefix("Delta: "));
         }
         BlueprintNodeKind::ArrayPush { array_var }
         | BlueprintNodeKind::ArrayGet { array_var }
         | BlueprintNodeKind::ArrayLength { array_var }
         | BlueprintNodeKind::ArrayClear { array_var } => {
-            draw_ue5_picker(ui, "bp_pk_arr_var", "Array Variable:", array_var, &pctx.bp_vars, "Seleziona array...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_arr_var",
+                "Array Variable:",
+                array_var,
+                &pctx.bp_vars,
+                "Seleziona array...",
+            );
         }
         BlueprintNodeKind::MathClamp { min, max } | BlueprintNodeKind::RandomFloat { min, max } => {
             ui.add(egui::DragValue::new(min).speed(0.1).prefix("Min: "));
@@ -1023,55 +1377,197 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ui.small("Messaggio (Print String / Output Log):");
             ui.text_edit_singleline(message);
         }
-        BlueprintNodeKind::SpawnEntity { name, mesh, material, position } => {
+        BlueprintNodeKind::SpawnEntity {
+            name,
+            mesh,
+            material,
+            position,
+        } => {
             ui.small("Actor Name:");
             ui.text_edit_singleline(name);
-            draw_ue5_picker(ui, "bp_pk_mesh", "Mesh Asset:", mesh, &pctx.meshes, "Seleziona mesh...");
-            draw_ue5_picker(ui, "bp_pk_mat", "Material Asset:", material, &pctx.materials, "Seleziona materiale...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_mesh",
+                "Mesh Asset:",
+                mesh,
+                &pctx.meshes,
+                "Seleziona mesh...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_mat",
+                "Material Asset:",
+                material,
+                &pctx.materials,
+                "Seleziona materiale...",
+            );
             edit_vec3_inline(ui, "Pos", position);
         }
-        BlueprintNodeKind::DestroyEntity { entity_name } | BlueprintNodeKind::GetActorLocation { entity_name } => {
-            draw_ue5_picker(ui, "bp_pk_actor", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::DestroyEntity { entity_name }
+        | BlueprintNodeKind::GetActorLocation { entity_name } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_actor",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
         }
         BlueprintNodeKind::MoveEntity { entity_name, delta } => {
-            draw_ue5_picker(ui, "bp_pk_move_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_move_act",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             edit_vec3_inline(ui, "Delta/s", delta);
         }
-        BlueprintNodeKind::SetEntityPosition { entity_name, position } => {
-            draw_ue5_picker(ui, "bp_pk_pos_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::SetEntityPosition {
+            entity_name,
+            position,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_pos_act",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             edit_vec3_inline(ui, "Pos", position);
         }
-        BlueprintNodeKind::RotateEntityYaw { entity_name, degrees_per_sec } => {
-            draw_ue5_picker(ui, "bp_pk_rot_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::RotateEntityYaw {
+            entity_name,
+            degrees_per_sec,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_rot_act",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             ui.add(egui::DragValue::new(degrees_per_sec).suffix(" deg/s"));
         }
         BlueprintNodeKind::SetActorScale { entity_name, scale } => {
-            draw_ue5_picker(ui, "bp_pk_scl_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_scl_act",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             edit_vec3_inline(ui, "Scale", scale);
         }
-        BlueprintNodeKind::LookAtTarget { entity_name, target_name } => {
-            draw_ue5_picker(ui, "bp_pk_la_act", "Actor:", entity_name, &pctx.actors, "Seleziona attore...");
-            draw_ue5_picker(ui, "bp_pk_la_tgt", "Look At Target:", target_name, &pctx.actors, "Seleziona target...");
+        BlueprintNodeKind::LookAtTarget {
+            entity_name,
+            target_name,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_la_act",
+                "Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_la_tgt",
+                "Look At Target:",
+                target_name,
+                &pctx.actors,
+                "Seleziona target...",
+            );
         }
-        BlueprintNodeKind::SetEntityMaterial { entity_name, material } => {
-            draw_ue5_picker(ui, "bp_pk_sm_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
-            draw_ue5_picker(ui, "bp_pk_sm_mat", "Material Asset:", material, &pctx.materials, "Seleziona materiale...");
+        BlueprintNodeKind::SetEntityMaterial {
+            entity_name,
+            material,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_sm_act",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_sm_mat",
+                "Material Asset:",
+                material,
+                &pctx.materials,
+                "Seleziona materiale...",
+            );
         }
-        BlueprintNodeKind::SetEntityActive { entity_name, active } => {
-            draw_ue5_picker(ui, "bp_pk_sa_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::SetEntityActive {
+            entity_name,
+            active,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_sa_act",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             ui.checkbox(active, "Visible / Active");
         }
-        BlueprintNodeKind::ApplyDamage { target_name, amount } => {
-            draw_ue5_picker(ui, "bp_pk_dmg_act", "Target Actor:", target_name, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::ApplyDamage {
+            target_name,
+            amount,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_dmg_act",
+                "Target Actor:",
+                target_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             ui.add(egui::DragValue::new(amount).speed(1.0).prefix("Damage: "));
         }
-        BlueprintNodeKind::AddPhysicsImpulse { entity_name, impulse } => {
-            draw_ue5_picker(ui, "bp_pk_imp_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::AddPhysicsImpulse {
+            entity_name,
+            impulse,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_imp_act",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             edit_vec3_inline(ui, "Impulse", impulse);
         }
-        BlueprintNodeKind::PlayAnimation { entity_name, state_name } => {
-            draw_ue5_picker(ui, "bp_pk_anim_act", "Character Actor:", entity_name, &pctx.actors, "Seleziona personaggio...");
-            draw_ue5_picker(ui, "bp_pk_anim_st", "Anim State:", state_name, &anim_presets, "Idle/Walk/Run...");
+        BlueprintNodeKind::PlayAnimation {
+            entity_name,
+            state_name,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_anim_act",
+                "Character Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona personaggio...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_anim_st",
+                "Anim State:",
+                state_name,
+                &anim_presets,
+                "Idle/Walk/Run...",
+            );
         }
         BlueprintNodeKind::LineTraceByChannel {
             origin_entity,
@@ -1086,24 +1582,82 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             draw_debug,
             debug_duration,
         } => {
-            let channels: Vec<String> = ["Visibility", "Camera", "Pawn", "WorldStatic", "WorldDynamic", "Interactable", "Weapon", "PhysicsBody"]
-                .iter().map(|s| s.to_string()).collect();
+            let channels: Vec<String> = [
+                "Visibility",
+                "Camera",
+                "Pawn",
+                "WorldStatic",
+                "WorldDynamic",
+                "Interactable",
+                "Weapon",
+                "PhysicsBody",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
             let debug_modes: Vec<String> = ["None", "ForOneFrame", "ForDuration", "Persistent"]
-                .iter().map(|s| s.to_string()).collect();
-            draw_ue5_picker(ui, "bp_pk_lt_ch", "Trace Channel:", trace_channel, &channels, "Visibility");
-            draw_ue5_picker(ui, "bp_pk_lt_act", "Origin Actor (if Start unconnected):", origin_entity, &pctx.actors, "Seleziona origine...");
-            ui.add(egui::DragValue::new(distance).speed(0.5).range(0.5..=500.0).prefix("Range (m): "));
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lt_ch",
+                "Trace Channel:",
+                trace_channel,
+                &channels,
+                "Visibility",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lt_act",
+                "Origin Actor (if Start unconnected):",
+                origin_entity,
+                &pctx.actors,
+                "Seleziona origine...",
+            );
+            ui.add(
+                egui::DragValue::new(distance)
+                    .speed(0.5)
+                    .range(0.5..=500.0)
+                    .prefix("Range (m): "),
+            );
             ui.checkbox(ignore_self, "Ignore Self");
             ui.checkbox(trace_complex, "Trace Complex");
             ui.small("Actors to Ignore (CSV):");
             ui.text_edit_singleline(ignore_actors);
-            draw_ue5_picker(ui, "bp_pk_lt_dbg", "Draw Debug Type:", draw_debug, &debug_modes, "None");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lt_dbg",
+                "Draw Debug Type:",
+                draw_debug,
+                &debug_modes,
+                "None",
+            );
             if draw_debug == "ForDuration" {
-                ui.add(egui::DragValue::new(debug_duration).speed(0.1).range(0.1..=30.0).prefix("Debug Time (s): "));
+                ui.add(
+                    egui::DragValue::new(debug_duration)
+                        .speed(0.1)
+                        .range(0.1..=30.0)
+                        .prefix("Debug Time (s): "),
+                );
             }
             ui.separator();
-            draw_ue5_picker(ui, "bp_pk_lt_v1", "Out Hit Actor Var:", out_hit_actor_var, &pctx.bp_vars, "Variabile output...");
-            draw_ue5_picker(ui, "bp_pk_lt_v2", "Out Distance Var:", out_hit_distance_var, &pctx.bp_vars, "Variabile distanza...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lt_v1",
+                "Out Hit Actor Var:",
+                out_hit_actor_var,
+                &pctx.bp_vars,
+                "Variabile output...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lt_v2",
+                "Out Distance Var:",
+                out_hit_distance_var,
+                &pctx.bp_vars,
+                "Variabile distanza...",
+            );
             ui.checkbox(log_hit, "Log Hit in Output Log");
         }
         BlueprintNodeKind::MultiLineTraceByChannel {
@@ -1115,19 +1669,63 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             draw_debug,
             debug_duration,
         } => {
-            let channels: Vec<String> = ["Visibility", "Camera", "Pawn", "WorldStatic", "WorldDynamic", "Interactable", "Weapon", "PhysicsBody"]
-                .iter().map(|s| s.to_string()).collect();
+            let channels: Vec<String> = [
+                "Visibility",
+                "Camera",
+                "Pawn",
+                "WorldStatic",
+                "WorldDynamic",
+                "Interactable",
+                "Weapon",
+                "PhysicsBody",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
             let debug_modes: Vec<String> = ["None", "ForOneFrame", "ForDuration", "Persistent"]
-                .iter().map(|s| s.to_string()).collect();
-            draw_ue5_picker(ui, "bp_pk_mlt_ch", "Trace Channel:", trace_channel, &channels, "Visibility");
-            draw_ue5_picker(ui, "bp_pk_mlt_act", "Origin Actor:", origin_entity, &pctx.actors, "Seleziona origine...");
-            ui.add(egui::DragValue::new(distance).speed(0.5).range(0.5..=500.0).prefix("Range (m): "));
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_mlt_ch",
+                "Trace Channel:",
+                trace_channel,
+                &channels,
+                "Visibility",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_mlt_act",
+                "Origin Actor:",
+                origin_entity,
+                &pctx.actors,
+                "Seleziona origine...",
+            );
+            ui.add(
+                egui::DragValue::new(distance)
+                    .speed(0.5)
+                    .range(0.5..=500.0)
+                    .prefix("Range (m): "),
+            );
             ui.checkbox(ignore_self, "Ignore Self");
             ui.small("Actors to Ignore (CSV):");
             ui.text_edit_singleline(ignore_actors);
-            draw_ue5_picker(ui, "bp_pk_mlt_dbg", "Draw Debug Type:", draw_debug, &debug_modes, "None");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_mlt_dbg",
+                "Draw Debug Type:",
+                draw_debug,
+                &debug_modes,
+                "None",
+            );
             if draw_debug == "ForDuration" {
-                ui.add(egui::DragValue::new(debug_duration).speed(0.1).range(0.1..=30.0).prefix("Debug Time (s): "));
+                ui.add(
+                    egui::DragValue::new(debug_duration)
+                        .speed(0.1)
+                        .range(0.1..=30.0)
+                        .prefix("Debug Time (s): "),
+                );
             }
         }
         BlueprintNodeKind::LineTraceForObjects {
@@ -1139,19 +1737,62 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             draw_debug,
             debug_duration,
         } => {
-            let obj_types: Vec<String> = ["WorldStatic", "WorldDynamic", "Pawn", "PhysicsBody", "Interactable", "Destructible", "Vehicle"]
-                .iter().map(|s| s.to_string()).collect();
+            let obj_types: Vec<String> = [
+                "WorldStatic",
+                "WorldDynamic",
+                "Pawn",
+                "PhysicsBody",
+                "Interactable",
+                "Destructible",
+                "Vehicle",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
             let debug_modes: Vec<String> = ["None", "ForOneFrame", "ForDuration", "Persistent"]
-                .iter().map(|s| s.to_string()).collect();
-            draw_ue5_picker(ui, "bp_pk_lto_obj", "Object Type:", object_type, &obj_types, "Interactable");
-            draw_ue5_picker(ui, "bp_pk_lto_act", "Origin Actor:", origin_entity, &pctx.actors, "Seleziona origine...");
-            ui.add(egui::DragValue::new(distance).speed(0.5).range(0.5..=500.0).prefix("Range (m): "));
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lto_obj",
+                "Object Type:",
+                object_type,
+                &obj_types,
+                "Interactable",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lto_act",
+                "Origin Actor:",
+                origin_entity,
+                &pctx.actors,
+                "Seleziona origine...",
+            );
+            ui.add(
+                egui::DragValue::new(distance)
+                    .speed(0.5)
+                    .range(0.5..=500.0)
+                    .prefix("Range (m): "),
+            );
             ui.checkbox(ignore_self, "Ignore Self");
             ui.small("Actors to Ignore (CSV):");
             ui.text_edit_singleline(ignore_actors);
-            draw_ue5_picker(ui, "bp_pk_lto_dbg", "Draw Debug Type:", draw_debug, &debug_modes, "None");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lto_dbg",
+                "Draw Debug Type:",
+                draw_debug,
+                &debug_modes,
+                "None",
+            );
             if draw_debug == "ForDuration" {
-                ui.add(egui::DragValue::new(debug_duration).speed(0.1).range(0.1..=30.0).prefix("Debug Time (s): "));
+                ui.add(
+                    egui::DragValue::new(debug_duration)
+                        .speed(0.1)
+                        .range(0.1..=30.0)
+                        .prefix("Debug Time (s): "),
+                );
             }
         }
         BlueprintNodeKind::SphereTraceByChannel {
@@ -1174,20 +1815,69 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             draw_debug,
             debug_duration,
         } => {
-            let channels: Vec<String> = ["Visibility", "Camera", "Pawn", "WorldStatic", "WorldDynamic", "Interactable", "Weapon", "PhysicsBody"]
-                .iter().map(|s| s.to_string()).collect();
+            let channels: Vec<String> = [
+                "Visibility",
+                "Camera",
+                "Pawn",
+                "WorldStatic",
+                "WorldDynamic",
+                "Interactable",
+                "Weapon",
+                "PhysicsBody",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
             let debug_modes: Vec<String> = ["None", "ForOneFrame", "ForDuration", "Persistent"]
-                .iter().map(|s| s.to_string()).collect();
-            draw_ue5_picker(ui, "bp_pk_st_ch", "Trace Channel:", trace_channel, &channels, "Visibility");
-            draw_ue5_picker(ui, "bp_pk_st_act", "Origin Actor:", origin_entity, &pctx.actors, "Seleziona origine...");
-            ui.add(egui::DragValue::new(distance).speed(0.5).range(0.5..=500.0).prefix("Range (m): "));
-            ui.add(egui::DragValue::new(radius).speed(0.05).range(0.05..=25.0).prefix("Radius (m): "));
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_st_ch",
+                "Trace Channel:",
+                trace_channel,
+                &channels,
+                "Visibility",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_st_act",
+                "Origin Actor:",
+                origin_entity,
+                &pctx.actors,
+                "Seleziona origine...",
+            );
+            ui.add(
+                egui::DragValue::new(distance)
+                    .speed(0.5)
+                    .range(0.5..=500.0)
+                    .prefix("Range (m): "),
+            );
+            ui.add(
+                egui::DragValue::new(radius)
+                    .speed(0.05)
+                    .range(0.05..=25.0)
+                    .prefix("Radius (m): "),
+            );
             ui.checkbox(ignore_self, "Ignore Self");
             ui.small("Actors to Ignore (CSV):");
             ui.text_edit_singleline(ignore_actors);
-            draw_ue5_picker(ui, "bp_pk_st_dbg", "Draw Debug Type:", draw_debug, &debug_modes, "None");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_st_dbg",
+                "Draw Debug Type:",
+                draw_debug,
+                &debug_modes,
+                "None",
+            );
             if draw_debug == "ForDuration" {
-                ui.add(egui::DragValue::new(debug_duration).speed(0.1).range(0.1..=30.0).prefix("Debug Time (s): "));
+                ui.add(
+                    egui::DragValue::new(debug_duration)
+                        .speed(0.1)
+                        .range(0.1..=30.0)
+                        .prefix("Debug Time (s): "),
+                );
             }
         }
         BlueprintNodeKind::BoxTraceByChannel {
@@ -1200,20 +1890,64 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             draw_debug,
             debug_duration,
         } => {
-            let channels: Vec<String> = ["Visibility", "Camera", "Pawn", "WorldStatic", "WorldDynamic", "Interactable", "Weapon", "PhysicsBody"]
-                .iter().map(|s| s.to_string()).collect();
+            let channels: Vec<String> = [
+                "Visibility",
+                "Camera",
+                "Pawn",
+                "WorldStatic",
+                "WorldDynamic",
+                "Interactable",
+                "Weapon",
+                "PhysicsBody",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
             let debug_modes: Vec<String> = ["None", "ForOneFrame", "ForDuration", "Persistent"]
-                .iter().map(|s| s.to_string()).collect();
-            draw_ue5_picker(ui, "bp_pk_bt_ch", "Trace Channel:", trace_channel, &channels, "Visibility");
-            draw_ue5_picker(ui, "bp_pk_bt_act", "Origin Actor:", origin_entity, &pctx.actors, "Seleziona origine...");
-            ui.add(egui::DragValue::new(distance).speed(0.5).range(0.5..=500.0).prefix("Range (m): "));
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bt_ch",
+                "Trace Channel:",
+                trace_channel,
+                &channels,
+                "Visibility",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bt_act",
+                "Origin Actor:",
+                origin_entity,
+                &pctx.actors,
+                "Seleziona origine...",
+            );
+            ui.add(
+                egui::DragValue::new(distance)
+                    .speed(0.5)
+                    .range(0.5..=500.0)
+                    .prefix("Range (m): "),
+            );
             edit_vec3_inline(ui, "Half Size", half_size);
             ui.checkbox(ignore_self, "Ignore Self");
             ui.small("Actors to Ignore (CSV):");
             ui.text_edit_singleline(ignore_actors);
-            draw_ue5_picker(ui, "bp_pk_bt_dbg", "Draw Debug Type:", draw_debug, &debug_modes, "None");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bt_dbg",
+                "Draw Debug Type:",
+                draw_debug,
+                &debug_modes,
+                "None",
+            );
             if draw_debug == "ForDuration" {
-                ui.add(egui::DragValue::new(debug_duration).speed(0.1).range(0.1..=30.0).prefix("Debug Time (s): "));
+                ui.add(
+                    egui::DragValue::new(debug_duration)
+                        .speed(0.1)
+                        .range(0.1..=30.0)
+                        .prefix("Debug Time (s): "),
+                );
             }
         }
         BlueprintNodeKind::CapsuleTraceByChannel {
@@ -1227,21 +1961,75 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             draw_debug,
             debug_duration,
         } => {
-            let channels: Vec<String> = ["Visibility", "Camera", "Pawn", "WorldStatic", "WorldDynamic", "Interactable", "Weapon", "PhysicsBody"]
-                .iter().map(|s| s.to_string()).collect();
+            let channels: Vec<String> = [
+                "Visibility",
+                "Camera",
+                "Pawn",
+                "WorldStatic",
+                "WorldDynamic",
+                "Interactable",
+                "Weapon",
+                "PhysicsBody",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
             let debug_modes: Vec<String> = ["None", "ForOneFrame", "ForDuration", "Persistent"]
-                .iter().map(|s| s.to_string()).collect();
-            draw_ue5_picker(ui, "bp_pk_ct_ch", "Trace Channel:", trace_channel, &channels, "Visibility");
-            draw_ue5_picker(ui, "bp_pk_ct_act", "Origin Actor:", origin_entity, &pctx.actors, "Seleziona origine...");
-            ui.add(egui::DragValue::new(distance).speed(0.5).range(0.5..=500.0).prefix("Range (m): "));
-            ui.add(egui::DragValue::new(radius).speed(0.05).range(0.05..=10.0).prefix("Radius (m): "));
-            ui.add(egui::DragValue::new(half_height).speed(0.05).range(0.1..=10.0).prefix("Half Height (m): "));
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ct_ch",
+                "Trace Channel:",
+                trace_channel,
+                &channels,
+                "Visibility",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ct_act",
+                "Origin Actor:",
+                origin_entity,
+                &pctx.actors,
+                "Seleziona origine...",
+            );
+            ui.add(
+                egui::DragValue::new(distance)
+                    .speed(0.5)
+                    .range(0.5..=500.0)
+                    .prefix("Range (m): "),
+            );
+            ui.add(
+                egui::DragValue::new(radius)
+                    .speed(0.05)
+                    .range(0.05..=10.0)
+                    .prefix("Radius (m): "),
+            );
+            ui.add(
+                egui::DragValue::new(half_height)
+                    .speed(0.05)
+                    .range(0.1..=10.0)
+                    .prefix("Half Height (m): "),
+            );
             ui.checkbox(ignore_self, "Ignore Self");
             ui.small("Actors to Ignore (CSV):");
             ui.text_edit_singleline(ignore_actors);
-            draw_ue5_picker(ui, "bp_pk_ct_dbg", "Draw Debug Type:", draw_debug, &debug_modes, "None");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ct_dbg",
+                "Draw Debug Type:",
+                draw_debug,
+                &debug_modes,
+                "None",
+            );
             if draw_debug == "ForDuration" {
-                ui.add(egui::DragValue::new(debug_duration).speed(0.1).range(0.1..=30.0).prefix("Debug Time (s): "));
+                ui.add(
+                    egui::DragValue::new(debug_duration)
+                        .speed(0.1)
+                        .range(0.1..=30.0)
+                        .prefix("Debug Time (s): "),
+                );
             }
         }
         BlueprintNodeKind::SphereOverlapActors {
@@ -1251,23 +2039,75 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ignore_self,
             ignore_actors,
         } => {
-            let obj_types: Vec<String> = ["All", "WorldStatic", "WorldDynamic", "Pawn", "PhysicsBody", "Interactable", "Destructible", "Vehicle"]
-                .iter().map(|s| s.to_string()).collect();
-            draw_ue5_picker(ui, "bp_pk_so_obj", "Object Filter:", object_filter, &obj_types, "Interactable");
-            draw_ue5_picker(ui, "bp_pk_so_act", "Origin Actor (if Center unconnected):", origin_entity, &pctx.actors, "Seleziona origine...");
-            ui.add(egui::DragValue::new(radius).speed(0.1).range(0.1..=100.0).prefix("Radius (m): "));
+            let obj_types: Vec<String> = [
+                "All",
+                "WorldStatic",
+                "WorldDynamic",
+                "Pawn",
+                "PhysicsBody",
+                "Interactable",
+                "Destructible",
+                "Vehicle",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_so_obj",
+                "Object Filter:",
+                object_filter,
+                &obj_types,
+                "Interactable",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_so_act",
+                "Origin Actor (if Center unconnected):",
+                origin_entity,
+                &pctx.actors,
+                "Seleziona origine...",
+            );
+            ui.add(
+                egui::DragValue::new(radius)
+                    .speed(0.1)
+                    .range(0.1..=100.0)
+                    .prefix("Radius (m): "),
+            );
             ui.checkbox(ignore_self, "Ignore Self");
             ui.small("Actors to Ignore (CSV):");
             ui.text_edit_singleline(ignore_actors);
         }
         BlueprintNodeKind::GetActorForwardVector { entity_name } => {
-            draw_ue5_picker(ui, "bp_pk_fwd_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_fwd_act",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
         }
         BlueprintNodeKind::GetCameraRay { distance } => {
-            ui.add(egui::DragValue::new(distance).speed(0.5).range(0.5..=500.0).prefix("Ray Distance (m): "));
+            ui.add(
+                egui::DragValue::new(distance)
+                    .speed(0.5)
+                    .range(0.5..=500.0)
+                    .prefix("Ray Distance (m): "),
+            );
         }
-        BlueprintNodeKind::MoveNpcTo { entity_name, destination } => {
-            draw_ue5_picker(ui, "bp_pk_npc_act", "NPC Actor:", entity_name, &pctx.actors, "Seleziona NPC...");
+        BlueprintNodeKind::MoveNpcTo {
+            entity_name,
+            destination,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_npc_act",
+                "NPC Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona NPC...",
+            );
             edit_vec3_inline(ui, "Dest", destination);
         }
         BlueprintNodeKind::SetHudText { widget_name, text } => {
@@ -1286,7 +2126,11 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 "Nessuna mappa in Content/",
             );
         }
-        BlueprintNodeKind::OpenLevelTravel { level_name, player_start_tag, fade_s } => {
+        BlueprintNodeKind::OpenLevelTravel {
+            level_name,
+            player_start_tag,
+            fade_s,
+        } => {
             draw_ue5_picker(
                 ui,
                 "bp_pk_travel_lvl",
@@ -1305,7 +2149,10 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             );
             ui.add(egui::Slider::new(fade_s, 0.0..=3.0).text("Fade (s)"));
         }
-        BlueprintNodeKind::LoadStreamLevel { level_name, make_visible } => {
+        BlueprintNodeKind::LoadStreamLevel {
+            level_name,
+            make_visible,
+        } => {
             draw_ue5_picker(
                 ui,
                 "bp_pk_stream_load",
@@ -1348,14 +2195,23 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ui.small("Value (JSON or String):");
             ui.text_edit_singleline(value);
         }
-        BlueprintNodeKind::SaveGameSlot { slot_name } | BlueprintNodeKind::LoadGameSlot { slot_name } => {
+        BlueprintNodeKind::SaveGameSlot { slot_name }
+        | BlueprintNodeKind::LoadGameSlot { slot_name } => {
             ui.small("Save Slot:");
             ui.text_edit_singleline(slot_name);
         }
         BlueprintNodeKind::PlaySoundSurface { surface } => {
-            draw_ue5_picker(ui, "bp_pk_surf", "Surface Material:", surface, &surface_presets, "wood/metal/rock...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_surf",
+                "Surface Material:",
+                surface,
+                &surface_presets,
+                "wood/metal/rock...",
+            );
         }
-        BlueprintNodeKind::FireHook { hook_name, .. } | BlueprintNodeKind::EventOnHook { hook_name } => {
+        BlueprintNodeKind::FireHook { hook_name, .. }
+        | BlueprintNodeKind::EventOnHook { hook_name } => {
             ui.small("Hook Name:");
             ui.text_edit_singleline(hook_name);
         }
@@ -1382,19 +2238,55 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         | BlueprintNodeKind::SetActorTransform { entity_name }
         | BlueprintNodeKind::GetActorRightVector { entity_name }
         | BlueprintNodeKind::GetActorUpVector { entity_name } => {
-            draw_ue5_picker(ui, "bp_pk_act_tf", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_act_tf",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
         }
-        BlueprintNodeKind::SetActorRotation { entity_name, rotation } => {
-            draw_ue5_picker(ui, "bp_pk_act_srot", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::SetActorRotation {
+            entity_name,
+            rotation,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_act_srot",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             ui.small("Default Rotation (Roll, Pitch, Yaw°):");
             ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut rotation[0]).speed(1.0).prefix("R:"));
-                ui.add(egui::DragValue::new(&mut rotation[1]).speed(1.0).prefix("P:"));
-                ui.add(egui::DragValue::new(&mut rotation[2]).speed(1.0).prefix("Y:"));
+                ui.add(
+                    egui::DragValue::new(&mut rotation[0])
+                        .speed(1.0)
+                        .prefix("R:"),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut rotation[1])
+                        .speed(1.0)
+                        .prefix("P:"),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut rotation[2])
+                        .speed(1.0)
+                        .prefix("Y:"),
+                );
             });
         }
         BlueprintNodeKind::AddActorWorldOffset { entity_name, delta } => {
-            draw_ue5_picker(ui, "bp_pk_act_aoff", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_act_aoff",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             ui.small("Delta Location (X, Y, Z):");
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut delta[0]).speed(0.1).prefix("X:"));
@@ -1403,7 +2295,14 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             });
         }
         BlueprintNodeKind::AddActorWorldRotation { entity_name, delta } => {
-            draw_ue5_picker(ui, "bp_pk_act_arot", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_act_arot",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
             ui.small("Delta Rotation (Roll, Pitch, Yaw°):");
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut delta[0]).speed(1.0).prefix("R:"));
@@ -1412,16 +2311,48 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             });
         }
         BlueprintNodeKind::PlayCutscene { cutscene_actor } => {
-            draw_ue5_picker(ui, "bp_pk_play_cs", "Cutscene Actor:", cutscene_actor, &pctx.actors, "Cutscene_HotelWakeUp");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_play_cs",
+                "Cutscene Actor:",
+                cutscene_actor,
+                &pctx.actors,
+                "Cutscene_HotelWakeUp",
+            );
         }
         BlueprintNodeKind::CreateWidget { widget_class }
         | BlueprintNodeKind::RemoveFromParent { widget_class } => {
-            let widgets = vec!["WBP_MainMenu".to_string(), "WBP_Inventory".to_string(), "WBP_MainHUD".to_string()];
-            draw_ue5_picker(ui, "bp_pk_umg_cls", "Widget Class:", widget_class, &widgets, "WBP_MainMenu");
+            let widgets = vec![
+                "WBP_MainMenu".to_string(),
+                "WBP_Inventory".to_string(),
+                "WBP_MainHUD".to_string(),
+            ];
+            draw_ue5_picker(
+                ui,
+                "bp_pk_umg_cls",
+                "Widget Class:",
+                widget_class,
+                &widgets,
+                "WBP_MainMenu",
+            );
         }
-        BlueprintNodeKind::AddToViewport { widget_class, z_order } => {
-            let widgets = vec!["WBP_MainMenu".to_string(), "WBP_Inventory".to_string(), "WBP_MainHUD".to_string()];
-            draw_ue5_picker(ui, "bp_pk_umg_add", "Widget Class:", widget_class, &widgets, "WBP_MainMenu");
+        BlueprintNodeKind::AddToViewport {
+            widget_class,
+            z_order,
+        } => {
+            let widgets = vec![
+                "WBP_MainMenu".to_string(),
+                "WBP_Inventory".to_string(),
+                "WBP_MainHUD".to_string(),
+            ];
+            draw_ue5_picker(
+                ui,
+                "bp_pk_umg_add",
+                "Widget Class:",
+                widget_class,
+                &widgets,
+                "WBP_MainMenu",
+            );
             ui.horizontal(|ui| {
                 ui.small("Z-Order:");
                 ui.add(egui::DragValue::new(z_order).speed(1).range(-100..=100));
@@ -1430,8 +2361,18 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::SetShowMouseCursor { show } => {
             ui.checkbox(show, "Show Mouse Cursor");
         }
-        BlueprintNodeKind::LevelActorRef { actor_name, actor_class } => {
-            draw_ue5_picker(ui, "bp_pk_lvl_ref", "Scene Actor:", actor_name, &pctx.actors, "Seleziona Actor nella scena...");
+        BlueprintNodeKind::LevelActorRef {
+            actor_name,
+            actor_class,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_lvl_ref",
+                "Scene Actor:",
+                actor_name,
+                &pctx.actors,
+                "Seleziona Actor nella scena...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Class:");
                 ui.text_edit_singleline(actor_class);
@@ -1443,7 +2384,10 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 ui.add(egui::DragValue::new(n).speed(1).range(1..=10000));
             });
         }
-        BlueprintNodeKind::MultiGate { start_index, is_loop } => {
+        BlueprintNodeKind::MultiGate {
+            start_index,
+            is_loop,
+        } => {
             ui.horizontal(|ui| {
                 ui.small("Start Index:");
                 ui.add(egui::DragValue::new(start_index).speed(1).range(0..=3));
@@ -1453,7 +2397,12 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::RetriggerableDelay { seconds } => {
             ui.horizontal(|ui| {
                 ui.small("Duration (s):");
-                ui.add(egui::DragValue::new(seconds).speed(0.05).range(0.01..=120.0).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(seconds)
+                        .speed(0.05)
+                        .range(0.01..=120.0)
+                        .suffix(" s"),
+                );
             });
         }
         BlueprintNodeKind::ForEachLoop { array_var }
@@ -1461,17 +2410,41 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         | BlueprintNodeKind::ArrayFind { array_var }
         | BlueprintNodeKind::ArrayRemoveIndex { array_var }
         | BlueprintNodeKind::ArrayLastIndex { array_var } => {
-            draw_ue5_picker(ui, "bp_pk_arr_var", "Array Variable:", array_var, &pctx.bp_vars, "Nome variabile array...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_arr_var",
+                "Array Variable:",
+                array_var,
+                &pctx.bp_vars,
+                "Nome variabile array...",
+            );
         }
-        BlueprintNodeKind::GetAllActorsOfClass { actor_class, out_array_var } => {
-            draw_ue5_picker(ui, "bp_pk_gaoc_cls", "Actor Class:", actor_class, &pctx.classes, "Actor / BP_...");
+        BlueprintNodeKind::GetAllActorsOfClass {
+            actor_class,
+            out_array_var,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_gaoc_cls",
+                "Actor Class:",
+                actor_class,
+                &pctx.classes,
+                "Actor / BP_...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Out Array Var:");
                 ui.text_edit_singleline(out_array_var);
             });
         }
         BlueprintNodeKind::GetAllActorsWithTag { tag, out_array_var } => {
-            draw_ue5_picker(ui, "bp_pk_gawt_tag", "Tag:", tag, &pctx.tags, "Enemy / Player...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_gawt_tag",
+                "Tag:",
+                tag,
+                &pctx.tags,
+                "Enemy / Player...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Out Array Var:");
                 ui.text_edit_singleline(out_array_var);
@@ -1480,7 +2453,14 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::ActorHasTag { entity_name, tag }
         | BlueprintNodeKind::AddActorTag { entity_name, tag }
         | BlueprintNodeKind::RemoveActorTag { entity_name, tag } => {
-            draw_ue5_picker(ui, "bp_pk_atag_ent", "Target Actor:", entity_name, &pctx.actors, "Actor...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_atag_ent",
+                "Target Actor:",
+                entity_name,
+                &pctx.actors,
+                "Actor...",
+            );
             draw_ue5_picker(ui, "bp_pk_atag_tag", "Tag:", tag, &pctx.tags, "Tag...");
         }
         BlueprintNodeKind::SetGamePaused { paused } => {
@@ -1498,23 +2478,47 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             initial_start_delay_variance,
         } => {
             ui.small(
-                egui::RichText::new("Collega il pin rosso Event a un Custom Event, oppure scegli il fallback:")
-                    .color(Color32::from_rgb(160, 172, 192)),
+                egui::RichText::new(
+                    "Collega il pin rosso Event a un Custom Event, oppure scegli il fallback:",
+                )
+                .color(Color32::from_rgb(160, 172, 192)),
             );
-            draw_ue5_picker(ui, "bp_pk_tmr_ev", "Fallback Event:", event_name, &pctx.custom_events, "CustomEvent...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_tmr_ev",
+                "Fallback Event:",
+                event_name,
+                &pctx.custom_events,
+                "CustomEvent...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Time (s):");
-                ui.add(egui::DragValue::new(time).speed(0.05).range(0.0..=3600.0).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(time)
+                        .speed(0.05)
+                        .range(0.0..=3600.0)
+                        .suffix(" s"),
+                );
             });
             ui.checkbox(looping, "Looping");
             ui.checkbox(max_once_per_frame, "Max Once Per Frame");
             ui.horizontal(|ui| {
                 ui.small("Initial Start Delay:");
-                ui.add(egui::DragValue::new(initial_start_delay).speed(0.05).range(0.0..=3600.0).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(initial_start_delay)
+                        .speed(0.05)
+                        .range(0.0..=3600.0)
+                        .suffix(" s"),
+                );
             });
             ui.horizontal(|ui| {
                 ui.small("Delay Variance (±):");
-                ui.add(egui::DragValue::new(initial_start_delay_variance).speed(0.05).range(0.0..=600.0).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(initial_start_delay_variance)
+                        .speed(0.05)
+                        .range(0.0..=600.0)
+                        .suffix(" s"),
+                );
             });
         }
         BlueprintNodeKind::SetTimerByFunctionName {
@@ -1531,20 +2535,42 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                     fn_choices.push(f.clone());
                 }
             }
-            draw_ue5_picker(ui, "bp_pk_tmr_fn", "Function Name:", function_name, &fn_choices, "Function / Event...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_tmr_fn",
+                "Function Name:",
+                function_name,
+                &fn_choices,
+                "Function / Event...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Time (s):");
-                ui.add(egui::DragValue::new(time).speed(0.05).range(0.0..=3600.0).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(time)
+                        .speed(0.05)
+                        .range(0.0..=3600.0)
+                        .suffix(" s"),
+                );
             });
             ui.checkbox(looping, "Looping");
             ui.checkbox(max_once_per_frame, "Max Once Per Frame");
             ui.horizontal(|ui| {
                 ui.small("Initial Start Delay:");
-                ui.add(egui::DragValue::new(initial_start_delay).speed(0.05).range(0.0..=3600.0).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(initial_start_delay)
+                        .speed(0.05)
+                        .range(0.0..=3600.0)
+                        .suffix(" s"),
+                );
             });
             ui.horizontal(|ui| {
                 ui.small("Delay Variance (±):");
-                ui.add(egui::DragValue::new(initial_start_delay_variance).speed(0.05).range(0.0..=600.0).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(initial_start_delay_variance)
+                        .speed(0.05)
+                        .range(0.0..=600.0)
+                        .suffix(" s"),
+                );
             });
         }
         BlueprintNodeKind::ClearTimer { event_name }
@@ -1555,16 +2581,40 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         | BlueprintNodeKind::TimerExistsByHandle { event_name }
         | BlueprintNodeKind::GetTimerElapsedTimeByHandle { event_name }
         | BlueprintNodeKind::GetTimerRemainingTimeByHandle { event_name } => {
-            draw_ue5_picker(ui, "bp_pk_ctmr_ev", "Timer Handle / Event:", event_name, &pctx.custom_events, "Handle o CustomEvent...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ctmr_ev",
+                "Timer Handle / Event:",
+                event_name,
+                &pctx.custom_events,
+                "Handle o CustomEvent...",
+            );
         }
         BlueprintNodeKind::InvalidateTimerHandle => {
             ui.small("Invalida il Timer Handle passato in ingresso.");
         }
         BlueprintNodeKind::EventEnhancedInput { action_name } => {
-            draw_ue5_picker(ui, "bp_pk_ei_ev", "Input Action:", action_name, &pctx.input_actions, "IA_Move...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_ev",
+                "Input Action:",
+                action_name,
+                &pctx.input_actions,
+                "IA_Move...",
+            );
         }
-        BlueprintNodeKind::AddMappingContext { context_name, priority } => {
-            draw_ue5_picker(ui, "bp_pk_ei_add_imc", "Mapping Context:", context_name, &pctx.input_contexts, "IMC_BaseGameplay...");
+        BlueprintNodeKind::AddMappingContext {
+            context_name,
+            priority,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_add_imc",
+                "Mapping Context:",
+                context_name,
+                &pctx.input_contexts,
+                "IMC_BaseGameplay...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Priority:");
                 ui.add(egui::DragValue::new(priority).speed(1).range(-1000..=1000));
@@ -1572,41 +2622,109 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         }
         BlueprintNodeKind::RemoveMappingContext { context_name }
         | BlueprintNodeKind::HasMappingContext { context_name } => {
-            draw_ue5_picker(ui, "bp_pk_ei_imc", "Mapping Context:", context_name, &pctx.input_contexts, "IMC_BaseGameplay...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_imc",
+                "Mapping Context:",
+                context_name,
+                &pctx.input_contexts,
+                "IMC_BaseGameplay...",
+            );
         }
         BlueprintNodeKind::ClearAllMappingContexts => {
             ui.small("Rimuove tutti gli InputMappingContext attivi.");
         }
         BlueprintNodeKind::GetInputActionValue { action_name } => {
-            draw_ue5_picker(ui, "bp_pk_ei_get", "Input Action:", action_name, &pctx.input_actions, "IA_Move...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_get",
+                "Input Action:",
+                action_name,
+                &pctx.input_actions,
+                "IA_Move...",
+            );
         }
-        BlueprintNodeKind::RebindInputAction { context_name, action_name, mapping_index, new_key } => {
-            draw_ue5_picker(ui, "bp_pk_ei_rb_imc", "Context:", context_name, &pctx.input_contexts, "IMC_BaseGameplay...");
-            draw_ue5_picker(ui, "bp_pk_ei_rb_ia", "Action:", action_name, &pctx.input_actions, "IA_Jump...");
+        BlueprintNodeKind::RebindInputAction {
+            context_name,
+            action_name,
+            mapping_index,
+            new_key,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_rb_imc",
+                "Context:",
+                context_name,
+                &pctx.input_contexts,
+                "IMC_BaseGameplay...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_rb_ia",
+                "Action:",
+                action_name,
+                &pctx.input_actions,
+                "IA_Jump...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Mapping Index:");
                 ui.add(egui::DragValue::new(mapping_index).speed(1).range(0..=16));
             });
-            let key_choices: Vec<String> = engine_core::enhanced_input::InputKey::common_key_names()
-                .iter()
-                .map(|s| s.to_string())
-                .collect();
-            draw_ue5_picker(ui, "bp_pk_ei_rb_key", "New Key:", new_key, &key_choices, "KeyG...");
+            let key_choices: Vec<String> =
+                engine_core::enhanced_input::InputKey::common_key_names()
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_rb_key",
+                "New Key:",
+                new_key,
+                &key_choices,
+                "KeyG...",
+            );
         }
         BlueprintNodeKind::InjectInputForAction { action_name, value } => {
-            draw_ue5_picker(ui, "bp_pk_ei_inj", "Input Action:", action_name, &pctx.input_actions, "IA_Move...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_inj",
+                "Input Action:",
+                action_name,
+                &pctx.input_actions,
+                "IA_Move...",
+            );
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut value[0]).speed(0.05).prefix("X:"));
                 ui.add(egui::DragValue::new(&mut value[1]).speed(0.05).prefix("Y:"));
                 ui.add(egui::DragValue::new(&mut value[2]).speed(0.05).prefix("Z:"));
             });
         }
-        BlueprintNodeKind::SetInputSensitivity { action_name, sensitivity } => {
-            draw_ue5_picker(ui, "bp_pk_ei_sens", "Input Action:", action_name, &pctx.input_actions, "IA_Look...");
+        BlueprintNodeKind::SetInputSensitivity {
+            action_name,
+            sensitivity,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_sens",
+                "Input Action:",
+                action_name,
+                &pctx.input_actions,
+                "IA_Look...",
+            );
             ui.add(egui::Slider::new(sensitivity, 0.05..=5.0).text("Sensitivity"));
         }
-        BlueprintNodeKind::SetInputDeadzone { action_name, deadzone } => {
-            draw_ue5_picker(ui, "bp_pk_ei_dz", "Input Action:", action_name, &pctx.input_actions, "IA_Move...");
+        BlueprintNodeKind::SetInputDeadzone {
+            action_name,
+            deadzone,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_ei_dz",
+                "Input Action:",
+                action_name,
+                &pctx.input_actions,
+                "IA_Move...",
+            );
             ui.add(egui::Slider::new(deadzone, 0.0..=0.85).text("DeadZone"));
         }
         BlueprintNodeKind::ResetInputRebindings => {
@@ -1621,10 +2739,18 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::NearlyEqualFloat { tolerance } => {
             ui.horizontal(|ui| {
                 ui.small("Error Tolerance:");
-                ui.add(egui::DragValue::new(tolerance).speed(0.0001).range(0.0..=10.0));
+                ui.add(
+                    egui::DragValue::new(tolerance)
+                        .speed(0.0001)
+                        .range(0.0..=10.0),
+                );
             });
         }
-        BlueprintNodeKind::InRangeFloat { min, max, inclusive } => {
+        BlueprintNodeKind::InRangeFloat {
+            min,
+            max,
+            inclusive,
+        } => {
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(min).speed(0.1).prefix("Min:"));
                 ui.add(egui::DragValue::new(max).speed(0.1).prefix("Max:"));
@@ -1637,15 +2763,38 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 ui.add(egui::DragValue::new(max).speed(1).prefix("Max:"));
             });
         }
-        BlueprintNodeKind::GetTargetProperty { target_name, property_name, .. } => {
-            draw_ue5_picker(ui, "bp_pk_prop_tgt", "Target Component / Actor:", target_name, &pctx.actors, "Target...");
+        BlueprintNodeKind::GetTargetProperty {
+            target_name,
+            property_name,
+            ..
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_prop_tgt",
+                "Target Component / Actor:",
+                target_name,
+                &pctx.actors,
+                "Target...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Property:");
                 ui.text_edit_singleline(property_name);
             });
         }
-        BlueprintNodeKind::SetTargetProperty { target_name, property_name, value_type, default_value } => {
-            draw_ue5_picker(ui, "bp_pk_sprop_tgt", "Target Component / Actor:", target_name, &pctx.actors, "Target...");
+        BlueprintNodeKind::SetTargetProperty {
+            target_name,
+            property_name,
+            value_type,
+            default_value,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_sprop_tgt",
+                "Target Component / Actor:",
+                target_name,
+                &pctx.actors,
+                "Target...",
+            );
             ui.horizontal(|ui| {
                 ui.small("Property:");
                 ui.text_edit_singleline(property_name);
@@ -1655,11 +2804,13 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             if prop_l.contains("color") || prop_l.contains("tint") || prop_l.contains("emissive") {
                 let mut rgb = default_value
                     .as_array()
-                    .map(|a| [
-                        a.first().and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
-                        a.get(1).and_then(|v| v.as_f64()).unwrap_or(0.85) as f32,
-                        a.get(2).and_then(|v| v.as_f64()).unwrap_or(0.55) as f32,
-                    ])
+                    .map(|a| {
+                        [
+                            a.first().and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
+                            a.get(1).and_then(|v| v.as_f64()).unwrap_or(0.85) as f32,
+                            a.get(2).and_then(|v| v.as_f64()).unwrap_or(0.55) as f32,
+                        ]
+                    })
                     .unwrap_or([1.0, 0.85, 0.55]);
                 ui.horizontal(|ui| {
                     ui.strong("🎨 Colore:");
@@ -1669,9 +2820,30 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 });
                 ui.horizontal(|ui| {
                     let mut ch = false;
-                    ch |= ui.add(egui::DragValue::new(&mut rgb[0]).speed(0.01).range(0.0..=1.0).prefix("R:")).changed();
-                    ch |= ui.add(egui::DragValue::new(&mut rgb[1]).speed(0.01).range(0.0..=1.0).prefix("G:")).changed();
-                    ch |= ui.add(egui::DragValue::new(&mut rgb[2]).speed(0.01).range(0.0..=1.0).prefix("B:")).changed();
+                    ch |= ui
+                        .add(
+                            egui::DragValue::new(&mut rgb[0])
+                                .speed(0.01)
+                                .range(0.0..=1.0)
+                                .prefix("R:"),
+                        )
+                        .changed();
+                    ch |= ui
+                        .add(
+                            egui::DragValue::new(&mut rgb[1])
+                                .speed(0.01)
+                                .range(0.0..=1.0)
+                                .prefix("G:"),
+                        )
+                        .changed();
+                    ch |= ui
+                        .add(
+                            egui::DragValue::new(&mut rgb[2])
+                                .speed(0.01)
+                                .range(0.0..=1.0)
+                                .prefix("B:"),
+                        )
+                        .changed();
                     if ch {
                         *default_value = serde_json::json!([rgb[0], rgb[1], rgb[2]]);
                     }
@@ -1696,17 +2868,25 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                     PinType::Vec3 | PinType::Rotator => {
                         let mut v = default_value
                             .as_array()
-                            .map(|a| [
-                                a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                                a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                                a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                            ])
+                            .map(|a| {
+                                [
+                                    a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                                    a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                                    a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                                ]
+                            })
                             .unwrap_or([0.0; 3]);
                         ui.horizontal(|ui| {
                             let mut ch = false;
-                            ch |= ui.add(egui::DragValue::new(&mut v[0]).speed(0.1).prefix("X:")).changed();
-                            ch |= ui.add(egui::DragValue::new(&mut v[1]).speed(0.1).prefix("Y:")).changed();
-                            ch |= ui.add(egui::DragValue::new(&mut v[2]).speed(0.1).prefix("Z:")).changed();
+                            ch |= ui
+                                .add(egui::DragValue::new(&mut v[0]).speed(0.1).prefix("X:"))
+                                .changed();
+                            ch |= ui
+                                .add(egui::DragValue::new(&mut v[1]).speed(0.1).prefix("Y:"))
+                                .changed();
+                            ch |= ui
+                                .add(egui::DragValue::new(&mut v[2]).speed(0.1).prefix("Z:"))
+                                .changed();
                             if ch {
                                 *default_value = serde_json::json!([v[0], v[1], v[2]]);
                             }
@@ -1738,48 +2918,220 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                     rgba[1] = rgb[1];
                     rgba[2] = rgb[2];
                 }
-                ui.add(egui::DragValue::new(&mut rgba[3]).speed(0.01).range(0.0..=1.0).prefix("A:"));
+                ui.add(
+                    egui::DragValue::new(&mut rgba[3])
+                        .speed(0.01)
+                        .range(0.0..=1.0)
+                        .prefix("A:"),
+                );
             });
         }
         BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
-            draw_ue5_picker(ui, "bp_pk_call_disp", "Event Dispatcher:", dispatcher_name, &pctx.dispatchers, "Seleziona Dispatcher...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_call_disp",
+                "Event Dispatcher:",
+                dispatcher_name,
+                &pctx.dispatchers,
+                "Seleziona Dispatcher...",
+            );
         }
-        BlueprintNodeKind::BindEventToDispatcher { target_blueprint, dispatcher_name, bound_event }
-        | BlueprintNodeKind::UnbindEventFromDispatcher { target_blueprint, dispatcher_name, bound_event } => {
-            draw_ue5_picker(ui, "bp_pk_bind_tgt", "Target Blueprint (* = tutti):", target_blueprint, &pctx.classes, "BP_... o *");
-            draw_ue5_picker(ui, "bp_pk_bind_disp", "Event Dispatcher:", dispatcher_name, &pctx.dispatchers, "OnEvent...");
-            draw_ue5_picker(ui, "bp_pk_bind_ev", "Bound Custom Event:", bound_event, &pctx.custom_events, "OnEvent_Event");
+        BlueprintNodeKind::BindEventToDispatcher {
+            target_blueprint,
+            dispatcher_name,
+            bound_event,
         }
-        BlueprintNodeKind::UnbindAllFromDispatcher { target_blueprint, dispatcher_name } => {
-            draw_ue5_picker(ui, "bp_pk_uball_tgt", "Target Blueprint (* = tutti):", target_blueprint, &pctx.classes, "BP_... o *");
-            draw_ue5_picker(ui, "bp_pk_uball_disp", "Event Dispatcher:", dispatcher_name, &pctx.dispatchers, "OnEvent...");
+        | BlueprintNodeKind::UnbindEventFromDispatcher {
+            target_blueprint,
+            dispatcher_name,
+            bound_event,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bind_tgt",
+                "Target Blueprint (* = tutti):",
+                target_blueprint,
+                &pctx.classes,
+                "BP_... o *",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bind_disp",
+                "Event Dispatcher:",
+                dispatcher_name,
+                &pctx.dispatchers,
+                "OnEvent...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bind_ev",
+                "Bound Custom Event:",
+                bound_event,
+                &pctx.custom_events,
+                "OnEvent_Event",
+            );
         }
-        BlueprintNodeKind::EventOnInterfaceMessage { interface_name, function_name } => {
-            draw_ue5_picker(ui, "bp_pk_bpi_ev", "Interface (BPI):", interface_name, &pctx.interfaces, "Seleziona BPI...");
-            let mlist = pctx.interface_methods.get(interface_name).cloned().unwrap_or_default();
-            draw_ue5_picker(ui, "bp_pk_bpi_ev_fn", "Interface Function:", function_name, &mlist, "Seleziona funzione BPI...");
+        BlueprintNodeKind::UnbindAllFromDispatcher {
+            target_blueprint,
+            dispatcher_name,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_uball_tgt",
+                "Target Blueprint (* = tutti):",
+                target_blueprint,
+                &pctx.classes,
+                "BP_... o *",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_uball_disp",
+                "Event Dispatcher:",
+                dispatcher_name,
+                &pctx.dispatchers,
+                "OnEvent...",
+            );
         }
-        BlueprintNodeKind::SendInterfaceMessage { interface_name, function_name, target_entity } => {
-            draw_ue5_picker(ui, "bp_pk_bpi_sd", "Interface (BPI):", interface_name, &pctx.interfaces, "Seleziona BPI...");
-            let mlist = pctx.interface_methods.get(interface_name).cloned().unwrap_or_default();
-            draw_ue5_picker(ui, "bp_pk_bpi_sd_fn", "Interface Function:", function_name, &mlist, "Seleziona funzione BPI...");
-            draw_ue5_picker(ui, "bp_pk_bpi_act", "Target Actor / BP (* = tutti):", target_entity, &pctx.actors, "Actor, BP o *");
+        BlueprintNodeKind::EventOnInterfaceMessage {
+            interface_name,
+            function_name,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bpi_ev",
+                "Interface (BPI):",
+                interface_name,
+                &pctx.interfaces,
+                "Seleziona BPI...",
+            );
+            let mlist = pctx
+                .interface_methods
+                .get(interface_name)
+                .cloned()
+                .unwrap_or_default();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bpi_ev_fn",
+                "Interface Function:",
+                function_name,
+                &mlist,
+                "Seleziona funzione BPI...",
+            );
         }
-        BlueprintNodeKind::DoesImplementInterface { interface_name, target_entity } => {
-            draw_ue5_picker(ui, "bp_pk_bpi_chk", "Interface (BPI):", interface_name, &pctx.interfaces, "Seleziona BPI...");
-            draw_ue5_picker(ui, "bp_pk_bpi_cact", "Target Actor:", target_entity, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::SendInterfaceMessage {
+            interface_name,
+            function_name,
+            target_entity,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bpi_sd",
+                "Interface (BPI):",
+                interface_name,
+                &pctx.interfaces,
+                "Seleziona BPI...",
+            );
+            let mlist = pctx
+                .interface_methods
+                .get(interface_name)
+                .cloned()
+                .unwrap_or_default();
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bpi_sd_fn",
+                "Interface Function:",
+                function_name,
+                &mlist,
+                "Seleziona funzione BPI...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bpi_act",
+                "Target Actor / BP (* = tutti):",
+                target_entity,
+                &pctx.actors,
+                "Actor, BP o *",
+            );
         }
-        BlueprintNodeKind::CastToClass { target_class, target_entity } => {
-            draw_ue5_picker(ui, "bp_pk_cast_cls", "Target Class:", target_class, &pctx.classes, "Seleziona classe...");
-            draw_ue5_picker(ui, "bp_pk_cast_act", "Target Actor:", target_entity, &pctx.actors, "Seleziona attore...");
+        BlueprintNodeKind::DoesImplementInterface {
+            interface_name,
+            target_entity,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bpi_chk",
+                "Interface (BPI):",
+                interface_name,
+                &pctx.interfaces,
+                "Seleziona BPI...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_bpi_cact",
+                "Target Actor:",
+                target_entity,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
+        }
+        BlueprintNodeKind::CastToClass {
+            target_class,
+            target_entity,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_cast_cls",
+                "Target Class:",
+                target_class,
+                &pctx.classes,
+                "Seleziona classe...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_cast_act",
+                "Target Actor:",
+                target_entity,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
         }
         BlueprintNodeKind::GameFindNearestActorByTag { tag } => {
-            draw_ue5_picker(ui, "bp_pk_near_tag", "Tag / Class Filter:", tag, &pctx.tags, "Seleziona tag...");
+            draw_ue5_picker(
+                ui,
+                "bp_pk_near_tag",
+                "Tag / Class Filter:",
+                tag,
+                &pctx.tags,
+                "Seleziona tag...",
+            );
         }
-        BlueprintNodeKind::GameCheckLineOfSight { from_entity, to_entity, max_dist } => {
-            draw_ue5_picker(ui, "bp_pk_los_from", "From Actor:", from_entity, &pctx.actors, "Seleziona attore...");
-            draw_ue5_picker(ui, "bp_pk_los_to", "To Actor:", to_entity, &pctx.actors, "Seleziona target...");
-            ui.add(egui::DragValue::new(max_dist).speed(0.2).range(0.5..=200.0).suffix(" m"));
+        BlueprintNodeKind::GameCheckLineOfSight {
+            from_entity,
+            to_entity,
+            max_dist,
+        } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_los_from",
+                "From Actor:",
+                from_entity,
+                &pctx.actors,
+                "Seleziona attore...",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_los_to",
+                "To Actor:",
+                to_entity,
+                &pctx.actors,
+                "Seleziona target...",
+            );
+            ui.add(
+                egui::DragValue::new(max_dist)
+                    .speed(0.2)
+                    .range(0.5..=200.0)
+                    .suffix(" m"),
+            );
         }
         BlueprintNodeKind::GameEvaluateDecisionAsset { asset_path } => {
             ui.small("Decision asset (.json or .ron):");
@@ -1796,7 +3148,12 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ui.add(egui::Slider::new(armor_pct, 0.0..=0.95).text("Armor Mitigation"));
         }
         BlueprintNodeKind::GamePredictInterceptPos { projectile_speed } => {
-            ui.add(egui::DragValue::new(projectile_speed).speed(0.5).range(1.0..=500.0).suffix(" m/s"));
+            ui.add(
+                egui::DragValue::new(projectile_speed)
+                    .speed(0.5)
+                    .range(1.0..=500.0)
+                    .suffix(" m/s"),
+            );
         }
         BlueprintNodeKind::GameHasGameplayTag { entity_name, tag } => {
             ui.small("Actor:");

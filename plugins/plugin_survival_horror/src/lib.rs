@@ -71,10 +71,7 @@ impl EnginePlugin for SurvivalHorrorPlugin {
             "cap.save_station".into(),
         ];
         m.tags = vec!["horror".into(), "inventory".into(), "sanity".into()];
-        m.owned_hook_tags = vec![
-            "survival_horror".into(),
-            "survival_horror_tension".into(),
-        ];
+        m.owned_hook_tags = vec!["survival_horror".into(), "survival_horror_tension".into()];
         m
     }
 
@@ -112,7 +109,10 @@ impl EnginePlugin for SurvivalHorrorPlugin {
                 category: "Plugin | Survival Horror".into(),
                 hook_action: "horror.pickup_item".into(),
                 is_pure: false,
-                inputs: vec![("level".into(), "String".into()), ("item".into(), "String".into())],
+                inputs: vec![
+                    ("level".into(), "String".into()),
+                    ("item".into(), "String".into()),
+                ],
                 outputs: vec![],
             },
             PluginBpNodeDescriptor {

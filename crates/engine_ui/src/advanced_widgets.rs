@@ -51,11 +51,15 @@ pub struct NodeGraphModel {
 
 impl NodeGraphModel {
     pub fn new() -> Self {
-        Self { zoom: 1.0, ..Default::default() }
+        Self {
+            zoom: 1.0,
+            ..Default::default()
+        }
     }
 
     fn push_undo(&mut self) {
-        self.undo_stack.push((self.nodes.clone(), self.connections.clone()));
+        self.undo_stack
+            .push((self.nodes.clone(), self.connections.clone()));
         if self.undo_stack.len() > 64 {
             self.undo_stack.remove(0);
         }
@@ -97,8 +101,14 @@ impl NodeGraphModel {
         if !from_pin.is_output || to_pin.is_output {
             return Err("Connections must go from output pin to input pin".into());
         }
-        if from_pin.data_type != to_pin.data_type && from_pin.data_type != "any" && to_pin.data_type != "any" {
-            return Err(format!("Type mismatch: {} -> {}", from_pin.data_type, to_pin.data_type));
+        if from_pin.data_type != to_pin.data_type
+            && from_pin.data_type != "any"
+            && to_pin.data_type != "any"
+        {
+            return Err(format!(
+                "Type mismatch: {} -> {}",
+                from_pin.data_type, to_pin.data_type
+            ));
         }
         if self.would_create_cycle(conn.from_node, conn.to_node) {
             return Err("Connection would create a cycle".into());
@@ -130,7 +140,10 @@ impl NodeGraphModel {
 
     pub fn undo(&mut self) -> bool {
         if let Some((nodes, conns)) = self.undo_stack.pop() {
-            self.redo_stack.push((std::mem::replace(&mut self.nodes, nodes), std::mem::replace(&mut self.connections, conns)));
+            self.redo_stack.push((
+                std::mem::replace(&mut self.nodes, nodes),
+                std::mem::replace(&mut self.connections, conns),
+            ));
             true
         } else {
             false
@@ -139,7 +152,10 @@ impl NodeGraphModel {
 
     pub fn redo(&mut self) -> bool {
         if let Some((nodes, conns)) = self.redo_stack.pop() {
-            self.undo_stack.push((std::mem::replace(&mut self.nodes, nodes), std::mem::replace(&mut self.connections, conns)));
+            self.undo_stack.push((
+                std::mem::replace(&mut self.nodes, nodes),
+                std::mem::replace(&mut self.connections, conns),
+            ));
             true
         } else {
             false
@@ -149,7 +165,12 @@ impl NodeGraphModel {
     /// Computes bounding rect of all nodes for the Node Graph Minimap.
     pub fn content_bounds(&self) -> UiRect {
         if self.nodes.is_empty() {
-            return UiRect { x: 0.0, y: 0.0, width: 100.0, height: 100.0 };
+            return UiRect {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0,
+            };
         }
         let mut min_x = f32::INFINITY;
         let mut min_y = f32::INFINITY;
@@ -161,7 +182,12 @@ impl NodeGraphModel {
             max_x = max_x.max(n.position[0] + n.size[0]);
             max_y = max_y.max(n.position[1] + n.size[1]);
         }
-        UiRect { x: min_x, y: min_y, width: (max_x - min_x).max(1.0), height: (max_y - min_y).max(1.0) }
+        UiRect {
+            x: min_x,
+            y: min_y,
+            width: (max_x - min_x).max(1.0),
+            height: (max_y - min_y).max(1.0),
+        }
     }
 }
 
@@ -183,7 +209,11 @@ pub struct TimelineTrack {
 
 impl TimelineTrack {
     pub fn add_keyframe(&mut self, time_s: f32, value: f32) {
-        if let Some(k) = self.keyframes.iter_mut().find(|k| (k.time_s - time_s).abs() < 1e-4) {
+        if let Some(k) = self
+            .keyframes
+            .iter_mut()
+            .find(|k| (k.time_s - time_s).abs() < 1e-4)
+        {
             k.value = value;
         } else {
             self.keyframes.push(TimelineKeyframe { time_s, value });
@@ -223,7 +253,13 @@ pub struct TimelineModel {
 
 impl TimelineModel {
     pub fn new(duration_s: f32) -> Self {
-        Self { duration_s: duration_s.max(0.1), playhead_s: 0.0, playing: false, looping: true, tracks: Vec::new() }
+        Self {
+            duration_s: duration_s.max(0.1),
+            playhead_s: 0.0,
+            playing: false,
+            looping: true,
+            tracks: Vec::new(),
+        }
     }
 
     pub fn step(&mut self, dt_s: f32) {
@@ -232,7 +268,11 @@ impl TimelineModel {
         }
         self.playhead_s += dt_s.max(0.0);
         if self.playhead_s > self.duration_s {
-            self.playhead_s = if self.looping { self.playhead_s % self.duration_s } else { self.duration_s };
+            self.playhead_s = if self.looping {
+                self.playhead_s % self.duration_s
+            } else {
+                self.duration_s
+            };
             if !self.looping {
                 self.playing = false;
             }

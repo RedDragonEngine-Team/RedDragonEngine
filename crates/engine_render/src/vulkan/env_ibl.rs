@@ -41,13 +41,30 @@ impl super::VulkanRenderer {
     ) -> Result<crate::hdri_studio::HdriEnvironmentBakeReport> {
         let t0 = std::time::Instant::now();
         let ddc = crate::hdri_studio::default_ddc_dir();
-        let bake = crate::hdri_studio::bake_environment(path, ENV_BASE_W, ENV_LEVELS as usize, 96, extract_sun, Some(&ddc))?;
-        let levels: Vec<Vec<u8>> = bake.pyramid.iter().map(crate::hdri_studio::to_rgba16f_bytes).collect();
+        let bake = crate::hdri_studio::bake_environment(
+            path,
+            ENV_BASE_W,
+            ENV_LEVELS as usize,
+            96,
+            extract_sun,
+            Some(&ddc),
+        )?;
+        let levels: Vec<Vec<u8>> = bake
+            .pyramid
+            .iter()
+            .map(crate::hdri_studio::to_rgba16f_bytes)
+            .collect();
         let t_up = std::time::Instant::now();
         unsafe {
             // No in-flight raster frame may sample the persistent env image while it is rewritten.
             self.wait_in_flight_graphics_fences()?;
-            self.raster_env.upload(&self.device, self.command_pool, self.graphics_queue, &mut self.mem_mgr, &levels)?;
+            self.raster_env.upload(
+                &self.device,
+                self.command_pool,
+                self.graphics_queue,
+                &mut self.mem_mgr,
+                &levels,
+            )?;
         }
         for (i, c) in bake.sh9.coeffs.iter().enumerate() {
             self.raster_env.sh9[i] = [c[0], c[1], c[2], 0.0];
@@ -138,11 +155,21 @@ impl RasterEnvironment {
                 .max_lod(ENV_LEVELS as f32),
             None,
         )?;
-        Ok(Self { image: Some(image), sampler, loaded: false, sh9: [[0.0; 4]; 9], source: None, uploads: 0 })
+        Ok(Self {
+            image: Some(image),
+            sampler,
+            loaded: false,
+            sh9: [[0.0; 4]; 9],
+            source: None,
+            uploads: 0,
+        })
     }
 
     pub fn view(&self) -> vk::ImageView {
-        self.image.as_ref().map(|i| i.view).unwrap_or(vk::ImageView::null())
+        self.image
+            .as_ref()
+            .map(|i| i.view)
+            .unwrap_or(vk::ImageView::null())
     }
 
     /// Copies a full mip chain (`levels[k]` = RGBA16F bytes of `(W>>k) x (H>>k)`) into the persistent image.
@@ -157,12 +184,24 @@ impl RasterEnvironment {
         mem: &mut VulkanMemoryManager,
         levels: &[Vec<u8>],
     ) -> Result<()> {
-        anyhow::ensure!(levels.len() == ENV_LEVELS as usize, "expected {ENV_LEVELS} env mip levels, got {}", levels.len());
+        anyhow::ensure!(
+            levels.len() == ENV_LEVELS as usize,
+            "expected {ENV_LEVELS} env mip levels, got {}",
+            levels.len()
+        );
         for (k, l) in levels.iter().enumerate() {
             let expect = ((ENV_BASE_W >> k).max(1) * (ENV_BASE_H >> k).max(1) * 8) as usize;
-            anyhow::ensure!(l.len() == expect, "env level {k}: {} bytes, expected {expect}", l.len());
+            anyhow::ensure!(
+                l.len() == expect,
+                "env level {k}: {} bytes, expected {expect}",
+                l.len()
+            );
         }
-        let image = self.image.as_ref().map(|i| i.image).ok_or_else(|| anyhow::anyhow!("env image missing"))?;
+        let image = self
+            .image
+            .as_ref()
+            .map(|i| i.image)
+            .ok_or_else(|| anyhow::anyhow!("env image missing"))?;
         let mut flat = Vec::with_capacity(levels.iter().map(|l| l.len()).sum());
         let mut regions = Vec::with_capacity(levels.len());
         for (k, l) in levels.iter().enumerate() {
@@ -184,14 +223,23 @@ impl RasterEnvironment {
                     }),
             );
         }
-        let staging = mem.create_host_buffer(device, "m34_env_staging", &flat, vk::BufferUsageFlags::TRANSFER_SRC)?;
+        let staging = mem.create_host_buffer(
+            device,
+            "m34_env_staging",
+            &flat,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+        )?;
         let cmd = device.allocate_command_buffers(
             &vk::CommandBufferAllocateInfo::default()
                 .command_pool(command_pool)
                 .level(vk::CommandBufferLevel::PRIMARY)
                 .command_buffer_count(1),
         )?[0];
-        device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+        device.begin_command_buffer(
+            cmd,
+            &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+        )?;
         let range = vk::ImageSubresourceRange::default()
             .aspect_mask(vk::ImageAspectFlags::COLOR)
             .level_count(ENV_LEVELS)
@@ -214,7 +262,13 @@ impl RasterEnvironment {
             &[],
             &[to_dst],
         );
-        device.cmd_copy_buffer_to_image(cmd, staging.buffer, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &regions);
+        device.cmd_copy_buffer_to_image(
+            cmd,
+            staging.buffer,
+            image,
+            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            &regions,
+        );
         let to_read = vk::ImageMemoryBarrier::default()
             .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
             .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
@@ -236,7 +290,11 @@ impl RasterEnvironment {
         device.end_command_buffer(cmd)?;
         let fence = device.create_fence(&vk::FenceCreateInfo::default(), None)?;
         let cmds = [cmd];
-        let res = device.queue_submit(queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], fence);
+        let res = device.queue_submit(
+            queue,
+            &[vk::SubmitInfo::default().command_buffers(&cmds)],
+            fence,
+        );
         let wait = res.and_then(|_| device.wait_for_fences(&[fence], true, u64::MAX));
         device.destroy_fence(fence, None);
         device.free_command_buffers(command_pool, &cmds);

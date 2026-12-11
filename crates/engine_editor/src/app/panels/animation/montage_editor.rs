@@ -50,10 +50,18 @@ pub struct AnimMontageAsset {
     pub notifies: Vec<AnimNotifyMarker>,
 }
 
-fn default_sk() -> String { "SK_Mannequin_UE5".into() }
-fn default_blend_curve() -> String { "Hermite Cubic InOut".into() }
-fn default_neg_one() -> f32 { -1.0 }
-fn default_true() -> bool { true }
+fn default_sk() -> String {
+    "SK_Mannequin_UE5".into()
+}
+fn default_blend_curve() -> String {
+    "Hermite Cubic InOut".into()
+}
+fn default_neg_one() -> f32 {
+    -1.0
+}
+fn default_true() -> bool {
+    true
+}
 
 impl AnimMontageAsset {
     /// Creates an empty Anim Montage ready for the user to assign/add animations.
@@ -146,7 +154,12 @@ impl AnimMontageAsset {
 
 impl Default for AnimMontageAsset {
     fn default() -> Self {
-        Self::from_animation("AM_CombatAction", "SK_Mannequin_UE5", "AS_LegBite_Right", 0.94)
+        Self::from_animation(
+            "AM_CombatAction",
+            "SK_Mannequin_UE5",
+            "AS_LegBite_Right",
+            0.94,
+        )
     }
 }
 
@@ -186,12 +199,25 @@ pub fn draw_montage_editor_workspace(
         .iter()
         .find(|s| *montage_time >= s.start_s && *montage_time <= s.start_s + s.duration_s)
         .map(|s| s.clip_name.clone())
-        .unwrap_or_else(|| if montage.sections.is_empty() { "(Empty Montage — Assign Anim)".into() } else { montage.name.clone() });
-    preview.speed = if *montage_playing && !montage.sections.is_empty() { 2.6 } else { 0.0 };
+        .unwrap_or_else(|| {
+            if montage.sections.is_empty() {
+                "(Empty Montage — Assign Anim)".into()
+            } else {
+                montage.name.clone()
+            }
+        });
+    preview.speed = if *montage_playing && !montage.sections.is_empty() {
+        2.6
+    } else {
+        0.0
+    };
 
     // Top Montage Toolbar
     ui.horizontal_wrapped(|ui| {
-        if ui.add(egui::Button::new("💾 Save Montage").fill(theme::UE5_ACCENT)).clicked() {
+        if ui
+            .add(egui::Button::new("💾 Save Montage").fill(theme::UE5_ACCENT))
+            .clicked()
+        {
             if let Some(p) = montage_path {
                 if let Ok(json) = serde_json::to_string_pretty(montage) {
                     let _ = std::fs::write(p, json);
@@ -199,7 +225,14 @@ pub fn draw_montage_editor_workspace(
                 }
             }
         }
-        if ui.button(if *montage_playing { "❚❚ Pause" } else { "▶ Play Montage" }).clicked() {
+        if ui
+            .button(if *montage_playing {
+                "❚❚ Pause"
+            } else {
+                "▶ Play Montage"
+            })
+            .clicked()
+        {
             if *montage_time >= montage.duration_s - 0.01 {
                 *montage_time = 0.0;
             }
@@ -215,7 +248,12 @@ pub fn draw_montage_editor_workspace(
             .width(125.0)
             .selected_text(&montage.slot_name)
             .show_ui(ui, |ui| {
-                for s in ["DefaultSlot", "UpperBodySlot", "FullBodySlot", "AdditiveSlot"] {
+                for s in [
+                    "DefaultSlot",
+                    "UpperBodySlot",
+                    "FullBodySlot",
+                    "AdditiveSlot",
+                ] {
                     ui.selectable_value(&mut montage.slot_name, s.into(), s);
                 }
             });
@@ -464,7 +502,11 @@ pub fn draw_montage_editor_workspace(
 fn draw_blend_curve_preview(ui: &egui::Ui, rect: Rect, kind: &str) {
     let p = ui.painter_at(rect);
     p.rect_filled(rect, Rounding::same(3.0), Color32::from_rgb(18, 20, 24));
-    p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, Color32::from_rgb(56, 60, 68)));
+    p.rect_stroke(
+        rect,
+        Rounding::same(3.0),
+        Stroke::new(1.0_f32, Color32::from_rgb(56, 60, 68)),
+    );
     let mut pts = Vec::with_capacity(28);
     for i in 0..=26 {
         let t = i as f32 / 26.0;
@@ -478,7 +520,10 @@ fn draw_blend_curve_preview(ui: &egui::Ui, rect: Rect, kind: &str) {
         let y = rect.bottom() - 6.0 - v * (rect.height() - 12.0);
         pts.push(Pos2::new(x, y));
     }
-    p.add(egui::Shape::line(pts, Stroke::new(1.8_f32, Color32::from_rgb(225, 230, 240))));
+    p.add(egui::Shape::line(
+        pts,
+        Stroke::new(1.8_f32, Color32::from_rgb(225, 230, 240)),
+    ));
 }
 
 fn draw_montage_timeline(
@@ -492,7 +537,11 @@ fn draw_montage_timeline(
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, Rounding::same(3.0), Color32::from_rgb(20, 22, 26));
-    p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, Color32::from_rgb(54, 58, 66)));
+    p.rect_stroke(
+        rect,
+        Rounding::same(3.0),
+        Stroke::new(1.0_f32, Color32::from_rgb(54, 58, 66)),
+    );
 
     let label_w = 138.0;
     let track_left = rect.left() + label_w;
@@ -521,8 +570,17 @@ fn draw_montage_timeline(
     let step_f = (total_frames / 14).max(1);
     for f in (0..=total_frames).step_by(step_f as usize) {
         let x = track_left + (f as f32 / total_frames as f32) * track_w;
-        p.line_segment([Pos2::new(x, rect.top() + 14.0), Pos2::new(x, rect.bottom())], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 68, 76, 80)));
-        p.text(Pos2::new(x + 2.0, rect.top() + 3.0), Align2::LEFT_TOP, format!("{}", f), FontId::monospace(9.0), Color32::from_gray(165));
+        p.line_segment(
+            [Pos2::new(x, rect.top() + 14.0), Pos2::new(x, rect.bottom())],
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 68, 76, 80)),
+        );
+        p.text(
+            Pos2::new(x + 2.0, rect.top() + 3.0),
+            Align2::LEFT_TOP,
+            format!("{}", f),
+            FontId::monospace(9.0),
+            Color32::from_gray(165),
+        );
     }
 
     // Track 1: Montage Sections + Green Slot Animation Bars (Screenshot 3!)
@@ -531,10 +589,34 @@ fn draw_montage_timeline(
     let y_not = rect.top() + 74.0;
     let y_cur = rect.top() + 104.0;
 
-    p.text(Pos2::new(rect.left() + 8.0, y_sec + 8.0), Align2::LEFT_CENTER, "Montage (DefaultGroup)", FontId::proportional(10.0), Color32::from_gray(220));
-    p.text(Pos2::new(rect.left() + 8.0, y_slot + 12.0), Align2::LEFT_CENTER, format!("DefaultGroup.{}", montage.slot_name), FontId::proportional(10.0), Color32::from_rgb(138, 224, 146));
-    p.text(Pos2::new(rect.left() + 8.0, y_not + 10.0), Align2::LEFT_CENTER, "Notifies", FontId::proportional(10.0), Color32::from_rgb(245, 198, 92));
-    p.text(Pos2::new(rect.left() + 8.0, y_cur + 10.0), Align2::LEFT_CENTER, "Curves (0)", FontId::proportional(10.0), Color32::from_gray(155));
+    p.text(
+        Pos2::new(rect.left() + 8.0, y_sec + 8.0),
+        Align2::LEFT_CENTER,
+        "Montage (DefaultGroup)",
+        FontId::proportional(10.0),
+        Color32::from_gray(220),
+    );
+    p.text(
+        Pos2::new(rect.left() + 8.0, y_slot + 12.0),
+        Align2::LEFT_CENTER,
+        format!("DefaultGroup.{}", montage.slot_name),
+        FontId::proportional(10.0),
+        Color32::from_rgb(138, 224, 146),
+    );
+    p.text(
+        Pos2::new(rect.left() + 8.0, y_not + 10.0),
+        Align2::LEFT_CENTER,
+        "Notifies",
+        FontId::proportional(10.0),
+        Color32::from_rgb(245, 198, 92),
+    );
+    p.text(
+        Pos2::new(rect.left() + 8.0, y_cur + 10.0),
+        Align2::LEFT_CENTER,
+        "Curves (0)",
+        FontId::proportional(10.0),
+        Color32::from_gray(155),
+    );
 
     for (idx, sec) in montage.sections.iter().enumerate() {
         let x0 = track_left + (sec.start_s / dur).clamp(0.0, 1.0) * track_w;
@@ -544,14 +626,43 @@ fn draw_montage_timeline(
         // Purple UE5 Section flag
         let flag_r = Rect::from_min_size(Pos2::new(x0, y_sec), Vec2::new(56.0, 16.0));
         p.rect_filled(flag_r, Rounding::same(2.0), Color32::from_rgb(112, 92, 178));
-        p.text(flag_r.center(), Align2::CENTER_CENTER, &sec.name, FontId::proportional(9.5), Color32::WHITE);
+        p.text(
+            flag_r.center(),
+            Align2::CENTER_CENTER,
+            &sec.name,
+            FontId::proportional(9.5),
+            Color32::WHITE,
+        );
 
         // Green UE5 Anim Sequence bar
-        let bar_r = Rect::from_min_max(Pos2::new(x0, y_slot), Pos2::new(x1.max(x0 + 18.0), y_slot + 24.0));
+        let bar_r = Rect::from_min_max(
+            Pos2::new(x0, y_slot),
+            Pos2::new(x1.max(x0 + 18.0), y_slot + 24.0),
+        );
         p.rect_filled(bar_r, Rounding::same(2.0), Color32::from_rgb(86, 168, 72));
-        p.rect_stroke(bar_r, Rounding::same(2.0), Stroke::new(if is_sel { 2.0_f32 } else { 1.0_f32 }, if is_sel { Color32::WHITE } else { Color32::from_rgb(42, 88, 36) }));
-        p.text(bar_r.min + Vec2::new(6.0, 12.0), Align2::LEFT_CENTER, &sec.clip_name, FontId::proportional(10.0), Color32::BLACK);
-        if ui.interact(bar_r, ui.id().with(("mtl_sec", idx)), Sense::click()).clicked() {
+        p.rect_stroke(
+            bar_r,
+            Rounding::same(2.0),
+            Stroke::new(
+                if is_sel { 2.0_f32 } else { 1.0_f32 },
+                if is_sel {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgb(42, 88, 36)
+                },
+            ),
+        );
+        p.text(
+            bar_r.min + Vec2::new(6.0, 12.0),
+            Align2::LEFT_CENTER,
+            &sec.clip_name,
+            FontId::proportional(10.0),
+            Color32::BLACK,
+        );
+        if ui
+            .interact(bar_r, ui.id().with(("mtl_sec", idx)), Sense::click())
+            .clicked()
+        {
             *selected_section = Some(idx);
         }
     }
@@ -561,14 +672,34 @@ fn draw_montage_timeline(
         let nx = track_left + (n.time_s / dur).clamp(0.0, 1.0) * track_w;
         let nr = Rect::from_min_size(Pos2::new(nx - 4.0, y_not), Vec2::new(82.0, 18.0));
         let is_sel = *selected_notify == Some(idx);
-        p.rect_filled(nr, Rounding::same(3.0), if is_sel { Color32::from_rgb(235, 168, 48) } else { Color32::from_rgb(122, 98, 44) });
-        p.text(nr.min + Vec2::new(5.0, 9.0), Align2::LEFT_CENTER, &n.name, FontId::proportional(9.5), Color32::WHITE);
-        if ui.interact(nr, ui.id().with(("mtl_not", idx)), Sense::click()).clicked() {
+        p.rect_filled(
+            nr,
+            Rounding::same(3.0),
+            if is_sel {
+                Color32::from_rgb(235, 168, 48)
+            } else {
+                Color32::from_rgb(122, 98, 44)
+            },
+        );
+        p.text(
+            nr.min + Vec2::new(5.0, 9.0),
+            Align2::LEFT_CENTER,
+            &n.name,
+            FontId::proportional(9.5),
+            Color32::WHITE,
+        );
+        if ui
+            .interact(nr, ui.id().with(("mtl_not", idx)), Sense::click())
+            .clicked()
+        {
             *selected_notify = Some(idx);
         }
     }
 
     // Red UE5 Playhead line
     let px = track_left + (*montage_time / dur).clamp(0.0, 1.0) * track_w;
-    p.line_segment([Pos2::new(px, rect.top()), Pos2::new(px, rect.bottom())], Stroke::new(2.0_f32, Color32::from_rgb(238, 68, 68)));
+    p.line_segment(
+        [Pos2::new(px, rect.top()), Pos2::new(px, rect.bottom())],
+        Stroke::new(2.0_f32, Color32::from_rgb(238, 68, 68)),
+    );
 }

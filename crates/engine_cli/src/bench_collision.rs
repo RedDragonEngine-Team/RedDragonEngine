@@ -23,7 +23,9 @@ pub fn run_collision_benchmarks() -> Result<()> {
         let mut phys = PhysicsWorld::default();
         let desc = RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [0.5, 0.5, 0.5],
+            },
             ..Default::default()
         };
         let t_build = Instant::now();
@@ -81,7 +83,10 @@ pub fn run_collision_benchmarks() -> Result<()> {
 
     // 2. Millimetric Accuracy Report (0m vs 50km LocalCoordinateFrame)
     let mut max_err_mm = 0.0f32;
-    for &(label, world_origin) in &[("origin_0m", DVec3::ZERO), ("far_50km", DVec3::new(50_000.0, 0.0, 50_000.0))] {
+    for &(label, world_origin) in &[
+        ("origin_0m", DVec3::ZERO),
+        ("far_50km", DVec3::new(50_000.0, 0.0, 50_000.0)),
+    ] {
         let frame = LocalCoordinateFrame::new(world_origin);
         let ctx = EngineContext::new();
         let mut phys = PhysicsWorld::default();
@@ -90,11 +95,33 @@ pub fn run_collision_benchmarks() -> Result<()> {
             w,
             frame.world_to_local(world_origin + DVec3::new(0.0, 0.0, 10.0)),
             Quat::IDENTITY,
-            &RigidBodyDesc { kind: BodyKind::Static, shape: ColliderShapeDesc::Box { half_extents: [2.0, 2.0, 0.5] }, ..Default::default() },
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [2.0, 2.0, 0.5],
+                },
+                ..Default::default()
+            },
         );
-        let r_err = phys.raycast_closest(Vec3::ZERO, Vec3::Z, 20.0, None).map(|h| m_to_mm((h.distance - 9.5).abs())).unwrap_or(999.0);
-        let s_err = phys.sphere_cast(Vec3::ZERO, Vec3::Z, 20.0, 0.25, None).map(|h| m_to_mm((h.distance - 9.25).abs())).unwrap_or(999.0);
-        let b_err = phys.box_cast(Vec3::ZERO, Quat::IDENTITY, Vec3::splat(0.5), Vec3::Z, 20.0, None).map(|h| m_to_mm((h.distance - 9.0).abs())).unwrap_or(999.0);
+        let r_err = phys
+            .raycast_closest(Vec3::ZERO, Vec3::Z, 20.0, None)
+            .map(|h| m_to_mm((h.distance - 9.5).abs()))
+            .unwrap_or(999.0);
+        let s_err = phys
+            .sphere_cast(Vec3::ZERO, Vec3::Z, 20.0, 0.25, None)
+            .map(|h| m_to_mm((h.distance - 9.25).abs()))
+            .unwrap_or(999.0);
+        let b_err = phys
+            .box_cast(
+                Vec3::ZERO,
+                Quat::IDENTITY,
+                Vec3::splat(0.5),
+                Vec3::Z,
+                20.0,
+                None,
+            )
+            .map(|h| m_to_mm((h.distance - 9.0).abs()))
+            .unwrap_or(999.0);
         max_err_mm = max_err_mm.max(r_err).max(s_err).max(b_err);
         report.insert(
             format!("accuracy_{}", label),
@@ -132,6 +159,9 @@ pub fn run_collision_benchmarks() -> Result<()> {
         }),
     );
 
-    println!("{}", serde_json::to_string_pretty(&serde_json::Value::Object(report))?);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::Value::Object(report))?
+    );
     Ok(())
 }

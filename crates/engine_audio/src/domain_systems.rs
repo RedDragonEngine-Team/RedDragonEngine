@@ -115,7 +115,8 @@ impl CharacterAudioRig {
             return false;
         }
         self.step_accum_m += horizontal_speed_mps * dt;
-        let stride = (self.step_distance_m * (1.0 + (horizontal_speed_mps - 3.0).max(0.0) * 0.06)).max(0.8);
+        let stride =
+            (self.step_distance_m * (1.0 + (horizontal_speed_mps - 3.0).max(0.0) * 0.06)).max(0.8);
         if self.step_accum_m >= stride {
             self.step_accum_m -= stride;
             self.step_index = self.step_index.wrapping_add(1);
@@ -136,7 +137,12 @@ impl CharacterAudioRig {
         false
     }
 
-    pub fn trigger_landing(&self, vertical_speed_mps: f32, surface: PhysicalSurfaceType, mixer: &LiveAudioMixer) {
+    pub fn trigger_landing(
+        &self,
+        vertical_speed_mps: f32,
+        surface: PhysicalSurfaceType,
+        mixer: &LiveAudioMixer,
+    ) {
         let strength = (vertical_speed_mps.abs() / 12.0).clamp(0.15, 1.0);
         let patch = MetaSoundPatch::preset_footstep(surface);
         let _ = mixer.play_patch_pitched(
@@ -235,7 +241,9 @@ impl VehicleAudioRig {
             let f2 = (self.phase * 2.0).sin() * mid_w * 0.45;
             let f3 = ((self.phase * 3.0).sin() + 0.5 * (self.phase * 4.0).sin()) * high_w * 0.35;
             let turbo = (self.phase * 14.0).sin() * self.turbo_boost.clamp(0.0, 1.0) * 0.14;
-            let tire = (((i as u32).wrapping_mul(1_664_525).wrapping_add(1_013_904_223) as f32)
+            let tire = (((i as u32)
+                .wrapping_mul(1_664_525)
+                .wrapping_add(1_013_904_223) as f32)
                 / u32::MAX as f32
                 - 0.5)
                 * self.tire_slip.clamp(0.0, 1.0)
@@ -254,11 +262,45 @@ impl VehicleAudioRig {
 
     pub fn play_horn(&self, mixer: &LiveAudioMixer) {
         let mut p = MetaSoundPatch::new("MS_Vehicle_Horn", AudioBus::Vehicle, 0.35);
-        let n1 = p.add_node("Horn A", [20.0, 40.0], crate::DspNodeKind::SawOsc { freq_hz: 415.0, gain: 0.48 });
-        let n2 = p.add_node("Horn B", [20.0, 160.0], crate::DspNodeKind::SawOsc { freq_hz: 523.0, gain: 0.45 });
-        let mix = p.add_node("Mix", [220.0, 80.0], crate::DspNodeKind::AudioMixer { gain_a: 0.6, gain_b: 0.6, gain_c: 0.0, gain_d: 0.0 });
-        let bp = p.add_node("Horn Filter", [420.0, 80.0], crate::DspNodeKind::BiquadBandPass { center_hz: 680.0, q: 1.4 });
-        let out = p.add_node("Out", [640.0, 80.0], crate::DspNodeKind::AudioOutput { master_gain: 0.85 });
+        let n1 = p.add_node(
+            "Horn A",
+            [20.0, 40.0],
+            crate::DspNodeKind::SawOsc {
+                freq_hz: 415.0,
+                gain: 0.48,
+            },
+        );
+        let n2 = p.add_node(
+            "Horn B",
+            [20.0, 160.0],
+            crate::DspNodeKind::SawOsc {
+                freq_hz: 523.0,
+                gain: 0.45,
+            },
+        );
+        let mix = p.add_node(
+            "Mix",
+            [220.0, 80.0],
+            crate::DspNodeKind::AudioMixer {
+                gain_a: 0.6,
+                gain_b: 0.6,
+                gain_c: 0.0,
+                gain_d: 0.0,
+            },
+        );
+        let bp = p.add_node(
+            "Horn Filter",
+            [420.0, 80.0],
+            crate::DspNodeKind::BiquadBandPass {
+                center_hz: 680.0,
+                q: 1.4,
+            },
+        );
+        let out = p.add_node(
+            "Out",
+            [640.0, 80.0],
+            crate::DspNodeKind::AudioOutput { master_gain: 0.85 },
+        );
         p.connect(n1, "out", mix, "in_a");
         p.connect(n2, "out", mix, "in_b");
         p.connect(mix, "out", bp, "in");

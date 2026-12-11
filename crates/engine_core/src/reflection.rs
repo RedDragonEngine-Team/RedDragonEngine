@@ -150,7 +150,8 @@ impl ReflectionRegistry {
         reg.register_action(ReflectedActionDef {
             id: "world.set_transform".into(),
             category: "World".into(),
-            summary: "Update entity world transform and propagate DirtyFlags::TRANSFORM_ALL.".into(),
+            summary: "Update entity world transform and propagate DirtyFlags::TRANSFORM_ALL."
+                .into(),
             version: 1,
             exposed_to_blueprint: true,
             exposed_to_mcp: true,
@@ -222,7 +223,12 @@ impl ReflectionRegistry {
     }
 
     /// Validates arguments against `ReflectedActionDef` and executes the single canonical runtime action!
-    pub fn invoke_action(&self, ctx: &EngineContext, action_id: &str, args: &Value) -> Result<Value, String> {
+    pub fn invoke_action(
+        &self,
+        ctx: &EngineContext,
+        action_id: &str,
+        args: &Value,
+    ) -> Result<Value, String> {
         let def = self
             .actions
             .get(action_id)
@@ -230,7 +236,10 @@ impl ReflectionRegistry {
 
         for p in &def.params {
             if p.required && args.get(&p.name).is_none() {
-                return Err(format!("Missing required parameter '{}' for '{}'", p.name, action_id));
+                return Err(format!(
+                    "Missing required parameter '{}' for '{}'",
+                    p.name, action_id
+                ));
             }
         }
 
@@ -241,9 +250,15 @@ impl ReflectionRegistry {
                     .and_then(Value::as_str)
                     .unwrap_or("NewActor")
                     .to_string();
-                let class_name = args.get("class_name").and_then(Value::as_str).map(String::from);
+                let class_name = args
+                    .get("class_name")
+                    .and_then(Value::as_str)
+                    .map(String::from);
                 let mesh = args.get("mesh").and_then(Value::as_str).map(String::from);
-                let material = args.get("material").and_then(Value::as_str).map(String::from);
+                let material = args
+                    .get("material")
+                    .and_then(Value::as_str)
+                    .map(String::from);
                 let pos = parse_vec3(args.get("position"), Vec3::ZERO);
                 let cmd = EngineCommand::SpawnEntity {
                     name,
@@ -287,7 +302,10 @@ impl ReflectionRegistry {
             }
             "physics.dispatch_impact" => {
                 let pt = parse_vec3(args.get("point"), Vec3::ZERO);
-                let energy_j = args.get("energy_j").and_then(Value::as_f64).unwrap_or(250.0) as f32;
+                let energy_j = args
+                    .get("energy_j")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(250.0) as f32;
                 let damage = args.get("damage").and_then(Value::as_f64).unwrap_or(15.0) as f32;
                 let target_id = args
                     .get("target")
@@ -356,13 +374,25 @@ impl ReflectionRegistry {
     pub fn generate_markdown_docs(&self, ctx: &EngineContext) -> String {
         let mut md = String::with_capacity(4096);
         md.push_str("# Engine Reflection Reference (Auto-Generated)\n\n");
-        md.push_str(&format!("- **Schema Version**: `{}`\n", self.schema_version));
+        md.push_str(&format!(
+            "- **Schema Version**: `{}`\n",
+            self.schema_version
+        ));
         let cls = ctx.classes.read();
-        md.push_str(&format!("- **Reflected Classes**: `{}`\n", cls.classes.len()));
-        md.push_str(&format!("- **Reflected Actions**: `{}`\n\n", self.actions.len()));
+        md.push_str(&format!(
+            "- **Reflected Classes**: `{}`\n",
+            cls.classes.len()
+        ));
+        md.push_str(&format!(
+            "- **Reflected Actions**: `{}`\n\n",
+            self.actions.len()
+        ));
         md.push_str("## Reflected Actions\n\n");
         for act in self.actions.values() {
-            md.push_str(&format!("### `{}` ({})\n{}\n\n", act.id, act.category, act.summary));
+            md.push_str(&format!(
+                "### `{}` ({})\n{}\n\n",
+                act.id, act.category, act.summary
+            ));
         }
         md
     }

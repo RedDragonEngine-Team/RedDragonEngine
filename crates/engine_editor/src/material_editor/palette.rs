@@ -39,15 +39,59 @@ pub(super) fn mat_node_header_color(kind: &MatNodeKind) -> Color32 {
 pub(super) fn build_mat_node_catalog() -> Vec<(&'static str, &'static str, MatNodeKind)> {
     vec![
         // Parameters (Material Instance Overridable!)
-        ("Parameters", "Scalar Parameter [S]", MatNodeKind::ScalarParam { name: "ScalarParam".into(), value: 0.5 }),
-        ("Parameters", "Vector Parameter (RGB) [V]", MatNodeKind::VectorParam { name: "ColorParam".into(), value: [0.85, 0.35, 0.2] }),
-        ("Parameters", "Static Switch Parameter", MatNodeKind::StaticSwitchParam { name: "UseFeature".into(), value: true }),
-        ("Parameters", "Texture Sample 2D [T]", MatNodeKind::TextureSample { path: "textures/albedo.png".into(), uv_tiling: 1.0 }),
+        (
+            "Parameters",
+            "Scalar Parameter [S]",
+            MatNodeKind::ScalarParam {
+                name: "ScalarParam".into(),
+                value: 0.5,
+            },
+        ),
+        (
+            "Parameters",
+            "Vector Parameter (RGB) [V]",
+            MatNodeKind::VectorParam {
+                name: "ColorParam".into(),
+                value: [0.85, 0.35, 0.2],
+            },
+        ),
+        (
+            "Parameters",
+            "Static Switch Parameter",
+            MatNodeKind::StaticSwitchParam {
+                name: "UseFeature".into(),
+                value: true,
+            },
+        ),
+        (
+            "Parameters",
+            "Texture Sample 2D [T]",
+            MatNodeKind::TextureSample {
+                path: "textures/albedo.png".into(),
+                uv_tiling: 1.0,
+            },
+        ),
         // Constants
-        ("Constants", "Constant (1-Vector) [1]", MatNodeKind::ConstantScalar(0.5)),
-        ("Constants", "Constant2Vector (RG) [2]", MatNodeKind::Constant2Vector([0.5, 0.5])),
-        ("Constants", "Constant3Vector (RGB) [3]", MatNodeKind::Constant3Color([0.3, 0.65, 0.95])),
-        ("Constants", "Constant4Vector (RGBA) [4]", MatNodeKind::Constant4Vector([1.0, 1.0, 1.0, 1.0])),
+        (
+            "Constants",
+            "Constant (1-Vector) [1]",
+            MatNodeKind::ConstantScalar(0.5),
+        ),
+        (
+            "Constants",
+            "Constant2Vector (RG) [2]",
+            MatNodeKind::Constant2Vector([0.5, 0.5]),
+        ),
+        (
+            "Constants",
+            "Constant3Vector (RGB) [3]",
+            MatNodeKind::Constant3Color([0.3, 0.65, 0.95]),
+        ),
+        (
+            "Constants",
+            "Constant4Vector (RGBA) [4]",
+            MatNodeKind::Constant4Vector([1.0, 1.0, 1.0, 1.0]),
+        ),
         // Math
         ("Math", "Add (A + B) [A]", MatNodeKind::Add),
         ("Math", "Subtract (A - B)", MatNodeKind::Subtract),
@@ -62,33 +106,132 @@ pub(super) fn build_mat_node_catalog() -> Vec<(&'static str, &'static str, MatNo
         ("Math", "Min (A, B)", MatNodeKind::Min),
         ("Math", "Max (A, B)", MatNodeKind::Max),
         ("Math", "Saturate (Clamp 0..1)", MatNodeKind::Saturate),
-        ("Math", "Clamp (Min / Max)", MatNodeKind::Clamp { min: 0.0, max: 1.0 }),
-        ("Math", "SmoothStep", MatNodeKind::SmoothStep { min: 0.0, max: 1.0 }),
+        (
+            "Math",
+            "Clamp (Min / Max)",
+            MatNodeKind::Clamp { min: 0.0, max: 1.0 },
+        ),
+        (
+            "Math",
+            "SmoothStep",
+            MatNodeKind::SmoothStep { min: 0.0, max: 1.0 },
+        ),
         ("Math", "Power (Base ^ Exp)", MatNodeKind::Power),
         ("Math", "Dot Product (A · B)", MatNodeKind::DotProduct),
         ("Math", "Normalize", MatNodeKind::Normalize),
         // Vector & Color
-        ("Vector & Color", "Append Vector (A, B)", MatNodeKind::AppendVector),
-        ("Vector & Color", "Component Mask (R/G/B)", MatNodeKind::ComponentMask { r: true, g: true, b: false }),
-        ("Vector & Color", "Fresnel (Rim Glow)", MatNodeKind::Fresnel { exponent: 3.0, base_reflect: 0.04 }),
-        ("Vector & Color", "Desaturate", MatNodeKind::Desaturate { fraction: 0.5 }),
-        ("Vector & Color", "Hue Shift (Degrees)", MatNodeKind::HueShift { degrees: 90.0 }),
-        ("Vector & Color", "Flatten Normal", MatNodeKind::FlattenNormal { flatness: 0.5 }),
-        ("Vector & Color", "BlackBody (Kelvin Glow)", MatNodeKind::BlackBody { temperature_k: 3200.0 }),
+        (
+            "Vector & Color",
+            "Append Vector (A, B)",
+            MatNodeKind::AppendVector,
+        ),
+        (
+            "Vector & Color",
+            "Component Mask (R/G/B)",
+            MatNodeKind::ComponentMask {
+                r: true,
+                g: true,
+                b: false,
+            },
+        ),
+        (
+            "Vector & Color",
+            "Fresnel (Rim Glow)",
+            MatNodeKind::Fresnel {
+                exponent: 3.0,
+                base_reflect: 0.04,
+            },
+        ),
+        (
+            "Vector & Color",
+            "Desaturate",
+            MatNodeKind::Desaturate { fraction: 0.5 },
+        ),
+        (
+            "Vector & Color",
+            "Hue Shift (Degrees)",
+            MatNodeKind::HueShift { degrees: 90.0 },
+        ),
+        (
+            "Vector & Color",
+            "Flatten Normal",
+            MatNodeKind::FlattenNormal { flatness: 0.5 },
+        ),
+        (
+            "Vector & Color",
+            "BlackBody (Kelvin Glow)",
+            MatNodeKind::BlackBody {
+                temperature_k: 3200.0,
+            },
+        ),
         // Procedural & Animated
-        ("Procedural & Time", "Time (Animated)", MatNodeKind::Time { speed: 1.5 }),
+        (
+            "Procedural & Time",
+            "Time (Animated)",
+            MatNodeKind::Time { speed: 1.5 },
+        ),
         ("Procedural & Time", "Sine Wave (0..1)", MatNodeKind::Sine),
-        ("Procedural & Time", "Cosine Wave (0..1)", MatNodeKind::Cosine),
-        ("Procedural & Time", "Procedural Noise", MatNodeKind::Noise { scale: 6.0 }),
-        ("Procedural & Time", "Voronoi Cellular Noise", MatNodeKind::VoronoiNoise { scale: 5.0 }),
-        ("Procedural & Time", "Checker Pattern", MatNodeKind::CheckerPattern { scale: 8.0 }),
+        (
+            "Procedural & Time",
+            "Cosine Wave (0..1)",
+            MatNodeKind::Cosine,
+        ),
+        (
+            "Procedural & Time",
+            "Procedural Noise",
+            MatNodeKind::Noise { scale: 6.0 },
+        ),
+        (
+            "Procedural & Time",
+            "Voronoi Cellular Noise",
+            MatNodeKind::VoronoiNoise { scale: 5.0 },
+        ),
+        (
+            "Procedural & Time",
+            "Checker Pattern",
+            MatNodeKind::CheckerPattern { scale: 8.0 },
+        ),
         // Coordinates & World
-        ("Coordinates & World", "Texture Coordinate (UV) [U]", MatNodeKind::TexCoord { u_tiling: 1.0, v_tiling: 1.0 }),
-        ("Coordinates & World", "Panner (Scrolling UV) [P]", MatNodeKind::Panner { speed_u: 0.25, speed_v: 0.0 }),
-        ("Coordinates & World", "Rotator (Spinning UV)", MatNodeKind::Rotator { speed: 1.0, center_u: 0.5, center_v: 0.5 }),
-        ("Coordinates & World", "Absolute World Position", MatNodeKind::WorldPosition),
-        ("Coordinates & World", "Vertex Normal WS", MatNodeKind::VertexNormalWS),
-        ("Coordinates & World", "Camera Vector WS", MatNodeKind::CameraVectorWS),
+        (
+            "Coordinates & World",
+            "Texture Coordinate (UV) [U]",
+            MatNodeKind::TexCoord {
+                u_tiling: 1.0,
+                v_tiling: 1.0,
+            },
+        ),
+        (
+            "Coordinates & World",
+            "Panner (Scrolling UV) [P]",
+            MatNodeKind::Panner {
+                speed_u: 0.25,
+                speed_v: 0.0,
+            },
+        ),
+        (
+            "Coordinates & World",
+            "Rotator (Spinning UV)",
+            MatNodeKind::Rotator {
+                speed: 1.0,
+                center_u: 0.5,
+                center_v: 0.5,
+            },
+        ),
+        (
+            "Coordinates & World",
+            "Absolute World Position",
+            MatNodeKind::WorldPosition,
+        ),
+        (
+            "Coordinates & World",
+            "Vertex Normal WS",
+            MatNodeKind::VertexNormalWS,
+        ),
+        (
+            "Coordinates & World",
+            "Camera Vector WS",
+            MatNodeKind::CameraVectorWS,
+        ),
     ]
 }
 
@@ -154,7 +297,12 @@ pub(super) fn draw_material_palette_panel(
     egui::Frame::none()
         .fill(Color32::from_rgb(32, 35, 42))
         .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-        .rounding(Rounding { nw: 4.0, ne: 4.0, sw: 0.0, se: 0.0 })
+        .rounding(Rounding {
+            nw: 4.0,
+            ne: 4.0,
+            sw: 0.0,
+            se: 0.0,
+        })
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
@@ -196,7 +344,10 @@ pub(super) fn draw_material_palette_panel(
                         let items: Vec<_> = catalog
                             .iter()
                             .filter(|(c, lbl, _)| {
-                                *c == cat && (q.is_empty() || lbl.to_lowercase().contains(&q) || c.to_lowercase().contains(&q))
+                                *c == cat
+                                    && (q.is_empty()
+                                        || lbl.to_lowercase().contains(&q)
+                                        || c.to_lowercase().contains(&q))
                             })
                             .collect();
                         if items.is_empty() {

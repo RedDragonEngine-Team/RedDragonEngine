@@ -47,8 +47,8 @@ impl Default for StreamingBudget {
     fn default() -> Self {
         Self {
             mode: StreamingMode::Normal,
-            max_ram_bytes: 2 * 1024 * 1024 * 1024,      // 2 GiB
-            max_vram_bytes: 2 * 1024 * 1024 * 1024,     // 2 GiB
+            max_ram_bytes: 2 * 1024 * 1024 * 1024,  // 2 GiB
+            max_vram_bytes: 2 * 1024 * 1024 * 1024, // 2 GiB
             max_upload_bytes_per_frame: 8 * 1024 * 1024, // 8 MiB/frame
             max_concurrent_ops: 8,
         }
@@ -87,7 +87,14 @@ impl ResourceResidencyManager {
         }
     }
 
-    pub fn request(&mut self, id: impl Into<String>, ram_bytes: u64, vram_bytes: u64, priority: f32, pinned: bool) {
+    pub fn request(
+        &mut self,
+        id: impl Into<String>,
+        ram_bytes: u64,
+        vram_bytes: u64,
+        priority: f32,
+        pinned: bool,
+    ) {
         let key = id.into();
         if let Some(r) = self.resources.get_mut(&key) {
             r.priority = r.priority.max(priority);
@@ -144,7 +151,12 @@ impl ResourceResidencyManager {
         let mut candidates: Vec<(String, f32)> = self
             .resources
             .values()
-            .filter(|r| matches!(r.state, ResidencyState::Requested | ResidencyState::Queued | ResidencyState::Uploading))
+            .filter(|r| {
+                matches!(
+                    r.state,
+                    ResidencyState::Requested | ResidencyState::Queued | ResidencyState::Uploading
+                )
+            })
             .map(|r| (r.id.clone(), r.priority))
             .collect();
         candidates.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -252,7 +264,10 @@ impl PredictiveWorldPartition {
                     );
                     let d = center.distance(anchor);
                     if d <= self.load_radius_m {
-                        desired.entry(cell).and_modify(|cur| *cur = cur.min(d)).or_insert(d);
+                        desired
+                            .entry(cell)
+                            .and_modify(|cur| *cur = cur.min(d))
+                            .or_insert(d);
                     }
                 }
             }
@@ -301,15 +316,24 @@ mod tests {
         mgr.request("tex_ui_pinned", 400, 400, 10.0, true);
         mgr.request("tex_env_old", 400, 400, 1.0, false);
         mgr.tick_frame();
-        assert_eq!(mgr.resources["tex_ui_pinned"].state, ResidencyState::Resident);
+        assert_eq!(
+            mgr.resources["tex_ui_pinned"].state,
+            ResidencyState::Resident
+        );
         assert_eq!(mgr.resources["tex_env_old"].state, ResidencyState::Resident);
 
         // Requesting another 400B exceeds 1000B budget -> must evict unpinned `tex_env_old`, never pinned!
         mgr.budget.max_vram_bytes = 600;
         let evicted = mgr.evict_to_budget();
         assert_eq!(evicted, 1);
-        assert_eq!(mgr.resources["tex_ui_pinned"].state, ResidencyState::Resident);
-        assert_eq!(mgr.resources["tex_env_old"].state, ResidencyState::Unrequested);
+        assert_eq!(
+            mgr.resources["tex_ui_pinned"].state,
+            ResidencyState::Resident
+        );
+        assert_eq!(
+            mgr.resources["tex_env_old"].state,
+            ResidencyState::Unrequested
+        );
     }
 
     #[test]

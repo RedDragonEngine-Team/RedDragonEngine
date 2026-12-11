@@ -11,7 +11,12 @@ use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
-fn make_mesh(name: impl Into<String>, vertices: Vec<Vertex>, indices: Vec<u32>, material: &str) -> MeshData {
+fn make_mesh(
+    name: impl Into<String>,
+    vertices: Vec<Vertex>,
+    indices: Vec<u32>,
+    material: &str,
+) -> MeshData {
     let mut m = MeshData::cube(1.0);
     m.name = name.into();
     m.vertices = vertices;
@@ -37,7 +42,13 @@ pub fn primitive_box(name: &str, size: [f32; 3], material: &str) -> MeshData {
 }
 
 /// Parametric cylinder along +Y with configurable radius, height, and radial segments.
-pub fn primitive_cylinder(name: &str, radius: f32, height: f32, segments: u32, material: &str) -> MeshData {
+pub fn primitive_cylinder(
+    name: &str,
+    radius: f32,
+    height: f32,
+    segments: u32,
+    material: &str,
+) -> MeshData {
     let segs = segments.clamp(6, 128);
     let r = radius.max(0.001);
     let hh = height.max(0.001) * 0.5;
@@ -49,8 +60,18 @@ pub fn primitive_cylinder(name: &str, radius: f32, height: f32, segments: u32, m
         let u = i as f32 / segs as f32;
         let a = u * TAU;
         let (ca, sa) = (a.cos(), a.sin());
-        verts.push(Vertex { position: [ca * r, -hh, sa * r], normal: [ca, 0.0, sa], uv: [u, 0.0], color: [1.0; 4] });
-        verts.push(Vertex { position: [ca * r, hh, sa * r], normal: [ca, 0.0, sa], uv: [u, 1.0], color: [1.0; 4] });
+        verts.push(Vertex {
+            position: [ca * r, -hh, sa * r],
+            normal: [ca, 0.0, sa],
+            uv: [u, 0.0],
+            color: [1.0; 4],
+        });
+        verts.push(Vertex {
+            position: [ca * r, hh, sa * r],
+            normal: [ca, 0.0, sa],
+            uv: [u, 1.0],
+            color: [1.0; 4],
+        });
     }
     for i in 0..segs {
         let b = i * 2;
@@ -59,15 +80,35 @@ pub fn primitive_cylinder(name: &str, radius: f32, height: f32, segments: u32, m
 
     // Top & bottom caps
     let top_center = verts.len() as u32;
-    verts.push(Vertex { position: [0.0, hh, 0.0], normal: [0.0, 1.0, 0.0], uv: [0.5, 0.5], color: [1.0; 4] });
+    verts.push(Vertex {
+        position: [0.0, hh, 0.0],
+        normal: [0.0, 1.0, 0.0],
+        uv: [0.5, 0.5],
+        color: [1.0; 4],
+    });
     let bot_center = verts.len() as u32;
-    verts.push(Vertex { position: [0.0, -hh, 0.0], normal: [0.0, -1.0, 0.0], uv: [0.5, 0.5], color: [1.0; 4] });
+    verts.push(Vertex {
+        position: [0.0, -hh, 0.0],
+        normal: [0.0, -1.0, 0.0],
+        uv: [0.5, 0.5],
+        color: [1.0; 4],
+    });
     let ring_base = verts.len() as u32;
     for i in 0..=segs {
         let a = (i as f32 / segs as f32) * TAU;
         let (ca, sa) = (a.cos(), a.sin());
-        verts.push(Vertex { position: [ca * r, hh, sa * r], normal: [0.0, 1.0, 0.0], uv: [0.5 + 0.5 * ca, 0.5 + 0.5 * sa], color: [1.0; 4] });
-        verts.push(Vertex { position: [ca * r, -hh, sa * r], normal: [0.0, -1.0, 0.0], uv: [0.5 + 0.5 * ca, 0.5 + 0.5 * sa], color: [1.0; 4] });
+        verts.push(Vertex {
+            position: [ca * r, hh, sa * r],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.5 + 0.5 * ca, 0.5 + 0.5 * sa],
+            color: [1.0; 4],
+        });
+        verts.push(Vertex {
+            position: [ca * r, -hh, sa * r],
+            normal: [0.0, -1.0, 0.0],
+            uv: [0.5 + 0.5 * ca, 0.5 + 0.5 * sa],
+            color: [1.0; 4],
+        });
     }
     for i in 0..segs {
         let t0 = ring_base + i * 2;
@@ -81,7 +122,13 @@ pub fn primitive_cylinder(name: &str, radius: f32, height: f32, segments: u32, m
 }
 
 /// Parametric cone along +Y.
-pub fn primitive_cone(name: &str, radius: f32, height: f32, segments: u32, material: &str) -> MeshData {
+pub fn primitive_cone(
+    name: &str,
+    radius: f32,
+    height: f32,
+    segments: u32,
+    material: &str,
+) -> MeshData {
     let segs = segments.clamp(4, 128);
     let r = radius.max(0.001);
     let hh = height.max(0.001) * 0.5;
@@ -89,15 +136,30 @@ pub fn primitive_cone(name: &str, radius: f32, height: f32, segments: u32, mater
     let mut idx = Vec::new();
 
     let apex = 0u32;
-    verts.push(Vertex { position: [0.0, hh, 0.0], normal: [0.0, 1.0, 0.0], uv: [0.5, 1.0], color: [1.0; 4] });
+    verts.push(Vertex {
+        position: [0.0, hh, 0.0],
+        normal: [0.0, 1.0, 0.0],
+        uv: [0.5, 1.0],
+        color: [1.0; 4],
+    });
     let base_center = 1u32;
-    verts.push(Vertex { position: [0.0, -hh, 0.0], normal: [0.0, -1.0, 0.0], uv: [0.5, 0.5], color: [1.0; 4] });
+    verts.push(Vertex {
+        position: [0.0, -hh, 0.0],
+        normal: [0.0, -1.0, 0.0],
+        uv: [0.5, 0.5],
+        color: [1.0; 4],
+    });
 
     for i in 0..=segs {
         let u = i as f32 / segs as f32;
         let a = u * TAU;
         let (ca, sa) = (a.cos(), a.sin());
-        verts.push(Vertex { position: [ca * r, -hh, sa * r], normal: [ca, 0.3, sa], uv: [u, 0.0], color: [1.0; 4] });
+        verts.push(Vertex {
+            position: [ca * r, -hh, sa * r],
+            normal: [ca, 0.3, sa],
+            uv: [u, 0.0],
+            color: [1.0; 4],
+        });
     }
     for i in 0..segs {
         let v0 = 2 + i;
@@ -109,7 +171,14 @@ pub fn primitive_cone(name: &str, radius: f32, height: f32, segments: u32, mater
 }
 
 /// Parametric torus in XZ plane.
-pub fn primitive_torus(name: &str, major_r: f32, minor_r: f32, major_segs: u32, minor_segs: u32, material: &str) -> MeshData {
+pub fn primitive_torus(
+    name: &str,
+    major_r: f32,
+    minor_r: f32,
+    major_segs: u32,
+    minor_segs: u32,
+    material: &str,
+) -> MeshData {
     let maj = major_segs.clamp(8, 128);
     let min = minor_segs.clamp(6, 64);
     let r1 = major_r.max(0.01);
@@ -128,7 +197,12 @@ pub fn primitive_torus(name: &str, major_r: f32, minor_r: f32, major_segs: u32, 
             let d = r1 + r2 * cp;
             let pos = [d * ct, r2 * sp, d * st];
             let nrm = [cp * ct, sp, cp * st];
-            verts.push(Vertex { position: pos, normal: nrm, uv: [u, v], color: [1.0; 4] });
+            verts.push(Vertex {
+                position: pos,
+                normal: nrm,
+                uv: [u, v],
+                color: [1.0; 4],
+            });
         }
     }
     let row = min + 1;
@@ -145,7 +219,14 @@ pub fn primitive_torus(name: &str, major_r: f32, minor_r: f32, major_segs: u32, 
 }
 
 /// Parametric capsule along +Y.
-pub fn primitive_capsule(name: &str, radius: f32, cylinder_height: f32, segments: u32, rings: u32, material: &str) -> MeshData {
+pub fn primitive_capsule(
+    name: &str,
+    radius: f32,
+    cylinder_height: f32,
+    segments: u32,
+    rings: u32,
+    material: &str,
+) -> MeshData {
     let segs = segments.clamp(8, 64);
     let half_rings = rings.clamp(3, 16);
     let r = radius.max(0.01);
@@ -192,7 +273,13 @@ pub fn primitive_capsule(name: &str, radius: f32, cylinder_height: f32, segments
 }
 
 /// Parametric 4-sided pyramid along +Y.
-pub fn primitive_pyramid(name: &str, base_w: f32, base_d: f32, height: f32, material: &str) -> MeshData {
+pub fn primitive_pyramid(
+    name: &str,
+    base_w: f32,
+    base_d: f32,
+    height: f32,
+    material: &str,
+) -> MeshData {
     let hw = base_w.max(0.01) * 0.5;
     let hd = base_d.max(0.01) * 0.5;
     let h = height.max(0.01);
@@ -201,9 +288,18 @@ pub fn primitive_pyramid(name: &str, base_w: f32, base_d: f32, height: f32, mate
     let p2 = [hw, 0.0, hd];
     let p3 = [-hw, 0.0, hd];
     let apex = [0.0, h, 0.0];
-    let v = |p: [f32; 3], u: f32, vv: f32| Vertex { position: p, normal: [0.0, 1.0, 0.0], uv: [u, vv], color: [1.0; 4] };
+    let v = |p: [f32; 3], u: f32, vv: f32| Vertex {
+        position: p,
+        normal: [0.0, 1.0, 0.0],
+        uv: [u, vv],
+        color: [1.0; 4],
+    };
     let verts = vec![
-        v(p0, 0.0, 0.0), v(p1, 1.0, 0.0), v(p2, 1.0, 1.0), v(p3, 0.0, 1.0), v(apex, 0.5, 0.5),
+        v(p0, 0.0, 0.0),
+        v(p1, 1.0, 0.0),
+        v(p2, 1.0, 1.0),
+        v(p3, 0.0, 1.0),
+        v(apex, 0.5, 0.5),
     ];
     let idx = vec![
         0, 1, 2, 0, 2, 3, // base
@@ -220,15 +316,34 @@ pub fn primitive_pyramid(name: &str, base_w: f32, base_d: f32, height: f32, mate
 pub enum GeometryModifier {
     Scale([f32; 3]),
     Translate([f32; 3]),
-    Mirror { axis: u8 }, // 0=X, 1=Y, 2=Z
-    LinearArray { count: u32, offset: [f32; 3] },
-    RadialArray { count: u32, radius: f32 },
-    TwistY { angle_deg_per_meter: f32 },
-    TaperY { factor: f32 },
-    BendX { angle_deg: f32 },
-    BevelApprox { inset: f32 },
+    Mirror {
+        axis: u8,
+    }, // 0=X, 1=Y, 2=Z
+    LinearArray {
+        count: u32,
+        offset: [f32; 3],
+    },
+    RadialArray {
+        count: u32,
+        radius: f32,
+    },
+    TwistY {
+        angle_deg_per_meter: f32,
+    },
+    TaperY {
+        factor: f32,
+    },
+    BendX {
+        angle_deg: f32,
+    },
+    BevelApprox {
+        inset: f32,
+    },
     /// Robust CSG Box Difference: clips triangles strictly inside an AABB cavity (non-destructive cutout).
-    CsgBoxDifference { min: [f32; 3], max: [f32; 3] },
+    CsgBoxDifference {
+        min: [f32; 3],
+        max: [f32; 3],
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -317,7 +432,11 @@ fn apply_modifier(mesh: &mut MeshData, modifier: &GeometryModifier) {
             }
             for tri in orig_i.chunks_exact(3) {
                 // Reverse winding for mirrored reflection
-                mesh.indices.extend_from_slice(&[base_v + tri[0], base_v + tri[2], base_v + tri[1]]);
+                mesh.indices.extend_from_slice(&[
+                    base_v + tri[0],
+                    base_v + tri[2],
+                    base_v + tri[1],
+                ]);
             }
         }
         GeometryModifier::LinearArray { count, offset } => {
@@ -359,7 +478,9 @@ fn apply_modifier(mesh: &mut MeshData, modifier: &GeometryModifier) {
                 }
             }
         }
-        GeometryModifier::TwistY { angle_deg_per_meter } => {
+        GeometryModifier::TwistY {
+            angle_deg_per_meter,
+        } => {
             let rad_per_m = angle_deg_per_meter.to_radians();
             for v in &mut mesh.vertices {
                 let y = v.position[1];
@@ -409,7 +530,12 @@ fn apply_modifier(mesh: &mut MeshData, modifier: &GeometryModifier) {
                 let p1 = Vec3::from_array(mesh.vertices[tri[1] as usize].position);
                 let p2 = Vec3::from_array(mesh.vertices[tri[2] as usize].position);
                 let c = (p0 + p1 + p2) / 3.0;
-                let inside = c.x >= bmin.x && c.x <= bmax.x && c.y >= bmin.y && c.y <= bmax.y && c.z >= bmin.z && c.z <= bmax.z;
+                let inside = c.x >= bmin.x
+                    && c.x <= bmax.x
+                    && c.y >= bmin.y
+                    && c.y <= bmax.y
+                    && c.z >= bmin.z
+                    && c.z <= bmax.z;
                 if !inside {
                     kept.extend_from_slice(tri);
                 }

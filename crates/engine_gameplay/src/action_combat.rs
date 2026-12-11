@@ -175,7 +175,10 @@ pub fn evaluate_attack_hits(
         let dist = delta.length();
         let in_shape = match attack.hitbox {
             HitboxShape::BoneSphere { radius_m } => dist <= (radius_m as f32 / 1000.0).max(0.5),
-            HitboxShape::ArcSweep { range_mm, half_angle_deg } => {
+            HitboxShape::ArcSweep {
+                range_mm,
+                half_angle_deg,
+            } => {
                 let r = (range_mm as f32 / 1000.0).max(0.5);
                 if dist > r {
                     false
@@ -185,10 +188,16 @@ pub fn evaluate_attack_hits(
                     fwd.dot(dir) >= cos_lim || dist < 0.75
                 }
             }
-            HitboxShape::RadialShockwave { max_radius_mm } => dist <= (max_radius_mm as f32 / 1000.0).max(0.5),
+            HitboxShape::RadialShockwave { max_radius_mm } => {
+                dist <= (max_radius_mm as f32 / 1000.0).max(0.5)
+            }
         };
         if in_shape && combo.record_hit(cid, attack.base_damage * 0.8) {
-            let push_dir = if delta.length_squared() > 1e-4 { delta.normalize() } else { fwd };
+            let push_dir = if delta.length_squared() > 1e-4 {
+                delta.normalize()
+            } else {
+                fwd
+            };
             let impulse = push_dir * attack.knockback_impulse + Vec3::Y * attack.launch_up_impulse;
             hits.push((cid, attack.base_damage * mult, impulse));
         }
@@ -208,7 +217,10 @@ pub struct TargetingSystem {
 
 impl TargetingSystem {
     pub fn new(max_lock_distance_m: f32) -> Self {
-        Self { locked_target: None, max_lock_distance_m: max_lock_distance_m.max(5.0) }
+        Self {
+            locked_target: None,
+            max_lock_distance_m: max_lock_distance_m.max(5.0),
+        }
     }
 
     pub fn acquire_or_switch(
@@ -250,9 +262,9 @@ impl TargetingSystem {
         enemies: &[(CombatantId, Vec3, bool, bool)],
     ) -> Option<CombatantId> {
         if let Some(cur) = self.locked_target {
-            let still_valid = enemies
-                .iter()
-                .any(|&(id, pos, alive, los)| id == cur && alive && los && pos.distance(origin) <= self.max_lock_distance_m);
+            let still_valid = enemies.iter().any(|&(id, pos, alive, los)| {
+                id == cur && alive && los && pos.distance(origin) <= self.max_lock_distance_m
+            });
             if still_valid {
                 return Some(cur);
             }
@@ -297,7 +309,12 @@ impl GroupCombatDirector {
     }
 
     /// Computes evenly distributed encirclement slot around the player (§35).
-    pub fn encirclement_slot(player_pos: Vec3, slot_idx: usize, total_slots: usize, radius_m: f32) -> Vec3 {
+    pub fn encirclement_slot(
+        player_pos: Vec3,
+        slot_idx: usize,
+        total_slots: usize,
+        radius_m: f32,
+    ) -> Vec3 {
         let ang = (slot_idx as f32 / total_slots.max(1) as f32) * std::f32::consts::TAU;
         player_pos + Vec3::new(ang.cos() * radius_m, 0.0, ang.sin() * radius_m)
     }
@@ -328,7 +345,9 @@ pub struct CivilianCrowdSystem {
     pub lod_hysteresis_m: f32,
 }
 
-fn default_crowd_lod_hysteresis() -> f32 { 4.0 }
+fn default_crowd_lod_hysteresis() -> f32 {
+    4.0
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CrowdTickReport {
@@ -342,20 +361,44 @@ pub struct CrowdTickReport {
 
 impl CivilianCrowdSystem {
     pub fn new(full_sim_radius_m: f32) -> Self {
-        Self { agents: Vec::new(), full_sim_radius_m: full_sim_radius_m.max(15.0), lod_hysteresis_m: 4.0 }
+        Self {
+            agents: Vec::new(),
+            full_sim_radius_m: full_sim_radius_m.max(15.0),
+            lod_hysteresis_m: 4.0,
+        }
     }
 
     /// Compatibility wrapper returning `(active, fleeing)`; use `tick_with_report`
     /// to inspect local query and Simulation LOD telemetry.
-    pub fn tick(&mut self, dt_s: f32, player_pos: Vec3, combat_active: bool, combat_center: Vec3, flee_radius_m: f32) -> (usize, usize) {
-        let report = self.tick_with_report(dt_s, player_pos, combat_active, combat_center, flee_radius_m);
+    pub fn tick(
+        &mut self,
+        dt_s: f32,
+        player_pos: Vec3,
+        combat_active: bool,
+        combat_center: Vec3,
+        flee_radius_m: f32,
+    ) -> (usize, usize) {
+        let report = self.tick_with_report(
+            dt_s,
+            player_pos,
+            combat_active,
+            combat_center,
+            flee_radius_m,
+        );
         (report.active_sim, report.fleeing)
     }
 
     /// Steps pedestrians using a uniform 2D spatial hash for local avoidance.
     /// Candidate work is limited to neighboring occupied cells rather than an
     /// all-pairs scan. A position snapshot makes results independent of vector order.
-    pub fn tick_with_report(&mut self, dt_s: f32, player_pos: Vec3, combat_active: bool, combat_center: Vec3, flee_radius_m: f32) -> CrowdTickReport {
+    pub fn tick_with_report(
+        &mut self,
+        dt_s: f32,
+        player_pos: Vec3,
+        combat_active: bool,
+        combat_center: Vec3,
+        flee_radius_m: f32,
+    ) -> CrowdTickReport {
         let dt = dt_s.clamp(0.0, 0.1);
         let radius = self.full_sim_radius_m.max(15.0);
         let hysteresis = self.lod_hysteresis_m.max(0.0);
@@ -364,7 +407,10 @@ impl CivilianCrowdSystem {
         let snapshot: Vec<Vec3> = self.agents.iter().map(|a| a.position).collect();
         let mut buckets: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
         for (i, p) in snapshot.iter().enumerate() {
-            let key = ((p.x / cell_size).floor() as i32, (p.z / cell_size).floor() as i32);
+            let key = (
+                (p.x / cell_size).floor() as i32,
+                (p.z / cell_size).floor() as i32,
+            );
             buckets.entry(key).or_default().push(i);
         }
 
@@ -373,7 +419,11 @@ impl CivilianCrowdSystem {
             let pos = snapshot[i];
             let distance = pos.distance(player_pos);
             let was_virtual = self.agents[i].state == CivilianState::VirtualizedLod;
-            let virtualized = if was_virtual { distance > (radius - hysteresis).max(0.0) } else { distance > radius + hysteresis };
+            let virtualized = if was_virtual {
+                distance > (radius - hysteresis).max(0.0)
+            } else {
+                distance > radius + hysteresis
+            };
             if virtualized {
                 self.agents[i].state = CivilianState::VirtualizedLod;
                 report.virtualized += 1;
@@ -381,7 +431,10 @@ impl CivilianCrowdSystem {
             }
             report.active_sim += 1;
 
-            let key = ((pos.x / cell_size).floor() as i32, (pos.z / cell_size).floor() as i32);
+            let key = (
+                (pos.x / cell_size).floor() as i32,
+                (pos.z / cell_size).floor() as i32,
+            );
             let cells = (separation_radius / cell_size).ceil() as i32;
             let mut avoidance = Vec3::ZERO;
             let mut neighbors = 0usize;
@@ -389,13 +442,16 @@ impl CivilianCrowdSystem {
                 for cx in key.0 - cells..=key.0 + cells {
                     if let Some(bucket) = buckets.get(&(cx, cz)) {
                         for &j in bucket {
-                            if j == i { continue; }
+                            if j == i {
+                                continue;
+                            }
                             report.neighbor_candidates_checked += 1;
                             let delta = (pos - snapshot[j]).with_y(0.0);
                             let dist_sq = delta.length_squared();
                             if dist_sq < separation_radius * separation_radius && dist_sq > 1e-6 {
                                 let dist = dist_sq.sqrt();
-                                avoidance += delta / dist * ((separation_radius - dist) / separation_radius);
+                                avoidance +=
+                                    delta / dist * ((separation_radius - dist) / separation_radius);
                                 neighbors += 1;
                             }
                         }
@@ -410,7 +466,9 @@ impl CivilianCrowdSystem {
                 let away = (pos - combat_center).with_y(0.0);
                 if away.length_squared() < flee_radius_m.max(0.0).powi(2) {
                     to_wp = away.normalize_or_zero();
-                    if to_wp.length_squared() < 1e-6 { to_wp = Vec3::X; }
+                    if to_wp.length_squared() < 1e-6 {
+                        to_wp = Vec3::X;
+                    }
                     fleeing = true;
                 }
             }
@@ -418,7 +476,8 @@ impl CivilianCrowdSystem {
             let combined = (target_dir + avoidance * 1.7).normalize_or_zero();
             if combined.length_squared() > 1e-6 {
                 let multiplier = if fleeing { 2.1 } else { 1.0 };
-                self.agents[i].position = pos + combined * self.agents[i].speed_m_s.max(0.0) * multiplier * dt;
+                self.agents[i].position =
+                    pos + combined * self.agents[i].speed_m_s.max(0.0) * multiplier * dt;
             }
             if fleeing {
                 self.agents[i].state = CivilianState::FleeingCombat;
@@ -428,7 +487,9 @@ impl CivilianCrowdSystem {
             } else {
                 self.agents[i].state = CivilianState::IdlePause;
             }
-            if neighbors >= 6 { report.congested += 1; }
+            if neighbors >= 6 {
+                report.congested += 1;
+            }
         }
         report
     }
@@ -451,7 +512,14 @@ pub struct CinematicAbilityState {
 }
 
 impl CinematicAbilityState {
-    pub fn trigger(&mut self, title: impl Into<String>, duration_s: f32, fov_deg: f32, time_scale: f32, hitstop_s: f32) {
+    pub fn trigger(
+        &mut self,
+        title: impl Into<String>,
+        duration_s: f32,
+        fov_deg: f32,
+        time_scale: f32,
+        hitstop_s: f32,
+    ) {
         self.active = true;
         self.ability_title = title.into();
         let d = duration_s.clamp(0.15, 3.0);
@@ -491,7 +559,11 @@ pub fn build_minimap_snapshot(
 ) -> Vec<MinimapMarker> {
     let r = zoom_radius_m.max(10.0);
     let mut out = Vec::with_capacity(entities.len() + 1);
-    out.push(MinimapMarker { label: "Player".into(), kind: "player".into(), rel_xz: [0.0, 0.0] });
+    out.push(MinimapMarker {
+        label: "Player".into(),
+        kind: "player".into(),
+        rel_xz: [0.0, 0.0],
+    });
     for (label, kind, pos) in entities {
         let dx = (pos.x - player_pos.x) / r;
         let dz = (pos.z - player_pos.z) / r;
@@ -579,20 +651,52 @@ mod tests {
         let report = crowd.tick_with_report(1.0 / 30.0, Vec3::ZERO, false, Vec3::ZERO, 12.0);
         assert!(report.active_sim < 1000);
         assert!(report.virtualized > 0);
-        assert!(report.neighbor_candidates_checked < 1000 * 1000 / 5,
-            "uniform spatial hash should avoid all-pairs neighbor work: {}", report.neighbor_candidates_checked);
+        assert!(
+            report.neighbor_candidates_checked < 1000 * 1000 / 5,
+            "uniform spatial hash should avoid all-pairs neighbor work: {}",
+            report.neighbor_candidates_checked
+        );
 
         // A virtual pedestrian does not wake until it crosses the inner hysteresis band.
-        let virtual_id = crowd.agents.iter().find(|a| a.state == CivilianState::VirtualizedLod).unwrap().id;
-        let agent = crowd.agents.iter_mut().find(|a| a.id == virtual_id).unwrap();
+        let virtual_id = crowd
+            .agents
+            .iter()
+            .find(|a| a.state == CivilianState::VirtualizedLod)
+            .unwrap()
+            .id;
+        let agent = crowd
+            .agents
+            .iter_mut()
+            .find(|a| a.id == virtual_id)
+            .unwrap();
         agent.position = Vec3::new(33.0, 0.0, 0.0); // between r-hysteresis and r+hysteresis
         let still_virtual = crowd.tick_with_report(1.0 / 30.0, Vec3::ZERO, false, Vec3::ZERO, 12.0);
-        assert!(crowd.agents.iter().find(|a| a.id == virtual_id).unwrap().state == CivilianState::VirtualizedLod);
+        assert!(
+            crowd
+                .agents
+                .iter()
+                .find(|a| a.id == virtual_id)
+                .unwrap()
+                .state
+                == CivilianState::VirtualizedLod
+        );
         assert!(still_virtual.virtualized > 0);
-        let agent = crowd.agents.iter_mut().find(|a| a.id == virtual_id).unwrap();
+        let agent = crowd
+            .agents
+            .iter_mut()
+            .find(|a| a.id == virtual_id)
+            .unwrap();
         agent.position = Vec3::new(20.0, 0.0, 0.0);
         crowd.tick_with_report(1.0 / 30.0, Vec3::ZERO, false, Vec3::ZERO, 12.0);
-        assert_ne!(crowd.agents.iter().find(|a| a.id == virtual_id).unwrap().state, CivilianState::VirtualizedLod);
+        assert_ne!(
+            crowd
+                .agents
+                .iter()
+                .find(|a| a.id == virtual_id)
+                .unwrap()
+                .state,
+            CivilianState::VirtualizedLod
+        );
     }
 
     #[test]
@@ -608,7 +712,9 @@ mod tests {
             stamina_cost: 15.0,
             energy_cost: 30.0,
             cooldown_s: 4.0,
-            hitbox: HitboxShape::RadialShockwave { max_radius_mm: 6000 },
+            hitbox: HitboxShape::RadialShockwave {
+                max_radius_mm: 6000,
+            },
             max_targets: 6,
             knockback_impulse: 12.0,
             launch_up_impulse: 4.0,
@@ -641,12 +747,18 @@ mod tests {
             (10, Vec3::new(4.0, 0.0, 0.0), true, true),
             (11, Vec3::new(7.0, 0.0, 1.0), true, true),
         ];
-        assert_eq!(tgt.acquire_or_switch(Vec3::ZERO, Vec3::X, &list, false), Some(10));
+        assert_eq!(
+            tgt.acquire_or_switch(Vec3::ZERO, Vec3::X, &list, false),
+            Some(10)
+        );
         let list_after_ko = vec![
             (10, Vec3::new(4.0, 0.0, 0.0), false, true),
             (11, Vec3::new(7.0, 0.0, 1.0), true, true),
         ];
-        assert_eq!(tgt.validate_or_reacquire(Vec3::ZERO, Vec3::X, &list_after_ko), Some(11));
+        assert_eq!(
+            tgt.validate_or_reacquire(Vec3::ZERO, Vec3::X, &list_after_ko),
+            Some(11)
+        );
 
         // Attack Token Director limits simultaneous attackers to 2
         let mut dir = GroupCombatDirector::new(2);
@@ -683,7 +795,11 @@ mod tests {
         assert_eq!(prog.level, 3);
 
         // Vector Minimap
-        let mm = build_minimap_snapshot(Vec3::ZERO, 50.0, &[("Boss".into(), "boss".into(), Vec3::new(25.0, 0.0, -25.0))]);
+        let mm = build_minimap_snapshot(
+            Vec3::ZERO,
+            50.0,
+            &[("Boss".into(), "boss".into(), Vec3::new(25.0, 0.0, -25.0))],
+        );
         assert_eq!(mm.len(), 2);
         assert!((mm[1].rel_xz[0] - 0.5).abs() < 1e-3);
     }

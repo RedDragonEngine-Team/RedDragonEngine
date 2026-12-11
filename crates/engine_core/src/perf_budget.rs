@@ -54,7 +54,13 @@ impl Default for MemoryBudgetTracker {
 
 impl MemoryBudgetTracker {
     pub fn record(&mut self, sub: MemorySubsystem, ram_bytes: u64, vram_bytes: u64) {
-        self.subsystems.insert(sub, SubsystemMemUsage { ram_bytes, vram_bytes });
+        self.subsystems.insert(
+            sub,
+            SubsystemMemUsage {
+                ram_bytes,
+                vram_bytes,
+            },
+        );
     }
 
     pub fn total_ram(&self) -> u64 {
@@ -228,7 +234,10 @@ pub fn pace_frame_limiter(frame_start: std::time::Instant, effective_fps_cap: u3
     let wait_start = std::time::Instant::now();
     // Coarse sleep leaving a 1.5ms margin to avoid Windows timer-resolution overshoot, then spin-wait.
     let spin_margin = std::time::Duration::from_micros(1500);
-    if let Some(sleep_dur) = target.checked_sub(elapsed).and_then(|r| r.checked_sub(spin_margin)) {
+    if let Some(sleep_dur) = target
+        .checked_sub(elapsed)
+        .and_then(|r| r.checked_sub(spin_margin))
+    {
         if !sleep_dur.is_zero() {
             std::thread::sleep(sleep_dur);
         }

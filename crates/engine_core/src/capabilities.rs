@@ -14,24 +14,24 @@ use std::collections::BTreeMap;
 pub struct CapabilitySet(pub u32);
 
 impl CapabilitySet {
-    pub const NONE: u32         = 0;
-    pub const DAMAGEABLE: u32   = 1 << 0;
-    pub const HEALABLE: u32     = 1 << 1;
+    pub const NONE: u32 = 0;
+    pub const DAMAGEABLE: u32 = 1 << 0;
+    pub const HEALABLE: u32 = 1 << 1;
     pub const INTERACTABLE: u32 = 1 << 2;
-    pub const EQUIPABLE: u32    = 1 << 3;
-    pub const COLLECTIBLE: u32  = 1 << 4;
-    pub const USABLE: u32       = 1 << 5;
-    pub const DRIVABLE: u32     = 1 << 6;
+    pub const EQUIPABLE: u32 = 1 << 3;
+    pub const COLLECTIBLE: u32 = 1 << 4;
+    pub const USABLE: u32 = 1 << 5;
+    pub const DRIVABLE: u32 = 1 << 6;
     pub const CONTROLLABLE: u32 = 1 << 7;
     pub const DESTRUCTIBLE: u32 = 1 << 8;
-    pub const CARRYABLE: u32    = 1 << 9;
-    pub const OPENABLE: u32     = 1 << 10;
-    pub const LOCKABLE: u32     = 1 << 11;
-    pub const CLIMBABLE: u32    = 1 << 12;
-    pub const TALKABLE: u32     = 1 << 13;
-    pub const ANIMATABLE: u32   = 1 << 14;
-    pub const SAVEABLE: u32     = 1 << 15;
-    pub const OFFENSIVE: u32    = 1 << 16;
+    pub const CARRYABLE: u32 = 1 << 9;
+    pub const OPENABLE: u32 = 1 << 10;
+    pub const LOCKABLE: u32 = 1 << 11;
+    pub const CLIMBABLE: u32 = 1 << 12;
+    pub const TALKABLE: u32 = 1 << 13;
+    pub const ANIMATABLE: u32 = 1 << 14;
+    pub const SAVEABLE: u32 = 1 << 15;
+    pub const OFFENSIVE: u32 = 1 << 16;
 
     #[inline]
     pub const fn new(bits: u32) -> Self {
@@ -132,18 +132,114 @@ impl UnifiedApiRegistry {
     pub fn with_core_operations() -> Self {
         let mut reg = Self::default();
         let core_ops = [
-            ("world.spawn", "Spawn Entity", "Creates a composed entity in the authoritative World", "EntityId", CapabilitySet::NONE, true, ApiAvailability::RuntimeAndEditor),
-            ("world.despawn", "Despawn Entity", "Removes an entity and cleans up physics/indexes", "bool", CapabilitySet::NONE, true, ApiAvailability::RuntimeAndEditor),
-            ("gameplay.move", "Move Entity", "Moves a controllable character or object via physics/locomotion", "Vec3", CapabilitySet::CONTROLLABLE, false, ApiAvailability::RuntimeAndEditor),
-            ("gameplay.jump", "Jump", "Triggers jump impulse on a controllable character", "bool", CapabilitySet::CONTROLLABLE, false, ApiAvailability::RuntimeAndEditor),
-            ("gameplay.attack", "Attack", "Executes a melee/ability attack using an offensive capability", "Option<String>", CapabilitySet::OFFENSIVE, false, ApiAvailability::RuntimeAndEditor),
-            ("gameplay.apply_damage", "Apply Damage", "Resolves damage against any Damageable/Destructible entity", "f32", CapabilitySet::DAMAGEABLE, false, ApiAvailability::RuntimeAndEditor),
-            ("gameplay.interact", "Interact", "Triggers contextual interaction on any Interactable entity", "bool", CapabilitySet::INTERACTABLE, false, ApiAvailability::RuntimeAndEditor),
-            ("gameplay.equip", "Equip Item", "Equips an Equipable entity/item onto a character", "bool", CapabilitySet::EQUIPABLE, false, ApiAvailability::RuntimeAndEditor),
-            ("gameplay.enter_vehicle", "Enter Vehicle", "Mounts a driver onto any Drivable vehicle", "bool", CapabilitySet::DRIVABLE, false, ApiAvailability::RuntimeAndEditor),
-            ("gameplay.exit_vehicle", "Exit Vehicle", "Dismounts a driver safely from a vehicle", "bool", CapabilitySet::DRIVABLE, false, ApiAvailability::RuntimeAndEditor),
-            ("persistence.save", "Save Session", "Persists Saveable world & gameplay state to disk/slot", "String", CapabilitySet::SAVEABLE, false, ApiAvailability::RuntimeAndEditor),
-            ("persistence.load", "Load Session", "Restores world & gameplay state from disk/slot", "bool", CapabilitySet::SAVEABLE, false, ApiAvailability::RuntimeAndEditor),
+            (
+                "world.spawn",
+                "Spawn Entity",
+                "Creates a composed entity in the authoritative World",
+                "EntityId",
+                CapabilitySet::NONE,
+                true,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "world.despawn",
+                "Despawn Entity",
+                "Removes an entity and cleans up physics/indexes",
+                "bool",
+                CapabilitySet::NONE,
+                true,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "gameplay.move",
+                "Move Entity",
+                "Moves a controllable character or object via physics/locomotion",
+                "Vec3",
+                CapabilitySet::CONTROLLABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "gameplay.jump",
+                "Jump",
+                "Triggers jump impulse on a controllable character",
+                "bool",
+                CapabilitySet::CONTROLLABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "gameplay.attack",
+                "Attack",
+                "Executes a melee/ability attack using an offensive capability",
+                "Option<String>",
+                CapabilitySet::OFFENSIVE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "gameplay.apply_damage",
+                "Apply Damage",
+                "Resolves damage against any Damageable/Destructible entity",
+                "f32",
+                CapabilitySet::DAMAGEABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "gameplay.interact",
+                "Interact",
+                "Triggers contextual interaction on any Interactable entity",
+                "bool",
+                CapabilitySet::INTERACTABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "gameplay.equip",
+                "Equip Item",
+                "Equips an Equipable entity/item onto a character",
+                "bool",
+                CapabilitySet::EQUIPABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "gameplay.enter_vehicle",
+                "Enter Vehicle",
+                "Mounts a driver onto any Drivable vehicle",
+                "bool",
+                CapabilitySet::DRIVABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "gameplay.exit_vehicle",
+                "Exit Vehicle",
+                "Dismounts a driver safely from a vehicle",
+                "bool",
+                CapabilitySet::DRIVABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "persistence.save",
+                "Save Session",
+                "Persists Saveable world & gameplay state to disk/slot",
+                "String",
+                CapabilitySet::SAVEABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
+            (
+                "persistence.load",
+                "Load Session",
+                "Restores world & gameplay state from disk/slot",
+                "bool",
+                CapabilitySet::SAVEABLE,
+                false,
+                ApiAvailability::RuntimeAndEditor,
+            ),
         ];
         for (id, name, desc, ret, cap, undo, avail) in core_ops {
             reg.register(ApiOperationSpec {
@@ -205,7 +301,9 @@ mod tests {
         let reg = UnifiedApiRegistry::with_core_operations();
         assert!(reg.len() >= 12);
         let dmg = reg.get("gameplay.apply_damage").unwrap();
-        assert!(dmg.required_capabilities.contains(CapabilitySet::DAMAGEABLE));
+        assert!(dmg
+            .required_capabilities
+            .contains(CapabilitySet::DAMAGEABLE));
         assert_eq!(dmg.availability, ApiAvailability::RuntimeAndEditor);
     }
 }

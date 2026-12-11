@@ -16,7 +16,12 @@ use glam::{Mat4, Quat, Vec3};
 pub fn build_mesh_from_recipe(recipe: &ObjectRecipe) -> Result<(MeshData, MeshValidationReport)> {
     let diags = recipe.validate();
     if let Some(err) = diags.iter().find(|d| d.is_error) {
-        bail!("Recipe '{}' validation error in '{}': {}", recipe.name, err.part_id, err.message);
+        bail!(
+            "Recipe '{}' validation error in '{}': {}",
+            recipe.name,
+            err.part_id,
+            err.message
+        );
     }
 
     let mut owned_parts: Vec<(MeshData, Vec<Mat4>)> = Vec::with_capacity(recipe.parts.len());
@@ -33,12 +38,25 @@ pub fn build_mesh_from_recipe(recipe: &ObjectRecipe) -> Result<(MeshData, MeshVa
                 m.recalculate_bounds();
                 m
             }
-            RecipePrimitive::Sphere { radius, rings, sectors } => MeshData::sphere(*radius, *rings, *sectors),
-            RecipePrimitive::Extrude2D { outer_xz, holes_xz, height } => {
-                extrude_profile_with_holes(&part.id, outer_xz, holes_xz, 0.0, *height)
-            }
-            RecipePrimitive::Lathe { profile_ry, segments } => lathe_profile(&part.id, profile_ry, *segments),
-            RecipePrimitive::Sweep { profile_2d, path, closed_profile } => {
+            RecipePrimitive::Sphere {
+                radius,
+                rings,
+                sectors,
+            } => MeshData::sphere(*radius, *rings, *sectors),
+            RecipePrimitive::Extrude2D {
+                outer_xz,
+                holes_xz,
+                height,
+            } => extrude_profile_with_holes(&part.id, outer_xz, holes_xz, 0.0, *height),
+            RecipePrimitive::Lathe {
+                profile_ry,
+                segments,
+            } => lathe_profile(&part.id, profile_ry, *segments),
+            RecipePrimitive::Sweep {
+                profile_2d,
+                path,
+                closed_profile,
+            } => {
                 let pts: Vec<Vec3> = path.iter().map(|p| Vec3::from_array(*p)).collect();
                 sweep_profile_along_polyline(&part.id, profile_2d, &pts, *closed_profile)
             }
@@ -65,7 +83,11 @@ pub fn build_mesh_from_recipe(recipe: &ObjectRecipe) -> Result<(MeshData, MeshVa
                         }
                     }
                 }
-                RecipeModifier::Repeat { count, step_pos, step_rot_deg } => {
+                RecipeModifier::Repeat {
+                    count,
+                    step_pos,
+                    step_rot_deg,
+                } => {
                     let count = (*count).clamp(1, 256);
                     let mut expanded = Vec::with_capacity(instances.len() * count as usize);
                     let sp = Vec3::from_array(*step_pos);
@@ -127,12 +149,20 @@ mod tests {
     fn test_compile_modular_building_and_vehicle_recipes() {
         let building = ObjectRecipe::preset_modular_building();
         let (b_mesh, b_rep) = build_mesh_from_recipe(&building).expect("build modular building");
-        assert!(!b_rep.has_hard_errors(), "Building validation errors: {:?}", b_rep);
+        assert!(
+            !b_rep.has_hard_errors(),
+            "Building validation errors: {:?}",
+            b_rep
+        );
         assert!(b_mesh.triangle_count() > 200);
 
         let vehicle = ObjectRecipe::preset_modular_vehicle();
         let (v_mesh, v_rep) = build_mesh_from_recipe(&vehicle).expect("build modular vehicle");
-        assert!(!v_rep.has_hard_errors(), "Vehicle validation errors: {:?}", v_rep);
+        assert!(
+            !v_rep.has_hard_errors(),
+            "Vehicle validation errors: {:?}",
+            v_rep
+        );
         assert!(v_mesh.triangle_count() > 100);
     }
 }

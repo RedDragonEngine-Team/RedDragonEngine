@@ -19,7 +19,9 @@ use crate::equipment_attach::{
 use crate::foundation::{
     ConditionContext, ConditionExpr, GameplayTagContainer, GameplayTagRegistry, Modifier,
 };
-use crate::gas::{AbilityDefinition, AbilitySystemComponent, AttributeSet, EffectContainer, GameplayEffectAsset};
+use crate::gas::{
+    AbilityDefinition, AbilitySystemComponent, AttributeSet, EffectContainer, GameplayEffectAsset,
+};
 use crate::unified_combat::RangedWeaponProfile;
 use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
@@ -222,7 +224,12 @@ fn default_grid_1x1() -> (u8, u8) {
 }
 
 impl ItemDefinition {
-    pub fn simple(id: impl Into<String>, name: impl Into<String>, weight_kg: f32, max_stack: u32) -> Self {
+    pub fn simple(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        weight_kg: f32,
+        max_stack: u32,
+    ) -> Self {
         Self {
             id: id.into(),
             name: name.into(),
@@ -248,11 +255,13 @@ impl ItemDefinition {
     }
 
     pub fn is_equippable_in_slot(&self, slot: &str) -> bool {
-        if !self.capabilities.equippable && self.equip_slot.is_none() && self.compatible_slots.is_empty() {
+        if !self.capabilities.equippable
+            && self.equip_slot.is_none()
+            && self.compatible_slots.is_empty()
+        {
             return false;
         }
-        self.equip_slot.as_deref() == Some(slot)
-            || self.compatible_slots.iter().any(|s| s == slot)
+        self.equip_slot.as_deref() == Some(slot) || self.compatible_slots.iter().any(|s| s == slot)
     }
 }
 
@@ -390,10 +399,20 @@ impl ProjectItemCatalog {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum InventoryPolicy {
     Unlimited,
-    SlotLimited { max_slots: usize },
-    Grid2D { width: u8, height: u8 },
-    WeightLimited { max_weight_kg: f32 },
-    Combined { max_slots: usize, max_weight_kg: f32 },
+    SlotLimited {
+        max_slots: usize,
+    },
+    Grid2D {
+        width: u8,
+        height: u8,
+    },
+    WeightLimited {
+        max_weight_kg: f32,
+    },
+    Combined {
+        max_slots: usize,
+        max_weight_kg: f32,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -437,7 +456,10 @@ impl InventoryContainer {
         self.items
             .iter()
             .map(|inst| {
-                let (w, h) = defs.get(&inst.def_id).map(|d| d.grid_size).unwrap_or((1, 1));
+                let (w, h) = defs
+                    .get(&inst.def_id)
+                    .map(|d| d.grid_size)
+                    .unwrap_or((1, 1));
                 (w as usize) * (h as usize)
             })
             .sum()
@@ -451,7 +473,12 @@ impl InventoryContainer {
             .sum()
     }
 
-    pub fn can_add(&self, def: &ItemDefinition, qty: u32, defs: &HashMap<String, ItemDefinition>) -> Result<(), String> {
+    pub fn can_add(
+        &self,
+        def: &ItemDefinition,
+        qty: u32,
+        defs: &HashMap<String, ItemDefinition>,
+    ) -> Result<(), String> {
         if qty == 0 {
             return Err("Quantity must be > 0".into());
         }
@@ -630,14 +657,7 @@ impl InventoryContainer {
         self.remove_item(def_id, 1)?;
         for eff_asset in &def.consumable_effects {
             let (eff_def, rules) = eff_asset.compile(tag_reg);
-            actor_effects.apply_with_rules(
-                eff_def,
-                rules,
-                None,
-                tag_reg,
-                actor_tags,
-                actor_attrs,
-            );
+            actor_effects.apply_with_rules(eff_def, rules, None, tag_reg, actor_tags, actor_attrs);
         }
         Ok(())
     }
@@ -954,7 +974,8 @@ mod tests {
         let mut asc = AbilitySystemComponent::default();
 
         // 1. Author a two-handed instrument weapon purely as data (zero hardcoded game struct!)
-        let mut instrument = ItemDefinition::simple("wpn.custom_instrument", "Electric Axesaber", 4.2, 1);
+        let mut instrument =
+            ItemDefinition::simple("wpn.custom_instrument", "Electric Axesaber", 4.2, 1);
         instrument.category = "Weapon".into();
         instrument.capabilities = ItemCapabilityFlags {
             usable: false,
@@ -1064,10 +1085,20 @@ mod tests {
 
         // Evaluate drawn vs holstered bone socket transforms
         let sock = instrument.socket_attachment.as_ref().unwrap();
-        let (drawn_pos, _) =
-            sock.evaluate_world_transform(true, Vec3::ZERO, Quat::IDENTITY, 1.0, Some(Mat4::IDENTITY));
-        let (holster_pos, _) =
-            sock.evaluate_world_transform(false, Vec3::ZERO, Quat::IDENTITY, 1.0, Some(Mat4::IDENTITY));
+        let (drawn_pos, _) = sock.evaluate_world_transform(
+            true,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            1.0,
+            Some(Mat4::IDENTITY),
+        );
+        let (holster_pos, _) = sock.evaluate_world_transform(
+            false,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            1.0,
+            Some(Mat4::IDENTITY),
+        );
         assert_ne!(drawn_pos, holster_pos);
 
         // Apply durability wear twice -> breaks on second strike, then drop item preserving metadata!
@@ -1083,7 +1114,10 @@ mod tests {
         let dropped = bag
             .drop_item("wpn.custom_instrument", 1, Vec3::new(2.0, 0.5, 3.0))
             .unwrap();
-        assert_eq!(dropped.metadata.get("tuning"), Some(&serde_json::json!("Drop-D")));
+        assert_eq!(
+            dropped.metadata.get("tuning"),
+            Some(&serde_json::json!("Drop-D"))
+        );
         assert_eq!(bag.count_of("wpn.custom_instrument"), 0);
     }
 }

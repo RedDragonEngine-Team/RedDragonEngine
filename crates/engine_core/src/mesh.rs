@@ -173,9 +173,14 @@ pub struct MeshData {
 // JSON represents the infinite sentinel of an empty mesh as null coordinates.
 // Older exported scenes can contain those groups alongside nonempty meshes.
 fn read_cached_bounds<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Aabb, D::Error> {
-    if !input.is_human_readable() { return Aabb::deserialize(input); }
+    if !input.is_human_readable() {
+        return Aabb::deserialize(input);
+    }
     #[derive(Deserialize)]
-    struct Bounds { min: [Option<f32>; 3], max: [Option<f32>; 3] }
+    struct Bounds {
+        min: [Option<f32>; 3],
+        max: [Option<f32>; 3],
+    }
     let bounds = Bounds::deserialize(input)?;
     Ok(Aabb {
         min: Vec3::from_array(bounds.min.map(|v| v.unwrap_or(f32::INFINITY))),
@@ -254,7 +259,11 @@ impl MeshData {
         let mut out = Vec::with_capacity(n_verts);
         for i in 0..n_verts {
             let n = Vec3::from_array(self.vertices[i].normal).normalize_or_zero();
-            let n = if n.length_squared() > 1e-6 { n } else { Vec3::Y };
+            let n = if n.length_squared() > 1e-6 {
+                n
+            } else {
+                Vec3::Y
+            };
             let t = tan1[i];
             // Gram-Schmidt orthogonalization
             let ortho = (t - n * n.dot(t)).normalize_or_zero();
@@ -264,7 +273,11 @@ impl MeshData {
                 let up = if n.y.abs() < 0.99 { Vec3::Y } else { Vec3::X };
                 up.cross(n).normalize_or_zero()
             };
-            let handedness = if n.cross(t).dot(tan2[i]) < 0.0 { -1.0 } else { 1.0 };
+            let handedness = if n.cross(t).dot(tan2[i]) < 0.0 {
+                -1.0
+            } else {
+                1.0
+            };
             out.push([tangent.x, tangent.y, tangent.z, handedness]);
         }
         self.tangents = out;
@@ -320,12 +333,30 @@ impl MeshData {
     pub fn cube(size: f32) -> Self {
         let h = size * 0.5;
         let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
-            ([0.0, 0.0, 1.0], [[-h, -h, h], [h, -h, h], [h, h, h], [-h, h, h]]),
-            ([0.0, 0.0, -1.0], [[h, -h, -h], [-h, -h, -h], [-h, h, -h], [h, h, -h]]),
-            ([1.0, 0.0, 0.0], [[h, -h, h], [h, -h, -h], [h, h, -h], [h, h, h]]),
-            ([-1.0, 0.0, 0.0], [[-h, -h, -h], [-h, -h, h], [-h, h, h], [-h, h, -h]]),
-            ([0.0, 1.0, 0.0], [[-h, h, h], [h, h, h], [h, h, -h], [-h, h, -h]]),
-            ([0.0, -1.0, 0.0], [[-h, -h, -h], [h, -h, -h], [h, -h, h], [-h, -h, h]]),
+            (
+                [0.0, 0.0, 1.0],
+                [[-h, -h, h], [h, -h, h], [h, h, h], [-h, h, h]],
+            ),
+            (
+                [0.0, 0.0, -1.0],
+                [[h, -h, -h], [-h, -h, -h], [-h, h, -h], [h, h, -h]],
+            ),
+            (
+                [1.0, 0.0, 0.0],
+                [[h, -h, h], [h, -h, -h], [h, h, -h], [h, h, h]],
+            ),
+            (
+                [-1.0, 0.0, 0.0],
+                [[-h, -h, -h], [-h, -h, h], [-h, h, h], [-h, h, -h]],
+            ),
+            (
+                [0.0, 1.0, 0.0],
+                [[-h, h, h], [h, h, h], [h, h, -h], [-h, h, -h]],
+            ),
+            (
+                [0.0, -1.0, 0.0],
+                [[-h, -h, -h], [h, -h, -h], [h, -h, h], [-h, -h, h]],
+            ),
         ];
         let uvs = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
         let mut vertices = Vec::with_capacity(24);
@@ -410,5 +441,4 @@ impl MeshData {
         }
         Self::new("Sphere", vertices, indices)
     }
-
 }

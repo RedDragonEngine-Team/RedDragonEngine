@@ -46,7 +46,9 @@ impl ProjectTemplateBuilder for ThirdPersonTemplate {
             Quat::IDENTITY,
             &RigidBodyDesc {
                 kind: BodyKind::Static,
-                shape: ColliderShapeDesc::Box { half_extents: [25.0, 0.5, 25.0] },
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [25.0, 0.5, 25.0],
+                },
                 ..Default::default()
             },
         );
@@ -57,7 +59,12 @@ impl ProjectTemplateBuilder for ThirdPersonTemplate {
         app.set_mannequin_skeleton(skel);
         app.mannequin_clips = clips;
         app.mannequin_sm = sm;
-        let _hero = EditorApp::spawn_player_character_into_world(&app.ctx, &app.player_rig_parts, app.player_rig_scale, Vec3::ZERO);
+        let _hero = EditorApp::spawn_player_character_into_world(
+            &app.ctx,
+            &app.player_rig_parts,
+            app.player_rig_scale,
+            Vec3::ZERO,
+        );
         if let Some(r) = app.renderer.as_mut() {
             EditorApp::load_remy_gpu_textures(&app.ctx, r);
         }
@@ -75,7 +82,8 @@ impl ProjectTemplateBuilder for ThirdPersonTemplate {
                     .with_transform(Transform::from_xyz(pos.x, pos.y, pos.z))
                     .with_mesh("cube", "wood"),
             );
-            app.physics.add_body(bid, pos, Quat::IDENTITY, &RigidBodyDesc::default());
+            app.physics
+                .add_body(bid, pos, Quat::IDENTITY, &RigidBodyDesc::default());
         }
     }
 }

@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 pub struct WorldSpaceUiSurface {
     pub id: String,
     pub center: [f32; 3],
-    pub right: [f32; 3],   // unit right axis in world space
-    pub up: [f32; 3],      // unit up axis in world space
+    pub right: [f32; 3], // unit right axis in world space
+    pub up: [f32; 3],    // unit up axis in world space
     pub width_m: f32,
     pub height_m: f32,
     pub pixel_width: f32,
@@ -176,9 +176,16 @@ impl FloatingAnchorManager {
             if dist > a.max_distance_m {
                 continue;
             }
-            let clip = mul_mat4_vec4(view_proj, [a.world_pos[0], a.world_pos[1], a.world_pos[2], 1.0]);
+            let clip = mul_mat4_vec4(
+                view_proj,
+                [a.world_pos[0], a.world_pos[1], a.world_pos[2], 1.0],
+            );
             let behind = clip[3] <= 0.0001;
-            let inv_w = if clip[3].abs() > 1e-5 { 1.0 / clip[3].abs() } else { 1.0 };
+            let inv_w = if clip[3].abs() > 1e-5 {
+                1.0 / clip[3].abs()
+            } else {
+                1.0
+            };
             let mut ndc_x = clip[0] * inv_w;
             let mut ndc_y = clip[1] * inv_w;
             if behind {
@@ -195,11 +202,18 @@ impl FloatingAnchorManager {
             if offscreen && !a.clamp_to_edge {
                 continue;
             }
-            let sx = raw_x.clamp(viewport.x + self.edge_margin_px, viewport.x + viewport.width - self.edge_margin_px);
-            let sy = raw_y.clamp(viewport.y + self.edge_margin_px, viewport.y + viewport.height - self.edge_margin_px);
+            let sx = raw_x.clamp(
+                viewport.x + self.edge_margin_px,
+                viewport.x + viewport.width - self.edge_margin_px,
+            );
+            let sy = raw_y.clamp(
+                viewport.y + self.edge_margin_px,
+                viewport.y + viewport.height - self.edge_margin_px,
+            );
             let fade_start = a.max_distance_m * 0.7;
             let alpha = if dist > fade_start {
-                (1.0 - (dist - fade_start) / (a.max_distance_m - fade_start).max(0.01)).clamp(0.0, 1.0)
+                (1.0 - (dist - fade_start) / (a.max_distance_m - fade_start).max(0.01))
+                    .clamp(0.0, 1.0)
             } else {
                 1.0
             };
@@ -214,7 +228,8 @@ impl FloatingAnchorManager {
                 offscreen,
             });
         }
-        self.projected_buf.sort_by(|a, b| a.distance_m.total_cmp(&b.distance_m));
+        self.projected_buf
+            .sort_by(|a, b| a.distance_m.total_cmp(&b.distance_m));
         if self.projected_buf.len() > self.max_visible {
             self.projected_buf.truncate(self.max_visible);
         }

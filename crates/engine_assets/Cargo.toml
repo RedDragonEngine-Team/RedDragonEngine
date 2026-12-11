@@ -19,3 +19,4 @@ lz4_flex.workspace = true
 meshopt.workspace = true
 half.workspace = true
 flate2 = "1.1"
+exr = { version = "1.74", default-features = false }

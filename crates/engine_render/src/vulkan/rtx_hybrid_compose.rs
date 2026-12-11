@@ -52,7 +52,12 @@ pub struct HybridComposeUniformsPod {
 }
 
 impl HybridContributionConfig {
-    pub fn to_uniforms(&self, width: u32, height: u32, frame_index: u32) -> HybridComposeUniformsPod {
+    pub fn to_uniforms(
+        &self,
+        width: u32,
+        height: u32,
+        frame_index: u32,
+    ) -> HybridComposeUniformsPod {
         let mut flags = 0u32;
         if self.rt_shadows {
             flags |= 1 << 0;
@@ -108,7 +113,8 @@ impl HybridContributionConfig {
         let mut linear = raster_direct_hdr * shadow + indirect * ao;
 
         if self.rt_reflections && roughness <= self.rt_reflection_max_roughness {
-            let rough_fade = (1.0 - roughness / self.rt_reflection_max_roughness.max(1e-4)).clamp(0.0, 1.0);
+            let rough_fade =
+                (1.0 - roughness / self.rt_reflection_max_roughness.max(1e-4)).clamp(0.0, 1.0);
             let w = (rt_refl_confidence.clamp(0.0, 1.0) * rough_fade).clamp(0.0, 1.0);
             linear = linear.lerp(linear + rt_refl_hdr * (1.0 - roughness * 0.5), w);
         }
@@ -212,7 +218,8 @@ impl BlasTlasIncrementalTracker {
             if needs_build {
                 // Typical Vulkan BLAS compaction saves ~35% VRAM for triangle meshes.
                 let compacted = (raw_bytes * 65) / 100;
-                self.blas_cache.insert(id.to_string(), (hash, raw_bytes, compacted));
+                self.blas_cache
+                    .insert(id.to_string(), (hash, raw_bytes, compacted));
                 rebuilds += 1;
             }
         }
@@ -272,13 +279,19 @@ mod tests {
             0.2,
         );
         // Direct was occluded by RT shadow, indirect blended with RT GI and RTAO, plus smooth RT reflection.
-        assert!(lit.x > 0.5 && lit.x < 2.5, "unexpected hybrid linear output: {lit:?}");
+        assert!(
+            lit.x > 0.5 && lit.x < 2.5,
+            "unexpected hybrid linear output: {lit:?}"
+        );
     }
 
     #[test]
     fn blas_tlas_tracker_steady_state_zero_rebuilds_and_tlas_refit() {
         let mut tracker = BlasTlasIncrementalTracker::default();
-        let meshes = [("building_a", 101u64, 1_000_000u64), ("car_b", 202u64, 500_000u64)];
+        let meshes = [
+            ("building_a", 101u64, 1_000_000u64),
+            ("car_b", 202u64, 500_000u64),
+        ];
         let f1 = tracker.update_frame(&meshes, 24, true);
         assert_eq!(f1.blas_rebuilds_this_frame, 2);
         assert!(f1.tlas_full_rebuild);

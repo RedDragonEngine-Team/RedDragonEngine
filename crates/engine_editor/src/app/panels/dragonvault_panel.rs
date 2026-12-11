@@ -64,11 +64,15 @@ impl DragonVaultPanelState {
         match open_default_dragonvault(Some(&proj_content)) {
             Ok(mut idx) => {
                 // Mandato 33 WS05: Also register scanned USER_LOCAL 3D assets if an inventory cache exists.
-                let inv_path = std::path::Path::new("docs/benchmarks/mandato33/user_asset_inventory.json");
+                let inv_path =
+                    std::path::Path::new("docs/benchmarks/mandato33/user_asset_inventory.json");
                 let thumb_dir = std::path::Path::new("Saved/DDC/thumbnails");
                 let mut user_added = 0usize;
                 if let Ok(raw) = std::fs::read_to_string(inv_path) {
-                    if let Ok(inv) = serde_json::from_str::<engine_assets::import_manager::AssetDirectoryInventory>(&raw) {
+                    if let Ok(inv) = serde_json::from_str::<
+                        engine_assets::import_manager::AssetDirectoryInventory,
+                    >(&raw)
+                    {
                         user_added = register_user_local_inventory(&mut idx, &inv, Some(thumb_dir));
                     }
                 }
@@ -139,19 +143,60 @@ fn hash_str(s: &str) -> u32 {
 
 /// Resolves an elemental/thematic palette color from asset title/id/subcategory.
 fn element_color(key: &str, fallback: Color32) -> Color32 {
-    if key.contains("void") || key.contains("dark") || key.contains("shadow") || key.contains("abyss") || key.contains("arcane") {
+    if key.contains("void")
+        || key.contains("dark")
+        || key.contains("shadow")
+        || key.contains("abyss")
+        || key.contains("arcane")
+    {
         Color32::from_rgb(166, 86, 255)
-    } else if key.contains("blue") || key.contains("cyan") || key.contains("plasma") || key.contains("frost") || key.contains("ice") || key.contains("cryo") || key.contains("lightning") || key.contains("volt") {
+    } else if key.contains("blue")
+        || key.contains("cyan")
+        || key.contains("plasma")
+        || key.contains("frost")
+        || key.contains("ice")
+        || key.contains("cryo")
+        || key.contains("lightning")
+        || key.contains("volt")
+    {
         Color32::from_rgb(72, 198, 255)
-    } else if key.contains("blood") || key.contains("crimson") || key.contains("red") || key.contains("rage") || key.contains("berserk") {
+    } else if key.contains("blood")
+        || key.contains("crimson")
+        || key.contains("red")
+        || key.contains("rage")
+        || key.contains("berserk")
+    {
         Color32::from_rgb(236, 62, 74)
-    } else if key.contains("poison") || key.contains("acid") || key.contains("emerald") || key.contains("heal") || key.contains("nature") || key.contains("wind") {
+    } else if key.contains("poison")
+        || key.contains("acid")
+        || key.contains("emerald")
+        || key.contains("heal")
+        || key.contains("nature")
+        || key.contains("wind")
+    {
         Color32::from_rgb(66, 222, 132)
-    } else if key.contains("gold") || key.contains("holy") || key.contains("solar") || key.contains("radiant") || key.contains("light") {
+    } else if key.contains("gold")
+        || key.contains("holy")
+        || key.contains("solar")
+        || key.contains("radiant")
+        || key.contains("light")
+    {
         Color32::from_rgb(255, 206, 74)
-    } else if key.contains("fire") || key.contains("flame") || key.contains("ember") || key.contains("lava") || key.contains("burn") || key.contains("inferno") || key.contains("magma") {
+    } else if key.contains("fire")
+        || key.contains("flame")
+        || key.contains("ember")
+        || key.contains("lava")
+        || key.contains("burn")
+        || key.contains("inferno")
+        || key.contains("magma")
+    {
         Color32::from_rgb(255, 124, 38)
-    } else if key.contains("smoke") || key.contains("steam") || key.contains("fog") || key.contains("dust") || key.contains("mist") {
+    } else if key.contains("smoke")
+        || key.contains("steam")
+        || key.contains("fog")
+        || key.contains("dust")
+        || key.contains("mist")
+    {
         Color32::from_rgb(176, 190, 210)
     } else {
         fallback
@@ -231,12 +276,7 @@ fn draw_vault_sidebar_tab(
 }
 
 /// Paints rich, diverse 16:9 procedural preview artwork tailored to each asset's exact archetype & element.
-fn paint_asset_thumbnail(
-    p: &egui::Painter,
-    rect: Rect,
-    meta: &ContentMetadata,
-    large: bool,
-) {
+fn paint_asset_thumbnail(p: &egui::Painter, rect: Rect, meta: &ContentMetadata, large: bool) {
     // Mandato 33 WS05: Lazy real PNG thumbnail loading for all 3D models & PBR packs
     // (never substitute procedural spheres when a real rendered thumbnail exists on disk).
     if let Some(thumb_name) = meta.thumbnail.as_ref() {
@@ -247,32 +287,59 @@ fn paint_asset_thumbnail(
             .filter(|path| path.is_file())
             .or_else(|| {
                 let ddc = std::path::Path::new("Saved/DDC/thumbnails").join(thumb_name);
-                if ddc.is_file() { Some(ddc) } else { None }
+                if ddc.is_file() {
+                    Some(ddc)
+                } else {
+                    None
+                }
             });
         if let Some(path) = candidate_path {
             let max_dim = if large { 320 } else { 192 };
             let key = egui::Id::new(("dragonvault_real_thumb", &path, &meta.content_hash, max_dim));
-            let texture = p.ctx().data(|data| data.get_temp::<egui::TextureHandle>(key)).or_else(|| {
-                let pixels = image::open(&path).ok()?.thumbnail(max_dim, max_dim).into_rgba8();
-                let image = egui::ColorImage::from_rgba_unmultiplied(
-                    [pixels.width() as usize, pixels.height() as usize], &pixels,
-                );
-                let handle = p.ctx().load_texture(path.to_string_lossy(), image, egui::TextureOptions::LINEAR);
-                p.ctx().data_mut(|data| data.insert_temp(key, handle.clone()));
-                Some(handle)
-            });
+            let texture = p
+                .ctx()
+                .data(|data| data.get_temp::<egui::TextureHandle>(key))
+                .or_else(|| {
+                    let pixels = image::open(&path)
+                        .ok()?
+                        .thumbnail(max_dim, max_dim)
+                        .into_rgba8();
+                    let image = egui::ColorImage::from_rgba_unmultiplied(
+                        [pixels.width() as usize, pixels.height() as usize],
+                        &pixels,
+                    );
+                    let handle = p.ctx().load_texture(
+                        path.to_string_lossy(),
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    p.ctx()
+                        .data_mut(|data| data.insert_temp(key, handle.clone()));
+                    Some(handle)
+                });
             if let Some(texture) = texture {
                 let size = texture.size_vec2();
                 let scale = (rect.width() / size.x).min(rect.height() / size.y);
                 p.rect_filled(rect, 4.0, Color32::from_gray(20));
-                p.image(texture.id(), Rect::from_center_size(rect.center(), size * scale),
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                p.image(
+                    texture.id(),
+                    Rect::from_center_size(rect.center(), size * scale),
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
                 return;
             }
         }
     }
     let cat_col = category_color(&meta.category);
-    let key = format!("{} {} {} {}", meta.title, meta.id, meta.subcategory, meta.tags.join(" ")).to_lowercase();
+    let key = format!(
+        "{} {} {} {}",
+        meta.title,
+        meta.id,
+        meta.subcategory,
+        meta.tags.join(" ")
+    )
+    .to_lowercase();
     let col = element_color(&key, cat_col);
     let h = hash_str(&meta.id);
     let rounding = Rounding::same(if large { 6.0 } else { 4.0 });
@@ -285,8 +352,16 @@ fn paint_asset_thumbnail(
     );
     p.rect_filled(rect, rounding, Color32::from_rgb(10, 12, 17));
     p.rect_filled(
-        Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + rect.height() * 0.62)),
-        Rounding { nw: rounding.nw, ne: rounding.ne, sw: 0.0, se: 0.0 },
+        Rect::from_min_max(
+            rect.min,
+            Pos2::new(rect.right(), rect.top() + rect.height() * 0.62),
+        ),
+        Rounding {
+            nw: rounding.nw,
+            ne: rounding.ne,
+            sw: 0.0,
+            se: 0.0,
+        },
         top_col,
     );
 
@@ -295,7 +370,10 @@ fn paint_asset_thumbnail(
     let grid_col = Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 24);
     for i in 1..=2 {
         let y = horizon + (rect.bottom() - horizon) * (i as f32 / 2.6);
-        p.line_segment([Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)], Stroke::new(1.0_f32, grid_col));
+        p.line_segment(
+            [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
+            Stroke::new(1.0_f32, grid_col),
+        );
     }
 
     let cx = rect.center().x;
@@ -307,20 +385,57 @@ fn paint_asset_thumbnail(
         // Archetype 1: Diagonal/Horizontal Energy Beam with lens flare
         let a = Pos2::new(rect.left() + rect.width() * 0.12, cy + min_dim * 0.20);
         let b = Pos2::new(rect.right() - rect.width() * 0.12, cy - min_dim * 0.20);
-        p.line_segment([a, b], Stroke::new(min_dim * 0.34, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 44)));
-        p.line_segment([a, b], Stroke::new(min_dim * 0.16, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 190)));
+        p.line_segment(
+            [a, b],
+            Stroke::new(
+                min_dim * 0.34,
+                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 44),
+            ),
+        );
+        p.line_segment(
+            [a, b],
+            Stroke::new(
+                min_dim * 0.16,
+                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 190),
+            ),
+        );
         p.line_segment([a, b], Stroke::new(min_dim * 0.06, Color32::WHITE));
-        p.circle_filled(a, min_dim * 0.16, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 140));
+        p.circle_filled(
+            a,
+            min_dim * 0.16,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 140),
+        );
         p.circle_filled(a, min_dim * 0.08, Color32::WHITE);
-        p.circle_filled(b, min_dim * 0.11, Color32::from_rgba_unmultiplied(255, 255, 255, 200));
-    } else if key.contains("shell") || key.contains("rim") || key.contains("shield") || key.contains("barrier") || key.contains("aura") {
+        p.circle_filled(
+            b,
+            min_dim * 0.11,
+            Color32::from_rgba_unmultiplied(255, 255, 255, 200),
+        );
+    } else if key.contains("shell")
+        || key.contains("rim")
+        || key.contains("shield")
+        || key.contains("barrier")
+        || key.contains("aura")
+    {
         // Archetype 2: Translucent Fresnel Forcefield Dome / Rim Shell
         let r = min_dim * 0.33;
         let c = Pos2::new(cx, cy + min_dim * 0.02);
-        p.circle_filled(c, r * 1.18, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 28));
-        p.circle_filled(c, r, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 42));
+        p.circle_filled(
+            c,
+            r * 1.18,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 28),
+        );
+        p.circle_filled(
+            c,
+            r,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 42),
+        );
         p.circle_stroke(c, r, Stroke::new(2.4_f32, col));
-        p.circle_stroke(c, r * 0.78, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 110)));
+        p.circle_stroke(
+            c,
+            r * 0.78,
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 110)),
+        );
         // Geodesic hexagon inside shell
         let hex: Vec<Pos2> = (0..6)
             .map(|i| {
@@ -328,9 +443,16 @@ fn paint_asset_thumbnail(
                 Pos2::new(c.x + ang.cos() * r * 0.58, c.y + ang.sin() * r * 0.58)
             })
             .collect();
-        p.add(Shape::closed_line(hex, Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(210, 240, 255, 150))));
+        p.add(Shape::closed_line(
+            hex,
+            Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(210, 240, 255, 150)),
+        ));
         p.circle_filled(c, r * 0.16, Color32::WHITE);
-    } else if key.contains("filament") || key.contains("ribbon") || key.contains("trail") || key.contains("slash") {
+    } else if key.contains("filament")
+        || key.contains("ribbon")
+        || key.contains("trail")
+        || key.contains("slash")
+    {
         // Archetype 3: Sweeping Energy Filaments / Slash Ribbon
         let w = rect.width() * 0.36;
         let h_s = min_dim * 0.28;
@@ -341,14 +463,32 @@ fn paint_asset_thumbnail(
                 Pos2::new(cx + w * 0.3, cy + h_s * 0.9 + off),
                 Pos2::new(cx + w, cy - h_s + off),
             ];
-            let c_l = if alpha == 255 { Color32::WHITE } else { Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), alpha) };
-            p.add(egui::epaint::CubicBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, Stroke::new(width, c_l)));
+            let c_l = if alpha == 255 {
+                Color32::WHITE
+            } else {
+                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), alpha)
+            };
+            p.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                pts,
+                false,
+                Color32::TRANSPARENT,
+                Stroke::new(width, c_l),
+            ));
         }
-    } else if key.contains("vortex") || key.contains("swirl") || key.contains("spiral") || key.contains("portal") || key.contains("tornado") {
+    } else if key.contains("vortex")
+        || key.contains("swirl")
+        || key.contains("spiral")
+        || key.contains("portal")
+        || key.contains("tornado")
+    {
         // Archetype 4: Concentric Tilted Vortex Spiral
         let r = min_dim * 0.34;
         let c = Pos2::new(cx, cy);
-        p.circle_filled(c, r * 1.25, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 32));
+        p.circle_filled(
+            c,
+            r * 1.25,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 32),
+        );
         for arm in 0..3 {
             let base_ang = arm as f32 * std::f32::consts::TAU / 3.0;
             let mut pts = Vec::with_capacity(14);
@@ -356,12 +496,20 @@ fn paint_asset_thumbnail(
                 let t = step as f32 / 13.0;
                 let ang = base_ang + t * 3.8;
                 let rad = r * (0.12 + t * 0.95);
-                pts.push(Pos2::new(c.x + ang.cos() * rad * 1.25, c.y + ang.sin() * rad * 0.68));
+                pts.push(Pos2::new(
+                    c.x + ang.cos() * rad * 1.25,
+                    c.y + ang.sin() * rad * 0.68,
+                ));
             }
             p.add(Shape::line(pts, Stroke::new(1.8_f32, col)));
         }
         p.circle_filled(c, r * 0.22, Color32::WHITE);
-    } else if key.contains("smoke") || key.contains("steam") || key.contains("fog") || key.contains("mist") || key.contains("cloud") {
+    } else if key.contains("smoke")
+        || key.contains("steam")
+        || key.contains("fog")
+        || key.contains("mist")
+        || key.contains("cloud")
+    {
         // Archetype 5: Volumetric Smoke / Steam Plumes (with crisp rim for Cel Smoke)
         let r = min_dim * 0.22;
         let cel = key.contains("cel");
@@ -374,31 +522,63 @@ fn paint_asset_thumbnail(
         ];
         for (dx, dy, sr, a) in puffs {
             let pc = Pos2::new(cx + dx * r, cy + dy * r + min_dim * 0.06);
-            p.circle_filled(pc, r * sr, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), a));
+            p.circle_filled(
+                pc,
+                r * sr,
+                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), a),
+            );
             if cel {
-                p.circle_stroke(pc, r * sr, Stroke::new(1.3_f32, Color32::from_rgba_unmultiplied(235, 242, 255, 180)));
+                p.circle_stroke(
+                    pc,
+                    r * sr,
+                    Stroke::new(1.3_f32, Color32::from_rgba_unmultiplied(235, 242, 255, 180)),
+                );
             }
         }
-    } else if key.contains("ember") || key.contains("spark") || key.contains("ash") || key.contains("dust") {
+    } else if key.contains("ember")
+        || key.contains("spark")
+        || key.contains("ash")
+        || key.contains("dust")
+    {
         // Archetype 6: Glowing Floating Embers & Diagonal Spark Streaks
         let span_x = rect.width() * 0.72;
         let span_y = rect.height() * 0.62;
         for i in 0..10u32 {
-            let px = rect.left() + rect.width() * 0.14 + (((h.wrapping_mul(i + 3) ^ (i * 97)) % 100) as f32 / 100.0) * span_x;
-            let py = rect.top() + rect.height() * 0.16 + (((h.wrapping_add(i * 61)) % 100) as f32 / 100.0) * span_y;
+            let px = rect.left()
+                + rect.width() * 0.14
+                + (((h.wrapping_mul(i + 3) ^ (i * 97)) % 100) as f32 / 100.0) * span_x;
+            let py = rect.top()
+                + rect.height() * 0.16
+                + (((h.wrapping_add(i * 61)) % 100) as f32 / 100.0) * span_y;
             let sz = if i % 3 == 0 { 3.4 } else { 2.0 };
-            p.circle_filled(Pos2::new(px, py), sz * 2.2, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 55));
+            p.circle_filled(
+                Pos2::new(px, py),
+                sz * 2.2,
+                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 55),
+            );
             p.circle_filled(Pos2::new(px, py), sz, Color32::from_rgb(255, 238, 176));
             if i % 2 == 0 {
-                p.line_segment([Pos2::new(px, py), Pos2::new(px - 6.0, py + 7.0)], Stroke::new(1.2_f32, col));
+                p.line_segment(
+                    [Pos2::new(px, py), Pos2::new(px - 6.0, py + 7.0)],
+                    Stroke::new(1.2_f32, col),
+                );
             }
         }
-    } else if key.contains("fire") || key.contains("flame") || key.contains("inferno") || key.contains("lava") || key.contains("burn") {
+    } else if key.contains("fire")
+        || key.contains("flame")
+        || key.contains("inferno")
+        || key.contains("lava")
+        || key.contains("burn")
+    {
         // Archetype 7: Element-Colored Multi-Tongue Flame (Orange / Blue Plasma / Dark Void)
         let r = min_dim * 0.29;
         let base = Pos2::new(cx, cy + min_dim * 0.12);
         let is_void = key.contains("void") || key.contains("dark");
-        p.circle_filled(base, r * 1.4, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 40));
+        p.circle_filled(
+            base,
+            r * 1.4,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 40),
+        );
         // Pointed flame silhouette
         let flame_outer = vec![
             Pos2::new(base.x - r * 0.85, base.y + r * 0.25),
@@ -408,20 +588,41 @@ fn paint_asset_thumbnail(
             Pos2::new(base.x + r * 0.85, base.y + r * 0.25),
             Pos2::new(base.x, base.y + r * 0.55),
         ];
-        p.add(Shape::convex_polygon(flame_outer, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 205), Stroke::NONE));
-        let inner_col = if is_void { Color32::from_rgb(28, 10, 46) } else { Color32::from_rgb(255, 246, 206) };
+        p.add(Shape::convex_polygon(
+            flame_outer,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 205),
+            Stroke::NONE,
+        ));
+        let inner_col = if is_void {
+            Color32::from_rgb(28, 10, 46)
+        } else {
+            Color32::from_rgb(255, 246, 206)
+        };
         let flame_inner = vec![
             Pos2::new(base.x - r * 0.42, base.y + r * 0.16),
             Pos2::new(base.x, base.y - r * 0.72),
             Pos2::new(base.x + r * 0.42, base.y + r * 0.16),
             Pos2::new(base.x, base.y + r * 0.36),
         ];
-        p.add(Shape::convex_polygon(flame_inner, inner_col, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 120))));
-    } else if key.contains("plasma") || key.contains("arc") || key.contains("lightning") || key.contains("shock") || key.contains("volt") {
+        p.add(Shape::convex_polygon(
+            flame_inner,
+            inner_col,
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 120)),
+        ));
+    } else if key.contains("plasma")
+        || key.contains("arc")
+        || key.contains("lightning")
+        || key.contains("shock")
+        || key.contains("volt")
+    {
         // Archetype 8: Electric Lightning / Plasma Arc Core
         let r = min_dim * 0.26;
         let c = Pos2::new(cx, cy);
-        p.circle_filled(c, r * 1.45, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 38));
+        p.circle_filled(
+            c,
+            r * 1.45,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 38),
+        );
         p.circle_stroke(c, r * 1.05, Stroke::new(1.3_f32, col));
         p.circle_filled(c, r * 0.52, col);
         p.circle_filled(c, r * 0.24, Color32::WHITE);
@@ -434,12 +635,24 @@ fn paint_asset_thumbnail(
             Pos2::new(c.x + r * 1.15, c.y + r * 0.28),
             Pos2::new(c.x + r * 1.85, c.y - r * 0.20),
         ];
-        p.add(Shape::line(bolt, Stroke::new(1.8_f32, Color32::from_rgb(206, 244, 255))));
-    } else if key.contains("ice") || key.contains("frost") || key.contains("cryo") || key.contains("crystal") || key.contains("water") {
+        p.add(Shape::line(
+            bolt,
+            Stroke::new(1.8_f32, Color32::from_rgb(206, 244, 255)),
+        ));
+    } else if key.contains("ice")
+        || key.contains("frost")
+        || key.contains("cryo")
+        || key.contains("crystal")
+        || key.contains("water")
+    {
         // Archetype 9: Faceted Crystal / Frost Shards
         let r = min_dim * 0.33;
         let c = Pos2::new(cx, cy);
-        p.circle_filled(c, r * 1.25, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 36));
+        p.circle_filled(
+            c,
+            r * 1.25,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 36),
+        );
         let shard = vec![
             Pos2::new(c.x, c.y - r),
             Pos2::new(c.x + r * 0.52, c.y - r * 0.12),
@@ -447,20 +660,46 @@ fn paint_asset_thumbnail(
             Pos2::new(c.x - r * 0.32, c.y + r * 0.85),
             Pos2::new(c.x - r * 0.52, c.y - r * 0.12),
         ];
-        p.add(Shape::convex_polygon(shard, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 165), Stroke::new(1.4_f32, Color32::from_rgb(220, 248, 255))));
-        p.line_segment([Pos2::new(c.x, c.y - r), Pos2::new(c.x, c.y + r * 0.85)], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 160)));
-    } else if key.contains("explosion") || key.contains("blast") || key.contains("impact") || key.contains("nova") || key.contains("burst") {
+        p.add(Shape::convex_polygon(
+            shard,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 165),
+            Stroke::new(1.4_f32, Color32::from_rgb(220, 248, 255)),
+        ));
+        p.line_segment(
+            [Pos2::new(c.x, c.y - r), Pos2::new(c.x, c.y + r * 0.85)],
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 160)),
+        );
+    } else if key.contains("explosion")
+        || key.contains("blast")
+        || key.contains("impact")
+        || key.contains("nova")
+        || key.contains("burst")
+    {
         // Archetype 10: Concentric Shockwave Blast
         let r = min_dim * 0.34;
         let c = Pos2::new(cx, cy);
-        p.circle_stroke(c, r * 1.12, Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 110)));
+        p.circle_stroke(
+            c,
+            r * 1.12,
+            Stroke::new(
+                1.4_f32,
+                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 110),
+            ),
+        );
         p.circle_stroke(c, r * 0.78, Stroke::new(2.2_f32, col));
-        p.circle_filled(c, r * 0.44, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 200));
+        p.circle_filled(
+            c,
+            r * 0.44,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 200),
+        );
         p.circle_filled(c, r * 0.22, Color32::WHITE);
         for i in 0..8 {
             let ang = i as f32 * std::f32::consts::TAU / 8.0;
             p.line_segment(
-                [Pos2::new(c.x + ang.cos() * r * 0.5, c.y + ang.sin() * r * 0.5), Pos2::new(c.x + ang.cos() * r * 1.25, c.y + ang.sin() * r * 1.25)],
+                [
+                    Pos2::new(c.x + ang.cos() * r * 0.5, c.y + ang.sin() * r * 0.5),
+                    Pos2::new(c.x + ang.cos() * r * 1.25, c.y + ang.sin() * r * 1.25),
+                ],
                 Stroke::new(1.3_f32, Color32::from_rgba_unmultiplied(255, 232, 160, 175)),
             );
         }
@@ -468,16 +707,25 @@ fn paint_asset_thumbnail(
         // Archetype 11: RPG Skill Emblem (varied rune geometry per hash)
         let r = min_dim * 0.32;
         let c = Pos2::new(cx, cy);
-        p.circle_filled(c, r * 1.30, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 34));
+        p.circle_filled(
+            c,
+            r * 1.30,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 34),
+        );
         p.circle_stroke(c, r, Stroke::new(2.0_f32, col));
         let sides = 3 + (h % 4) as usize; // triangle, diamond, pentagon, hexagon
         let poly: Vec<Pos2> = (0..sides)
             .map(|i| {
-                let ang = i as f32 * std::f32::consts::TAU / sides as f32 - std::f32::consts::FRAC_PI_2;
+                let ang =
+                    i as f32 * std::f32::consts::TAU / sides as f32 - std::f32::consts::FRAC_PI_2;
                 Pos2::new(c.x + ang.cos() * r * 0.72, c.y + ang.sin() * r * 0.72)
             })
             .collect();
-        p.add(Shape::convex_polygon(poly, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 155), Stroke::new(1.3_f32, Color32::WHITE)));
+        p.add(Shape::convex_polygon(
+            poly,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 155),
+            Stroke::new(1.3_f32, Color32::WHITE),
+        ));
         p.circle_filled(c, r * 0.20, Color32::WHITE);
     } else if meta.category == "Audio" || meta.category == "Music" {
         // Archetype 12: Multi-bar Audio Spectrum
@@ -497,27 +745,76 @@ fn paint_asset_thumbnail(
         // Archetype 13: Studio PBR Material Sphere with orbital highlight ring
         let r = min_dim * 0.29;
         let sc = Pos2::new(cx, cy + min_dim * 0.02);
-        p.circle_filled(Pos2::new(cx, horizon + min_dim * 0.05), r * 0.85, Color32::from_rgba_unmultiplied(0, 0, 0, 125));
-        p.circle_filled(sc, r * 1.24, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 32));
+        p.circle_filled(
+            Pos2::new(cx, horizon + min_dim * 0.05),
+            r * 0.85,
+            Color32::from_rgba_unmultiplied(0, 0, 0, 125),
+        );
+        p.circle_filled(
+            sc,
+            r * 1.24,
+            Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 32),
+        );
         p.circle_filled(sc, r, col.linear_multiply(0.42));
-        p.circle_filled(Pos2::new(sc.x - r * 0.14, sc.y - r * 0.14), r * 0.78, col.linear_multiply(0.84));
-        p.circle_filled(Pos2::new(sc.x - r * 0.30, sc.y - r * 0.30), r * 0.24, Color32::from_rgba_unmultiplied(255, 255, 255, 215));
-        p.circle_stroke(sc, r, Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 78)));
+        p.circle_filled(
+            Pos2::new(sc.x - r * 0.14, sc.y - r * 0.14),
+            r * 0.78,
+            col.linear_multiply(0.84),
+        );
+        p.circle_filled(
+            Pos2::new(sc.x - r * 0.30, sc.y - r * 0.30),
+            r * 0.24,
+            Color32::from_rgba_unmultiplied(255, 255, 255, 215),
+        );
+        p.circle_stroke(
+            sc,
+            r,
+            Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 78)),
+        );
     }
 
     // 3. Bottom accent line + outer border
     let strip = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 2.0), rect.max);
-    p.rect_filled(strip, Rounding { nw: 0.0, ne: 0.0, sw: rounding.sw, se: rounding.se }, col);
-    p.rect_stroke(rect, rounding, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 22)));
+    p.rect_filled(
+        strip,
+        Rounding {
+            nw: 0.0,
+            ne: 0.0,
+            sw: rounding.sw,
+            se: rounding.se,
+        },
+        col,
+    );
+    p.rect_stroke(
+        rect,
+        rounding,
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 22)),
+    );
 
     if large {
-        let badge_txt = format!("{}  {} · {}", category_glyph(&meta.category), meta.category, meta.source_provider.to_uppercase());
+        let badge_txt = format!(
+            "{}  {} · {}",
+            category_glyph(&meta.category),
+            meta.category,
+            meta.source_provider.to_uppercase()
+        );
         let badge_rect = Rect::from_min_size(
             Pos2::new(rect.left() + 8.0, rect.top() + 8.0),
-            Vec2::new((badge_txt.len() as f32 * 5.8 + 14.0).min(rect.width() - 16.0), 19.0),
+            Vec2::new(
+                (badge_txt.len() as f32 * 5.8 + 14.0).min(rect.width() - 16.0),
+                19.0,
+            ),
         );
-        p.rect_filled(badge_rect, Rounding::same(4.0), Color32::from_rgba_unmultiplied(12, 15, 22, 208));
-        p.rect_stroke(badge_rect, Rounding::same(4.0), Stroke::new(1.0_f32, col.linear_multiply(0.8)));
+        p.rect_filled(
+            badge_rect,
+            Rounding::same(4.0),
+            Color32::from_rgba_unmultiplied(12, 15, 22, 208),
+        );
+        p.rect_stroke(
+            badge_rect,
+            Rounding::same(4.0),
+            Stroke::new(1.0_f32, col.linear_multiply(0.8)),
+        );
         p.text(
             badge_rect.left_center() + Vec2::new(7.0, 0.0),
             Align2::LEFT_CENTER,
@@ -573,8 +870,16 @@ fn draw_vault_grid_card(
         Pos2::new(thumb_rect.right() - pill_w - 4.0, thumb_rect.top() + 4.0),
         Vec2::new(pill_w, 15.0),
     );
-    p.rect_filled(pill_rect, Rounding::same(3.0), Color32::from_rgba_unmultiplied(12, 15, 22, 200));
-    p.rect_stroke(pill_rect, Rounding::same(3.0), Stroke::new(1.0_f32, accent.linear_multiply(0.75)));
+    p.rect_filled(
+        pill_rect,
+        Rounding::same(3.0),
+        Color32::from_rgba_unmultiplied(12, 15, 22, 200),
+    );
+    p.rect_stroke(
+        pill_rect,
+        Rounding::same(3.0),
+        Stroke::new(1.0_f32, accent.linear_multiply(0.75)),
+    );
     p.text(
         pill_rect.center(),
         Align2::CENTER_CENTER,
@@ -588,7 +893,11 @@ fn draw_vault_grid_card(
         Pos2::new(thumb_rect.left() + 4.0, thumb_rect.top() + 4.0),
         Vec2::new(18.0, 16.0),
     );
-    let star_resp = ui.interact(star_rect, ui.id().with(("dv_star", &meta.id)), Sense::click());
+    let star_resp = ui.interact(
+        star_rect,
+        ui.id().with(("dv_star", &meta.id)),
+        Sense::click(),
+    );
     p.rect_filled(
         star_rect,
         Rounding::same(3.0),
@@ -603,13 +912,23 @@ fn draw_vault_grid_card(
         Align2::CENTER_CENTER,
         if is_fav { "★" } else { "☆" },
         FontId::proportional(10.8),
-        if is_fav { Color32::from_rgb(255, 208, 64) } else { Color32::from_rgb(176, 184, 198) },
+        if is_fav {
+            Color32::from_rgb(255, 208, 64)
+        } else {
+            Color32::from_rgb(176, 184, 198)
+        },
     );
 
     // Title
     let max_title_chars = ((card_w - 16.0) / 6.8) as usize;
     let title_disp = if meta.title.chars().count() > max_title_chars && max_title_chars > 3 {
-        format!("{}…", meta.title.chars().take(max_title_chars - 1).collect::<String>())
+        format!(
+            "{}…",
+            meta.title
+                .chars()
+                .take(max_title_chars - 1)
+                .collect::<String>()
+        )
     } else {
         meta.title.clone()
     };
@@ -623,8 +942,15 @@ fn draw_vault_grid_card(
 
     // Short description
     let max_desc_chars = ((card_w - 16.0) / 5.5) as usize;
-    let desc_disp = if meta.short_description.chars().count() > max_desc_chars && max_desc_chars > 3 {
-        format!("{}…", meta.short_description.chars().take(max_desc_chars - 1).collect::<String>())
+    let desc_disp = if meta.short_description.chars().count() > max_desc_chars && max_desc_chars > 3
+    {
+        format!(
+            "{}…",
+            meta.short_description
+                .chars()
+                .take(max_desc_chars - 1)
+                .collect::<String>()
+        )
     } else {
         meta.short_description.clone()
     };
@@ -638,11 +964,21 @@ fn draw_vault_grid_card(
 
     // Footer strip
     let foot_y = rect.bottom() - 10.0;
-    let prov_lbl = if meta.base_asset_id.is_some() { "VARIANT" } else { meta.source_provider.as_str() };
+    let prov_lbl = if meta.base_asset_id.is_some() {
+        "VARIANT"
+    } else {
+        meta.source_provider.as_str()
+    };
     p.text(
         Pos2::new(rect.left() + 7.0, foot_y),
         Align2::LEFT_CENTER,
-        format!("v{}.{}.{} · {}", meta.version.major, meta.version.minor, meta.version.patch, format_bytes(meta.size_bytes)),
+        format!(
+            "v{}.{}.{} · {}",
+            meta.version.major,
+            meta.version.minor,
+            meta.version.patch,
+            format_bytes(meta.size_bytes)
+        ),
         FontId::proportional(9.0),
         Color32::from_rgb(122, 134, 152),
     );
@@ -664,7 +1000,11 @@ fn draw_vault_grid_card(
 
 impl EditorApp {
     pub(crate) fn draw_dragonvault_window(&mut self, ui_ctx: &egui::Context) {
-        let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "dragonvault_window", self.show_dragonvault_window);
+        let (t, frame) = ue5_panels::animate_window_open(
+            ui_ctx,
+            "dragonvault_window",
+            self.show_dragonvault_window,
+        );
         if !self.show_dragonvault_window {
             return;
         }
@@ -673,8 +1013,12 @@ impl EditorApp {
 
         // Compact, centered Project Browser proportions (never fills 100% vertical height!)
         let scr = ui_ctx.screen_rect();
-        let win_w = (scr.width() * 0.78).clamp(840.0, 1080.0).min(scr.width() - 48.0);
-        let win_h = (scr.height() * 0.74).clamp(480.0, 595.0).min(scr.height() - 88.0);
+        let win_w = (scr.width() * 0.78)
+            .clamp(840.0, 1080.0)
+            .min(scr.width() - 48.0);
+        let win_h = (scr.height() * 0.74)
+            .clamp(480.0, 595.0)
+            .min(scr.height() - 88.0);
 
         let mut open = self.show_dragonvault_window;
         let mut spawn_request: Option<ContentMetadata> = None;
@@ -1317,7 +1661,10 @@ impl EditorApp {
 
         if let Some(meta) = spawn_request {
             if meta.tags.iter().any(|tag| tag == "pbr_material_pack") {
-                let imported = engine_assets::dragonvault_materials::import_into_project(&meta, &self.current_project);
+                let imported = engine_assets::dragonvault_materials::import_into_project(
+                    &meta,
+                    &self.current_project,
+                );
                 if imported.is_ok() {
                     self.current_project.invalidate_content_cache();
                     self.content_folders = self.current_project.list_content_folders();
@@ -1327,7 +1674,10 @@ impl EditorApp {
                         let name = material.name.clone();
                         self.ctx.materials.write().insert(material);
                         let mut world = self.ctx.world.write();
-                        if let Some(id) = self.selected_entity.filter(|&id| world.get(id).is_some_and(|e| e.mesh.is_some())) {
+                        if let Some(id) = self
+                            .selected_entity
+                            .filter(|&id| world.get(id).is_some_and(|e| e.mesh.is_some()))
+                        {
                             self.ctx.undo.write().push_snapshot(&world);
                             world.get_mut(id).unwrap().material = Some(name.clone());
                         }
@@ -1351,7 +1701,10 @@ impl EditorApp {
             w.spawn(e);
             drop(w);
             self.project_dirty = true;
-            self.show_toast(&format!("DragonVault: aggiunto '{}' ({}) alla scena", meta.title, meta.id));
+            self.show_toast(&format!(
+                "DragonVault: aggiunto '{}' ({}) alla scena",
+                meta.title, meta.id
+            ));
         }
 
         if let Some(meta) = variant_request {

@@ -26,8 +26,12 @@ pub(crate) mod horror_main_menu {
         pub(crate) session_playtime_secs: f32,
     }
     impl HorrorMainMenuState {
-        pub(crate) fn is_open(&self) -> bool { false }
-        pub(crate) fn is_active(&self) -> bool { false }
+        pub(crate) fn is_open(&self) -> bool {
+            false
+        }
+        pub(crate) fn is_active(&self) -> bool {
+            false
+        }
         pub(crate) fn reset(&mut self) {}
         pub(crate) fn close(&mut self) {}
         pub(crate) fn open_pause(&mut self) {}

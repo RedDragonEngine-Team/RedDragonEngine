@@ -294,7 +294,8 @@ pub fn evaluate_post_process_volumes(
             settings.exposure = settings.exposure + (exp - settings.exposure) * w;
         }
         if let Some(bloom) = v.overrides.bloom_intensity {
-            settings.bloom_intensity = settings.bloom_intensity + (bloom - settings.bloom_intensity) * w;
+            settings.bloom_intensity =
+                settings.bloom_intensity + (bloom - settings.bloom_intensity) * w;
         }
         if let Some(fog) = v.overrides.fog_density {
             settings.fog_density = settings.fog_density + (fog - settings.fog_density) * w;
@@ -323,7 +324,8 @@ mod tests {
     #[test]
     fn test_post_fx_shader_compiles_to_spirv() {
         let vs = compile_wgsl_to_spirv(POST_FX_WGSL, "vs_post", naga::ShaderStage::Vertex).unwrap();
-        let fs = compile_wgsl_to_spirv(POST_FX_WGSL, "fs_post", naga::ShaderStage::Fragment).unwrap();
+        let fs =
+            compile_wgsl_to_spirv(POST_FX_WGSL, "fs_post", naga::ShaderStage::Fragment).unwrap();
         assert!(!vs.is_empty() && !fs.is_empty());
     }
 
@@ -351,11 +353,19 @@ mod tests {
             },
         );
         let mut s_far = crate::view_mode::RenderSettings::default();
-        evaluate_post_process_volumes(&[cave.clone(), global.clone()], glam::Vec3::ZERO, &mut s_far);
+        evaluate_post_process_volumes(
+            &[cave.clone(), global.clone()],
+            glam::Vec3::ZERO,
+            &mut s_far,
+        );
         assert!((s_far.exposure - 1.0).abs() < 1e-4);
 
         let mut s_mid = crate::view_mode::RenderSettings::default();
-        evaluate_post_process_volumes(&[cave.clone(), global.clone()], glam::Vec3::new(5.0, 0.0, 0.0), &mut s_mid);
+        evaluate_post_process_volumes(
+            &[cave.clone(), global.clone()],
+            glam::Vec3::new(5.0, 0.0, 0.0),
+            &mut s_mid,
+        );
         assert!(s_mid.exposure > 1.2 && s_mid.exposure < 1.8);
 
         let mut s_in = crate::view_mode::RenderSettings::default();

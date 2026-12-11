@@ -215,12 +215,23 @@ impl AssetRegistry {
             .map(|(_, idx)| idx.capacity() * std::mem::size_of::<u32>())
             .sum();
         let lod_headers = mesh.lod_meshes.capacity() * std::mem::size_of::<(f32, Vec<u32>)>();
-        std::mem::size_of::<MeshData>() + v_bytes + i_bytes + s_bytes + lod_bytes
-            + lod_headers + mesh.name.capacity() + mesh.material_name.capacity()
+        std::mem::size_of::<MeshData>()
+            + v_bytes
+            + i_bytes
+            + s_bytes
+            + lod_bytes
+            + lod_headers
+            + mesh.name.capacity()
+            + mesh.material_name.capacity()
     }
 
     /// Registers a mesh (deduplicating identical geometry by `ContentHash`), returning its generational `MeshHandle`.
-    pub fn register_mesh(&mut self, name: impl Into<String>, mesh: MeshData, pinned: bool) -> MeshHandle {
+    pub fn register_mesh(
+        &mut self,
+        name: impl Into<String>,
+        mesh: MeshData,
+        pinned: bool,
+    ) -> MeshHandle {
         let hash = ContentHash::for_mesh(&mesh);
         self.register_mesh_with_hash(name.into(), mesh, pinned, hash)
     }
@@ -262,7 +273,13 @@ impl AssetRegistry {
         self.insert_mesh_entry(name.into(), mesh, hash, true)
     }
 
-    pub(crate) fn insert_mesh_entry(&mut self, name: String, mesh: MeshData, hash: ContentHash, pinned: bool) -> MeshHandle {
+    pub(crate) fn insert_mesh_entry(
+        &mut self,
+        name: String,
+        mesh: MeshData,
+        hash: ContentHash,
+        pinned: bool,
+    ) -> MeshHandle {
         self.remove_mesh_by_name(&name);
         if !self.in_flight_loads.contains(&name) {
             self.resource_states.remove(&name);
@@ -329,7 +346,10 @@ impl AssetRegistry {
         entry.data = Arc::new(mesh);
         entry.ram_bytes = ram_bytes;
         entry.last_used_frame = self.current_frame;
-        self.used_ram_bytes = self.used_ram_bytes.saturating_sub(old_bytes).saturating_add(ram_bytes);
+        self.used_ram_bytes = self
+            .used_ram_bytes
+            .saturating_sub(old_bytes)
+            .saturating_add(ram_bytes);
         self.peak_ram_bytes = self.peak_ram_bytes.max(self.used_ram_bytes);
         self.bump_mesh_version();
         true
@@ -501,14 +521,19 @@ impl AssetRegistry {
     pub fn begin_in_flight_load(&mut self, asset_key: impl Into<String>) -> bool {
         let key = asset_key.into();
         if self.in_flight_loads.insert(key.clone()) {
-            self.resource_states.insert(key, ResourceLifecycleState::Loading);
+            self.resource_states
+                .insert(key, ResourceLifecycleState::Loading);
             true
         } else {
             false
         }
     }
 
-    pub fn set_resource_state(&mut self, asset_key: impl Into<String>, state: ResourceLifecycleState) {
+    pub fn set_resource_state(
+        &mut self,
+        asset_key: impl Into<String>,
+        state: ResourceLifecycleState,
+    ) {
         self.resource_states.insert(asset_key.into(), state);
     }
 
@@ -526,7 +551,8 @@ impl AssetRegistry {
     pub fn finish_in_flight_load(&mut self, asset_key: &str) -> bool {
         let removed = self.in_flight_loads.remove(asset_key);
         if removed {
-            self.resource_states.insert(asset_key.to_string(), ResourceLifecycleState::Ready);
+            self.resource_states
+                .insert(asset_key.to_string(), ResourceLifecycleState::Ready);
         }
         removed
     }
@@ -537,7 +563,8 @@ impl AssetRegistry {
         let removed = self.in_flight_loads.remove(asset_key);
         if removed {
             self.failed_loads += 1;
-            self.resource_states.insert(asset_key.to_string(), ResourceLifecycleState::Failed);
+            self.resource_states
+                .insert(asset_key.to_string(), ResourceLifecycleState::Failed);
         }
         removed
     }
@@ -547,7 +574,8 @@ impl AssetRegistry {
         let removed = self.in_flight_loads.remove(asset_key);
         if removed {
             self.cancelled_loads += 1;
-            self.resource_states.insert(asset_key.to_string(), ResourceLifecycleState::Cancelled);
+            self.resource_states
+                .insert(asset_key.to_string(), ResourceLifecycleState::Cancelled);
         }
         removed
     }
@@ -595,7 +623,11 @@ impl AssetRegistry {
         let mut dedup_saved_bytes = 0usize;
         let mut costly: Vec<(String, usize, usize)> = Vec::with_capacity(self.meshes.len());
         for (_, e) in &self.meshes {
-            if e.pinned { pinned_count += 1; } else { unpinned_count += 1; }
+            if e.pinned {
+                pinned_count += 1;
+            } else {
+                unpinned_count += 1;
+            }
             let aliases = e.aliases.len() + 1;
             if aliases > 1 {
                 dedup_saved_bytes = dedup_saved_bytes.saturating_add(e.ram_bytes * (aliases - 1));
@@ -658,9 +690,18 @@ mod tests {
 
         let evicted = reg.evict_lru_to_budget();
         assert!(evicted >= 1, "Expected at least 1 unpinned mesh evicted");
-        assert!(reg.get_mesh(h_pinned).is_some(), "Pinned asset must never be evicted");
-        assert!(reg.get_mesh(h_old).is_none(), "Oldest unpinned mesh should be evicted first");
-        assert!(reg.get_mesh(h_recent).is_some() || reg.stats().used_ram_bytes <= reg.stats().max_ram_bytes);
+        assert!(
+            reg.get_mesh(h_pinned).is_some(),
+            "Pinned asset must never be evicted"
+        );
+        assert!(
+            reg.get_mesh(h_old).is_none(),
+            "Oldest unpinned mesh should be evicted first"
+        );
+        assert!(
+            reg.get_mesh(h_recent).is_some()
+                || reg.stats().used_ram_bytes <= reg.stats().max_ram_bytes
+        );
     }
 
     #[test]
@@ -681,8 +722,14 @@ mod tests {
             m.vertices[0].position[0] = 999.0;
         }));
         assert_eq!(reg.stats().mesh_count, 2);
-        assert!((reg.peek_mesh_by_name("window_a").unwrap().vertices[0].position[0] - 999.0).abs() < 1e-4);
-        assert!((reg.peek_mesh_by_name("window_b").unwrap().vertices[0].position[0] - orig_v0_x).abs() < 1e-4);
+        assert!(
+            (reg.peek_mesh_by_name("window_a").unwrap().vertices[0].position[0] - 999.0).abs()
+                < 1e-4
+        );
+        assert!(
+            (reg.peek_mesh_by_name("window_b").unwrap().vertices[0].position[0] - orig_v0_x).abs()
+                < 1e-4
+        );
 
         // Unloading both reclaims all tracked RAM
         assert!(reg.remove_mesh_by_name("window_a"));
@@ -715,7 +762,10 @@ mod tests {
 
         let mut reg = AssetRegistry::default();
         let mut first = MeshData::cube(1.0);
-        first.skin_weights = vec![SkinWeight { joints: [1, 0, 0, 0], weights: [1.0, 0.0, 0.0, 0.0] }];
+        first.skin_weights = vec![SkinWeight {
+            joints: [1, 0, 0, 0],
+            weights: [1.0, 0.0, 0.0, 0.0],
+        }];
         first.lod_meshes.push((10.0, vec![0, 1, 2]));
         let original = reg.register_mesh("shared", first.clone(), false);
         let mut other_skin = first.clone();

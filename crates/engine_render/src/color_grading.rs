@@ -280,7 +280,11 @@ pub struct ColorGradingLut3D {
 }
 
 impl ColorGradingLut3D {
-    pub fn from_grading_settings(name: impl Into<String>, dim: usize, settings: &ColorGradingSettings) -> Self {
+    pub fn from_grading_settings(
+        name: impl Into<String>,
+        dim: usize,
+        settings: &ColorGradingSettings,
+    ) -> Self {
         let d = dim.clamp(4, 64);
         let wb = settings.white_balance_rgb();
         let mut data = Vec::with_capacity(d * d * d);
@@ -304,7 +308,11 @@ impl ColorGradingLut3D {
                 }
             }
         }
-        Self { name: name.into(), dim: d, data_rgb: data }
+        Self {
+            name: name.into(),
+            dim: d,
+            data_rgb: data,
+        }
     }
 
     #[inline]
@@ -318,12 +326,24 @@ impl ColorGradingLut3D {
         let sr = rgb_01[0].clamp(0.0, 1.0) * max_i;
         let sg = rgb_01[1].clamp(0.0, 1.0) * max_i;
         let sb = rgb_01[2].clamp(0.0, 1.0) * max_i;
-        let (r0, g0, b0) = (sr.floor() as usize, sg.floor() as usize, sb.floor() as usize);
-        let (r1, g1, b1) = ((r0 + 1).min(self.dim - 1), (g0 + 1).min(self.dim - 1), (b0 + 1).min(self.dim - 1));
+        let (r0, g0, b0) = (
+            sr.floor() as usize,
+            sg.floor() as usize,
+            sb.floor() as usize,
+        );
+        let (r1, g1, b1) = (
+            (r0 + 1).min(self.dim - 1),
+            (g0 + 1).min(self.dim - 1),
+            (b0 + 1).min(self.dim - 1),
+        );
         let (fr, fg, fb) = (sr - r0 as f32, sg - g0 as f32, sb - b0 as f32);
 
         let lerp3 = |a: [f32; 3], b: [f32; 3], t: f32| {
-            [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+            [
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+            ]
         };
         let c00 = lerp3(self.at(r0, g0, b0), self.at(r1, g0, b0), fr);
         let c10 = lerp3(self.at(r0, g1, b0), self.at(r1, g1, b0), fr);
@@ -348,11 +368,16 @@ pub fn evaluate_physical_lens_optics(
     let centered = [uv[0] - 0.5, uv[1] - 0.5];
     let r2 = centered[0] * centered[0] + centered[1] * centered[1];
     let dist_scale = 1.0 + barrel_k1.clamp(-0.35, 0.35) * r2;
-    let g_uv = [0.5 + centered[0] * dist_scale, 0.5 + centered[1] * dist_scale];
+    let g_uv = [
+        0.5 + centered[0] * dist_scale,
+        0.5 + centered[1] * dist_scale,
+    ];
     let ca = chromatic_aberration_px * inv_width * (0.5 + 1.5 * r2);
     let r_uv = [g_uv[0] + centered[0] * ca, g_uv[1] + centered[1] * ca];
     let b_uv = [g_uv[0] - centered[0] * ca, g_uv[1] - centered[1] * ca];
-    let hash = ((uv[0] * 12.9898 + uv[1] * 78.233 + (frame_seed % 1024) as f32 * 0.713).sin() * 43758.5453).fract();
+    let hash = ((uv[0] * 12.9898 + uv[1] * 78.233 + (frame_seed % 1024) as f32 * 0.713).sin()
+        * 43758.5453)
+        .fract();
     let grain = (hash.abs() - 0.5) * grain_strength.clamp(0.0, 0.25);
     (r_uv, g_uv, b_uv, grain)
 }
@@ -383,9 +408,9 @@ pub fn linear_to_srgb_f32(c: f32) -> f32 {
 pub fn tonemap_rgb(hdr: [f32; 3], kind: ToneMapperKind) -> [f32; 3] {
     let c = [hdr[0].max(0.0), hdr[1].max(0.0), hdr[2].max(0.0)];
     match kind {
-        ToneMapperKind::AcesFilmic => c.map(|x| {
-            ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0.0, 1.0)
-        }),
+        ToneMapperKind::AcesFilmic => {
+            c.map(|x| ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0.0, 1.0))
+        }
         ToneMapperKind::AgX => {
             // Complete Troy Sobotka AgX transform: Inset -> Log2 -> 6th-order Sigmoid -> Outset -> Linearize!
             // Reference: Blender 4.0 AgX / Benjamin Wrensch / IOLite AgX implementation.
@@ -426,12 +451,19 @@ pub fn tonemap_rgb(hdr: [f32; 3], kind: ToneMapperKind) -> [f32; 3] {
             col
         }
         ToneMapperKind::Reinhard => c.map(|x| (x / (1.0 + x)).clamp(0.0, 1.0)),
-        ToneMapperKind::Filmic | ToneMapperKind::Artistic => {
-            let f = |x: f32| {
-                ((x * (0.15 * x + 0.05) + 0.004) / (x * (0.15 * x + 0.50) + 0.06)) - 0.02 / 0.30
-            };
-            let w = f(11.2).max(1e-4);
-            c.map(|x| (f(x * 1.6) / w).clamp(0.0, 1.0))
+        ToneMapperKind::Filmic => c.map(|x| {
+            let v = (x - 0.004).max(0.0);
+            let mapped = (v * (6.2 * v + 0.5)) / (v * (6.2 * v + 1.7) + 0.06);
+            mapped.powf(2.2).clamp(0.0, 1.0)
+        }),
+        ToneMapperKind::Artistic => {
+            let base = tonemap_rgb([c[0] * 1.08, c[1] * 1.08, c[2] * 1.08], ToneMapperKind::AgX);
+            let luma = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+            [
+                (luma + (base[0] - luma) * 1.14).clamp(0.0, 1.0),
+                (luma + (base[1] - luma) * 1.14).clamp(0.0, 1.0),
+                (luma + (base[2] - luma) * 1.14).clamp(0.0, 1.0),
+            ]
         }
     }
 }
@@ -461,10 +493,18 @@ pub struct AutoExposureController {
     pub current_exposure: f32,
 }
 
-fn default_speed_up() -> f32 { 3.2 }
-fn default_speed_down() -> f32 { 1.1 }
-fn default_low_pct() -> f32 { 0.10 }
-fn default_high_pct() -> f32 { 0.95 }
+fn default_speed_up() -> f32 {
+    3.2
+}
+fn default_speed_down() -> f32 {
+    1.1
+}
+fn default_low_pct() -> f32 {
+    0.10
+}
+fn default_high_pct() -> f32 {
+    0.95
+}
 
 impl Default for AutoExposureController {
     fn default() -> Self {
@@ -486,7 +526,12 @@ impl Default for AutoExposureController {
 
 impl AutoExposureController {
     pub fn update(&mut self, scene_avg_luminance: f32, dt: f32) -> f32 {
-        if !self.enabled || self.benchmark_locked || !scene_avg_luminance.is_finite() || !dt.is_finite() || dt <= 0.0 {
+        if !self.enabled
+            || self.benchmark_locked
+            || !scene_avg_luminance.is_finite()
+            || !dt.is_finite()
+            || dt <= 0.0
+        {
             return self.current_exposure;
         }
         let lum = scene_avg_luminance.max(0.001);
@@ -551,13 +596,23 @@ mod tests {
 
     #[test]
     fn test_auto_exposure_smooth_adaptation_and_white_balance() {
-        let mut ae = AutoExposureController { enabled: true, ..Default::default() };
+        let mut ae = AutoExposureController {
+            enabled: true,
+            ..Default::default()
+        };
         let start = ae.current_exposure;
         for _ in 0..30 {
             ae.update(0.03, 1.0 / 60.0);
         }
-        assert!(ae.current_exposure > start, "Dark scene must raise exposure");
-        let warm = ColorGradingSettings { white_balance_k: 4500.0, ..Default::default() }.white_balance_rgb();
+        assert!(
+            ae.current_exposure > start,
+            "Dark scene must raise exposure"
+        );
+        let warm = ColorGradingSettings {
+            white_balance_k: 4500.0,
+            ..Default::default()
+        }
+        .white_balance_rgb();
         assert!(warm[0] > warm[2], "Warm Kelvin must boost red over blue");
     }
 
@@ -567,12 +622,19 @@ mod tests {
             let s = i as f32 / 20.0;
             let lin = srgb_to_linear_f32(s);
             let back = linear_to_srgb_f32(lin);
-            assert!((s - back).abs() < 1e-4, "sRGB roundtrip drift at {s}: {back}");
+            assert!(
+                (s - back).abs() < 1e-4,
+                "sRGB roundtrip drift at {s}: {back}"
+            );
         }
         for tm in ToneMapperKind::ALL {
             let lo = tonemap_rgb([0.1, 0.1, 0.1], tm);
             let hi = tonemap_rgb([4.0, 4.0, 4.0], tm);
-            assert!(hi[0] > lo[0] && hi[0] <= 1.0, "Tone mapper {:?} must be monotonic & bounded", tm);
+            assert!(
+                hi[0] > lo[0] && hi[0] <= 1.0,
+                "Tone mapper {:?} must be monotonic & bounded",
+                tm
+            );
         }
         let cam = PhysicalCameraSettings::default();
         assert!(cam.ev100() > 8.0 && cam.exposure_multiplier() > 0.0);
@@ -589,29 +651,52 @@ mod tests {
         for &ev in &[0.02_f32, 0.18, 0.5, 1.0, 2.5, 8.0, 16.0] {
             let out = tonemap_rgb([ev, ev, ev], ToneMapperKind::AgX);
             assert!(out[0].is_finite() && out[0] > 0.0 && out[0] <= 1.0);
-            assert!((out[0] - out[1]).abs() < 0.015, "AgX gray ramp chroma drift R-G at {ev}: {out:?}");
-            assert!((out[1] - out[2]).abs() < 0.015, "AgX gray ramp chroma drift G-B at {ev}: {out:?}");
+            assert!(
+                (out[0] - out[1]).abs() < 0.015,
+                "AgX gray ramp chroma drift R-G at {ev}: {out:?}"
+            );
+            assert!(
+                (out[1] - out[2]).abs() < 0.015,
+                "AgX gray ramp chroma drift G-B at {ev}: {out:?}"
+            );
         }
         // 2. Color chart purity: pure red/green/blue must NOT wash out into gray/pastel!
         // Note: AgX intentionally applies gentle path-to-white filmic desaturation on bright green (~2.45x ratio).
         let red_srgb = tonemap_rgb([0.85, 0.02, 0.02], ToneMapperKind::AgX).map(linear_to_srgb_f32);
         let grn_srgb = tonemap_rgb([0.02, 0.85, 0.02], ToneMapperKind::AgX).map(linear_to_srgb_f32);
         let blu_srgb = tonemap_rgb([0.02, 0.02, 0.85], ToneMapperKind::AgX).map(linear_to_srgb_f32);
-        assert!(red_srgb[0] > 0.65 && red_srgb[0] > red_srgb[1] * 2.5, "AgX red washed out: {red_srgb:?}");
-        assert!(grn_srgb[1] > 0.65 && grn_srgb[1] > grn_srgb[0] * 2.2, "AgX green washed out: {grn_srgb:?}");
-        assert!(blu_srgb[2] > 0.65 && blu_srgb[2] > blu_srgb[0] * 2.2, "AgX blue washed out: {blu_srgb:?}");
+        assert!(
+            red_srgb[0] > 0.65 && red_srgb[0] > red_srgb[1] * 2.5,
+            "AgX red washed out: {red_srgb:?}"
+        );
+        assert!(
+            grn_srgb[1] > 0.65 && grn_srgb[1] > grn_srgb[0] * 2.2,
+            "AgX green washed out: {grn_srgb:?}"
+        );
+        assert!(
+            blu_srgb[2] > 0.65 && blu_srgb[2] > blu_srgb[0] * 2.2,
+            "AgX blue washed out: {blu_srgb:?}"
+        );
         // 3. HDR highlight roll-off (> 1.0 preserves monotonic brightness without premature hard clip)
         let h2 = tonemap_rgb([2.0, 2.0, 2.0], ToneMapperKind::AgX)[0];
         let h8 = tonemap_rgb([8.0, 8.0, 8.0], ToneMapperKind::AgX)[0];
         let h24 = tonemap_rgb([24.0, 24.0, 24.0], ToneMapperKind::AgX)[0];
-        assert!(h2 < h8 && h8 < h24 && h24 <= 1.0, "AgX HDR highlight roll-off must stay strictly increasing: {h2}, {h8}, {h24}");
+        assert!(
+            h2 < h8 && h8 < h24 && h24 <= 1.0,
+            "AgX HDR highlight roll-off must stay strictly increasing: {h2}, {h8}, {h24}"
+        );
 
         // Mandato 31 WS19: Trilinear 3D Color Grading LUT & Physical Lens Optics
-        let lut = ColorGradingLut3D::from_grading_settings("Cinematic_16", 16, &ColorGradingPreset::Cinematic.to_settings());
+        let lut = ColorGradingLut3D::from_grading_settings(
+            "Cinematic_16",
+            16,
+            &ColorGradingPreset::Cinematic.to_settings(),
+        );
         assert_eq!(lut.data_rgb.len(), 16 * 16 * 16);
         let mid = lut.sample_trilinear([0.5, 0.5, 0.5]);
         assert!(mid[0] > 0.3 && mid[0] < 0.7);
-        let (r_uv, g_uv, b_uv, grain) = evaluate_physical_lens_optics([0.9, 0.8], 0.08, 1.5, 1.0 / 1920.0, 0.05, 42);
+        let (r_uv, g_uv, b_uv, grain) =
+            evaluate_physical_lens_optics([0.9, 0.8], 0.08, 1.5, 1.0 / 1920.0, 0.05, 42);
         assert!(r_uv[0] > g_uv[0] && b_uv[0] < g_uv[0] && grain.abs() <= 0.05);
     }
 }

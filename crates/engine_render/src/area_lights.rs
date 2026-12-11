@@ -103,7 +103,9 @@ impl LightCullingSystem {
             stats: LightCullStats::default(),
             scratch_visible: Vec::with_capacity(MAX_SCALABLE_LIGHTS),
             gpu_records: Vec::with_capacity(MAX_SCALABLE_LIGHTS),
-            shadow_caster_indices: Vec::with_capacity(config.max_shadow_lights.min(MAX_SCALABLE_LIGHTS)),
+            shadow_caster_indices: Vec::with_capacity(
+                config.max_shadow_lights.min(MAX_SCALABLE_LIGHTS),
+            ),
         }
     }
 
@@ -132,7 +134,11 @@ impl LightCullingSystem {
                 culled_layer += 1;
                 continue;
             }
-            let pos = Vec3::new(item.record.pos_radius[0], item.record.pos_radius[1], item.record.pos_radius[2]);
+            let pos = Vec3::new(
+                item.record.pos_radius[0],
+                item.record.pos_radius[1],
+                item.record.pos_radius[2],
+            );
             let rad = item.record.pos_radius[3].max(0.1);
             let dist = (pos - cam_pos).length();
             if dist - rad > max_dist {
@@ -154,18 +160,24 @@ impl LightCullingSystem {
             }
             let intensity = item.record.color_intensity[3].max(0.0);
             let importance = intensity * rad / (dist * dist).max(0.25);
-            self.scratch_visible.push((importance, item.record, item.cast_shadows));
+            self.scratch_visible
+                .push((importance, item.record, item.cast_shadows));
         }
 
         let visible_lights = self.scratch_visible.len();
-        let cap = self.config.max_visible_lights.min(max_shader_slots).min(MAX_SCALABLE_LIGHTS);
+        let cap = self
+            .config
+            .max_visible_lights
+            .min(max_shader_slots)
+            .min(MAX_SCALABLE_LIGHTS);
         if visible_lights > cap {
             self.scratch_visible
                 .select_nth_unstable_by(cap, |a, b| b.0.total_cmp(&a.0));
             self.scratch_visible.truncate(cap);
         }
         // Keep lighting slots in descending importance, independent of the shadow budget.
-        self.scratch_visible.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+        self.scratch_visible
+            .sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
 
         for (index, &(_, rec, casts)) in self.scratch_visible.iter().enumerate() {
             self.gpu_records.push(rec);
@@ -282,7 +294,13 @@ pub fn ltc_evaluate_quad(
         return 0.0;
     }
     // Horizon clipping form-factor approximation (Heitz 2016 sphere-clip proxy; `ltc_integrate_edge_vec` already includes 1/(2*PI))
-    let z = if two_sided { vsum.z.abs() } else if behind { -vsum.z } else { vsum.z };
+    let z = if two_sided {
+        vsum.z.abs()
+    } else if behind {
+        -vsum.z
+    } else {
+        vsum.z
+    };
     let form_factor = (z / len).clamp(-1.0, 1.0);
     let clipped = len * (0.5 * (form_factor + 1.0)).powf(1.35);
     clipped.clamp(0.0, 1.0)
@@ -307,7 +325,12 @@ mod tests {
             layer_mask: u32::MAX,
             cast_shadows,
         };
-        let mut lights = [light(0.0, true), light(2.0, true), light(1.0, true), light(8.0, false)];
+        let mut lights = [
+            light(0.0, true),
+            light(2.0, true),
+            light(1.0, true),
+            light(8.0, false),
+        ];
         let planes = [[0.0; 4]; 6];
         culler.cull_and_prioritize(&lights, Vec3::ZERO, &planes, 8);
 
@@ -337,9 +360,22 @@ mod tests {
         ];
         // Diffuse LTC uses identity M^{-1}
         let diff_near = ltc_evaluate_quad(n, v, p, Mat3::IDENTITY, corners, true);
-        let diff_far = ltc_evaluate_quad(n, v, Vec3::new(0.0, -2.0, 0.0), Mat3::IDENTITY, corners, true);
-        assert!(diff_near > 0.15 && diff_near < 0.60, "2x2 quad at 2m diffuse form factor: {diff_near}");
-        assert!(diff_near > diff_far * 2.5, "Further surface must receive less LTC irradiance: {diff_near} vs {diff_far}");
+        let diff_far = ltc_evaluate_quad(
+            n,
+            v,
+            Vec3::new(0.0, -2.0, 0.0),
+            Mat3::IDENTITY,
+            corners,
+            true,
+        );
+        assert!(
+            diff_near > 0.15 && diff_near < 0.60,
+            "2x2 quad at 2m diffuse form factor: {diff_near}"
+        );
+        assert!(
+            diff_near > diff_far * 2.5,
+            "Further surface must receive less LTC irradiance: {diff_near} vs {diff_far}"
+        );
 
         // Specular LTC varies monotonically with roughness
         let (m_glossy, _, _) = ltc_ggx_fit(0.12, n.dot(v));
@@ -389,6 +425,10 @@ mod tests {
         assert!(sys.stats.culled_distance > 0 || sys.stats.culled_frustum > 0);
         assert_eq!(sys.stats.evaluated_lights, 256);
         assert!(sys.stats.shadow_casting_lights <= 3);
-        assert!(sys.stats.cull_cpu_ms < 5.0, "4096-light culling too slow: {} ms", sys.stats.cull_cpu_ms);
+        assert!(
+            sys.stats.cull_cpu_ms < 5.0,
+            "4096-light culling too slow: {} ms",
+            sys.stats.cull_cpu_ms
+        );
     }
 }

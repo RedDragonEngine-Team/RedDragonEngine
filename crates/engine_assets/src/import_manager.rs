@@ -132,8 +132,10 @@ pub fn classify_gltf_extension(ext: &str, required: bool) -> GltfExtensionSuppor
         | "KHR_materials_sheen"
         | "KHR_materials_iridescence"
         | "KHR_materials_anisotropy"
-        | "KHR_materials_specular"
         | "KHR_lights_punctual" => GltfExtensionSupportLevel::RuntimeRendered,
+        // Scalar factors parsed into `Material::pbr_ext` (and evaluated in RTX/PathTracer `dielectric_f0`),
+        // while `specularTexture`/`specularColorTexture` maps and Raster push-constant F0 remain partial:
+        "KHR_materials_specular" => GltfExtensionSupportLevel::DeserializedOnly,
         // Compression / instancing extensions not yet natively decoded in `gltf` 1.4 without external codec
         _ => {
             if required {
@@ -162,7 +164,9 @@ pub fn compute_file_blake3(path: &Path) -> Result<String> {
 }
 
 fn read_image_dimensions_from_bytes(bytes: &[u8]) -> Option<(u32, u32)> {
-    image::load_from_memory(bytes).ok().map(|img| (img.width(), img.height()))
+    image::load_from_memory(bytes)
+        .ok()
+        .map(|img| (img.width(), img.height()))
 }
 
 fn compute_node_depth(doc: &gltf::Document) -> usize {
@@ -245,7 +249,8 @@ fn inspect_gltf_file(
     let gltf_file = match gltf_res {
         Ok(g) => g,
         Err(e) => {
-            rec.issues.push(format!("Failed to parse glTF/GLB container: {e}"));
+            rec.issues
+                .push(format!("Failed to parse glTF/GLB container: {e}"));
             rec.compatibility = AssetCompatibilityStatus::Damaged;
             rec.scan_ms = t0.elapsed().as_secs_f64() * 1000.0;
             return rec;
@@ -273,9 +278,13 @@ fn inspect_gltf_file(
         let sup = classify_gltf_extension(ext, req);
         if sup == GltfExtensionSupportLevel::UnsupportedRequiredBlocker {
             has_required_blocker = true;
-            rec.issues.push(format!("Required glTF extension '{ext}' is not supported by native decoder"));
+            rec.issues.push(format!(
+                "Required glTF extension '{ext}' is not supported by native decoder"
+            ));
         } else if sup == GltfExtensionSupportLevel::UnsupportedOptional {
-            rec.issues.push(format!("Optional glTF extension '{ext}' is not supported (fallback used)"));
+            rec.issues.push(format!(
+                "Optional glTF extension '{ext}' is not supported (fallback used)"
+            ));
         } else if sup == GltfExtensionSupportLevel::DeserializedOnly {
             rec.issues.push(format!("glTF extension '{ext}' is deserialized into Material::pbr_ext (partial shader parity)"));
         }
@@ -295,7 +304,11 @@ fn inspect_gltf_file(
     rec.animation_names = doc
         .animations()
         .enumerate()
-        .map(|(i, a)| a.name().map(String::from).unwrap_or_else(|| format!("Anim_{i}")))
+        .map(|(i, a)| {
+            a.name()
+                .map(String::from)
+                .unwrap_or_else(|| format!("Anim_{i}"))
+        })
         .collect();
     rec.hierarchy_node_count = doc.nodes().count();
     rec.hierarchy_max_depth = compute_node_depth(doc);
@@ -348,7 +361,8 @@ fn inspect_gltf_file(
                 rec.dependencies.push(uri.to_string());
                 if !parent_dir.join(uri).is_file() {
                     missing_dep = true;
-                    rec.issues.push(format!("Missing external buffer dependency: {uri}"));
+                    rec.issues
+                        .push(format!("Missing external buffer dependency: {uri}"));
                 }
             }
         }
@@ -376,7 +390,8 @@ fn inspect_gltf_file(
                         }
                     } else {
                         missing_dep = true;
-                        rec.issues.push(format!("Missing external texture dependency: {uri}"));
+                        rec.issues
+                            .push(format!("Missing external texture dependency: {uri}"));
                     }
                 }
             }
@@ -388,7 +403,8 @@ fn inspect_gltf_file(
     } else if missing_dep {
         AssetCompatibilityStatus::Incomplete
     } else if rec.mesh_count == 0 || rec.vertex_count == 0 {
-        rec.issues.push("glTF container has 0 meshes or 0 vertices".to_string());
+        rec.issues
+            .push("glTF container has 0 meshes or 0 vertices".to_string());
         AssetCompatibilityStatus::Incomplete
     } else if !rec.issues.is_empty() {
         AssetCompatibilityStatus::ValidWithWarnings
@@ -400,7 +416,9 @@ fn inspect_gltf_file(
 }
 
 fn collect_files_recursive(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in std::fs::read_dir(dir).with_context(|| format!("Failed to read dir '{}'", dir.display()))? {
+    for entry in
+        std::fs::read_dir(dir).with_context(|| format!("Failed to read dir '{}'", dir.display()))?
+    {
         let entry = entry?;
         let p = entry.path();
         if p.is_dir() {
@@ -425,8 +443,16 @@ pub fn scan_asset_directory(root: &Path) -> Result<AssetDirectoryInventory> {
     let mut ext_summary: BTreeMap<String, usize> = BTreeMap::new();
 
     for path in files {
-        let file_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("unknown").to_string();
-        let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("unknown")
+            .to_string();
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_lowercase();
         let size_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let hash = compute_file_blake3(&path).unwrap_or_default();
         let dup = seen_hashes.get(&hash).cloned();
@@ -446,7 +472,10 @@ pub fn scan_asset_directory(root: &Path) -> Result<AssetDirectoryInventory> {
             ),
             "zip" => {
                 // Non-destructively extract ZIP into local DDC cache to inspect contained GLB/glTF!
-                let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("archive");
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("archive");
                 let extract_dir = PathBuf::from("Saved/DDC/user_zip_extract").join(stem);
                 let _ = std::fs::create_dir_all(&extract_dir);
                 let _ = std::process::Command::new("powershell")
@@ -463,7 +492,13 @@ pub fn scan_asset_directory(root: &Path) -> Result<AssetDirectoryInventory> {
                 let mut inner_files = Vec::new();
                 let _ = collect_files_recursive(&extract_dir, &mut inner_files);
                 if let Some(inner_glb) = inner_files.iter().find(|p| {
-                    matches!(p.extension().and_then(|e| e.to_str()).map(|s| s.to_lowercase()).as_deref(), Some("glb" | "gltf"))
+                    matches!(
+                        p.extension()
+                            .and_then(|e| e.to_str())
+                            .map(|s| s.to_lowercase())
+                            .as_deref(),
+                        Some("glb" | "gltf")
+                    )
                 }) {
                     let mut r = inspect_gltf_file(
                         inner_glb,
@@ -474,7 +509,8 @@ pub fn scan_asset_directory(root: &Path) -> Result<AssetDirectoryInventory> {
                         hash,
                         dup,
                     );
-                    r.dependencies.push(format!("extracted_cache:{}", inner_glb.display()));
+                    r.dependencies
+                        .push(format!("extracted_cache:{}", inner_glb.display()));
                     r
                 } else {
                     ScannedAssetRecord {
@@ -506,7 +542,10 @@ pub fn scan_asset_directory(root: &Path) -> Result<AssetDirectoryInventory> {
                         copyright_metadata: None,
                         license_classification: AssetLicenseClassification::UserLocalLicenseUnknown,
                         distributable_in_public_packs: false,
-                        issues: vec!["ZIP archive does not contain a readable .glb or .gltf model".to_string()],
+                        issues: vec![
+                            "ZIP archive does not contain a readable .glb or .gltf model"
+                                .to_string(),
+                        ],
                         compatibility: AssetCompatibilityStatus::Incomplete,
                         scan_ms: 0.0,
                     }
@@ -541,7 +580,9 @@ pub fn scan_asset_directory(root: &Path) -> Result<AssetDirectoryInventory> {
                 copyright_metadata: None,
                 license_classification: AssetLicenseClassification::UserLocalLicenseUnknown,
                 distributable_in_public_packs: false,
-                issues: vec![format!("Format '.{other}' requires converter or manual inspection")],
+                issues: vec![format!(
+                    "Format '.{other}' requires converter or manual inspection"
+                )],
                 compatibility: AssetCompatibilityStatus::ValidWithWarnings,
                 scan_ms: 0.0,
             },
@@ -553,11 +594,26 @@ pub fn scan_asset_directory(root: &Path) -> Result<AssetDirectoryInventory> {
         records.push(rec);
     }
 
-    let valid_count = records.iter().filter(|r| r.compatibility == AssetCompatibilityStatus::Valid).count();
-    let valid_with_warnings_count = records.iter().filter(|r| r.compatibility == AssetCompatibilityStatus::ValidWithWarnings).count();
-    let incomplete_count = records.iter().filter(|r| r.compatibility == AssetCompatibilityStatus::Incomplete).count();
-    let incompatible_count = records.iter().filter(|r| r.compatibility == AssetCompatibilityStatus::Incompatible).count();
-    let damaged_count = records.iter().filter(|r| r.compatibility == AssetCompatibilityStatus::Damaged).count();
+    let valid_count = records
+        .iter()
+        .filter(|r| r.compatibility == AssetCompatibilityStatus::Valid)
+        .count();
+    let valid_with_warnings_count = records
+        .iter()
+        .filter(|r| r.compatibility == AssetCompatibilityStatus::ValidWithWarnings)
+        .count();
+    let incomplete_count = records
+        .iter()
+        .filter(|r| r.compatibility == AssetCompatibilityStatus::Incomplete)
+        .count();
+    let incompatible_count = records
+        .iter()
+        .filter(|r| r.compatibility == AssetCompatibilityStatus::Incompatible)
+        .count();
+    let damaged_count = records
+        .iter()
+        .filter(|r| r.compatibility == AssetCompatibilityStatus::Damaged)
+        .count();
     let exact_duplicate_count = records.iter().filter(|r| r.duplicate_of.is_some()).count();
     let total_size_bytes = records.iter().map(|r| r.size_bytes).sum();
     let total_triangles = records.iter().map(|r| r.triangle_count).sum();
@@ -676,7 +732,10 @@ impl AssetImportManager {
     }
 
     /// Runs a prioritized incremental batch import/scan on a bounded worker pool without blocking callers.
-    pub fn execute_incremental_batch(&mut self, mut jobs: Vec<ImportJobRequest>) -> Result<ImportBatchProgress> {
+    pub fn execute_incremental_batch(
+        &mut self,
+        mut jobs: Vec<ImportJobRequest>,
+    ) -> Result<ImportBatchProgress> {
         let t0 = Instant::now();
         self.cancel_flag.store(false, Ordering::SeqCst);
         jobs.sort_by_key(|j| j.priority);
@@ -705,22 +764,39 @@ impl AssetImportManager {
                     }
                     let job = {
                         let mut guard = q.lock().unwrap();
-                        if guard.is_empty() { None } else { Some(guard.remove(0)) }
+                        if guard.is_empty() {
+                            None
+                        } else {
+                            Some(guard.remove(0))
+                        }
                     };
                     let Some(job) = job else { break };
                     let key = job.path.display().to_string();
                     match compute_file_blake3(&job.path) {
                         Ok(h) => {
                             let unchanged = !job.force_reimport
-                                && hashes_ref.lock().unwrap().get(&key).map(|old| old == &h).unwrap_or(false);
+                                && hashes_ref
+                                    .lock()
+                                    .unwrap()
+                                    .get(&key)
+                                    .map(|old| old == &h)
+                                    .unwrap_or(false);
                             if unchanged {
                                 skip.fetch_add(1, Ordering::SeqCst);
                                 comp.fetch_add(1, Ordering::SeqCst);
-                                log_ref.lock().unwrap().push(format!("[SKIP unchanged] {key}"));
+                                log_ref
+                                    .lock()
+                                    .unwrap()
+                                    .push(format!("[SKIP unchanged] {key}"));
                                 continue;
                             }
                             // Verify readability & register in incremental DDC index
-                            let ext = job.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                            let ext = job
+                                .path
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .unwrap_or("")
+                                .to_lowercase();
                             let ok = if matches!(ext.as_str(), "glb" | "gltf") {
                                 gltf::Gltf::open(&job.path).is_ok()
                             } else {
@@ -731,14 +807,20 @@ impl AssetImportManager {
                                 log_ref.lock().unwrap().push(format!("[OK imported] {key}"));
                             } else {
                                 fail.fetch_add(1, Ordering::SeqCst);
-                                log_ref.lock().unwrap().push(format!("[ERROR damaged] {key}"));
+                                log_ref
+                                    .lock()
+                                    .unwrap()
+                                    .push(format!("[ERROR damaged] {key}"));
                             }
                             comp.fetch_add(1, Ordering::SeqCst);
                         }
                         Err(e) => {
                             fail.fetch_add(1, Ordering::SeqCst);
                             comp.fetch_add(1, Ordering::SeqCst);
-                            log_ref.lock().unwrap().push(format!("[ERROR hash] {key}: {e}"));
+                            log_ref
+                                .lock()
+                                .unwrap()
+                                .push(format!("[ERROR hash] {key}: {e}"));
                         }
                     }
                 });
@@ -749,7 +831,10 @@ impl AssetImportManager {
         if let Some(p) = self.ddc_index_path.parent() {
             let _ = std::fs::create_dir_all(p);
         }
-        let _ = std::fs::write(&self.ddc_index_path, serde_json::to_string_pretty(&self.ddc_hashes)?);
+        let _ = std::fs::write(
+            &self.ddc_index_path,
+            serde_json::to_string_pretty(&self.ddc_hashes)?,
+        );
 
         let final_logs = logs.lock().unwrap().clone();
         Ok(ImportBatchProgress {
@@ -770,10 +855,22 @@ mod tests {
 
     #[test]
     fn gltf_extension_classification_never_overstates_deserialized_only() {
-        assert_eq!(classify_gltf_extension("KHR_materials_clearcoat", false), GltfExtensionSupportLevel::RuntimeRendered);
-        assert_eq!(classify_gltf_extension("KHR_materials_specular", false), GltfExtensionSupportLevel::DeserializedOnly);
-        assert_eq!(classify_gltf_extension("KHR_draco_mesh_compression", true), GltfExtensionSupportLevel::UnsupportedRequiredBlocker);
-        assert_eq!(classify_gltf_extension("KHR_draco_mesh_compression", false), GltfExtensionSupportLevel::UnsupportedOptional);
+        assert_eq!(
+            classify_gltf_extension("KHR_materials_clearcoat", false),
+            GltfExtensionSupportLevel::RuntimeRendered
+        );
+        assert_eq!(
+            classify_gltf_extension("KHR_materials_specular", false),
+            GltfExtensionSupportLevel::DeserializedOnly
+        );
+        assert_eq!(
+            classify_gltf_extension("KHR_draco_mesh_compression", true),
+            GltfExtensionSupportLevel::UnsupportedRequiredBlocker
+        );
+        assert_eq!(
+            classify_gltf_extension("KHR_draco_mesh_compression", false),
+            GltfExtensionSupportLevel::UnsupportedOptional
+        );
     }
 
     #[test]

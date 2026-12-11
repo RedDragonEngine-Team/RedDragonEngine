@@ -15,7 +15,9 @@ pub enum SizeSpec {
 }
 
 impl Default for SizeSpec {
-    fn default() -> Self { Self::Fixed(100.0) }
+    fn default() -> Self {
+        Self::Fixed(100.0)
+    }
 }
 
 /// Full layout sizing & alignment constraints per widget.
@@ -49,7 +51,13 @@ impl Default for LayoutConstraints {
 }
 
 impl LayoutConstraints {
-    pub fn resolve_size(self, parent_w: f32, parent_h: f32, fallback_w: f32, fallback_h: f32) -> (f32, f32) {
+    pub fn resolve_size(
+        self,
+        parent_w: f32,
+        parent_h: f32,
+        fallback_w: f32,
+        fallback_h: f32,
+    ) -> (f32, f32) {
         let mut w = match self.width {
             SizeSpec::Fixed(v) => v,
             SizeSpec::Percent(p) => (parent_w * (p * 0.01)).max(0.0),
@@ -131,8 +139,16 @@ pub fn solve_flex_layout(
         return Vec::new();
     }
     let is_row = cfg.direction == FlexDirection::Row;
-    let main_avail = if is_row { container.width } else { container.height };
-    let cross_avail = if is_row { container.height } else { container.width };
+    let main_avail = if is_row {
+        container.width
+    } else {
+        container.height
+    };
+    let cross_avail = if is_row {
+        container.height
+    } else {
+        container.width
+    };
 
     // Partition into lines (single line when wrap == false)
     let mut lines: Vec<Vec<(WidgetId, f32, f32, f32)>> = Vec::new();
@@ -141,7 +157,11 @@ pub fn solve_flex_layout(
         let mut cur_main = 0.0f32;
         for &ch in children {
             let item_main = if is_row { ch.1 } else { ch.2 };
-            let add = if cur_line.is_empty() { item_main } else { cfg.gap + item_main };
+            let add = if cur_line.is_empty() {
+                item_main
+            } else {
+                cfg.gap + item_main
+            };
             if !cur_line.is_empty() && cur_main + add > main_avail {
                 lines.push(cur_line);
                 cur_line = vec![ch];
@@ -191,7 +211,11 @@ pub fn solve_flex_layout(
                 JustifyContent::Center => (start + free_main * 0.5, cfg.gap),
                 JustifyContent::End => (start + free_main, cfg.gap),
                 JustifyContent::SpaceBetween => {
-                    let g = if count > 1 { (main_avail - fixed_main).max(0.0) / (count - 1) as f32 } else { 0.0 };
+                    let g = if count > 1 {
+                        (main_avail - fixed_main).max(0.0) / (count - 1) as f32
+                    } else {
+                        0.0
+                    };
                     (start, g)
                 }
                 JustifyContent::SpaceAround => {
@@ -217,9 +241,19 @@ pub fn solve_flex_layout(
                 AlignItems::Stretch => (line_cross, 0.0),
             };
             let rect = if is_row {
-                UiRect { x: main_cursor, y: cross_cursor + cross_off, width: item_main, height: item_cross }
+                UiRect {
+                    x: main_cursor,
+                    y: cross_cursor + cross_off,
+                    width: item_main,
+                    height: item_cross,
+                }
             } else {
-                UiRect { x: cross_cursor + cross_off, y: main_cursor, width: item_cross, height: item_main }
+                UiRect {
+                    x: cross_cursor + cross_off,
+                    y: main_cursor,
+                    width: item_cross,
+                    height: item_main,
+                }
             };
             out.push((id, rect));
             main_cursor += item_main + step_gap;
@@ -256,12 +290,24 @@ impl UiDirtyFlags {
         Self::LAYOUT.0 | Self::GEOMETRY.0 | Self::TRANSFORM.0 | Self::VISIBILITY.0 | Self::TEXT.0,
     );
 
-    pub const fn is_clean(self) -> bool { self.0 == 0 }
-    pub const fn has(self, f: Self) -> bool { (self.0 & f.0) != 0 }
-    pub const fn needs_layout(self) -> bool { (self.0 & Self::LAYOUT_MASK.0) != 0 }
-    pub const fn is_compositing_only(self) -> bool { !self.is_clean() && !self.needs_layout() }
-    pub fn mark(&mut self, f: Self) { self.0 |= f.0; }
-    pub fn clear(&mut self) { self.0 = 0; }
+    pub const fn is_clean(self) -> bool {
+        self.0 == 0
+    }
+    pub const fn has(self, f: Self) -> bool {
+        (self.0 & f.0) != 0
+    }
+    pub const fn needs_layout(self) -> bool {
+        (self.0 & Self::LAYOUT_MASK.0) != 0
+    }
+    pub const fn is_compositing_only(self) -> bool {
+        !self.is_clean() && !self.needs_layout()
+    }
+    pub fn mark(&mut self, f: Self) {
+        self.0 |= f.0;
+    }
+    pub fn clear(&mut self) {
+        self.0 = 0;
+    }
 }
 
 /// Retained incremental draw-list cache avoiding full tree rebuilds when static UI hasn't changed,
@@ -308,7 +354,12 @@ impl UiLayoutCache {
     /// Returns the cached draw list in O(1) when clean, patches dirty widgets in O(k) when
     /// compositing-only flags are set, or rebuilds layout when structural/layout flags are set.
     /// Call `invalidate(UiDirtyFlags::ALL)` before using a cache with a different tree.
-    pub fn get_or_build(&mut self, tree: &UiTree, viewport_w: f32, viewport_h: f32) -> &[UiDrawCommand] {
+    pub fn get_or_build(
+        &mut self,
+        tree: &UiTree,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> &[UiDrawCommand] {
         let vp_key = [viewport_w, viewport_h];
         let resized = self.last_viewport != Some(vp_key);
 
@@ -327,41 +378,45 @@ impl UiLayoutCache {
             && !self.dirty_widgets.is_empty()
         {
             let patched = self.dirty_widgets.keys().all(|id| {
-                self.command_index.get(id).zip(tree.widgets.get(id)).is_some_and(|(&index, widget)| {
-                    // A parent can affect child coordinates and opacity. Full layout also
-                    // preserves tree order when a changed z-index creates a tie.
-                    let command = &mut self.cached_commands[index];
-                    if !widget.visible || !widget.children.is_empty()
-                        || widget.style.opacity != command.style.opacity
-                        || widget.style.z_index != command.z_index
-                    {
-                        return false;
-                    }
-                    command.name.clone_from(&widget.name);
-                    command.style = widget.style.clone();
-                    let mut kind = widget.kind.clone();
-                    if let Some(key) = &widget.binding_key {
-                        match &mut kind {
-                            crate::WidgetKind::ProgressBar { value, .. }
-                            | crate::WidgetKind::RadialGauge { value, .. }
-                            | crate::WidgetKind::Slider { value, .. } => {
-                                if let Some(&v) = tree.data.floats.get(key) {
-                                    *value = v;
-                                }
-                            }
-                            crate::WidgetKind::Text { content, .. } => {
-                                if let Some(txt) = tree.data.texts.get(key) {
-                                    *content = txt.clone();
-                                } else if let Some(&v) = tree.data.floats.get(key) {
-                                    *content = format!("{:.0}", v);
-                                }
-                            }
-                            _ => {}
+                self.command_index
+                    .get(id)
+                    .zip(tree.widgets.get(id))
+                    .is_some_and(|(&index, widget)| {
+                        // A parent can affect child coordinates and opacity. Full layout also
+                        // preserves tree order when a changed z-index creates a tie.
+                        let command = &mut self.cached_commands[index];
+                        if !widget.visible
+                            || !widget.children.is_empty()
+                            || widget.style.opacity != command.style.opacity
+                            || widget.style.z_index != command.z_index
+                        {
+                            return false;
                         }
-                    }
-                    command.kind = kind;
-                    true
-                })
+                        command.name.clone_from(&widget.name);
+                        command.style = widget.style.clone();
+                        let mut kind = widget.kind.clone();
+                        if let Some(key) = &widget.binding_key {
+                            match &mut kind {
+                                crate::WidgetKind::ProgressBar { value, .. }
+                                | crate::WidgetKind::RadialGauge { value, .. }
+                                | crate::WidgetKind::Slider { value, .. } => {
+                                    if let Some(&v) = tree.data.floats.get(key) {
+                                        *value = v;
+                                    }
+                                }
+                                crate::WidgetKind::Text { content, .. } => {
+                                    if let Some(txt) = tree.data.texts.get(key) {
+                                        *content = txt.clone();
+                                    } else if let Some(&v) = tree.data.floats.get(key) {
+                                        *content = format!("{:.0}", v);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        command.kind = kind;
+                        true
+                    })
             });
             if patched {
                 self.dirty.clear();
@@ -402,7 +457,12 @@ impl UiRect {
         let x1 = (self.x + self.width).min(other.x + other.width);
         let y1 = (self.y + self.height).min(other.y + other.height);
         if x1 > x0 && y1 > y0 {
-            Some(Self { x: x0, y: y0, width: x1 - x0, height: y1 - y0 })
+            Some(Self {
+                x: x0,
+                y: y0,
+                width: x1 - x0,
+                height: y1 - y0,
+            })
         } else {
             None
         }

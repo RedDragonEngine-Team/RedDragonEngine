@@ -178,22 +178,36 @@ impl WorldPartitionStreamer {
 
         for src in sources {
             let predicted = src.position
-                + DVec3::new(src.velocity.x as f64, 0.0, src.velocity.z as f64) * src.lookahead_seconds as f64;
-            let fwd_xz = DVec3::new(src.forward.x as f64, 0.0, src.forward.z as f64).normalize_or_zero();
+                + DVec3::new(src.velocity.x as f64, 0.0, src.velocity.z as f64)
+                    * src.lookahead_seconds as f64;
+            let fwd_xz =
+                DVec3::new(src.forward.x as f64, 0.0, src.forward.z as f64).normalize_or_zero();
 
             for layer in LAYERS {
                 let c = CellKey::from_world(layer, predicted);
                 let r = layer.default_radius_cells();
                 for dz in -r..=r {
                     for dx in -r..=r {
-                        let key = CellKey { layer, x: c.x + dx, z: c.z + dz };
+                        let key = CellKey {
+                            layer,
+                            x: c.x + dx,
+                            z: c.z + dz,
+                        };
                         if self.desired_scratch.insert(key) {
-                            let state = self.states.get(&key).copied().unwrap_or(CellLoadState::Unloaded);
+                            let state = self
+                                .states
+                                .get(&key)
+                                .copied()
+                                .unwrap_or(CellLoadState::Unloaded);
                             if state == CellLoadState::Unloaded {
                                 let to_cell = key.center_world() - src.position;
                                 let dist = to_cell.length();
                                 // Prioritize cells in front of camera/movement direction and essential Medium/Macro layers
-                                let dir_dot = if dist > 1.0 { to_cell.dot(fwd_xz) / dist } else { 1.0 };
+                                let dir_dot = if dist > 1.0 {
+                                    to_cell.dot(fwd_xz) / dist
+                                } else {
+                                    1.0
+                                };
                                 let layer_bias = match layer {
                                     StreamingLayer::Medium => 0.0,
                                     StreamingLayer::Macro => 25.0,
@@ -211,7 +225,11 @@ impl WorldPartitionStreamer {
         // Dispatch highest-priority I/O requests within per-frame budget
         self.priority_scratch
             .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-        for &(_, key) in self.priority_scratch.iter().take(self.max_io_dispatches_per_frame) {
+        for &(_, key) in self
+            .priority_scratch
+            .iter()
+            .take(self.max_io_dispatches_per_frame)
+        {
             self.states.insert(key, CellLoadState::QueuedIO);
             cmds.dispatch_io.push(key);
         }
@@ -225,7 +243,9 @@ impl WorldPartitionStreamer {
                         *state = CellLoadState::Unloaded;
                         cmds.cancel_io.push(key);
                     }
-                    CellLoadState::PhysicsReady | CellLoadState::GpuUploading | CellLoadState::Resident => {
+                    CellLoadState::PhysicsReady
+                    | CellLoadState::GpuUploading
+                    | CellLoadState::Resident => {
                         *state = CellLoadState::Evicting;
                         cmds.evict.push(key);
                     }
@@ -237,7 +257,8 @@ impl WorldPartitionStreamer {
                 gpu_budget -= 1;
             }
         }
-        self.states.retain(|_, s| *s != CellLoadState::Unloaded && *s != CellLoadState::Evicting);
+        self.states
+            .retain(|_, s| *s != CellLoadState::Unloaded && *s != CellLoadState::Evicting);
         cmds
     }
 
@@ -261,7 +282,9 @@ impl WorldPartitionStreamer {
         let key = CellKey::from_world(StreamingLayer::Medium, world_pos);
         matches!(
             self.states.get(&key),
-            Some(CellLoadState::PhysicsReady | CellLoadState::GpuUploading | CellLoadState::Resident)
+            Some(
+                CellLoadState::PhysicsReady | CellLoadState::GpuUploading | CellLoadState::Resident
+            )
         )
     }
 
@@ -299,13 +322,20 @@ mod tests {
         let home_cell = CellKey::from_world(StreamingLayer::Medium, start);
         streamer.states.insert(home_cell, CellLoadState::QueuedIO);
         streamer.mark_physics_ready(home_cell);
-        assert!(streamer.is_physics_ready_at(start), "Collision barrier should open once PhysicsReady");
+        assert!(
+            streamer.is_physics_ready_at(start),
+            "Collision barrier should open once PhysicsReady"
+        );
 
         // Teleport 50 km away: FloatingOrigin shifts cleanly and cancels old in-flight cells
         let far_dest = DVec3::new(50_000.5, 1.8, -32_000.25);
         let tp_cmds = streamer.on_teleport(far_dest);
         assert!(!tp_cmds.evict.is_empty() || !tp_cmds.cancel_io.is_empty());
         let local = streamer.floating_origin.to_local_f32(far_dest);
-        assert!(local.x.abs() < 64.0 && local.z.abs() < 64.0, "Camera-relative LWC must stay near origin: {:?}", local);
+        assert!(
+            local.x.abs() < 64.0 && local.z.abs() < 64.0,
+            "Camera-relative LWC must stay near origin: {:?}",
+            local
+        );
     }
 }

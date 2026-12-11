@@ -64,12 +64,31 @@ impl NiagaraEmitterRole {
 /// Reusable custom `Niagara Module Script`s executed in `Particle Spawn` & `Particle Update`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum NiagaraModuleScript {
-    CurlNoiseTurbulence { strength: f32, frequency: f32 },
-    PointAttraction { strength: f32, falloff_radius: f32 },
-    AlignToVelocity { stretch_factor: f32 },
-    DistanceFade { fade_start: f32, fade_end: f32 },
-    GroundCollisionBounce { floor_y: f32, restitution: f32, export_to_bp: bool },
-    SubUvAnimation { grid_cols: u32, grid_rows: u32, fps: f32 },
+    CurlNoiseTurbulence {
+        strength: f32,
+        frequency: f32,
+    },
+    PointAttraction {
+        strength: f32,
+        falloff_radius: f32,
+    },
+    AlignToVelocity {
+        stretch_factor: f32,
+    },
+    DistanceFade {
+        fade_start: f32,
+        fade_end: f32,
+    },
+    GroundCollisionBounce {
+        floor_y: f32,
+        restitution: f32,
+        export_to_bp: bool,
+    },
+    SubUvAnimation {
+        grid_cols: u32,
+        grid_rows: u32,
+        fps: f32,
+    },
 }
 
 impl NiagaraModuleScript {
@@ -88,11 +107,23 @@ impl NiagaraModuleScript {
 /// Advanced `Niagara Data Interface` bindings (Skeletal Mesh, Static Mesh, Spline, Collision, BP Export).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum NiagaraDataInterface {
-    SkeletalMeshSocket { entity_name: String, socket_name: String },
-    StaticMeshSurface { mesh_name: String },
-    SplinePath { control_points: Vec<Vec3> },
-    CollisionQuery { channel: String },
-    ExportParticleDataToBP { hook_name: String, max_events_per_frame: usize },
+    SkeletalMeshSocket {
+        entity_name: String,
+        socket_name: String,
+    },
+    StaticMeshSurface {
+        mesh_name: String,
+    },
+    SplinePath {
+        control_points: Vec<Vec3>,
+    },
+    CollisionQuery {
+        channel: String,
+    },
+    ExportParticleDataToBP {
+        hook_name: String,
+        max_events_per_frame: usize,
+    },
 }
 
 /// UE5 Scalability Quality Tier for `NiagaraEffectType` (5 configurable levels §20).
@@ -296,7 +327,9 @@ impl NiagaraSystemAsset {
                     start_color: [1.0, 0.72, 0.22, 1.0],
                     end_color: [0.9, 0.25, 0.05, 0.0],
                     modules: vec![
-                        NiagaraModuleScript::AlignToVelocity { stretch_factor: 2.2 },
+                        NiagaraModuleScript::AlignToVelocity {
+                            stretch_factor: 2.2,
+                        },
                         NiagaraModuleScript::GroundCollisionBounce {
                             floor_y: 0.0,
                             restitution: 0.48,
@@ -304,7 +337,9 @@ impl NiagaraSystemAsset {
                         },
                     ],
                     data_interfaces: vec![
-                        NiagaraDataInterface::CollisionQuery { channel: "WorldStatic".into() },
+                        NiagaraDataInterface::CollisionQuery {
+                            channel: "WorldStatic".into(),
+                        },
                         NiagaraDataInterface::ExportParticleDataToBP {
                             hook_name: "niagara.particle_collision".into(),
                             max_events_per_frame: 4,
@@ -332,8 +367,15 @@ impl NiagaraSystemAsset {
                     start_color: [0.42, 0.42, 0.45, 0.55],
                     end_color: [0.18, 0.18, 0.20, 0.0],
                     modules: vec![
-                        NiagaraModuleScript::CurlNoiseTurbulence { strength: 0.8, frequency: 1.6 },
-                        NiagaraModuleScript::SubUvAnimation { grid_cols: 4, grid_rows: 4, fps: 16.0 },
+                        NiagaraModuleScript::CurlNoiseTurbulence {
+                            strength: 0.8,
+                            frequency: 1.6,
+                        },
+                        NiagaraModuleScript::SubUvAnimation {
+                            grid_cols: 4,
+                            grid_rows: 4,
+                            fps: 16.0,
+                        },
                     ],
                     data_interfaces: vec![],
                     topology: EmitterRenderTopology::BillboardSprite,
@@ -402,7 +444,11 @@ impl NiagaraSystemAsset {
         Self {
             name: name.into(),
             effect_type: NiagaraEffectType::default(),
-            default_params: NiagaraUserParams { color: [1.0; 4], intensity: 1.0, ..Default::default() },
+            default_params: NiagaraUserParams {
+                color: [1.0; 4],
+                intensity: 1.0,
+                ..Default::default()
+            },
             looping: false,
             duration: lifetime,
             emitters: vec![NiagaraEmitterAsset {
@@ -431,65 +477,121 @@ impl NiagaraSystemAsset {
 
     pub fn preset_wood_splinters() -> Self {
         Self::preset_material_impact(
-            "NS_Impact_WoodSplinters", [0.58, 0.30, 0.12, 0.95], 24, 1.2,
-            Vec3::new(0.0, 2.2, 0.0), Vec3::new(2.2, 1.8, 2.2),
-            Vec3::new(0.0, -9.81, 0.0), 0.3, 0.075, 0.018,
+            "NS_Impact_WoodSplinters",
+            [0.58, 0.30, 0.12, 0.95],
+            24,
+            1.2,
+            Vec3::new(0.0, 2.2, 0.0),
+            Vec3::new(2.2, 1.8, 2.2),
+            Vec3::new(0.0, -9.81, 0.0),
+            0.3,
+            0.075,
+            0.018,
         )
     }
 
     pub fn preset_stone_dust() -> Self {
         Self::preset_material_impact(
-            "NS_Impact_StoneDust", [0.62, 0.60, 0.56, 0.55], 28, 1.4,
-            Vec3::new(0.0, 1.4, 0.0), Vec3::new(1.3, 0.8, 1.3),
-            Vec3::new(0.0, 0.25, 0.0), 1.25, 0.08, 0.42,
+            "NS_Impact_StoneDust",
+            [0.62, 0.60, 0.56, 0.55],
+            28,
+            1.4,
+            Vec3::new(0.0, 1.4, 0.0),
+            Vec3::new(1.3, 0.8, 1.3),
+            Vec3::new(0.0, 0.25, 0.0),
+            1.25,
+            0.08,
+            0.42,
         )
     }
 
     pub fn preset_glass_shatter() -> Self {
         Self::preset_material_impact(
-            "NS_Impact_GlassShatter", [0.68, 0.88, 1.0, 0.88], 36, 0.95,
-            Vec3::new(0.0, 3.4, 0.0), Vec3::new(3.0, 2.0, 3.0),
-            Vec3::new(0.0, -9.81, 0.0), 0.18, 0.045, 0.008,
+            "NS_Impact_GlassShatter",
+            [0.68, 0.88, 1.0, 0.88],
+            36,
+            0.95,
+            Vec3::new(0.0, 3.4, 0.0),
+            Vec3::new(3.0, 2.0, 3.0),
+            Vec3::new(0.0, -9.81, 0.0),
+            0.18,
+            0.045,
+            0.008,
         )
     }
 
     pub fn preset_mud_spray() -> Self {
         Self::preset_material_impact(
-            "NS_Impact_MudSpray", [0.34, 0.20, 0.09, 0.85], 24, 0.8,
-            Vec3::new(0.0, 1.8, 0.0), Vec3::new(1.7, 1.2, 1.7),
-            Vec3::new(0.0, -9.81, 0.0), 0.7, 0.08, 0.025,
+            "NS_Impact_MudSpray",
+            [0.34, 0.20, 0.09, 0.85],
+            24,
+            0.8,
+            Vec3::new(0.0, 1.8, 0.0),
+            Vec3::new(1.7, 1.2, 1.7),
+            Vec3::new(0.0, -9.81, 0.0),
+            0.7,
+            0.08,
+            0.025,
         )
     }
 
     pub fn preset_snow_puff() -> Self {
         Self::preset_material_impact(
-            "NS_Impact_SnowPuff", [0.82, 0.90, 1.0, 0.82], 26, 1.25,
-            Vec3::new(0.0, 1.3, 0.0), Vec3::new(1.4, 0.8, 1.4),
-            Vec3::new(0.0, 0.45, 0.0), 0.85, 0.07, 0.24,
+            "NS_Impact_SnowPuff",
+            [0.82, 0.90, 1.0, 0.82],
+            26,
+            1.25,
+            Vec3::new(0.0, 1.3, 0.0),
+            Vec3::new(1.4, 0.8, 1.4),
+            Vec3::new(0.0, 0.45, 0.0),
+            0.85,
+            0.07,
+            0.24,
         )
     }
 
     pub fn preset_water_splash() -> Self {
         Self::preset_material_impact(
-            "NS_Impact_WaterSplash", [0.36, 0.72, 0.95, 0.78], 32, 0.9,
-            Vec3::new(0.0, 2.4, 0.0), Vec3::new(2.0, 1.4, 2.0),
-            Vec3::new(0.0, -9.81, 0.0), 0.4, 0.055, 0.012,
+            "NS_Impact_WaterSplash",
+            [0.36, 0.72, 0.95, 0.78],
+            32,
+            0.9,
+            Vec3::new(0.0, 2.4, 0.0),
+            Vec3::new(2.0, 1.4, 2.0),
+            Vec3::new(0.0, -9.81, 0.0),
+            0.4,
+            0.055,
+            0.012,
         )
     }
 
     pub fn preset_soft_impact() -> Self {
         Self::preset_material_impact(
-            "NS_Impact_SoftPuff", [0.72, 0.68, 0.62, 0.58], 12, 0.55,
-            Vec3::new(0.0, 0.6, 0.0), Vec3::new(0.7, 0.45, 0.7),
-            Vec3::new(0.0, 0.1, 0.0), 1.4, 0.12, 0.28,
+            "NS_Impact_SoftPuff",
+            [0.72, 0.68, 0.62, 0.58],
+            12,
+            0.55,
+            Vec3::new(0.0, 0.6, 0.0),
+            Vec3::new(0.7, 0.45, 0.7),
+            Vec3::new(0.0, 0.1, 0.0),
+            1.4,
+            0.12,
+            0.28,
         )
     }
 
     pub fn preset_grass_chaff() -> Self {
         Self::preset_material_impact(
-            "NS_Impact_GrassChaff", [0.28, 0.58, 0.18, 0.88], 18, 0.85,
-            Vec3::new(0.0, 1.1, 0.0), Vec3::new(1.6, 0.9, 1.6),
-            Vec3::new(0.0, -2.0, 0.0), 0.65, 0.06, 0.018,
+            "NS_Impact_GrassChaff",
+            [0.28, 0.58, 0.18, 0.88],
+            18,
+            0.85,
+            Vec3::new(0.0, 1.1, 0.0),
+            Vec3::new(1.6, 0.9, 1.6),
+            Vec3::new(0.0, -2.0, 0.0),
+            0.65,
+            0.06,
+            0.018,
         )
     }
 
@@ -524,8 +626,14 @@ impl NiagaraSystemAsset {
                     start_color: [1.0, 0.52, 0.10, 0.95],
                     end_color: [0.35, 0.06, 0.02, 0.0],
                     modules: vec![
-                        NiagaraModuleScript::CurlNoiseTurbulence { strength: 1.15, frequency: 2.0 },
-                        NiagaraModuleScript::DistanceFade { fade_start: 28.0, fade_end: 50.0 },
+                        NiagaraModuleScript::CurlNoiseTurbulence {
+                            strength: 1.15,
+                            frequency: 2.0,
+                        },
+                        NiagaraModuleScript::DistanceFade {
+                            fade_start: 28.0,
+                            fade_end: 50.0,
+                        },
                     ],
                     data_interfaces: vec![],
                     topology: EmitterRenderTopology::RealisticFire,
@@ -549,7 +657,10 @@ impl NiagaraSystemAsset {
                     end_size: 0.01,
                     start_color: [1.0, 0.82, 0.32, 1.0],
                     end_color: [1.0, 0.28, 0.04, 0.0],
-                    modules: vec![NiagaraModuleScript::CurlNoiseTurbulence { strength: 1.8, frequency: 2.5 }],
+                    modules: vec![NiagaraModuleScript::CurlNoiseTurbulence {
+                        strength: 1.8,
+                        frequency: 2.5,
+                    }],
                     data_interfaces: vec![],
                     topology: EmitterRenderTopology::VelocityStreak,
                     blend_mode: EmitterBlendMode::Additive,
@@ -588,7 +699,9 @@ impl NiagaraSystemAsset {
                 end_size: 0.01,
                 start_color: [0.22, 0.72, 1.0, 0.92],
                 end_color: [0.08, 0.25, 0.95, 0.0],
-                modules: vec![NiagaraModuleScript::AlignToVelocity { stretch_factor: 3.0 }],
+                modules: vec![NiagaraModuleScript::AlignToVelocity {
+                    stretch_factor: 3.0,
+                }],
                 data_interfaces: vec![NiagaraDataInterface::SkeletalMeshSocket {
                     entity_name: "OwnerCharacter".into(),
                     socket_name: "RightHand".into(),
@@ -636,7 +749,10 @@ impl NiagaraSystemAsset {
                     end_size: 0.05,
                     start_color: [1.0, 0.97, 0.80, 0.95],
                     end_color: [1.0, 0.65, 0.14, 0.0],
-                    modules: vec![NiagaraModuleScript::CurlNoiseTurbulence { strength: 0.65, frequency: 2.6 }],
+                    modules: vec![NiagaraModuleScript::CurlNoiseTurbulence {
+                        strength: 0.65,
+                        frequency: 2.6,
+                    }],
                     data_interfaces: vec![],
                     topology: EmitterRenderTopology::RealisticFire,
                     blend_mode: EmitterBlendMode::Additive,
@@ -660,8 +776,14 @@ impl NiagaraSystemAsset {
                     start_color: [1.0, 0.48, 0.08, 0.90],
                     end_color: [0.68, 0.08, 0.02, 0.0],
                     modules: vec![
-                        NiagaraModuleScript::CurlNoiseTurbulence { strength: 1.55, frequency: 2.2 },
-                        NiagaraModuleScript::DistanceFade { fade_start: 35.0, fade_end: 65.0 },
+                        NiagaraModuleScript::CurlNoiseTurbulence {
+                            strength: 1.55,
+                            frequency: 2.2,
+                        },
+                        NiagaraModuleScript::DistanceFade {
+                            fade_start: 35.0,
+                            fade_end: 65.0,
+                        },
                     ],
                     data_interfaces: vec![],
                     topology: EmitterRenderTopology::RealisticFire,
@@ -686,9 +808,18 @@ impl NiagaraSystemAsset {
                     start_color: [1.0, 0.85, 0.35, 1.0],
                     end_color: [1.0, 0.26, 0.04, 0.0],
                     modules: vec![
-                        NiagaraModuleScript::CurlNoiseTurbulence { strength: 2.4, frequency: 2.8 },
-                        NiagaraModuleScript::AlignToVelocity { stretch_factor: 2.6 },
-                        NiagaraModuleScript::GroundCollisionBounce { floor_y: 0.0, restitution: 0.4, export_to_bp: true },
+                        NiagaraModuleScript::CurlNoiseTurbulence {
+                            strength: 2.4,
+                            frequency: 2.8,
+                        },
+                        NiagaraModuleScript::AlignToVelocity {
+                            stretch_factor: 2.6,
+                        },
+                        NiagaraModuleScript::GroundCollisionBounce {
+                            floor_y: 0.0,
+                            restitution: 0.4,
+                            export_to_bp: true,
+                        },
                     ],
                     data_interfaces: vec![NiagaraDataInterface::ExportParticleDataToBP {
                         hook_name: "niagara.ember_bounce".into(),
@@ -716,8 +847,15 @@ impl NiagaraSystemAsset {
                     start_color: [0.24, 0.20, 0.18, 0.34],
                     end_color: [0.12, 0.12, 0.14, 0.0],
                     modules: vec![
-                        NiagaraModuleScript::CurlNoiseTurbulence { strength: 1.1, frequency: 1.3 },
-                        NiagaraModuleScript::SubUvAnimation { grid_cols: 4, grid_rows: 4, fps: 12.0 },
+                        NiagaraModuleScript::CurlNoiseTurbulence {
+                            strength: 1.1,
+                            frequency: 1.3,
+                        },
+                        NiagaraModuleScript::SubUvAnimation {
+                            grid_cols: 4,
+                            grid_rows: 4,
+                            fps: 12.0,
+                        },
                     ],
                     data_interfaces: vec![],
                     topology: EmitterRenderTopology::BillboardSprite,
@@ -765,8 +903,14 @@ impl NiagaraSystemAsset {
                 start_color: [1.0, 0.94, 0.78, 0.55],
                 end_color: [0.85, 0.80, 0.72, 0.0],
                 modules: vec![
-                    NiagaraModuleScript::CurlNoiseTurbulence { strength: 0.22, frequency: 0.8 },
-                    NiagaraModuleScript::DistanceFade { fade_start: 18.0, fade_end: 36.0 },
+                    NiagaraModuleScript::CurlNoiseTurbulence {
+                        strength: 0.22,
+                        frequency: 0.8,
+                    },
+                    NiagaraModuleScript::DistanceFade {
+                        fade_start: 18.0,
+                        fade_end: 36.0,
+                    },
                 ],
                 data_interfaces: vec![],
                 ..Default::default()
@@ -920,7 +1064,9 @@ impl Default for SurfaceVfxTable {
 impl SurfaceVfxTable {
     pub fn lookup(&self, surface: PhysicalSurfaceType) -> Option<&VfxProfileEntry> {
         let key = format!("{:?}", surface);
-        self.rows.get(&key).or_else(|| self.rows.get(fallback_surface_key(surface)?))
+        self.rows
+            .get(&key)
+            .or_else(|| self.rows.get(fallback_surface_key(surface)?))
     }
 }
 
@@ -964,6 +1110,16 @@ pub struct ExportedParticleEvent {
 /// Custom Animation Notifies (`AN_TriggerNiagaraVFX` & `ANS_TrailNiagaraVFX`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AnimNotifyVfx {
-    TriggerOneShot { notify_time: f32, system_name: String, socket_name: String, scale: f32 },
-    TrailState { start_time: f32, end_time: f32, system_name: String, socket_name: String },
+    TriggerOneShot {
+        notify_time: f32,
+        system_name: String,
+        socket_name: String,
+        scale: f32,
+    },
+    TrailState {
+        start_time: f32,
+        end_time: f32,
+        system_name: String,
+        socket_name: String,
+    },
 }

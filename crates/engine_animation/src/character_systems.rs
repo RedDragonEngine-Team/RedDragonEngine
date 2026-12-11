@@ -244,7 +244,8 @@ mod tests {
     fn appearance_profile_sanitizes_and_roundtrips_json() {
         let mut prof = CharacterAppearanceProfile::default();
         prof.height_scale = 5.0; // out of bounds -> clamped
-        prof.modular_slots.insert("jacket".into(), "leather_metal".into());
+        prof.modular_slots
+            .insert("jacket".into(), "leather_metal".into());
         prof.morph_weights.insert("muscularity".into(), 1.8);
         let json = prof.to_json().unwrap();
         let restored = CharacterAppearanceProfile::from_json(&json).unwrap();
@@ -256,7 +257,10 @@ mod tests {
     #[test]
     fn balance_controller_progresses_from_step_to_ragdoll() {
         let mut bal = CharacterBalanceController::default();
-        assert_eq!(bal.apply_impulse(140.0, 0.0), BalanceOutcome::CompensatoryStep);
+        assert_eq!(
+            bal.apply_impulse(140.0, 0.0),
+            BalanceOutcome::CompensatoryStep
+        );
         bal.tick(2.0, true);
         assert_eq!(bal.apply_impulse(340.0, 0.0), BalanceOutcome::Stumble);
         assert_eq!(bal.apply_impulse(900.0, 0.0), BalanceOutcome::FullRagdoll);

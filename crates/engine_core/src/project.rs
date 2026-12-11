@@ -192,9 +192,7 @@ impl ProjectManifest {
         } else {
             let prefix = format!("{}/", parent_clean);
             all.into_iter()
-                .filter(|f| {
-                    f.starts_with(&prefix) && !f[prefix.len()..].contains('/')
-                })
+                .filter(|f| f.starts_with(&prefix) && !f[prefix.len()..].contains('/'))
                 .collect()
         }
     }
@@ -211,7 +209,11 @@ impl ProjectManifest {
     }
 
     /// Creates one or more folders inside `parent_rel` (supports comma-separated batch names and nested `A/B` paths!).
-    pub fn create_subfolders_batch(&self, parent_rel: &str, raw_spec: &str) -> anyhow::Result<Vec<String>> {
+    pub fn create_subfolders_batch(
+        &self,
+        parent_rel: &str,
+        raw_spec: &str,
+    ) -> anyhow::Result<Vec<String>> {
         let parent_clean = if parent_rel.is_empty() || parent_rel == "All Content" {
             String::new()
         } else {
@@ -240,7 +242,11 @@ impl ProjectManifest {
 
     /// Renames a folder (or nested subfolder) inside `Content/` on disk and cascades color/favorite metadata
     /// to the folder and all of its nested descendants.
-    pub fn rename_content_folder(&mut self, old_rel: &str, new_name_or_path: &str) -> anyhow::Result<String> {
+    pub fn rename_content_folder(
+        &mut self,
+        old_rel: &str,
+        new_name_or_path: &str,
+    ) -> anyhow::Result<String> {
         let old_clean = sanitize_rel_folder_path(old_rel);
         let new_input = sanitize_rel_folder_path(new_name_or_path);
         if old_clean.is_empty() || new_input.is_empty() {
@@ -312,8 +318,10 @@ impl ProjectManifest {
         }
         self.invalidate_content_cache();
         let prefix = format!("{}/", clean);
-        self.folder_colors.retain(|k, _| k != &clean && !k.starts_with(&prefix));
-        self.favorite_folders.retain(|f| f != &clean && !f.starts_with(&prefix));
+        self.folder_colors
+            .retain(|k, _| k != &clean && !k.starts_with(&prefix));
+        self.favorite_folders
+            .retain(|f| f != &clean && !f.starts_with(&prefix));
         Ok(())
     }
 }
@@ -354,7 +362,13 @@ pub fn sanitize_rel_folder_path(raw: &str) -> String {
         }
         let clean_seg: String = trimmed
             .chars()
-            .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .map(|c| {
+                if c.is_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         if !clean_seg.is_empty() {
             segs.push(clean_seg);
@@ -367,7 +381,13 @@ pub fn sanitize_name(raw: &str) -> String {
     let s: String = raw
         .trim()
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     if s.is_empty() {
         "MyProject".into()
@@ -387,20 +407,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
 
         proj.init_on_disk().unwrap();
-        assert!(proj.list_content_folders().is_empty(), "Blank project Content/ must start completely empty");
+        assert!(
+            proj.list_content_folders().is_empty(),
+            "Blank project Content/ must start completely empty"
+        );
 
         proj.create_content_folder("MyCharacters").unwrap();
         proj.create_content_folder("MyBlueprints").unwrap();
-        let batch = proj.create_subfolders_batch("MyCharacters", "Enemies/Zombies, Heroes").unwrap();
-        assert_eq!(batch, vec!["MyCharacters/Enemies/Zombies", "MyCharacters/Heroes"]);
-        assert_eq!(proj.list_child_folders("MyCharacters"), vec!["MyCharacters/Enemies", "MyCharacters/Heroes"]);
+        let batch = proj
+            .create_subfolders_batch("MyCharacters", "Enemies/Zombies, Heroes")
+            .unwrap();
+        assert_eq!(
+            batch,
+            vec!["MyCharacters/Enemies/Zombies", "MyCharacters/Heroes"]
+        );
+        assert_eq!(
+            proj.list_child_folders("MyCharacters"),
+            vec!["MyCharacters/Enemies", "MyCharacters/Heroes"]
+        );
 
-        proj.folder_colors.insert("MyCharacters".into(), [40, 140, 235]);
-        proj.folder_colors.insert("MyCharacters/Enemies/Zombies".into(), [220, 68, 68]);
+        proj.folder_colors
+            .insert("MyCharacters".into(), [40, 140, 235]);
+        proj.folder_colors
+            .insert("MyCharacters/Enemies/Zombies".into(), [220, 68, 68]);
         proj.favorite_folders.push("MyCharacters".into());
         proj.favorite_folders.push("MyCharacters/Heroes".into());
 
-        let renamed = proj.rename_content_folder("MyCharacters", "Actors").unwrap();
+        let renamed = proj
+            .rename_content_folder("MyCharacters", "Actors")
+            .unwrap();
         assert_eq!(renamed, "Actors");
         assert!(proj.folder_colors.contains_key("Actors"));
         assert!(proj.folder_colors.contains_key("Actors/Enemies/Zombies"));
@@ -425,7 +460,8 @@ mod tests {
 
     #[test]
     fn legacy_project_video_settings_migrate_to_independent_effects() {
-        let mut serialized = serde_json::to_value(ProjectManifest::new("LegacyProject", "Blank")).unwrap();
+        let mut serialized =
+            serde_json::to_value(ProjectManifest::new("LegacyProject", "Blank")).unwrap();
         assert!(serialized.get("retro_ps1").is_none());
         let object = serialized.as_object_mut().unwrap();
         object.remove("vertex_snap_grid");
@@ -434,15 +470,26 @@ mod tests {
         object.insert("retro_ps1".into(), serde_json::json!(true));
 
         let migrated: ProjectManifest = serde_json::from_value(serialized.clone()).unwrap();
-        assert_eq!(migrated.video_effects, VideoEffects {
-            vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.32,
-        });
+        assert_eq!(
+            migrated.video_effects,
+            VideoEffects {
+                vertex_snap_grid: 160.0,
+                color_levels: 24.0,
+                crt_scanlines: 0.32,
+            }
+        );
         serialized["crt_scanlines"] = serde_json::json!(0.0);
         let restored: ProjectManifest = serde_json::from_value(serialized).unwrap();
-        assert_eq!(restored.video_effects, VideoEffects {
-            vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.0,
-        });
-        let round_trip: ProjectManifest = serde_json::from_value(serde_json::to_value(&restored).unwrap()).unwrap();
+        assert_eq!(
+            restored.video_effects,
+            VideoEffects {
+                vertex_snap_grid: 160.0,
+                color_levels: 24.0,
+                crt_scanlines: 0.0,
+            }
+        );
+        let round_trip: ProjectManifest =
+            serde_json::from_value(serde_json::to_value(&restored).unwrap()).unwrap();
         assert_eq!(round_trip.video_effects, restored.video_effects);
     }
 }

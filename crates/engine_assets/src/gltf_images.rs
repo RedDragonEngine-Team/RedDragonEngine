@@ -19,7 +19,11 @@ pub(crate) struct GltfImages<'a> {
 
 impl<'a> GltfImages<'a> {
     pub(crate) fn new(images: &'a [Data], directory: PathBuf) -> Self {
-        Self { images, paths: HashMap::new(), directory }
+        Self {
+            images,
+            paths: HashMap::new(),
+            directory,
+        }
     }
 
     pub(crate) fn texture_path(&mut self, index: usize, force_opaque: bool) -> Result<String> {
@@ -42,7 +46,9 @@ impl<'a> GltfImages<'a> {
     }
 }
 
-pub(crate) fn material_sampler(sampler: gltf::texture::Sampler<'_>) -> engine_core::material::MaterialSampler {
+pub(crate) fn material_sampler(
+    sampler: gltf::texture::Sampler<'_>,
+) -> engine_core::material::MaterialSampler {
     use engine_core::material::{MaterialSampler, TextureFilter, TextureMipFilter, TextureWrap};
     use gltf::texture::{MagFilter, MinFilter, WrappingMode};
 
@@ -54,10 +60,14 @@ pub(crate) fn material_sampler(sampler: gltf::texture::Sampler<'_>) -> engine_co
     let (min_filter, mip_filter) = match sampler.min_filter() {
         Some(MinFilter::Nearest) => (TextureFilter::Nearest, TextureMipFilter::Disabled),
         Some(MinFilter::Linear) => (TextureFilter::Linear, TextureMipFilter::Disabled),
-        Some(MinFilter::NearestMipmapNearest) => (TextureFilter::Nearest, TextureMipFilter::Nearest),
+        Some(MinFilter::NearestMipmapNearest) => {
+            (TextureFilter::Nearest, TextureMipFilter::Nearest)
+        }
         Some(MinFilter::LinearMipmapNearest) => (TextureFilter::Linear, TextureMipFilter::Nearest),
         Some(MinFilter::NearestMipmapLinear) => (TextureFilter::Nearest, TextureMipFilter::Linear),
-        Some(MinFilter::LinearMipmapLinear) | None => (TextureFilter::Linear, TextureMipFilter::Linear),
+        Some(MinFilter::LinearMipmapLinear) | None => {
+            (TextureFilter::Linear, TextureMipFilter::Linear)
+        }
     };
     MaterialSampler {
         wrap_u: wrap(sampler.wrap_s()),
@@ -101,7 +111,11 @@ fn rgba8(data: &Data) -> image::RgbaImage {
             }
         };
         let red = read(0);
-        let rgb = if channels < 3 { [red; 3] } else { [red, read(1), read(2)] };
+        let rgb = if channels < 3 {
+            [red; 3]
+        } else {
+            [red, read(1), read(2)]
+        };
         let alpha = match channels {
             2 => read(1),
             4 => read(3),
@@ -109,7 +123,8 @@ fn rgba8(data: &Data) -> image::RgbaImage {
         };
         rgba.extend_from_slice(&[rgb[0], rgb[1], rgb[2], alpha]);
     }
-    image::RgbaImage::from_raw(data.width, data.height, rgba).expect("glTF decoded image dimensions")
+    image::RgbaImage::from_raw(data.width, data.height, rgba)
+        .expect("glTF decoded image dimensions")
 }
 
 fn write_image(directory: &Path, image: &image::RgbaImage) -> Result<PathBuf> {
@@ -125,8 +140,12 @@ fn write_image(directory: &Path, image: &image::RgbaImage) -> Result<PathBuf> {
     }
 
     write_atomic(&path, |writer| {
-        image::codecs::png::PngEncoder::new(writer)
-            .write_image(image.as_raw(), w, h, image::ExtendedColorType::Rgba8)?;
+        image::codecs::png::PngEncoder::new(writer).write_image(
+            image.as_raw(),
+            w,
+            h,
+            image::ExtendedColorType::Rgba8,
+        )?;
         Ok(())
     })?;
     Ok(path)
@@ -136,11 +155,16 @@ pub(crate) fn write_atomic(
     path: &Path,
     write: impl FnOnce(&mut BufWriter<std::fs::File>) -> Result<()>,
 ) -> Result<()> {
-    let directory = path.parent().context("Asset path has no parent directory")?;
+    let directory = path
+        .parent()
+        .context("Asset path has no parent directory")?;
     std::fs::create_dir_all(directory)?;
     let id = TEMP_ID.fetch_add(1, Ordering::Relaxed);
     let temp = directory.join(format!(".gltf-{}-{id}.tmp", std::process::id()));
-    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)?;
     let result = (|| -> Result<()> {
         let mut writer = BufWriter::new(file);
         write(&mut writer)?;
@@ -158,29 +182,38 @@ pub fn copy_gltf_with_dependencies(source: &Path, target: &Path) -> Result<()> {
     let bytes = std::fs::read(source)?;
     let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&bytes)?;
     let external = |uri: &str| !uri.starts_with("data:");
-    let external_buffers: Vec<_> = document.buffers().filter_map(|buffer| {
-        match buffer.source() {
+    let external_buffers: Vec<_> = document
+        .buffers()
+        .filter_map(|buffer| match buffer.source() {
             gltf::buffer::Source::Uri(uri) if external(uri) => Some(buffer.index()),
             _ => None,
-        }
-    }).collect();
-    let external_images: Vec<_> = document.images().filter_map(|image| {
-        match image.source() {
+        })
+        .collect();
+    let external_images: Vec<_> = document
+        .images()
+        .filter_map(|image| match image.source() {
             gltf::image::Source::Uri { uri, .. } if external(uri) => Some(image.index()),
             _ => None,
-        }
-    }).collect();
+        })
+        .collect();
 
     if external_buffers.is_empty() && external_images.is_empty() {
         return write_atomic(target, |writer| Ok(writer.write_all(&bytes)?));
     }
 
     let binary = bytes.starts_with(b"glTF");
-    let glb = binary.then(|| gltf::binary::Glb::from_slice(&bytes)).transpose()?;
-    let json_bytes = glb.as_ref().map_or(bytes.as_slice(), |glb| glb.json.as_ref());
+    let glb = binary
+        .then(|| gltf::binary::Glb::from_slice(&bytes))
+        .transpose()?;
+    let json_bytes = glb
+        .as_ref()
+        .map_or(bytes.as_slice(), |glb| glb.json.as_ref());
     let mut json: serde_json::Value = serde_json::from_slice(json_bytes)?;
     let dependencies = "_gltf_sources";
-    let directory = target.parent().context("Model target has no parent directory")?.join(dependencies);
+    let directory = target
+        .parent()
+        .context("Model target has no parent directory")?
+        .join(dependencies);
     let buffers = gltf::import_buffers(&document, source.parent(), blob)?;
     for index in external_buffers {
         let buffer = &buffers[index].0;
@@ -196,7 +229,10 @@ pub fn copy_gltf_with_dependencies(source: &Path, target: &Path) -> Result<()> {
         let images = gltf::import_images(&document, source.parent(), &buffers)?;
         for index in external_images {
             let path = write_image(&directory, &rgba8(&images[index]))?;
-            let name = path.file_name().context("Generated glTF image has no name")?.to_string_lossy();
+            let name = path
+                .file_name()
+                .context("Generated glTF image has no name")?
+                .to_string_lossy();
             json["images"][index]["uri"] = format!("{dependencies}/{name}").into();
             json["images"][index]["mimeType"] = "image/png".into();
         }
@@ -216,14 +252,17 @@ pub fn copy_gltf_with_dependencies(source: &Path, target: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine_core::material::{MaterialBlendMode, MaterialSampler, TextureFilter, TextureMipFilter, TextureWrap};
+    use engine_core::material::{
+        MaterialBlendMode, MaterialSampler, TextureFilter, TextureMipFilter, TextureWrap,
+    };
     use serde_json::json;
 
     #[test]
     fn copied_gltf_and_glb_bind_local_pbr_images_and_masked_alpha() -> Result<()> {
         let root = std::env::temp_dir().join(format!(
             "dragon-gltf-test-{}-{}",
-            std::process::id(), TEMP_ID.fetch_add(1, Ordering::Relaxed),
+            std::process::id(),
+            TEMP_ID.fetch_add(1, Ordering::Relaxed),
         ));
         struct Cleanup(PathBuf);
         impl Drop for Cleanup {
@@ -238,10 +277,9 @@ mod tests {
         std::fs::create_dir(&source)?;
 
         let values = [
-            0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0,
-            0.0, 0.0, 0.5, 0.0, 0.0, 0.5,
-            0.25, 0.25, 0.75, 0.25, 0.25, 0.75,
-            1.0, 1.0, 1.0, 0.4, 1.0, 1.0, 1.0, 0.4, 1.0, 1.0, 1.0, 0.4,
+            0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.5, 0.25,
+            0.25, 0.75, 0.25, 0.25, 0.75, 1.0, 1.0, 1.0, 0.4, 1.0, 1.0, 1.0, 0.4, 1.0, 1.0, 1.0,
+            0.4,
         ];
         let bytes: Vec<_> = values.into_iter().flat_map(f32::to_le_bytes).collect();
         std::fs::write(source.join("geometry.bin"), &bytes)?;
@@ -295,7 +333,11 @@ mod tests {
         });
         let json_bytes = serde_json::to_vec(&model)?;
         let glb = gltf::binary::Glb {
-            header: gltf::binary::Header { magic: *b"glTF", version: 2, length: 0 },
+            header: gltf::binary::Header {
+                magic: *b"glTF",
+                version: 2,
+                length: 0,
+            },
             json: std::borrow::Cow::Borrowed(&json_bytes),
             bin: None,
         };
@@ -307,7 +349,8 @@ mod tests {
         std::fs::rename(&source, root.join("relocated"))?;
 
         for file in ["leaf.gltf", "leaf.glb"] {
-            let bundle = crate::import_gltf_with_texture_dir(&project.join(file), &project.join("maps"))?;
+            let bundle =
+                crate::import_gltf_with_texture_dir(&project.join(file), &project.join("maps"))?;
             let masked = &bundle.materials[0];
             assert_eq!(masked.blend_mode, MaterialBlendMode::Masked);
             assert_eq!(masked.opacity, 0.8);
@@ -315,27 +358,47 @@ mod tests {
             assert!(masked.double_sided);
             assert_eq!(masked.albedo_texture, masked.metallic_roughness_texture);
             assert_eq!(masked.albedo_texture, masked.emissive_texture);
-            assert_eq!(masked.texture_samplers[0], Some(MaterialSampler {
-                wrap_u: TextureWrap::ClampToEdge,
-                wrap_v: TextureWrap::MirroredRepeat,
-                mag_filter: TextureFilter::Nearest,
-                min_filter: TextureFilter::Linear,
-                mip_filter: TextureMipFilter::Nearest,
-            }));
+            assert_eq!(
+                masked.texture_samplers[0],
+                Some(MaterialSampler {
+                    wrap_u: TextureWrap::ClampToEdge,
+                    wrap_v: TextureWrap::MirroredRepeat,
+                    mag_filter: TextureFilter::Nearest,
+                    min_filter: TextureFilter::Linear,
+                    mip_filter: TextureMipFilter::Nearest,
+                })
+            );
             assert!(masked.texture_samplers[1].is_none());
-            assert_eq!(masked.texture_samplers[2].unwrap().mip_filter, TextureMipFilter::Disabled);
+            assert_eq!(
+                masked.texture_samplers[2].unwrap().mip_filter,
+                TextureMipFilter::Disabled
+            );
             assert_eq!(masked.texture_samplers[3], masked.texture_samplers[0]);
-            assert!(masked.normal_texture.is_none(), "Unsupported UV stream must be reported");
-            assert!(bundle.warnings.iter().any(|message| message.contains("TEXCOORD_0")));
+            assert!(
+                masked.normal_texture.is_none(),
+                "Unsupported UV stream must be reported"
+            );
+            assert!(bundle
+                .warnings
+                .iter()
+                .any(|message| message.contains("TEXCOORD_0")));
             assert_eq!(bundle.meshes[0].vertices[0].uv, [0.25, 0.25]);
             assert_eq!(bundle.meshes[0].vertices[0].color[3], 0.4);
 
             let image = |path: &str| image::open(path).unwrap().to_rgba8();
-            assert_eq!(image(masked.albedo_texture.as_deref().unwrap()).get_pixel(0, 0).0, [90, 160, 220, 47]);
+            assert_eq!(
+                image(masked.albedo_texture.as_deref().unwrap())
+                    .get_pixel(0, 0)
+                    .0,
+                [90, 160, 220, 47]
+            );
             let opaque = &bundle.materials[1];
             assert_eq!(opaque.blend_mode, MaterialBlendMode::Opaque);
             assert_eq!(opaque.opacity, 1.0);
-            assert_eq!(image(opaque.albedo_texture.as_deref().unwrap()).get_pixel(0, 0)[3], 255);
+            assert_eq!(
+                image(opaque.albedo_texture.as_deref().unwrap()).get_pixel(0, 0)[3],
+                255
+            );
             assert_eq!(bundle.meshes[1].vertices[0].color[3], 1.0);
         }
         assert_eq!(std::fs::read_dir(project.join("maps"))?.count(), 2);

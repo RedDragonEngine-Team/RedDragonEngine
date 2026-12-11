@@ -4,7 +4,9 @@
 //! to mix/process them inside a MetaSound DSP Graph.
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Rounding, Sense, Stroke, Vec2};
-use engine_audio::{export_wav, AudioBus, DspNodeKind, LiveAudioMixer, MetaSoundPatch, StereoBuffer};
+use engine_audio::{
+    export_wav, AudioBus, DspNodeKind, LiveAudioMixer, MetaSoundPatch, StereoBuffer,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -38,7 +40,9 @@ impl Default for SoundWaveEditorState {
             fade_in_s: 0.0,
             fade_out_s: 0.0,
             normalize: false,
-            status_msg: "Seleziona o importa un file audio (.wav) dal Content Browser per modificarlo.".into(),
+            status_msg:
+                "Seleziona o importa un file audio (.wav) dal Content Browser per modificarlo."
+                    .into(),
         }
     }
 }
@@ -106,13 +110,18 @@ impl Default for SoundAttenuationEditorState {
             asset: SoundAttenuationAsset::default(),
             file_path: None,
             preview_distance_m: 10.0,
-            status_msg: "Configura la curva di attenuazione 3D e salva in .attenuation.json.".into(),
+            status_msg: "Configura la curva di attenuazione 3D e salva in .attenuation.json."
+                .into(),
         }
     }
 }
 
 /// Builds a processed stereo buffer from an imported mono PCM sample using the Sound Wave Editor settings.
-fn render_processed_wave(src: &[f32], state: &SoundWaveEditorState, sample_rate: u32) -> StereoBuffer {
+fn render_processed_wave(
+    src: &[f32],
+    state: &SoundWaveEditorState,
+    sample_rate: u32,
+) -> StereoBuffer {
     if src.is_empty() {
         return StereoBuffer::silence(sample_rate as usize / 4, sample_rate);
     }
@@ -392,7 +401,8 @@ pub fn draw_sound_attenuation_editor(ui: &mut egui::Ui, state: &mut SoundAttenua
                 match std::fs::write(&path, json) {
                     Ok(()) => {
                         state.file_path = Some(path.clone());
-                        state.status_msg = format!("✓ Saved Sound Attenuation -> {}", path.display());
+                        state.status_msg =
+                            format!("✓ Saved Sound Attenuation -> {}", path.display());
                     }
                     Err(e) => state.status_msg = format!("✗ Save failed: {}", e),
                 }
@@ -413,7 +423,11 @@ pub fn draw_sound_attenuation_editor(ui: &mut egui::Ui, state: &mut SoundAttenua
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(plot_w, h), Sense::click_and_drag());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(14, 17, 23));
-        p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, Color32::from_rgb(46, 54, 68)));
+        p.rect_stroke(
+            rect,
+            Rounding::same(4.0),
+            Stroke::new(1.0_f32, Color32::from_rgb(46, 54, 68)),
+        );
 
         let pad = 34.0;
         let g = Rect::from_min_max(rect.min + Vec2::splat(pad), rect.max - Vec2::splat(pad));
@@ -423,10 +437,28 @@ pub fn draw_sound_attenuation_editor(ui: &mut egui::Ui, state: &mut SoundAttenua
             let f = i as f32 / 4.0;
             let gx = g.left() + f * g.width();
             let gy = g.bottom() - f * g.height();
-            p.line_segment([Pos2::new(gx, g.top()), Pos2::new(gx, g.bottom())], Stroke::new(1.0_f32, Color32::from_rgb(32, 38, 48)));
-            p.line_segment([Pos2::new(g.left(), gy), Pos2::new(g.right(), gy)], Stroke::new(1.0_f32, Color32::from_rgb(32, 38, 48)));
-            p.text(Pos2::new(gx, g.bottom() + 12.0), Align2::CENTER_CENTER, format!("{:.0}m", f * max_d), FontId::proportional(9.5), Color32::GRAY);
-            p.text(Pos2::new(g.left() - 6.0, gy), Align2::RIGHT_CENTER, format!("{:.0}%", f * 100.0), FontId::proportional(9.5), Color32::GRAY);
+            p.line_segment(
+                [Pos2::new(gx, g.top()), Pos2::new(gx, g.bottom())],
+                Stroke::new(1.0_f32, Color32::from_rgb(32, 38, 48)),
+            );
+            p.line_segment(
+                [Pos2::new(g.left(), gy), Pos2::new(g.right(), gy)],
+                Stroke::new(1.0_f32, Color32::from_rgb(32, 38, 48)),
+            );
+            p.text(
+                Pos2::new(gx, g.bottom() + 12.0),
+                Align2::CENTER_CENTER,
+                format!("{:.0}m", f * max_d),
+                FontId::proportional(9.5),
+                Color32::GRAY,
+            );
+            p.text(
+                Pos2::new(g.left() - 6.0, gy),
+                Align2::RIGHT_CENTER,
+                format!("{:.0}%", f * 100.0),
+                FontId::proportional(9.5),
+                Color32::GRAY,
+            );
         }
 
         // Attenuation curve
@@ -435,14 +467,23 @@ pub fn draw_sound_attenuation_editor(ui: &mut egui::Ui, state: &mut SoundAttenua
             .map(|i| {
                 let d = (i as f32 / steps as f32) * max_d;
                 let gain = state.asset.evaluate_gain(d);
-                Pos2::new(g.left() + (d / max_d) * g.width(), g.bottom() - gain * g.height())
+                Pos2::new(
+                    g.left() + (d / max_d) * g.width(),
+                    g.bottom() - gain * g.height(),
+                )
             })
             .collect();
-        p.add(egui::Shape::line(pts, Stroke::new(2.4_f32, Color32::from_rgb(86, 188, 242))));
+        p.add(egui::Shape::line(
+            pts,
+            Stroke::new(2.4_f32, Color32::from_rgb(86, 188, 242)),
+        ));
 
         // Inner radius marker
         let ir_x = g.left() + (state.asset.inner_radius_m / max_d).clamp(0.0, 1.0) * g.width();
-        p.line_segment([Pos2::new(ir_x, g.top()), Pos2::new(ir_x, g.bottom())], Stroke::new(1.5_f32, Color32::from_rgb(102, 224, 132)));
+        p.line_segment(
+            [Pos2::new(ir_x, g.top()), Pos2::new(ir_x, g.bottom())],
+            Stroke::new(1.5_f32, Color32::from_rgb(102, 224, 132)),
+        );
 
         if resp.dragged() || resp.clicked() {
             if let Some(mp) = resp.interact_pointer_pos() {
@@ -452,7 +493,10 @@ pub fn draw_sound_attenuation_editor(ui: &mut egui::Ui, state: &mut SoundAttenua
         }
         let pd = state.preview_distance_m.clamp(0.0, max_d);
         let pg = state.asset.evaluate_gain(pd);
-        let pp = Pos2::new(g.left() + (pd / max_d) * g.width(), g.bottom() - pg * g.height());
+        let pp = Pos2::new(
+            g.left() + (pd / max_d) * g.width(),
+            g.bottom() - pg * g.height(),
+        );
         p.circle_filled(pp, 5.5, Color32::from_rgb(252, 206, 72));
         p.text(
             pp + Vec2::new(10.0, -10.0),
@@ -480,14 +524,33 @@ pub fn draw_sound_attenuation_editor(ui: &mut egui::Ui, state: &mut SoundAttenua
                         ui.selectable_value(&mut state.asset.falloff_model, m.to_string(), m);
                     }
                 });
-            ui.add(egui::Slider::new(&mut state.asset.inner_radius_m, 0.2..=40.0).text("Inner Radius (m)"));
-            ui.add(egui::Slider::new(&mut state.asset.falloff_distance_m, 1.0..=150.0).text("Falloff Dist (m)"));
+            ui.add(
+                egui::Slider::new(&mut state.asset.inner_radius_m, 0.2..=40.0)
+                    .text("Inner Radius (m)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut state.asset.falloff_distance_m, 1.0..=150.0)
+                    .text("Falloff Dist (m)"),
+            );
             ui.separator();
             ui.checkbox(&mut state.asset.spatialize_3d, "Enable 3D Spatialization");
-            ui.checkbox(&mut state.asset.enable_occlusion_lpf, "Occlusion Low-Pass Filter");
-            ui.add(egui::Slider::new(&mut state.asset.occlusion_cutoff_hz, 200.0..=8000.0).logarithmic(true).text("Occlusion Hz"));
-            ui.checkbox(&mut state.asset.air_absorption, "Air Absorption HF Roll-off");
-            ui.add(egui::Slider::new(&mut state.asset.reverb_send_level, 0.0..=1.0).text("Reverb Send"));
+            ui.checkbox(
+                &mut state.asset.enable_occlusion_lpf,
+                "Occlusion Low-Pass Filter",
+            );
+            ui.add(
+                egui::Slider::new(&mut state.asset.occlusion_cutoff_hz, 200.0..=8000.0)
+                    .logarithmic(true)
+                    .text("Occlusion Hz"),
+            );
+            ui.checkbox(
+                &mut state.asset.air_absorption,
+                "Air Absorption HF Roll-off",
+            );
+            ui.add(
+                egui::Slider::new(&mut state.asset.reverb_send_level, 0.0..=1.0)
+                    .text("Reverb Send"),
+            );
         });
     });
 }

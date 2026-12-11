@@ -51,8 +51,14 @@ impl FontAtlasCache {
         let mut kerning = HashMap::new();
         // Standard Latin kerning pairs for clean typography out-of-the-box
         for &(a, b, k) in &[
-            ('A', 'V', -1.2), ('V', 'A', -1.2), ('T', 'o', -1.0), ('T', 'a', -0.9),
-            ('W', 'a', -0.8), ('P', 'A', -0.9), ('L', 'T', -0.8), ('F', 'a', -0.7),
+            ('A', 'V', -1.2),
+            ('V', 'A', -1.2),
+            ('T', 'o', -1.0),
+            ('T', 'a', -0.9),
+            ('W', 'a', -0.8),
+            ('P', 'A', -0.9),
+            ('L', 'T', -0.8),
+            ('F', 'a', -0.7),
         ] {
             kerning.insert((0, a, b), k);
         }
@@ -73,15 +79,30 @@ impl FontAtlasCache {
     }
 
     pub fn get_or_rasterize(&mut self, font_id: u16, ch: char, size_px: f32) -> AtlasGlyph {
-        let key = GlyphKey { font_id, ch, size_px_tenths: (size_px.clamp(6.0, 128.0) * 10.0) as u16 };
+        let key = GlyphKey {
+            font_id,
+            ch,
+            size_px_tenths: (size_px.clamp(6.0, 128.0) * 10.0) as u16,
+        };
         if let Some(&g) = self.glyphs.get(&key) {
             self.cache_hits += 1;
             return g;
         }
         self.cache_misses += 1;
-        let gw = ((size_px * if ch.is_ascii_punctuation() || ch == 'i' || ch == 'l' { 0.42 } else { 0.62 }).ceil() as u32).max(2);
+        let gw = ((size_px
+            * if ch.is_ascii_punctuation() || ch == 'i' || ch == 'l' {
+                0.42
+            } else {
+                0.62
+            })
+        .ceil() as u32)
+            .max(2);
         let gh = (size_px.ceil() as u32).max(4);
-        let adv = if ch == ' ' { size_px * 0.35 } else { gw as f32 + 1.0 };
+        let adv = if ch == ' ' {
+            size_px * 0.35
+        } else {
+            gw as f32 + 1.0
+        };
 
         if self.cursor_x + gw + 1 >= self.atlas_width {
             self.cursor_x = 1;
@@ -117,8 +138,14 @@ impl FontAtlasCache {
         self.dirty_upload = true;
 
         let g = AtlasGlyph {
-            uv_min: [x0 as f32 / self.atlas_width as f32, y0 as f32 / self.atlas_height as f32],
-            uv_max: [(x0 + gw) as f32 / self.atlas_width as f32, (y0 + gh) as f32 / self.atlas_height as f32],
+            uv_min: [
+                x0 as f32 / self.atlas_width as f32,
+                y0 as f32 / self.atlas_height as f32,
+            ],
+            uv_max: [
+                (x0 + gw) as f32 / self.atlas_width as f32,
+                (y0 + gh) as f32 / self.atlas_height as f32,
+            ],
             width_px: gw as f32,
             height_px: gh as f32,
             advance_px: adv,
@@ -129,7 +156,11 @@ impl FontAtlasCache {
     }
 
     pub fn kern(&self, font_id: u16, prev: char, cur: char, size_px: f32) -> f32 {
-        self.kerning.get(&(font_id, prev, cur)).copied().unwrap_or(0.0) * (size_px / 16.0)
+        self.kerning
+            .get(&(font_id, prev, cur))
+            .copied()
+            .unwrap_or(0.0)
+            * (size_px / 16.0)
     }
 
     pub fn glyph_count(&self) -> usize {
@@ -180,16 +211,30 @@ pub fn reorder_bidi_visual(text: &str, base_dir: TextDirection) -> Vec<BidiRun> 
             cur_dir
         };
         if !buf.is_empty() && ch_dir != cur_dir {
-            let visual = if cur_dir == TextDirection::Rtl { buf.chars().rev().collect() } else { std::mem::take(&mut buf) };
+            let visual = if cur_dir == TextDirection::Rtl {
+                buf.chars().rev().collect()
+            } else {
+                std::mem::take(&mut buf)
+            };
             buf.clear();
-            runs.push(BidiRun { text: visual, direction: cur_dir });
+            runs.push(BidiRun {
+                text: visual,
+                direction: cur_dir,
+            });
         }
         cur_dir = ch_dir;
         buf.push(ch);
     }
     if !buf.is_empty() {
-        let visual = if cur_dir == TextDirection::Rtl { buf.chars().rev().collect() } else { buf };
-        runs.push(BidiRun { text: visual, direction: cur_dir });
+        let visual = if cur_dir == TextDirection::Rtl {
+            buf.chars().rev().collect()
+        } else {
+            buf
+        };
+        runs.push(BidiRun {
+            text: visual,
+            direction: cur_dir,
+        });
     }
     if base_dir == TextDirection::Rtl {
         runs.reverse();
@@ -224,7 +269,13 @@ pub fn shape_line(
 }
 
 /// Greedy Unicode word-boundary line wrapper returning wrapped lines fitting within `max_width_px`.
-pub fn wrap_text(atlas: &mut FontAtlasCache, font_id: u16, text: &str, size_px: f32, max_width_px: f32) -> Vec<String> {
+pub fn wrap_text(
+    atlas: &mut FontAtlasCache,
+    font_id: u16,
+    text: &str,
+    size_px: f32,
+    max_width_px: f32,
+) -> Vec<String> {
     if max_width_px <= 1.0 {
         return vec![text.to_string()];
     }
@@ -258,8 +309,15 @@ pub fn wrap_text(atlas: &mut FontAtlasCache, font_id: u16, text: &str, size_px: 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum TextMotionEffect {
     None,
-    Wave { amplitude_px: f32, frequency: f32, speed: f32 },
-    Shake { intensity_px: f32, speed: f32 },
+    Wave {
+        amplitude_px: f32,
+        frequency: f32,
+        speed: f32,
+    },
+    Shake {
+        intensity_px: f32,
+        speed: f32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -292,11 +350,18 @@ impl TextMotionEffect {
     pub fn sample_offset(self, glyph_index: usize, time_s: f32) -> [f32; 2] {
         match self {
             Self::None => [0.0, 0.0],
-            Self::Wave { amplitude_px, frequency, speed } => {
+            Self::Wave {
+                amplitude_px,
+                frequency,
+                speed,
+            } => {
                 let phase = time_s * speed + glyph_index as f32 * frequency;
                 [0.0, phase.sin() * amplitude_px]
             }
-            Self::Shake { intensity_px, speed } => {
+            Self::Shake {
+                intensity_px,
+                speed,
+            } => {
                 let t = (time_s * speed + glyph_index as f32 * 13.37).sin();
                 let u = (time_s * speed * 1.31 + glyph_index as f32 * 7.91).cos();
                 [t * intensity_px, u * intensity_px]

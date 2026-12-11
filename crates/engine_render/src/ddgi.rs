@@ -48,9 +48,21 @@ impl DdgiProbe {
     pub fn eval_irradiance(&self, n: Vec3) -> Vec3 {
         let d = n.normalize_or_zero();
         let n2 = d * d;
-        let ix = if d.x >= 0.0 { self.irradiance[0] } else { self.irradiance[1] };
-        let iy = if d.y >= 0.0 { self.irradiance[2] } else { self.irradiance[3] };
-        let iz = if d.z >= 0.0 { self.irradiance[4] } else { self.irradiance[5] };
+        let ix = if d.x >= 0.0 {
+            self.irradiance[0]
+        } else {
+            self.irradiance[1]
+        };
+        let iy = if d.y >= 0.0 {
+            self.irradiance[2]
+        } else {
+            self.irradiance[3]
+        };
+        let iz = if d.z >= 0.0 {
+            self.irradiance[4]
+        } else {
+            self.irradiance[5]
+        };
         ix * n2.x + iy * n2.y + iz * n2.z
     }
 
@@ -59,12 +71,36 @@ impl DdgiProbe {
     pub fn chebyshev_visibility(&self, dir_from_probe: Vec3, dist: f32) -> f32 {
         let d = dir_from_probe.normalize_or_zero();
         let n2 = d * d;
-        let mean = (if d.x >= 0.0 { self.dist_mean[0] } else { self.dist_mean[1] }) * n2.x
-            + (if d.y >= 0.0 { self.dist_mean[2] } else { self.dist_mean[3] }) * n2.y
-            + (if d.z >= 0.0 { self.dist_mean[4] } else { self.dist_mean[5] }) * n2.z;
-        let sq_mean = (if d.x >= 0.0 { self.dist_sq_mean[0] } else { self.dist_sq_mean[1] }) * n2.x
-            + (if d.y >= 0.0 { self.dist_sq_mean[2] } else { self.dist_sq_mean[3] }) * n2.y
-            + (if d.z >= 0.0 { self.dist_sq_mean[4] } else { self.dist_sq_mean[5] }) * n2.z;
+        let mean = (if d.x >= 0.0 {
+            self.dist_mean[0]
+        } else {
+            self.dist_mean[1]
+        }) * n2.x
+            + (if d.y >= 0.0 {
+                self.dist_mean[2]
+            } else {
+                self.dist_mean[3]
+            }) * n2.y
+            + (if d.z >= 0.0 {
+                self.dist_mean[4]
+            } else {
+                self.dist_mean[5]
+            }) * n2.z;
+        let sq_mean = (if d.x >= 0.0 {
+            self.dist_sq_mean[0]
+        } else {
+            self.dist_sq_mean[1]
+        }) * n2.x
+            + (if d.y >= 0.0 {
+                self.dist_sq_mean[2]
+            } else {
+                self.dist_sq_mean[3]
+            }) * n2.y
+            + (if d.z >= 0.0 {
+                self.dist_sq_mean[4]
+            } else {
+                self.dist_sq_mean[5]
+            }) * n2.z;
         if dist <= mean {
             return 1.0;
         }
@@ -104,7 +140,12 @@ impl DdgiCascadeVolume {
         for z in 0..dims[2] {
             for y in 0..dims[1] {
                 for x in 0..dims[0] {
-                    let p = origin + Vec3::new(x as f32 * spacing.x, y as f32 * spacing.y, z as f32 * spacing.z);
+                    let p = origin
+                        + Vec3::new(
+                            x as f32 * spacing.x,
+                            y as f32 * spacing.y,
+                            z as f32 * spacing.z,
+                        );
                     probes.push(DdgiProbe::new(p));
                 }
             }
@@ -175,7 +216,12 @@ impl DdgiCascadeVolume {
     ) {
         let prev_snapshot = self.clone();
         let dirs = [
-            Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z,
+            Vec3::X,
+            Vec3::NEG_X,
+            Vec3::Y,
+            Vec3::NEG_Y,
+            Vec3::Z,
+            Vec3::NEG_Z,
             Vec3::new(1.0, 1.0, 1.0).normalize(),
             Vec3::new(-1.0, 1.0, 1.0).normalize(),
             Vec3::new(1.0, -1.0, 1.0).normalize(),
@@ -185,7 +231,11 @@ impl DdgiCascadeVolume {
             Vec3::new(1.0, -1.0, -1.0).normalize(),
             Vec3::new(-1.0, -1.0, -1.0).normalize(),
         ];
-        let alpha = if self.bounce_generation == 0 { 1.0 } else { 1.0 - self.hysteresis.clamp(0.0, 0.98) };
+        let alpha = if self.bounce_generation == 0 {
+            1.0
+        } else {
+            1.0 - self.hysteresis.clamp(0.0, 0.98)
+        };
         let sun_n = sun_dir.normalize_or_zero();
 
         for probe in &mut self.probes {
@@ -202,7 +252,9 @@ impl DdgiCascadeVolume {
                 let mut best_t = 24.0f32;
                 let mut hit_box: Option<(DdgiSceneBox, Vec3)> = None;
                 for &b in boxes {
-                    if let Some((t, n_hit)) = ray_aabb_hit(ro, rd, b.center - b.half_extents, b.center + b.half_extents) {
+                    if let Some((t, n_hit)) =
+                        ray_aabb_hit(ro, rd, b.center - b.half_extents, b.center + b.half_extents)
+                    {
                         if t > 0.05 && t < best_t {
                             best_t = t;
                             hit_box = Some((b, n_hit));
@@ -215,10 +267,15 @@ impl DdgiCascadeVolume {
                     let direct = b.albedo * (1.0 / std::f32::consts::PI) * sun_radiance * ndl;
                     // Multi-bounce feedback from previous DDGI frame + Emissive surface GI (§27, §31)!
                     let prev_gi = prev_snapshot.sample_irradiance(hit_p, n_hit, -rd);
-                    let multi_bounce = b.albedo * (1.0 / std::f32::consts::PI) * prev_gi * self.multi_bounce_gain;
+                    let multi_bounce =
+                        b.albedo * (1.0 / std::f32::consts::PI) * prev_gi * self.multi_bounce_gain;
                     direct + multi_bounce + b.emissive
                 } else {
-                    if rd.y > 0.0 { sky_radiance * (0.4 + 0.6 * rd.y) } else { sky_radiance * 0.12 }
+                    if rd.y > 0.0 {
+                        sky_radiance * (0.4 + 0.6 * rd.y)
+                    } else {
+                        sky_radiance * 0.12
+                    }
                 };
 
                 // Project onto 6 cardinal axes
@@ -290,7 +347,11 @@ impl DdgiCascadeVolume {
                 }
             }
         }
-        if w_sum > 1e-5 { acc / w_sum } else { Vec3::ZERO }
+        if w_sum > 1e-5 {
+            acc / w_sum
+        } else {
+            Vec3::ZERO
+        }
     }
 
     /// Exports a 6-axis `GiAmbientCube` at `focus_pos` for direct Vulkan Raster uniform upload.
@@ -373,7 +434,13 @@ impl CascadedDdgiHierarchy {
         }
     }
 
-    pub fn update_all(&mut self, boxes: &[DdgiSceneBox], sun_dir: Vec3, sun_rad: Vec3, sky_rad: Vec3) {
+    pub fn update_all(
+        &mut self,
+        boxes: &[DdgiSceneBox],
+        sun_dir: Vec3,
+        sun_rad: Vec3,
+        sky_rad: Vec3,
+    ) {
         for c in [&mut self.near, &mut self.mid, &mut self.far] {
             c.relocate_probes(boxes);
             c.update_multi_bounce(boxes, sun_dir, sun_rad, sky_rad);
@@ -431,7 +498,9 @@ impl WorldSpaceRadianceCache {
     #[inline]
     fn key(&self, pos: Vec3, normal: Vec3) -> (i32, i32, i32, u8) {
         let inv = 1.0 / self.cell_size_m;
-        let oct = ((normal.x >= 0.0) as u8) | (((normal.y >= 0.0) as u8) << 1) | (((normal.z >= 0.0) as u8) << 2);
+        let oct = ((normal.x >= 0.0) as u8)
+            | (((normal.y >= 0.0) as u8) << 1)
+            | (((normal.z >= 0.0) as u8) << 2);
         (
             (pos.x * inv).floor() as i32,
             (pos.y * inv).floor() as i32,
@@ -454,8 +523,16 @@ impl WorldSpaceRadianceCache {
 
     pub fn invalidate_aabb(&mut self, min: Vec3, max: Vec3) -> usize {
         let inv = 1.0 / self.cell_size_m;
-        let cmin = ((min.x * inv).floor() as i32, (min.y * inv).floor() as i32, (min.z * inv).floor() as i32);
-        let cmax = ((max.x * inv).ceil() as i32, (max.y * inv).ceil() as i32, (max.z * inv).ceil() as i32);
+        let cmin = (
+            (min.x * inv).floor() as i32,
+            (min.y * inv).floor() as i32,
+            (min.z * inv).floor() as i32,
+        );
+        let cmax = (
+            (max.x * inv).ceil() as i32,
+            (max.y * inv).ceil() as i32,
+            (max.z * inv).ceil() as i32,
+        );
         let before = self.cells.len();
         self.cells.retain(|&(x, y, z, _), _| {
             x < cmin.0 || x > cmax.0 || y < cmin.1 || y > cmax.1 || z < cmin.2 || z > cmax.2
@@ -470,7 +547,8 @@ mod tests {
 
     #[test]
     fn test_ddgi_multi_bounce_convergence_emissive_gi_and_probe_relocation() {
-        let mut ddgi = DdgiCascadeVolume::new(Vec3::new(-2.0, 0.5, -2.0), Vec3::splat(2.0), [3, 2, 3]);
+        let mut ddgi =
+            DdgiCascadeVolume::new(Vec3::new(-2.0, 0.5, -2.0), Vec3::splat(2.0), [3, 2, 3]);
         // Red emissive wall at x = -2.0 + white floor at y = 0.0 + solid obstacle overlapping probe (0,0,0)
         let boxes = vec![
             DdgiSceneBox {
@@ -493,17 +571,37 @@ mod tests {
             },
         ];
         ddgi.relocate_probes(&boxes);
-        assert_eq!(ddgi.probes[0].state, DdgiProbeState::Relocated, "Probe inside obstacle must relocate");
+        assert_eq!(
+            ddgi.probes[0].state,
+            DdgiProbeState::Relocated,
+            "Probe inside obstacle must relocate"
+        );
 
         // Bounce 1 vs Multi-bounce (4 iterations)
-        ddgi.update_multi_bounce(&boxes, Vec3::new(0.3, 0.9, 0.2).normalize(), Vec3::splat(3.0), Vec3::new(0.3, 0.5, 0.8));
+        ddgi.update_multi_bounce(
+            &boxes,
+            Vec3::new(0.3, 0.9, 0.2).normalize(),
+            Vec3::splat(3.0),
+            Vec3::new(0.3, 0.5, 0.8),
+        );
         let b1 = ddgi.sample_irradiance(Vec3::new(0.0, 1.0, 0.0), Vec3::NEG_X, Vec3::Z);
         for _ in 0..4 {
-            ddgi.update_multi_bounce(&boxes, Vec3::new(0.3, 0.9, 0.2).normalize(), Vec3::splat(3.0), Vec3::new(0.3, 0.5, 0.8));
+            ddgi.update_multi_bounce(
+                &boxes,
+                Vec3::new(0.3, 0.9, 0.2).normalize(),
+                Vec3::splat(3.0),
+                Vec3::new(0.3, 0.5, 0.8),
+            );
         }
         let b5 = ddgi.sample_irradiance(Vec3::new(0.0, 1.0, 0.0), Vec3::NEG_X, Vec3::Z);
-        assert!(b1.x > b1.z * 2.0, "Emissive red wall must bleed red onto -X facing surfaces: {b1:?}");
-        assert!(b5.length() >= b1.length() * 0.95 && b5.is_finite(), "Multi-bounce DDGI must converge stably: {b5:?}");
+        assert!(
+            b1.x > b1.z * 2.0,
+            "Emissive red wall must bleed red onto -X facing surfaces: {b1:?}"
+        );
+        assert!(
+            b5.length() >= b1.length() * 0.95 && b5.is_finite(),
+            "Multi-bounce DDGI must converge stably: {b5:?}"
+        );
     }
 
     #[test]
@@ -516,19 +614,24 @@ mod tests {
             emissive: Vec3::new(0.0, 2.5, 0.2),
         }];
         hier.update_all(&boxes, Vec3::Y, Vec3::splat(2.0), Vec3::splat(0.3));
-        let before = hier.sample_blended_irradiance(Vec3::new(0.0, 1.0, -1.0), Vec3::NEG_Z, Vec3::ZERO);
+        let before =
+            hier.sample_blended_irradiance(Vec3::new(0.0, 1.0, -1.0), Vec3::NEG_Z, Vec3::ZERO);
 
         // Dynamic light/emissive change -> notify reactive GI invalidation
         boxes[0].emissive = Vec3::new(5.0, 0.1, 0.1);
         hier.notify_dynamic_scene_change();
         hier.update_all(&boxes, Vec3::Y, Vec3::splat(2.0), Vec3::splat(0.3));
-        let after = hier.sample_blended_irradiance(Vec3::new(0.0, 1.0, -1.0), Vec3::NEG_Z, Vec3::ZERO);
+        let after =
+            hier.sample_blended_irradiance(Vec3::new(0.0, 1.0, -1.0), Vec3::NEG_Z, Vec3::ZERO);
         assert!(after.x > before.x * 2.5, "Reactive cascaded DDGI must immediately reflect dynamic scene change: {before:?} -> {after:?}");
 
         let mut rc = WorldSpaceRadianceCache::new(1.0);
         rc.inject_sample(Vec3::new(1.2, 0.5, -2.1), Vec3::Y, Vec3::new(2.0, 1.0, 0.5));
         assert!(rc.query(Vec3::new(1.4, 0.7, -2.3), Vec3::Y).is_some());
-        assert_eq!(rc.invalidate_aabb(Vec3::new(0.5, 0.0, -3.0), Vec3::new(2.0, 1.0, -1.5)), 1);
+        assert_eq!(
+            rc.invalidate_aabb(Vec3::new(0.5, 0.0, -3.0), Vec3::new(2.0, 1.0, -1.5)),
+            1
+        );
         assert!(rc.query(Vec3::new(1.4, 0.7, -2.3), Vec3::Y).is_none());
     }
 }

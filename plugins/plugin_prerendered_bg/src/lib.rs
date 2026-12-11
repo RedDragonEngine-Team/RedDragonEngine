@@ -19,9 +19,15 @@ use std::path::Path;
 pub enum CameraCutTransition {
     #[default]
     InstantCut,
-    FadeBlack { duration: f32 },
-    CrossDissolve { duration: f32 },
-    DoorTransition { duration: f32 },
+    FadeBlack {
+        duration: f32,
+    },
+    CrossDissolve {
+        duration: f32,
+    },
+    DoorTransition {
+        duration: f32,
+    },
 }
 
 impl CameraCutTransition {
@@ -182,16 +188,28 @@ impl PreRenderedCameraZone {
     }
 
     /// Evaluates the live camera `(position, target)` according to `pan_mode`.
-    pub fn evaluate_camera_pose(&self, player_pos: Vec3, current_pos: Vec3, current_target: Vec3, dt: f32) -> (Vec3, Vec3) {
+    pub fn evaluate_camera_pose(
+        &self,
+        player_pos: Vec3,
+        current_pos: Vec3,
+        current_target: Vec3,
+        dt: f32,
+    ) -> (Vec3, Vec3) {
         match self.pan_mode {
             CameraPanMode::StaticFixed => (self.camera_pos, self.camera_target),
-            CameraPanMode::SoftTrackTarget { max_pan_deg, smoothing } => {
+            CameraPanMode::SoftTrackTarget {
+                max_pan_deg,
+                smoothing,
+            } => {
                 let base_dir = (self.camera_target - self.camera_pos).normalize_or_zero();
-                let to_player = (player_pos + Vec3::new(0.0, 1.15, 0.0) - self.camera_pos).normalize_or_zero();
+                let to_player =
+                    (player_pos + Vec3::new(0.0, 1.15, 0.0) - self.camera_pos).normalize_or_zero();
                 let max_rad = max_pan_deg.clamp(0.0, 35.0).to_radians();
                 let angle = base_dir.dot(to_player).clamp(-1.0, 1.0).acos();
                 let desired_dir = if angle > max_rad && angle > 1e-4 {
-                    base_dir.lerp(to_player, max_rad / angle).normalize_or_zero()
+                    base_dir
+                        .lerp(to_player, max_rad / angle)
+                        .normalize_or_zero()
                 } else {
                     to_player
                 };
@@ -200,14 +218,22 @@ impl PreRenderedCameraZone {
                 let t = (1.0 - (-smoothing.clamp(1.0, 20.0) * dt).exp()).clamp(0.0, 1.0);
                 (self.camera_pos, current_target.lerp(desired_target, t))
             }
-            CameraPanMode::RailFollow { rail_end_pos, smoothing } => {
+            CameraPanMode::RailFollow {
+                rail_end_pos,
+                smoothing,
+            } => {
                 let rail = rail_end_pos - self.camera_pos;
                 let len_sq = rail.length_squared().max(1e-4);
                 let proj = ((player_pos - self.camera_pos).dot(rail) / len_sq).clamp(0.0, 1.0);
                 let desired_pos = self.camera_pos + rail * proj;
-                let desired_target = self.camera_target.lerp(player_pos + Vec3::new(0.0, 1.15, 0.0), 0.35);
+                let desired_target = self
+                    .camera_target
+                    .lerp(player_pos + Vec3::new(0.0, 1.15, 0.0), 0.35);
                 let t = (1.0 - (-smoothing.clamp(1.0, 20.0) * dt).exp()).clamp(0.0, 1.0);
-                (current_pos.lerp(desired_pos, t), current_target.lerp(desired_target, t))
+                (
+                    current_pos.lerp(desired_pos, t),
+                    current_target.lerp(desired_target, t),
+                )
             }
         }
     }
@@ -246,7 +272,11 @@ impl TransitionPlayback {
         }
         let u = (self.elapsed / dur).clamp(0.0, 1.0);
         // Smooth bell curve: peaks at 0.5 then fades out
-        if u < 0.5 { u * 2.0 } else { (1.0 - u) * 2.0 }
+        if u < 0.5 {
+            u * 2.0
+        } else {
+            (1.0 - u) * 2.0
+        }
     }
 }
 
@@ -309,7 +339,8 @@ impl PreRenderedBgPlugin {
                 camera_pos: Vec3::new(4.1, 3.1, 5.9),
                 camera_target: Vec3::new(-0.5, 1.15, 1.4),
                 fov_degrees: 44.0,
-                background_plate_path: "assets/prerendered/victorian_library/cam01_entry.png".into(),
+                background_plate_path: "assets/prerendered/victorian_library/cam01_entry.png"
+                    .into(),
                 depth_mask_path: None,
                 shadow_catcher_opacity: 0.80,
                 ambient_tint: [1.0, 0.90, 0.76],
@@ -336,12 +367,16 @@ impl PreRenderedBgPlugin {
                 camera_pos: Vec3::new(-4.2, 2.85, 1.6),
                 camera_target: Vec3::new(0.6, 1.15, -2.4),
                 fov_degrees: 43.0,
-                background_plate_path: "assets/prerendered/victorian_library/cam02_fireplace.png".into(),
+                background_plate_path: "assets/prerendered/victorian_library/cam02_fireplace.png"
+                    .into(),
                 depth_mask_path: None,
                 shadow_catcher_opacity: 0.82,
                 ambient_tint: [1.0, 0.84, 0.68],
                 transition: CameraCutTransition::InstantCut,
-                pan_mode: CameraPanMode::SoftTrackTarget { max_pan_deg: 6.0, smoothing: 4.5 },
+                pan_mode: CameraPanMode::SoftTrackTarget {
+                    max_pan_deg: 6.0,
+                    smoothing: 4.5,
+                },
                 foreground_layers: Vec::new(),
                 dynamic_lights: vec![
                     DynamicShadowLight {
@@ -374,7 +409,8 @@ impl PreRenderedBgPlugin {
                 camera_pos: Vec3::new(3.8, 3.35, -3.1),
                 camera_target: Vec3::new(-0.7, 1.15, -7.4),
                 fov_degrees: 45.0,
-                background_plate_path: "assets/prerendered/victorian_library/cam03_window.png".into(),
+                background_plate_path: "assets/prerendered/victorian_library/cam03_window.png"
+                    .into(),
                 depth_mask_path: None,
                 shadow_catcher_opacity: 0.84,
                 ambient_tint: [0.72, 0.82, 1.0],
@@ -464,7 +500,11 @@ impl PreRenderedBgPlugin {
                 });
             }
             let p = Path::new(&z.background_plate_path);
-            let resolved = if p.is_absolute() { p.to_path_buf() } else { workspace_root.join(p) };
+            let resolved = if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                workspace_root.join(p)
+            };
             if !resolved.exists() {
                 issues.push(ZoneDiagnostic {
                     zone_id: z.id.clone(),
@@ -474,7 +514,11 @@ impl PreRenderedBgPlugin {
             }
             if let Some(dm) = &z.depth_mask_path {
                 let dp = Path::new(dm);
-                let rd = if dp.is_absolute() { dp.to_path_buf() } else { workspace_root.join(dp) };
+                let rd = if dp.is_absolute() {
+                    dp.to_path_buf()
+                } else {
+                    workspace_root.join(dp)
+                };
                 if !rd.exists() {
                     issues.push(ZoneDiagnostic {
                         zone_id: z.id.clone(),
@@ -493,7 +537,10 @@ impl PreRenderedBgPlugin {
                         issues.push(ZoneDiagnostic {
                             zone_id: z.id.clone(),
                             severity: "WARN",
-                            message: format!("Sovrapposizione con '{}' a stessa priorità ({}).", other.id, z.priority),
+                            message: format!(
+                                "Sovrapposizione con '{}' a stessa priorità ({}).",
+                                other.id, z.priority
+                            ),
                         });
                     }
                 }
@@ -530,7 +577,9 @@ impl PreRenderedBgPlugin {
                 .filter(|(i, z)| *i != ci && z.priority > cur_prio && z.contains(player_pos))
                 .max_by_key(|(_, z)| z.priority)
                 .map(|(i, _)| i);
-            if higher_override.is_none() && self.zones[ci].contains_with_margin(player_pos, self.hysteresis_margin_m) {
+            if higher_override.is_none()
+                && self.zones[ci].contains_with_margin(player_pos, self.hysteresis_margin_m)
+            {
                 return Some((&self.zones[ci], false));
             }
         }
@@ -592,7 +641,11 @@ impl EnginePlugin for PreRenderedBgPlugin {
         );
         m.icon = "🎬".into();
         m.capabilities_provided = vec!["cap.prerendered_camera".into(), "cap.depth_plate".into()];
-        m.tags = vec!["camera".into(), "prerendered".into(), "shadow-catcher".into()];
+        m.tags = vec![
+            "camera".into(),
+            "prerendered".into(),
+            "shadow-catcher".into(),
+        ];
         m.owned_hook_tags = vec!["prerendered_bg".into()];
         m
     }
@@ -611,7 +664,8 @@ impl EnginePlugin for PreRenderedBgPlugin {
             importer_id: "prerendered.depth_plate".into(),
             asset_type_name: "PreRenderedDepthPlate".into(),
             extensions: vec!["plate.json".into()],
-            description: "Imports RGB background plates paired with 16-bit Z-depth occlusion masks.".into(),
+            description:
+                "Imports RGB background plates paired with 16-bit Z-depth occlusion masks.".into(),
         }]
     }
 

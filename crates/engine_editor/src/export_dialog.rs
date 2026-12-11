@@ -1,8 +1,7 @@
 //! UE5-Style Game Export, Packaging & Distribution Settings Modal (`Esporta Gioco Standalone Windows`).
 
 use crate::packager::{
-    self, BuildProfile, ExportSettings, ExportStatus, SharedExportProgress,
-    WindowMode,
+    self, BuildProfile, ExportSettings, ExportStatus, SharedExportProgress, WindowMode,
 };
 use crate::theme;
 use egui::{Color32, RichText, Rounding, Vec2};
@@ -44,7 +43,8 @@ impl ExportDialogState {
                 self.settings.frame_pacing = project_frame_pacing.clone();
             }
             if !project_name.trim().is_empty()
-                && (self.settings.game_name.is_empty() || self.settings.game_name == "RedDragonGame")
+                && (self.settings.game_name.is_empty()
+                    || self.settings.game_name == "RedDragonGame")
             {
                 self.settings.game_name = project_name.trim().to_string();
             }
@@ -73,7 +73,8 @@ pub fn draw_export_dialog(
     state: &mut ExportDialogState,
     project_dir: &Path,
 ) -> Option<ExportDialogAction> {
-    let (t, frame) = crate::ue5_panels::animate_window_open(ui_ctx, "game_export_dialog", state.open);
+    let (t, frame) =
+        crate::ue5_panels::animate_window_open(ui_ctx, "game_export_dialog", state.open);
     if !state.open && t <= 0.01 {
         return None;
     }
@@ -432,7 +433,8 @@ fn draw_tab_general(ui: &mut egui::Ui, s: &mut ExportSettings) {
                     .on_hover_text("Scegli la cartella di destinazione in Windows")
                     .clicked()
                 {
-                    if let Some(chosen) = packager::pick_export_folder_windows(&s.output_parent_dir) {
+                    if let Some(chosen) = packager::pick_export_folder_windows(&s.output_parent_dir)
+                    {
                         s.output_parent_dir = chosen;
                     }
                 }
@@ -461,18 +463,28 @@ fn draw_tab_general(ui: &mut egui::Ui, s: &mut ExportSettings) {
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                ui.colored_label(Color32::from_rgb(145, 160, 180), RichText::new("EXE:").small().strong());
+                ui.colored_label(
+                    Color32::from_rgb(145, 160, 180),
+                    RichText::new("EXE:").small().strong(),
+                );
                 ui.colored_label(
                     Color32::from_rgb(125, 225, 155),
-                    RichText::new(s.final_exe_path().display().to_string()).monospace().small(),
+                    RichText::new(s.final_exe_path().display().to_string())
+                        .monospace()
+                        .small(),
                 );
             });
             if s.create_zip_archive {
                 ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(Color32::from_rgb(145, 160, 180), RichText::new("ZIP:").small().strong());
+                    ui.colored_label(
+                        Color32::from_rgb(145, 160, 180),
+                        RichText::new("ZIP:").small().strong(),
+                    );
                     ui.colored_label(
                         Color32::from_rgb(135, 200, 255),
-                        RichText::new(s.final_zip_path().display().to_string()).monospace().small(),
+                        RichText::new(s.final_zip_path().display().to_string())
+                            .monospace()
+                            .small(),
                     );
                 });
             }
@@ -481,7 +493,11 @@ fn draw_tab_general(ui: &mut egui::Ui, s: &mut ExportSettings) {
     ui.add_space(10.0);
     section_header(ui, "Profilo di Compilazione Rust");
     ui.horizontal_wrapped(|ui| {
-        for prof in [BuildProfile::Shipping, BuildProfile::Development, BuildProfile::Debug] {
+        for prof in [
+            BuildProfile::Shipping,
+            BuildProfile::Development,
+            BuildProfile::Debug,
+        ] {
             ui.selectable_value(&mut s.build_profile, prof, prof.label());
         }
     });
@@ -514,9 +530,17 @@ fn draw_tab_display_audio(ui: &mut egui::Ui, s: &mut ExportSettings) {
 
             ui.label("Risoluzione di avvio in pixel");
             ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut s.window_width).range(1..=u32::MAX).speed(16));
+                ui.add(
+                    egui::DragValue::new(&mut s.window_width)
+                        .range(1..=u32::MAX)
+                        .speed(16),
+                );
                 ui.label("×");
-                ui.add(egui::DragValue::new(&mut s.window_height).range(1..=u32::MAX).speed(16));
+                ui.add(
+                    egui::DragValue::new(&mut s.window_height)
+                        .range(1..=u32::MAX)
+                        .speed(16),
+                );
             });
             ui.end_row();
 
@@ -582,7 +606,10 @@ fn draw_tab_display_audio(ui: &mut egui::Ui, s: &mut ExportSettings) {
         .show(ui, |ui| {
             ui.label("Schermata di Avvio:");
             ui.horizontal(|ui| {
-                ui.checkbox(&mut s.enable_splash_screen, "Mostra Splash Screen con titolo e studio");
+                ui.checkbox(
+                    &mut s.enable_splash_screen,
+                    "Mostra Splash Screen con titolo e studio",
+                );
                 if s.enable_splash_screen {
                     ui.add(
                         egui::Slider::new(&mut s.splash_duration_secs, 0.8..=4.0)
@@ -596,7 +623,11 @@ fn draw_tab_display_audio(ui: &mut egui::Ui, s: &mut ExportSettings) {
             ui.label("Volume Master Audio:");
             let mut pct = (s.master_volume * 100.0).round();
             if ui
-                .add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix("%").fixed_decimals(0))
+                .add(
+                    egui::Slider::new(&mut pct, 0.0..=100.0)
+                        .suffix("%")
+                        .fixed_decimals(0),
+                )
                 .changed()
             {
                 s.master_volume = (pct / 100.0).clamp(0.0, 1.0);
@@ -606,8 +637,14 @@ fn draw_tab_display_audio(ui: &mut egui::Ui, s: &mut ExportSettings) {
 }
 
 fn draw_tab_distribution(ui: &mut egui::Ui, s: &mut ExportSettings) {
-    section_header(ui, "Contenuti del Pacchetto (Solo asset usati dal progetto/template)");
-    ui.checkbox(&mut s.include_blueprints, "Compila ed esporta tutti i Blueprint del progetto");
+    section_header(
+        ui,
+        "Contenuti del Pacchetto (Solo asset usati dal progetto/template)",
+    );
+    ui.checkbox(
+        &mut s.include_blueprints,
+        "Compila ed esporta tutti i Blueprint del progetto",
+    );
     ui.checkbox(
         &mut s.include_custom_meshes,
         "Esporta mesh personalizzate e modelli 3D importati (Content/Cooked/Meshes)",
@@ -616,7 +653,10 @@ fn draw_tab_distribution(ui: &mut egui::Ui, s: &mut ExportSettings) {
         &mut s.include_all_assets,
         "Includi cartella Content/ del progetto e soli asset/texture usati nella scena",
     );
-    ui.checkbox(&mut s.include_metasounds, "Includi MetaSound audio patches (se presenti)");
+    ui.checkbox(
+        &mut s.include_metasounds,
+        "Includi MetaSound audio patches (se presenti)",
+    );
     ui.checkbox(
         &mut s.generate_manifest,
         "Genera manifest.json (elenco file, dimensioni e metadati di build)",

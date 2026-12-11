@@ -33,7 +33,8 @@ pub struct PluginNodeDescriptor {
 }
 
 /// Callback signature for executing a plugin-provided Blueprint node.
-pub type PluginNodeExecutor = Arc<dyn Fn(&HashMap<String, Value>) -> HashMap<String, Value> + Send + Sync>;
+pub type PluginNodeExecutor =
+    Arc<dyn Fn(&HashMap<String, Value>) -> HashMap<String, Value> + Send + Sync>;
 
 /// Central registry allowing any plugin to expose Blueprint nodes without editing `engine_scripting`.
 #[derive(Default)]
@@ -69,7 +70,9 @@ impl BlueprintNodeRegistry {
     pub fn available_nodes(&self, enabled_plugins: &HashSet<String>) -> Vec<&PluginNodeDescriptor> {
         self.descriptors
             .values()
-            .filter(|d| d.provider_plugin == "engine.core" || enabled_plugins.contains(&d.provider_plugin))
+            .filter(|d| {
+                d.provider_plugin == "engine.core" || enabled_plugins.contains(&d.provider_plugin)
+            })
             .collect()
     }
 
@@ -84,7 +87,8 @@ impl BlueprintNodeRegistry {
             .descriptors
             .get(node_type_id)
             .ok_or_else(|| format!("Blueprint node '{}' is not registered", node_type_id))?;
-        if desc.provider_plugin != "engine.core" && !enabled_plugins.contains(&desc.provider_plugin) {
+        if desc.provider_plugin != "engine.core" && !enabled_plugins.contains(&desc.provider_plugin)
+        {
             return Err(format!(
                 "Blueprint node '{}' requires disabled plugin '{}'",
                 node_type_id, desc.provider_plugin
@@ -252,7 +256,10 @@ pub struct BlueprintGraphDiff {
     pub removed_links_count: usize,
 }
 
-pub fn diff_blueprint_graphs(before: &BlueprintGraph, after: &BlueprintGraph) -> BlueprintGraphDiff {
+pub fn diff_blueprint_graphs(
+    before: &BlueprintGraph,
+    after: &BlueprintGraph,
+) -> BlueprintGraphDiff {
     let mut diff = BlueprintGraphDiff::default();
     for id in after.nodes.keys() {
         if !before.nodes.contains_key(id) {
@@ -278,20 +285,82 @@ pub fn make_pin(name: &str, ty: PinType) -> PluginPinSpec {
 }
 
 /// Registers standard Landscape, Vegetation, Biome & Water Blueprint nodes under `"plugin.landscape"` (§23).
-pub fn register_landscape_and_water_nodes(reg: &mut BlueprintNodeRegistry) -> Result<usize, String> {
+pub fn register_landscape_and_water_nodes(
+    reg: &mut BlueprintNodeRegistry,
+) -> Result<usize, String> {
     let specs: &[(&str, &str, &str, bool)] = &[
-        ("landscape.get_height", "Get Terrain Height", "Landscape / Terrain", true),
-        ("landscape.get_physical_material", "Get Physical Terrain Material", "Landscape / Terrain", true),
-        ("landscape.apply_brush", "Apply Terrain Brush", "Landscape / Sculpt", false),
-        ("landscape.create_crater", "Create Crater", "Landscape / Deformation", false),
-        ("landscape.paint_material", "Paint Terrain Material", "Landscape / Material", false),
-        ("vegetation.scatter", "Scatter Vegetation", "Landscape / Vegetation", false),
-        ("vegetation.cut_tree", "Cut Tree (Dynamic Promotion)", "Landscape / Vegetation", false),
-        ("biome.get_at_position", "Get Biome At Position", "Landscape / Biome", true),
-        ("water.get_surface_height", "Get Water Surface Height", "Landscape / Water", true),
-        ("water.is_underwater", "Is Underwater", "Landscape / Water", true),
-        ("water.compute_buoyancy", "Compute Buoyancy Force", "Landscape / Water", true),
-        ("water.create_river", "Create Spline River", "Landscape / Water", false),
+        (
+            "landscape.get_height",
+            "Get Terrain Height",
+            "Landscape / Terrain",
+            true,
+        ),
+        (
+            "landscape.get_physical_material",
+            "Get Physical Terrain Material",
+            "Landscape / Terrain",
+            true,
+        ),
+        (
+            "landscape.apply_brush",
+            "Apply Terrain Brush",
+            "Landscape / Sculpt",
+            false,
+        ),
+        (
+            "landscape.create_crater",
+            "Create Crater",
+            "Landscape / Deformation",
+            false,
+        ),
+        (
+            "landscape.paint_material",
+            "Paint Terrain Material",
+            "Landscape / Material",
+            false,
+        ),
+        (
+            "vegetation.scatter",
+            "Scatter Vegetation",
+            "Landscape / Vegetation",
+            false,
+        ),
+        (
+            "vegetation.cut_tree",
+            "Cut Tree (Dynamic Promotion)",
+            "Landscape / Vegetation",
+            false,
+        ),
+        (
+            "biome.get_at_position",
+            "Get Biome At Position",
+            "Landscape / Biome",
+            true,
+        ),
+        (
+            "water.get_surface_height",
+            "Get Water Surface Height",
+            "Landscape / Water",
+            true,
+        ),
+        (
+            "water.is_underwater",
+            "Is Underwater",
+            "Landscape / Water",
+            true,
+        ),
+        (
+            "water.compute_buoyancy",
+            "Compute Buoyancy Force",
+            "Landscape / Water",
+            true,
+        ),
+        (
+            "water.create_river",
+            "Create Spline River",
+            "Landscape / Water",
+            false,
+        ),
     ];
     for &(id, name, cat, pure) in specs {
         let node_id = id.to_string();
@@ -322,20 +391,90 @@ pub fn register_landscape_and_water_nodes(reg: &mut BlueprintNodeRegistry) -> Re
 /// Registers standard Universal Interaction Blueprint nodes under `"plugin.interaction"` (§23).
 pub fn register_interaction_nodes(reg: &mut BlueprintNodeRegistry) -> Result<usize, String> {
     let specs: &[(&str, &str, &str, bool)] = &[
-        ("interaction.find_interactable", "Find Interactable", "Interaction / Detection", true),
-        ("interaction.can_interact", "Can Interact", "Interaction / Conditions", true),
-        ("interaction.start", "Start Interaction", "Interaction / Lifecycle", false),
-        ("interaction.cancel", "Cancel Interaction", "Interaction / Lifecycle", false),
-        ("interaction.reserve_slot", "Reserve Interaction Slot", "Interaction / Smart Objects", false),
-        ("interaction.release_slot", "Release Interaction Slot", "Interaction / Smart Objects", false),
-        ("interaction.grab_object", "Grab Object", "Interaction / Manipulation", false),
-        ("interaction.release_object", "Release Object", "Interaction / Manipulation", false),
-        ("interaction.place_object", "Place Object (Smart Snap)", "Interaction / Placement", false),
-        ("interaction.open_close", "Open / Close Mechanism", "Interaction / Openings", false),
-        ("interaction.lock_unlock", "Lock / Unlock", "Interaction / Openings", false),
-        ("interaction.set_opening_pct", "Set Opening Percentage", "Interaction / Openings", false),
-        ("interaction.transfer_item", "Transfer Item (Atomic)", "Interaction / Containers", false),
-        ("interaction.trigger_mechanism", "Trigger Mechanism Network", "Interaction / Mechanisms", false),
+        (
+            "interaction.find_interactable",
+            "Find Interactable",
+            "Interaction / Detection",
+            true,
+        ),
+        (
+            "interaction.can_interact",
+            "Can Interact",
+            "Interaction / Conditions",
+            true,
+        ),
+        (
+            "interaction.start",
+            "Start Interaction",
+            "Interaction / Lifecycle",
+            false,
+        ),
+        (
+            "interaction.cancel",
+            "Cancel Interaction",
+            "Interaction / Lifecycle",
+            false,
+        ),
+        (
+            "interaction.reserve_slot",
+            "Reserve Interaction Slot",
+            "Interaction / Smart Objects",
+            false,
+        ),
+        (
+            "interaction.release_slot",
+            "Release Interaction Slot",
+            "Interaction / Smart Objects",
+            false,
+        ),
+        (
+            "interaction.grab_object",
+            "Grab Object",
+            "Interaction / Manipulation",
+            false,
+        ),
+        (
+            "interaction.release_object",
+            "Release Object",
+            "Interaction / Manipulation",
+            false,
+        ),
+        (
+            "interaction.place_object",
+            "Place Object (Smart Snap)",
+            "Interaction / Placement",
+            false,
+        ),
+        (
+            "interaction.open_close",
+            "Open / Close Mechanism",
+            "Interaction / Openings",
+            false,
+        ),
+        (
+            "interaction.lock_unlock",
+            "Lock / Unlock",
+            "Interaction / Openings",
+            false,
+        ),
+        (
+            "interaction.set_opening_pct",
+            "Set Opening Percentage",
+            "Interaction / Openings",
+            false,
+        ),
+        (
+            "interaction.transfer_item",
+            "Transfer Item (Atomic)",
+            "Interaction / Containers",
+            false,
+        ),
+        (
+            "interaction.trigger_mechanism",
+            "Trigger Mechanism Network",
+            "Interaction / Mechanisms",
+            false,
+        ),
     ];
     for &(id, name, cat, pure) in specs {
         let node_id = id.to_string();
@@ -410,7 +549,9 @@ mod tests {
 
         let disabled: HashSet<String> = HashSet::new();
         assert!(reg.available_nodes(&disabled).is_empty());
-        assert!(reg.execute_node("damage.apply", &disabled, &HashMap::new()).is_err());
+        assert!(reg
+            .execute_node("damage.apply", &disabled, &HashMap::new())
+            .is_err());
 
         let mut enabled: HashSet<String> = HashSet::new();
         enabled.insert("plugin.damage".into());
@@ -483,7 +624,9 @@ mod tests {
         let mut enabled: HashSet<String> = HashSet::new();
         enabled.insert("plugin.landscape".into());
         assert_eq!(reg.available_nodes(&enabled).len(), 12);
-        let out = reg.execute_node("water.compute_buoyancy", &enabled, &HashMap::new()).unwrap();
+        let out = reg
+            .execute_node("water.compute_buoyancy", &enabled, &HashMap::new())
+            .unwrap();
         assert_eq!(out["ok"], json!(true));
     }
 
@@ -496,7 +639,9 @@ mod tests {
         let mut enabled: HashSet<String> = HashSet::new();
         enabled.insert("plugin.interaction".into());
         assert_eq!(reg.available_nodes(&enabled).len(), 14);
-        let out = reg.execute_node("interaction.start", &enabled, &HashMap::new()).unwrap();
+        let out = reg
+            .execute_node("interaction.start", &enabled, &HashMap::new())
+            .unwrap();
         assert_eq!(out["ok"], json!(true));
     }
 }

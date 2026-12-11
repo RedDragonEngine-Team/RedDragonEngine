@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 // ============================================================================
 
 /// Fast interned 32-bit Gameplay Tag identifier (avoids string comparisons in hot runtime loops).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 pub struct TagId(pub u32);
 
 /// Central registry that interns dot-separated hierarchical tags (e.g. `"Character.State.Stunned"`)
@@ -197,7 +199,9 @@ impl TagQuery {
             Self::Any(ts) => ts.is_empty() || ts.iter().any(|&q| has_hier(q)),
             Self::None(ts) => !ts.iter().any(|&q| has_hier(q)),
             Self::And(list) => list.iter().all(|q| q.matches_tag_slice(reg, tags)),
-            Self::Or(list) => list.is_empty() || list.iter().any(|q| q.matches_tag_slice(reg, tags)),
+            Self::Or(list) => {
+                list.is_empty() || list.iter().any(|q| q.matches_tag_slice(reg, tags))
+            }
             Self::Not(inner) => !inner.matches_tag_slice(reg, tags),
         }
     }
@@ -305,7 +309,10 @@ impl GameplayTagContainer {
     }
 
     pub fn active_tags(&self) -> impl Iterator<Item = TagId> + '_ {
-        self.counts.keys().copied().chain(self.temporary.keys().copied())
+        self.counts
+            .keys()
+            .copied()
+            .chain(self.temporary.keys().copied())
     }
 
     pub fn has_exact(&self, tag: TagId) -> bool {
@@ -313,7 +320,8 @@ impl GameplayTagContainer {
     }
 
     pub fn has_hierarchical(&self, reg: &GameplayTagRegistry, query: TagId) -> bool {
-        self.active_tags().any(|t| reg.matches_hierarchical(t, query))
+        self.active_tags()
+            .any(|t| reg.matches_hierarchical(t, query))
     }
 
     pub fn matches_any(&self, reg: &GameplayTagRegistry, queries: &[TagId]) -> bool {
@@ -447,7 +455,11 @@ pub fn evaluate_modifiers(base_value: f32, modifiers: &[Modifier]) -> f32 {
     if max_bound.is_finite() {
         val = val.min(max_bound);
     }
-    if val.is_finite() { val } else { base_value }
+    if val.is_finite() {
+        val
+    } else {
+        base_value
+    }
 }
 
 // ============================================================================
@@ -493,8 +505,16 @@ pub enum ConditionExpr {
     HasAnyTag(Vec<TagId>),
     HasAllTags(Vec<TagId>),
     NotTag(TagId),
-    ValueCompare { key: String, op: CompareOp, target: f32 },
-    ValueInRange { key: String, min: f32, max: f32 },
+    ValueCompare {
+        key: String,
+        op: CompareOp,
+        target: f32,
+    },
+    ValueInRange {
+        key: String,
+        min: f32,
+        max: f32,
+    },
     DistanceLe(f32),
     HasLineOfSight,
     And(Vec<ConditionExpr>),
@@ -673,7 +693,11 @@ impl GameplayTimerScheduler {
             if t.cancelled {
                 continue;
             }
-            let dt = if t.ignore_time_scale { unscaled_dt } else { scaled_dt };
+            let dt = if t.ignore_time_scale {
+                unscaled_dt
+            } else {
+                scaled_dt
+            };
             t.remaining_sec -= dt;
             if t.remaining_sec <= 0.0 {
                 fired_out.push(t.id.clone());
@@ -879,7 +903,10 @@ mod tests {
 
         assert!(fsm.send_event("Interact", Some(&ctx)));
         assert!(fsm.is_in_state("Open"));
-        assert!(fsm.is_in_state("Unlocked"), "Hierarchical parent state must match");
+        assert!(
+            fsm.is_in_state("Unlocked"),
+            "Hierarchical parent state must match"
+        );
 
         let mut sched = GameplayTimerScheduler::default();
         sched.schedule("door_auto_close", Some(42), 2.0, false, false);

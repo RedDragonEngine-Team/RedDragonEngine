@@ -66,16 +66,36 @@ pub(super) fn draw_material_graph_canvas(
     let mut gx = canvas_rect.left() + ox;
     let mut ci = 0i32;
     while gx < canvas_rect.right() {
-        let col = if ci % 4 == 0 { Color32::from_rgb(31, 35, 44) } else { Color32::from_rgb(23, 26, 33) };
-        painter.line_segment([Pos2::new(gx, canvas_rect.top()), Pos2::new(gx, canvas_rect.bottom())], Stroke::new(1.0_f32, col));
+        let col = if ci % 4 == 0 {
+            Color32::from_rgb(31, 35, 44)
+        } else {
+            Color32::from_rgb(23, 26, 33)
+        };
+        painter.line_segment(
+            [
+                Pos2::new(gx, canvas_rect.top()),
+                Pos2::new(gx, canvas_rect.bottom()),
+            ],
+            Stroke::new(1.0_f32, col),
+        );
         gx += grid;
         ci += 1;
     }
     let mut gy = canvas_rect.top() + oy;
     let mut ri = 0i32;
     while gy < canvas_rect.bottom() {
-        let col = if ri % 4 == 0 { Color32::from_rgb(31, 35, 44) } else { Color32::from_rgb(23, 26, 33) };
-        painter.line_segment([Pos2::new(canvas_rect.left(), gy), Pos2::new(canvas_rect.right(), gy)], Stroke::new(1.0_f32, col));
+        let col = if ri % 4 == 0 {
+            Color32::from_rgb(31, 35, 44)
+        } else {
+            Color32::from_rgb(23, 26, 33)
+        };
+        painter.line_segment(
+            [
+                Pos2::new(canvas_rect.left(), gy),
+                Pos2::new(canvas_rect.right(), gy),
+            ],
+            Stroke::new(1.0_f32, col),
+        );
         gy += grid;
         ri += 1;
     }
@@ -103,16 +123,36 @@ pub(super) fn draw_material_graph_canvas(
     // 1. COMMENT BOXES (drag header moves enclosed nodes + resize grip!)
     let mut comment_drag: Option<(Rect, Vec2)> = None;
     for c in &mut graph.comments {
-        let cr = Rect::from_min_size(to_screen(c.position), Vec2::new(c.size[0], c.size[1]) * zoom);
+        let cr = Rect::from_min_size(
+            to_screen(c.position),
+            Vec2::new(c.size[0], c.size[1]) * zoom,
+        );
         let is_sel = state.selection == MatSelection::Comment(c.id);
         let c_fill = Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 36);
         let c_hdr = Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 170);
-        let border = if is_sel { Color32::from_rgb(245, 200, 72) } else { c_hdr };
+        let border = if is_sel {
+            Color32::from_rgb(245, 200, 72)
+        } else {
+            c_hdr
+        };
 
         painter.rect_filled(cr, 6.0 * zoom, c_fill);
         let hdr = Rect::from_min_size(cr.min, Vec2::new(cr.width(), 24.0 * zoom));
-        painter.rect_filled(hdr, Rounding { nw: 6.0 * zoom, ne: 6.0 * zoom, sw: 0.0, se: 0.0 }, c_hdr);
-        painter.rect_stroke(cr, 6.0 * zoom, Stroke::new(if is_sel { 2.0_f32 } else { 1.0_f32 }, border));
+        painter.rect_filled(
+            hdr,
+            Rounding {
+                nw: 6.0 * zoom,
+                ne: 6.0 * zoom,
+                sw: 0.0,
+                se: 0.0,
+            },
+            c_hdr,
+        );
+        painter.rect_stroke(
+            cr,
+            6.0 * zoom,
+            Stroke::new(if is_sel { 2.0_f32 } else { 1.0_f32 }, border),
+        );
         painter.text(
             hdr.left_center() + Vec2::new(8.0 * zoom, 0.0),
             egui::Align2::LEFT_CENTER,
@@ -123,7 +163,10 @@ pub(super) fn draw_material_graph_canvas(
 
         let grip = Rect::from_min_max(cr.max - Vec2::splat(16.0 * zoom), cr.max);
         painter.line_segment(
-            [Pos2::new(grip.left() + 4.0, grip.bottom() - 3.0), Pos2::new(grip.right() - 3.0, grip.top() + 4.0)],
+            [
+                Pos2::new(grip.left() + 4.0, grip.bottom() - 3.0),
+                Pos2::new(grip.right() - 3.0, grip.top() + 4.0),
+            ],
             Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 130)),
         );
         let grip_resp = ui.interact(grip, ui.id().with(("mat_c_resize", c.id)), Sense::drag());
@@ -133,14 +176,21 @@ pub(super) fn draw_material_graph_canvas(
             c.size[1] = (c.size[1] + grip_resp.drag_delta().y / zoom).max(80.0);
         }
 
-        let hdr_resp = ui.interact(hdr, ui.id().with(("mat_c_hdr", c.id)), Sense::click_and_drag());
+        let hdr_resp = ui.interact(
+            hdr,
+            ui.id().with(("mat_c_hdr", c.id)),
+            Sense::click_and_drag(),
+        );
         if hdr_resp.clicked() || hdr_resp.drag_started() {
             state.selection = MatSelection::Comment(c.id);
             state.node_menu = None;
         }
         if hdr_resp.dragged() {
             let g_delta = hdr_resp.drag_delta() / zoom;
-            let old_rect = Rect::from_min_size(Pos2::new(c.position[0], c.position[1]), Vec2::new(c.size[0], c.size[1]));
+            let old_rect = Rect::from_min_size(
+                Pos2::new(c.position[0], c.position[1]),
+                Vec2::new(c.size[0], c.size[1]),
+            );
             c.position[0] += g_delta.x;
             c.position[1] += g_delta.y;
             comment_drag = Some((old_rect, g_delta));
@@ -157,25 +207,43 @@ pub(super) fn draw_material_graph_canvas(
     }
 
     // 2. PRECOMPUTE PIN POSITIONS
-    let mut out_pin_pos: std::collections::HashMap<(Uuid, String), (Pos2, MatPinType)> = std::collections::HashMap::new();
-    let mut in_pin_pos: std::collections::HashMap<(Uuid, String), (Pos2, MatPinType)> = std::collections::HashMap::new();
+    let mut out_pin_pos: std::collections::HashMap<(Uuid, String), (Pos2, MatPinType)> =
+        std::collections::HashMap::new();
+    let mut in_pin_pos: std::collections::HashMap<(Uuid, String), (Pos2, MatPinType)> =
+        std::collections::HashMap::new();
 
     for node in &graph.nodes {
         let (in_pins, out_pins) = node.kind.pins();
         let rows = in_pins.len().max(out_pins.len()).max(1);
-        let node_w = (if matches!(node.kind, MatNodeKind::MasterOutput) { 172.0 } else { 158.0 }) * zoom;
+        let node_w = (if matches!(node.kind, MatNodeKind::MasterOutput) {
+            172.0
+        } else {
+            158.0
+        }) * zoom;
         let node_h = (28.0 + rows as f32 * 20.0 + 10.0) * zoom;
         let nrect = Rect::from_min_size(to_screen(node.position), Vec2::new(node_w, node_h));
         for (i, p) in in_pins.iter().enumerate() {
             in_pin_pos.insert(
                 (node.id, p.name.to_string()),
-                (Pos2::new(nrect.left() + 10.0 * zoom, nrect.top() + (36.0 + i as f32 * 20.0) * zoom), p.pin_type),
+                (
+                    Pos2::new(
+                        nrect.left() + 10.0 * zoom,
+                        nrect.top() + (36.0 + i as f32 * 20.0) * zoom,
+                    ),
+                    p.pin_type,
+                ),
             );
         }
         for (i, p) in out_pins.iter().enumerate() {
             out_pin_pos.insert(
                 (node.id, p.name.to_string()),
-                (Pos2::new(nrect.right() - 10.0 * zoom, nrect.top() + (36.0 + i as f32 * 20.0) * zoom), p.pin_type),
+                (
+                    Pos2::new(
+                        nrect.right() - 10.0 * zoom,
+                        nrect.top() + (36.0 + i as f32 * 20.0) * zoom,
+                    ),
+                    p.pin_type,
+                ),
             );
         }
     }
@@ -188,7 +256,12 @@ pub(super) fn draw_material_graph_canvas(
         ) {
             let tangent = ((p1.x - p0.x).abs() * 0.5).max(40.0 * zoom);
             let bez = CubicBezierShape::from_points_stroke(
-                [p0, p0 + Vec2::new(tangent, 0.0), p1 - Vec2::new(tangent, 0.0), p1],
+                [
+                    p0,
+                    p0 + Vec2::new(tangent, 0.0),
+                    p1 - Vec2::new(tangent, 0.0),
+                    p1,
+                ],
                 false,
                 Color32::TRANSPARENT,
                 Stroke::new(2.1 * zoom, mat_pin_color(pt)),
@@ -201,15 +274,28 @@ pub(super) fn draw_material_graph_canvas(
     let pointer_pos = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos()));
     if let Some(ref dp) = state.dragging_pin {
         let start_pos = if dp.is_output {
-            out_pin_pos.get(&(dp.node_id, dp.pin_name.clone())).map(|x| x.0)
+            out_pin_pos
+                .get(&(dp.node_id, dp.pin_name.clone()))
+                .map(|x| x.0)
         } else {
-            in_pin_pos.get(&(dp.node_id, dp.pin_name.clone())).map(|x| x.0)
+            in_pin_pos
+                .get(&(dp.node_id, dp.pin_name.clone()))
+                .map(|x| x.0)
         };
         if let (Some(p0), Some(mouse)) = (start_pos, pointer_pos) {
-            let (a, b) = if dp.is_output { (p0, mouse) } else { (mouse, p0) };
+            let (a, b) = if dp.is_output {
+                (p0, mouse)
+            } else {
+                (mouse, p0)
+            };
             let tangent = ((b.x - a.x).abs() * 0.5).max(42.0 * zoom);
             let bez = CubicBezierShape::from_points_stroke(
-                [a, a + Vec2::new(tangent, 0.0), b - Vec2::new(tangent, 0.0), b],
+                [
+                    a,
+                    a + Vec2::new(tangent, 0.0),
+                    b - Vec2::new(tangent, 0.0),
+                    b,
+                ],
                 false,
                 Color32::TRANSPARENT,
                 Stroke::new(2.4 * zoom, mat_pin_color(dp.pin_type)),
@@ -226,7 +312,11 @@ pub(super) fn draw_material_graph_canvas(
         let nid = node.id;
         let (in_pins, out_pins) = node.kind.pins();
         let rows = in_pins.len().max(out_pins.len()).max(1);
-        let node_w = (if matches!(node.kind, MatNodeKind::MasterOutput) { 172.0 } else { 158.0 }) * zoom;
+        let node_w = (if matches!(node.kind, MatNodeKind::MasterOutput) {
+            172.0
+        } else {
+            158.0
+        }) * zoom;
         let node_h = (28.0 + rows as f32 * 20.0 + 10.0) * zoom;
         let nrect = Rect::from_min_size(to_screen(node.position), Vec2::new(node_w, node_h));
         let selected = state.selection == MatSelection::Node(nid);
@@ -238,11 +328,32 @@ pub(super) fn draw_material_graph_canvas(
             theme::UE5_BORDER
         };
 
-        painter.rect_filled(nrect.translate(Vec2::new(2.0, 3.0)), 6.0 * zoom, Color32::from_rgba_unmultiplied(0, 0, 0, 95));
-        painter.rect_filled(nrect, 6.0 * zoom, Color32::from_rgba_unmultiplied(27, 30, 38, 245));
+        painter.rect_filled(
+            nrect.translate(Vec2::new(2.0, 3.0)),
+            6.0 * zoom,
+            Color32::from_rgba_unmultiplied(0, 0, 0, 95),
+        );
+        painter.rect_filled(
+            nrect,
+            6.0 * zoom,
+            Color32::from_rgba_unmultiplied(27, 30, 38, 245),
+        );
         let hdr = Rect::from_min_size(nrect.min, Vec2::new(node_w, 24.0 * zoom));
-        painter.rect_filled(hdr, Rounding { nw: 6.0 * zoom, ne: 6.0 * zoom, sw: 0.0, se: 0.0 }, mat_node_header_color(&node.kind));
-        painter.rect_stroke(nrect, 6.0 * zoom, Stroke::new(if selected { 2.0_f32 } else { 1.2_f32 }, border));
+        painter.rect_filled(
+            hdr,
+            Rounding {
+                nw: 6.0 * zoom,
+                ne: 6.0 * zoom,
+                sw: 0.0,
+                se: 0.0,
+            },
+            mat_node_header_color(&node.kind),
+        );
+        painter.rect_stroke(
+            nrect,
+            6.0 * zoom,
+            Stroke::new(if selected { 2.0_f32 } else { 1.2_f32 }, border),
+        );
         painter.text(
             hdr.left_center() + Vec2::new(8.0 * zoom, 0.0),
             egui::Align2::LEFT_CENTER,
@@ -259,7 +370,11 @@ pub(super) fn draw_material_graph_canvas(
                     Vec2::new(node_w * 0.48, (node_h - 38.0 * zoom).max(16.0)),
                 );
                 painter.rect_filled(sw, 3.0 * zoom, rgb_to_color32(*rgb));
-                painter.rect_stroke(sw, 3.0 * zoom, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 70)));
+                painter.rect_stroke(
+                    sw,
+                    3.0 * zoom,
+                    Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 70)),
+                );
             }
             MatNodeKind::ConstantScalar(v) | MatNodeKind::ScalarParam { value: v, .. } => {
                 painter.text(
@@ -276,9 +391,16 @@ pub(super) fn draw_material_graph_canvas(
         let mut pin_captured = false;
         // Input Pins
         for (i, p) in in_pins.iter().enumerate() {
-            let ppos = Pos2::new(nrect.left() + 10.0 * zoom, nrect.top() + (36.0 + i as f32 * 20.0) * zoom);
+            let ppos = Pos2::new(
+                nrect.left() + 10.0 * zoom,
+                nrect.top() + (36.0 + i as f32 * 20.0) * zoom,
+            );
             let prect = Rect::from_center_size(ppos, Vec2::splat(17.0 * zoom));
-            let resp = ui.interact(prect, ui.id().with(("mat_in", nid, p.name)), Sense::click_and_drag());
+            let resp = ui.interact(
+                prect,
+                ui.id().with(("mat_in", nid, p.name)),
+                Sense::click_and_drag(),
+            );
             let pcol = mat_pin_color(p.pin_type);
             painter.circle_filled(ppos, (if resp.hovered() { 5.5 } else { 4.4 }) * zoom, pcol);
             if resp.hovered() {
@@ -300,7 +422,8 @@ pub(super) fn draw_material_graph_canvas(
                     pin_type: p.pin_type,
                     is_output: false,
                 });
-            } else if resp.secondary_clicked() || (resp.clicked() && ui.input(|i| i.modifiers.alt)) {
+            } else if resp.secondary_clicked() || (resp.clicked() && ui.input(|i| i.modifiers.alt))
+            {
                 pin_captured = true;
                 disconnect_req = Some((nid, p.name.to_string()));
             }
@@ -308,9 +431,16 @@ pub(super) fn draw_material_graph_canvas(
 
         // Output Pins
         for (i, p) in out_pins.iter().enumerate() {
-            let ppos = Pos2::new(nrect.right() - 10.0 * zoom, nrect.top() + (36.0 + i as f32 * 20.0) * zoom);
+            let ppos = Pos2::new(
+                nrect.right() - 10.0 * zoom,
+                nrect.top() + (36.0 + i as f32 * 20.0) * zoom,
+            );
             let prect = Rect::from_center_size(ppos, Vec2::splat(17.0 * zoom));
-            let resp = ui.interact(prect, ui.id().with(("mat_out", nid, p.name)), Sense::click_and_drag());
+            let resp = ui.interact(
+                prect,
+                ui.id().with(("mat_out", nid, p.name)),
+                Sense::click_and_drag(),
+            );
             let pcol = mat_pin_color(p.pin_type);
             painter.circle_filled(ppos, (if resp.hovered() { 5.5 } else { 4.4 }) * zoom, pcol);
             if resp.hovered() {
@@ -332,7 +462,8 @@ pub(super) fn draw_material_graph_canvas(
                     pin_type: p.pin_type,
                     is_output: true,
                 });
-            } else if resp.secondary_clicked() || (resp.clicked() && ui.input(|i| i.modifiers.alt)) {
+            } else if resp.secondary_clicked() || (resp.clicked() && ui.input(|i| i.modifiers.alt))
+            {
                 pin_captured = true;
                 disconnect_req = Some((nid, p.name.to_string()));
             }
@@ -343,7 +474,11 @@ pub(super) fn draw_material_graph_canvas(
             Pos2::new(nrect.left() + 18.0 * zoom, nrect.top()),
             Pos2::new(nrect.right() - 18.0 * zoom, nrect.bottom()),
         );
-        let body_resp = ui.interact(body_rect, ui.id().with(("mat_body", nid)), Sense::click_and_drag());
+        let body_resp = ui.interact(
+            body_rect,
+            ui.id().with(("mat_body", nid)),
+            Sense::click_and_drag(),
+        );
         if !pin_captured && state.dragging_pin.is_none() {
             if body_resp.clicked() || body_resp.drag_started() {
                 state.selection = if matches!(node.kind, MatNodeKind::MasterOutput) {
@@ -374,11 +509,14 @@ pub(super) fn draw_material_graph_canvas(
                     if let Some(((tid, tpin), _)) = in_pin_pos
                         .iter()
                         .filter(|((tid, _), (ppos, pt))| {
-                            *tid != dp.node_id && mat_pins_compatible(dp.pin_type, *pt) && ppos.distance(drop_pos) <= hit_r
+                            *tid != dp.node_id
+                                && mat_pins_compatible(dp.pin_type, *pt)
+                                && ppos.distance(drop_pos) <= hit_r
                         })
                         .min_by(|a, b| {
-                            a.1.0.distance(drop_pos)
-                                .partial_cmp(&b.1.0.distance(drop_pos))
+                            a.1 .0
+                                .distance(drop_pos)
+                                .partial_cmp(&b.1 .0.distance(drop_pos))
                                 .unwrap_or(std::cmp::Ordering::Equal)
                         })
                     {
@@ -388,11 +526,14 @@ pub(super) fn draw_material_graph_canvas(
                 } else if let Some(((fid, fpin), _)) = out_pin_pos
                     .iter()
                     .filter(|((fid, _), (ppos, pt))| {
-                        *fid != dp.node_id && mat_pins_compatible(*pt, dp.pin_type) && ppos.distance(drop_pos) <= hit_r
+                        *fid != dp.node_id
+                            && mat_pins_compatible(*pt, dp.pin_type)
+                            && ppos.distance(drop_pos) <= hit_r
                     })
                     .min_by(|a, b| {
-                        a.1.0.distance(drop_pos)
-                            .partial_cmp(&b.1.0.distance(drop_pos))
+                        a.1 .0
+                            .distance(drop_pos)
+                            .partial_cmp(&b.1 .0.distance(drop_pos))
                             .unwrap_or(std::cmp::Ordering::Equal)
                     })
                 {
@@ -424,14 +565,23 @@ pub(super) fn draw_material_graph_canvas(
     }
 
     // 6. FLOATING SEARCHABLE UE5 MATERIAL EXPRESSION MENU (animated fade-in!)
-    let (menu_t, menu_frame) =
-        crate::ue5_panels::animate_window_open(ui.ctx(), "mat_node_action_menu", state.node_menu.is_some());
+    let (menu_t, menu_frame) = crate::ue5_panels::animate_window_open(
+        ui.ctx(),
+        "mat_node_action_menu",
+        state.node_menu.is_some(),
+    );
     if let Some(mut menu) = state.node_menu.clone() {
         let scr = ui.ctx().screen_rect();
         let mw = 255.0;
         let mh = 310.0;
-        let cx = menu.screen_pos.x.clamp(scr.left() + 8.0, (scr.right() - mw - 8.0).max(scr.left() + 8.0));
-        let cy = menu.screen_pos.y.clamp(scr.top() + 8.0, (scr.bottom() - mh - 8.0).max(scr.top() + 8.0));
+        let cx = menu.screen_pos.x.clamp(
+            scr.left() + 8.0,
+            (scr.right() - mw - 8.0).max(scr.left() + 8.0),
+        );
+        let cy = menu.screen_pos.y.clamp(
+            scr.top() + 8.0,
+            (scr.bottom() - mh - 8.0).max(scr.top() + 8.0),
+        );
         let mut close_menu = false;
 
         egui::Area::new(egui::Id::new("ue5_mat_floating_node_menu"))
@@ -444,7 +594,9 @@ pub(super) fn draw_material_graph_canvas(
                     ui.horizontal(|ui| {
                         ui.colored_label(
                             theme::UE5_ASSET_MAT,
-                            egui::RichText::new("Material Expressions").strong().size(12.0),
+                            egui::RichText::new("Material Expressions")
+                                .strong()
+                                .size(12.0),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.small_button("✕").clicked() {
@@ -458,7 +610,11 @@ pub(super) fn draw_material_graph_canvas(
                     if let Some(ref fp) = menu.from_pin {
                         ui.colored_label(
                             mat_pin_color(fp.pin_type),
-                            egui::RichText::new(format!("Auto-connect from {} ({:?})", fp.pin_name, fp.pin_type)).small(),
+                            egui::RichText::new(format!(
+                                "Auto-connect from {} ({:?})",
+                                fp.pin_name, fp.pin_type
+                            ))
+                            .small(),
                         );
                     }
                     let sr = ui.add_sized(
@@ -482,61 +638,76 @@ pub(super) fn draw_material_graph_canvas(
                         };
                         let (ins, outs) = kind.pins();
                         if fp.is_output {
-                            ins.iter().any(|p| mat_pins_compatible(fp.pin_type, p.pin_type))
+                            ins.iter()
+                                .any(|p| mat_pins_compatible(fp.pin_type, p.pin_type))
                         } else {
-                            outs.iter().any(|p| mat_pins_compatible(p.pin_type, fp.pin_type))
+                            outs.iter()
+                                .any(|p| mat_pins_compatible(p.pin_type, fp.pin_type))
                         }
                     };
 
-                    egui::ScrollArea::vertical().max_height(225.0).show(ui, |ui| {
-                        if q.is_empty() || "comment".contains(&q) {
-                            if ui.selectable_label(false, "💬 [Comment] Add Comment Box Here").clicked() {
-                                let cid = graph.add_comment("Material Comment", menu.graph_pos, [280.0, 160.0], [46, 118, 82]);
-                                state.selection = MatSelection::Comment(cid);
-                                close_menu = true;
+                    egui::ScrollArea::vertical()
+                        .max_height(225.0)
+                        .show(ui, |ui| {
+                            if q.is_empty() || "comment".contains(&q) {
+                                if ui
+                                    .selectable_label(false, "💬 [Comment] Add Comment Box Here")
+                                    .clicked()
+                                {
+                                    let cid = graph.add_comment(
+                                        "Material Comment",
+                                        menu.graph_pos,
+                                        [280.0, 160.0],
+                                        [46, 118, 82],
+                                    );
+                                    state.selection = MatSelection::Comment(cid);
+                                    close_menu = true;
+                                }
+                                ui.separator();
                             }
-                            ui.separator();
-                        }
 
-                        let catalog = build_mat_node_catalog();
-                        let mut cats: Vec<&str> = Vec::new();
-                        for (c, _, _) in &catalog {
-                            if !cats.contains(c) {
-                                cats.push(c);
+                            let catalog = build_mat_node_catalog();
+                            let mut cats: Vec<&str> = Vec::new();
+                            for (c, _, _) in &catalog {
+                                if !cats.contains(c) {
+                                    cats.push(c);
+                                }
                             }
-                        }
-                        for cat in cats {
-                            let items: Vec<(&str, MatNodeKind)> = catalog
-                                .iter()
-                                .filter(|(c, name, k)| {
-                                    *c == cat
-                                        && matches_filter(k)
-                                        && (q.is_empty()
-                                            || name.to_lowercase().contains(&q)
-                                            || cat.to_lowercase().contains(&q))
-                                })
-                                .map(|(_, name, k)| (*name, k.clone()))
-                                .collect();
-                            if items.is_empty() {
-                                continue;
-                            }
-                            egui::CollapsingHeader::new(cat)
-                                .default_open(!q.is_empty() || cat == "Parameters" || cat == "Math")
-                                .show(ui, |ui| {
-                                    for (name, kind) in items {
-                                        if ui.selectable_label(false, name).clicked() {
-                                            let nid = graph.add_node(name, menu.graph_pos, kind);
-                                            if let Some(ref fp) = menu.from_pin {
-                                                auto_connect_mat_pin(graph, fp, nid);
+                            for cat in cats {
+                                let items: Vec<(&str, MatNodeKind)> = catalog
+                                    .iter()
+                                    .filter(|(c, name, k)| {
+                                        *c == cat
+                                            && matches_filter(k)
+                                            && (q.is_empty()
+                                                || name.to_lowercase().contains(&q)
+                                                || cat.to_lowercase().contains(&q))
+                                    })
+                                    .map(|(_, name, k)| (*name, k.clone()))
+                                    .collect();
+                                if items.is_empty() {
+                                    continue;
+                                }
+                                egui::CollapsingHeader::new(cat)
+                                    .default_open(
+                                        !q.is_empty() || cat == "Parameters" || cat == "Math",
+                                    )
+                                    .show(ui, |ui| {
+                                        for (name, kind) in items {
+                                            if ui.selectable_label(false, name).clicked() {
+                                                let nid =
+                                                    graph.add_node(name, menu.graph_pos, kind);
+                                                if let Some(ref fp) = menu.from_pin {
+                                                    auto_connect_mat_pin(graph, fp, nid);
+                                                }
+                                                state.selection = MatSelection::Node(nid);
+                                                graph_changed = true;
+                                                close_menu = true;
                                             }
-                                            state.selection = MatSelection::Node(nid);
-                                            graph_changed = true;
-                                            close_menu = true;
                                         }
-                                    }
-                                });
-                        }
-                    });
+                                    });
+                            }
+                        });
                 });
             });
 
@@ -570,7 +741,9 @@ pub(super) fn draw_material_details_panel(
                 ui.separator();
                 match &mut node.kind {
                     MatNodeKind::ConstantScalar(v) => {
-                        changed |= ui.add(egui::Slider::new(v, 0.0..=8.0).text("Value")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(v, 0.0..=8.0).text("Value"))
+                            .changed();
                     }
                     MatNodeKind::Constant3Color(rgb) => {
                         ui.horizontal(|ui| {
@@ -585,7 +758,9 @@ pub(super) fn draw_material_details_panel(
                                 node.title = name.clone();
                             }
                         });
-                        changed |= ui.add(egui::Slider::new(value, 0.0..=8.0).text("Default")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(value, 0.0..=8.0).text("Default"))
+                            .changed();
                     }
                     MatNodeKind::VectorParam { name, value } => {
                         ui.horizontal(|ui| {
@@ -602,43 +777,91 @@ pub(super) fn draw_material_details_panel(
                     MatNodeKind::TextureSample { path, uv_tiling } => {
                         ui.small("Texture Path:");
                         changed |= ui.text_edit_singleline(path).changed();
-                        changed |= ui.add(egui::DragValue::new(uv_tiling).speed(0.1).range(0.1..=32.0).prefix("Tiling: ")).changed();
+                        changed |= ui
+                            .add(
+                                egui::DragValue::new(uv_tiling)
+                                    .speed(0.1)
+                                    .range(0.1..=32.0)
+                                    .prefix("Tiling: "),
+                            )
+                            .changed();
                     }
                     MatNodeKind::Clamp { min, max } => {
-                        changed |= ui.add(egui::DragValue::new(min).speed(0.05).prefix("Min: ")).changed();
-                        changed |= ui.add(egui::DragValue::new(max).speed(0.05).prefix("Max: ")).changed();
+                        changed |= ui
+                            .add(egui::DragValue::new(min).speed(0.05).prefix("Min: "))
+                            .changed();
+                        changed |= ui
+                            .add(egui::DragValue::new(max).speed(0.05).prefix("Max: "))
+                            .changed();
                     }
-                    MatNodeKind::Fresnel { exponent, base_reflect } => {
-                        changed |= ui.add(egui::Slider::new(exponent, 0.2..=10.0).text("Exponent")).changed();
-                        changed |= ui.add(egui::Slider::new(base_reflect, 0.0..=1.0).text("Base Reflect")).changed();
+                    MatNodeKind::Fresnel {
+                        exponent,
+                        base_reflect,
+                    } => {
+                        changed |= ui
+                            .add(egui::Slider::new(exponent, 0.2..=10.0).text("Exponent"))
+                            .changed();
+                        changed |= ui
+                            .add(egui::Slider::new(base_reflect, 0.0..=1.0).text("Base Reflect"))
+                            .changed();
                     }
                     MatNodeKind::Desaturate { fraction } => {
-                        changed |= ui.add(egui::Slider::new(fraction, 0.0..=1.0).text("Fraction")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(fraction, 0.0..=1.0).text("Fraction"))
+                            .changed();
                     }
                     MatNodeKind::HueShift { degrees } => {
-                        changed |= ui.add(egui::Slider::new(degrees, -180.0..=180.0).text("Degrees")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(degrees, -180.0..=180.0).text("Degrees"))
+                            .changed();
                     }
                     MatNodeKind::Time { speed } => {
-                        changed |= ui.add(egui::Slider::new(speed, 0.0..=8.0).text("Speed")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(speed, 0.0..=8.0).text("Speed"))
+                            .changed();
                     }
                     MatNodeKind::Noise { scale } | MatNodeKind::CheckerPattern { scale } => {
-                        changed |= ui.add(egui::Slider::new(scale, 1.0..=32.0).text("Scale")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(scale, 1.0..=32.0).text("Scale"))
+                            .changed();
                     }
                     MatNodeKind::TexCoord { u_tiling, v_tiling } => {
-                        changed |= ui.add(egui::DragValue::new(u_tiling).speed(0.1).prefix("U: ")).changed();
-                        changed |= ui.add(egui::DragValue::new(v_tiling).speed(0.1).prefix("V: ")).changed();
+                        changed |= ui
+                            .add(egui::DragValue::new(u_tiling).speed(0.1).prefix("U: "))
+                            .changed();
+                        changed |= ui
+                            .add(egui::DragValue::new(v_tiling).speed(0.1).prefix("V: "))
+                            .changed();
                     }
                     MatNodeKind::Panner { speed_u, speed_v } => {
-                        changed |= ui.add(egui::DragValue::new(speed_u).speed(0.05).prefix("Speed U: ")).changed();
-                        changed |= ui.add(egui::DragValue::new(speed_v).speed(0.05).prefix("Speed V: ")).changed();
+                        changed |= ui
+                            .add(
+                                egui::DragValue::new(speed_u)
+                                    .speed(0.05)
+                                    .prefix("Speed U: "),
+                            )
+                            .changed();
+                        changed |= ui
+                            .add(
+                                egui::DragValue::new(speed_v)
+                                    .speed(0.05)
+                                    .prefix("Speed V: "),
+                            )
+                            .changed();
                     }
                     MatNodeKind::Constant2Vector(rg) => {
-                        changed |= ui.add(egui::DragValue::new(&mut rg[0]).speed(0.05).prefix("R/U: ")).changed();
-                        changed |= ui.add(egui::DragValue::new(&mut rg[1]).speed(0.05).prefix("G/V: ")).changed();
+                        changed |= ui
+                            .add(egui::DragValue::new(&mut rg[0]).speed(0.05).prefix("R/U: "))
+                            .changed();
+                        changed |= ui
+                            .add(egui::DragValue::new(&mut rg[1]).speed(0.05).prefix("G/V: "))
+                            .changed();
                     }
                     MatNodeKind::Constant4Vector(rgba) => {
                         changed |= ui.color_edit_button_rgba_unmultiplied(rgba).changed();
-                        changed |= ui.add(egui::Slider::new(&mut rgba[3], 0.0..=1.0).text("Alpha")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(&mut rgba[3], 0.0..=1.0).text("Alpha"))
+                            .changed();
                     }
                     MatNodeKind::StaticSwitchParam { name, value } => {
                         ui.small("Parameter Name:");
@@ -646,27 +869,57 @@ pub(super) fn draw_material_details_panel(
                         changed |= ui.checkbox(value, "Default Value (True / False)").changed();
                     }
                     MatNodeKind::SmoothStep { min, max } => {
-                        changed |= ui.add(egui::DragValue::new(min).speed(0.02).prefix("Min: ")).changed();
-                        changed |= ui.add(egui::DragValue::new(max).speed(0.02).prefix("Max: ")).changed();
+                        changed |= ui
+                            .add(egui::DragValue::new(min).speed(0.02).prefix("Min: "))
+                            .changed();
+                        changed |= ui
+                            .add(egui::DragValue::new(max).speed(0.02).prefix("Max: "))
+                            .changed();
                     }
                     MatNodeKind::ComponentMask { r, g, b } => {
                         changed |= ui.checkbox(r, "R (Red)").changed();
                         changed |= ui.checkbox(g, "G (Green)").changed();
                         changed |= ui.checkbox(b, "B (Blue)").changed();
                     }
-                    MatNodeKind::Rotator { speed, center_u, center_v } => {
-                        changed |= ui.add(egui::Slider::new(speed, -8.0..=8.0).text("Speed")).changed();
-                        changed |= ui.add(egui::DragValue::new(center_u).speed(0.02).prefix("Center U: ")).changed();
-                        changed |= ui.add(egui::DragValue::new(center_v).speed(0.02).prefix("Center V: ")).changed();
+                    MatNodeKind::Rotator {
+                        speed,
+                        center_u,
+                        center_v,
+                    } => {
+                        changed |= ui
+                            .add(egui::Slider::new(speed, -8.0..=8.0).text("Speed"))
+                            .changed();
+                        changed |= ui
+                            .add(
+                                egui::DragValue::new(center_u)
+                                    .speed(0.02)
+                                    .prefix("Center U: "),
+                            )
+                            .changed();
+                        changed |= ui
+                            .add(
+                                egui::DragValue::new(center_v)
+                                    .speed(0.02)
+                                    .prefix("Center V: "),
+                            )
+                            .changed();
                     }
                     MatNodeKind::FlattenNormal { flatness } => {
-                        changed |= ui.add(egui::Slider::new(flatness, 0.0..=1.0).text("Flatness")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(flatness, 0.0..=1.0).text("Flatness"))
+                            .changed();
                     }
                     MatNodeKind::BlackBody { temperature_k } => {
-                        changed |= ui.add(egui::Slider::new(temperature_k, 1000.0..=12000.0).text("Temp (K)")).changed();
+                        changed |= ui
+                            .add(
+                                egui::Slider::new(temperature_k, 1000.0..=12000.0).text("Temp (K)"),
+                            )
+                            .changed();
                     }
                     MatNodeKind::VoronoiNoise { scale } => {
-                        changed |= ui.add(egui::Slider::new(scale, 1.0..=32.0).text("Cell Scale")).changed();
+                        changed |= ui
+                            .add(egui::Slider::new(scale, 1.0..=32.0).text("Cell Scale"))
+                            .changed();
                     }
                     _ => {
                         ui.small("Wire inputs from other expression nodes to compute live output.");
@@ -679,7 +932,9 @@ pub(super) fn draw_material_details_panel(
             }
             if del_node {
                 m.graph.nodes.retain(|n| n.id != nid);
-                m.graph.links.retain(|l| l.from_node != nid && l.to_node != nid);
+                m.graph
+                    .links
+                    .retain(|l| l.from_node != nid && l.to_node != nid);
                 state.selection = MatSelection::MaterialProps;
                 changed = true;
             }
@@ -702,7 +957,13 @@ pub(super) fn draw_material_details_panel(
                         ("Purple", [122, 68, 162]),
                         ("Slate", [86, 94, 108]),
                     ] {
-                        if ui.add(egui::Button::new(lbl).fill(Color32::from_rgb(rgb[0], rgb[1], rgb[2]))).clicked() {
+                        if ui
+                            .add(
+                                egui::Button::new(lbl)
+                                    .fill(Color32::from_rgb(rgb[0], rgb[1], rgb[2])),
+                            )
+                            .clicked()
+                        {
                             c.color = rgb;
                         }
                     }
@@ -726,135 +987,181 @@ pub(super) fn draw_material_details_panel(
 
             // Exposed Graph Parameters (UE5 Material Instance Parameter Overrides!)
             let mut param_changed = false;
-            egui::CollapsingHeader::new("Exposed Parameters").default_open(true).show(ui, |ui| {
-                let mut any = false;
-                for node in &mut m.graph.nodes {
-                    match &mut node.kind {
-                        MatNodeKind::VectorParam { name, value } => {
-                            any = true;
-                            ui.horizontal(|ui| {
-                                ui.small(name.as_str());
-                                param_changed |= ui.color_edit_button_rgb(value).changed();
-                            });
+            egui::CollapsingHeader::new("Exposed Parameters")
+                .default_open(true)
+                .show(ui, |ui| {
+                    let mut any = false;
+                    for node in &mut m.graph.nodes {
+                        match &mut node.kind {
+                            MatNodeKind::VectorParam { name, value } => {
+                                any = true;
+                                ui.horizontal(|ui| {
+                                    ui.small(name.as_str());
+                                    param_changed |= ui.color_edit_button_rgb(value).changed();
+                                });
+                            }
+                            MatNodeKind::ScalarParam { name, value } => {
+                                any = true;
+                                param_changed |= ui
+                                    .add(egui::Slider::new(value, 0.0..=4.0).text(name.as_str()))
+                                    .changed();
+                            }
+                            MatNodeKind::StaticSwitchParam { name, value } => {
+                                any = true;
+                                param_changed |= ui.checkbox(value, name.as_str()).changed();
+                            }
+                            _ => {}
                         }
-                        MatNodeKind::ScalarParam { name, value } => {
-                            any = true;
-                            param_changed |= ui.add(egui::Slider::new(value, 0.0..=4.0).text(name.as_str())).changed();
-                        }
-                        MatNodeKind::StaticSwitchParam { name, value } => {
-                            any = true;
-                            param_changed |= ui.checkbox(value, name.as_str()).changed();
-                        }
-                        _ => {}
                     }
-                }
-                if !any {
-                    ui.small("Add ScalarParam / VectorParam nodes in graph to expose parameters.");
-                }
-            });
+                    if !any {
+                        ui.small(
+                            "Add ScalarParam / VectorParam nodes in graph to expose parameters.",
+                        );
+                    }
+                });
             if param_changed {
                 m.evaluate_graph(time_secs);
             }
 
-            egui::CollapsingHeader::new("Material Properties (UE5)").default_open(true).show(ui, |ui| {
-                egui::ComboBox::from_label("Blend Mode")
-                    .selected_text(format!("{:?}", m.blend_mode))
-                    .show_ui(ui, |ui| {
-                        for bm in [
-                            MaterialBlendMode::Opaque,
-                            MaterialBlendMode::Masked,
-                            MaterialBlendMode::Translucent,
-                            MaterialBlendMode::Additive,
-                        ] {
-                            ui.selectable_value(&mut m.blend_mode, bm, format!("{:?}", bm));
+            egui::CollapsingHeader::new("Material Properties (UE5)")
+                .default_open(true)
+                .show(ui, |ui| {
+                    egui::ComboBox::from_label("Blend Mode")
+                        .selected_text(format!("{:?}", m.blend_mode))
+                        .show_ui(ui, |ui| {
+                            for bm in [
+                                MaterialBlendMode::Opaque,
+                                MaterialBlendMode::Masked,
+                                MaterialBlendMode::Translucent,
+                                MaterialBlendMode::Additive,
+                            ] {
+                                ui.selectable_value(&mut m.blend_mode, bm, format!("{:?}", bm));
+                            }
+                        });
+                    egui::ComboBox::from_label("Shading Model")
+                        .selected_text(format!("{:?}", m.shading_model))
+                        .show_ui(ui, |ui| {
+                            for sm in [
+                                MaterialShadingModel::DefaultLit,
+                                MaterialShadingModel::Unlit,
+                                MaterialShadingModel::Subsurface,
+                                MaterialShadingModel::ClearCoat,
+                                MaterialShadingModel::TwoSidedFoliage,
+                                MaterialShadingModel::StylizedAnime,
+                                MaterialShadingModel::SkyDome,
+                            ] {
+                                ui.selectable_value(&mut m.shading_model, sm, format!("{:?}", sm));
+                            }
+                        });
+                    ui.checkbox(&mut m.double_sided, "Two-Sided");
+                    ui.checkbox(&mut m.retro_nearest_filter, "Filtro texture Nearest");
+                });
+
+            egui::CollapsingHeader::new("PBR Direct Values")
+                .default_open(false)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.small("Base Color:");
+                        ui.color_edit_button_rgba_unmultiplied(&mut m.base_color);
+                    });
+                    ui.add(egui::Slider::new(&mut m.metallic, 0.0..=1.0).text("Metallic"));
+                    ui.add(egui::Slider::new(&mut m.roughness, 0.04..=1.0).text("Roughness"));
+                    ui.add(egui::Slider::new(&mut m.opacity, 0.05..=1.0).text("Opacity"));
+                    ui.add(egui::Slider::new(&mut m.ambient_occlusion, 0.0..=1.0).text("AO"));
+                    ui.horizontal(|ui| {
+                        ui.small("Emissive:");
+                        ui.color_edit_button_rgb(&mut m.emissive);
+                    });
+                    ui.add(
+                        egui::Slider::new(&mut m.emissive_strength, 0.0..=8.0).text("Emissive Str"),
+                    );
+                });
+
+            egui::CollapsingHeader::new("Physical Surface (Beyond PBR)")
+                .default_open(true)
+                .show(ui, |ui| {
+                    let mut selected_surface = m.physical.surface_type;
+                    egui::ComboBox::from_label("Physical Surface Type")
+                        .selected_text(format!("{:?}", selected_surface))
+                        .show_ui(ui, |ui| {
+                            for surface in PhysicalSurfaceType::ALL {
+                                ui.selectable_value(
+                                    &mut selected_surface,
+                                    surface,
+                                    format!("{:?}", surface),
+                                );
+                            }
+                        });
+                    if selected_surface != m.physical.surface_type {
+                        let preset = Material::preset(m.name.clone(), selected_surface);
+                        m.physical = preset.physical;
+                        m.structural = preset.structural;
+                        if selected_surface == PhysicalSurfaceType::Water {
+                            m.blend_mode = MaterialBlendMode::Translucent;
+                        }
+                    }
+                    ui.add(egui::Slider::new(&mut m.physical.wetness, 0.0..=1.0).text("Wetness"));
+                    ui.add(
+                        egui::Slider::new(&mut m.physical.density_kg_m3, 50.0..=12000.0)
+                            .text("Density kg/m3"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.physical.friction, 0.05..=1.5).text("Friction"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.physical.restitution, 0.0..=0.98)
+                            .text("Restitution"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.physical.flammability, 0.0..=1.0)
+                            .text("Flammability"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.physical.conductivity, 0.0..=1.0)
+                            .text("Conductivity"),
+                    );
+                    ui.horizontal(|ui| {
+                        ui.small("Acoustic:");
+                        ui.text_edit_singleline(&mut m.physical.acoustic_tag);
+                    });
+                    ui.separator();
+                    ui.label("Structural Response (SI / gameplay approximation)");
+                    ui.add(
+                        egui::Slider::new(&mut m.structural.yield_strength_mpa, 0.0..=800.0)
+                            .text("Yield MPa"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.structural.fracture_energy_j, 0.0..=10000.0)
+                            .text("Fracture Energy J"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.structural.brittleness, 0.0..=1.0)
+                            .text("Brittleness"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.structural.energy_absorption, 0.0..=1.0)
+                            .text("Energy Absorption"),
+                    );
+                });
+
+            egui::CollapsingHeader::new("Texture Maps")
+                .default_open(false)
+                .show(ui, |ui| {
+                    let mut alb = m.albedo_texture.clone().unwrap_or_default();
+                    ui.horizontal(|ui| {
+                        ui.small("Albedo:");
+                        if ui.text_edit_singleline(&mut alb).changed() {
+                            m.albedo_texture = if alb.is_empty() { None } else { Some(alb) };
                         }
                     });
-                egui::ComboBox::from_label("Shading Model")
-                    .selected_text(format!("{:?}", m.shading_model))
-                    .show_ui(ui, |ui| {
-                        for sm in [
-                            MaterialShadingModel::DefaultLit,
-                            MaterialShadingModel::Unlit,
-                            MaterialShadingModel::Subsurface,
-                            MaterialShadingModel::ClearCoat,
-                            MaterialShadingModel::TwoSidedFoliage,
-                            MaterialShadingModel::StylizedAnime,
-                            MaterialShadingModel::SkyDome,
-                        ] {
-                            ui.selectable_value(&mut m.shading_model, sm, format!("{:?}", sm));
+                    let mut nrm = m.normal_texture.clone().unwrap_or_default();
+                    ui.horizontal(|ui| {
+                        ui.small("Normal:");
+                        if ui.text_edit_singleline(&mut nrm).changed() {
+                            m.normal_texture = if nrm.is_empty() { None } else { Some(nrm) };
                         }
                     });
-                ui.checkbox(&mut m.double_sided, "Two-Sided");
-                ui.checkbox(&mut m.retro_nearest_filter, "Filtro texture Nearest");
-            });
-
-            egui::CollapsingHeader::new("PBR Direct Values").default_open(false).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.small("Base Color:");
-                    ui.color_edit_button_rgba_unmultiplied(&mut m.base_color);
                 });
-                ui.add(egui::Slider::new(&mut m.metallic, 0.0..=1.0).text("Metallic"));
-                ui.add(egui::Slider::new(&mut m.roughness, 0.04..=1.0).text("Roughness"));
-                ui.add(egui::Slider::new(&mut m.opacity, 0.05..=1.0).text("Opacity"));
-                ui.add(egui::Slider::new(&mut m.ambient_occlusion, 0.0..=1.0).text("AO"));
-                ui.horizontal(|ui| {
-                    ui.small("Emissive:");
-                    ui.color_edit_button_rgb(&mut m.emissive);
-                });
-                ui.add(egui::Slider::new(&mut m.emissive_strength, 0.0..=8.0).text("Emissive Str"));
-            });
-
-            egui::CollapsingHeader::new("Physical Surface (Beyond PBR)").default_open(true).show(ui, |ui| {
-                let mut selected_surface = m.physical.surface_type;
-                egui::ComboBox::from_label("Physical Surface Type")
-                    .selected_text(format!("{:?}", selected_surface))
-                    .show_ui(ui, |ui| {
-                        for surface in PhysicalSurfaceType::ALL {
-                            ui.selectable_value(&mut selected_surface, surface, format!("{:?}", surface));
-                        }
-                    });
-                if selected_surface != m.physical.surface_type {
-                    let preset = Material::preset(m.name.clone(), selected_surface);
-                    m.physical = preset.physical;
-                    m.structural = preset.structural;
-                    if selected_surface == PhysicalSurfaceType::Water {
-                        m.blend_mode = MaterialBlendMode::Translucent;
-                    }
-                }
-                ui.add(egui::Slider::new(&mut m.physical.wetness, 0.0..=1.0).text("Wetness"));
-                ui.add(egui::Slider::new(&mut m.physical.density_kg_m3, 50.0..=12000.0).text("Density kg/m3"));
-                ui.add(egui::Slider::new(&mut m.physical.friction, 0.05..=1.5).text("Friction"));
-                ui.add(egui::Slider::new(&mut m.physical.restitution, 0.0..=0.98).text("Restitution"));
-                ui.add(egui::Slider::new(&mut m.physical.flammability, 0.0..=1.0).text("Flammability"));
-                ui.add(egui::Slider::new(&mut m.physical.conductivity, 0.0..=1.0).text("Conductivity"));
-                ui.horizontal(|ui| {
-                    ui.small("Acoustic:");
-                    ui.text_edit_singleline(&mut m.physical.acoustic_tag);
-                });
-                ui.separator();
-                ui.label("Structural Response (SI / gameplay approximation)");
-                ui.add(egui::Slider::new(&mut m.structural.yield_strength_mpa, 0.0..=800.0).text("Yield MPa"));
-                ui.add(egui::Slider::new(&mut m.structural.fracture_energy_j, 0.0..=10000.0).text("Fracture Energy J"));
-                ui.add(egui::Slider::new(&mut m.structural.brittleness, 0.0..=1.0).text("Brittleness"));
-                ui.add(egui::Slider::new(&mut m.structural.energy_absorption, 0.0..=1.0).text("Energy Absorption"));
-            });
-
-            egui::CollapsingHeader::new("Texture Maps").default_open(false).show(ui, |ui| {
-                let mut alb = m.albedo_texture.clone().unwrap_or_default();
-                ui.horizontal(|ui| {
-                    ui.small("Albedo:");
-                    if ui.text_edit_singleline(&mut alb).changed() {
-                        m.albedo_texture = if alb.is_empty() { None } else { Some(alb) };
-                    }
-                });
-                let mut nrm = m.normal_texture.clone().unwrap_or_default();
-                ui.horizontal(|ui| {
-                    ui.small("Normal:");
-                    if ui.text_edit_singleline(&mut nrm).changed() {
-                        m.normal_texture = if nrm.is_empty() { None } else { Some(nrm) };
-                    }
-                });
-            });
         }
     }
 }

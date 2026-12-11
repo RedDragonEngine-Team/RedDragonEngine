@@ -191,7 +191,11 @@ impl GeographicLocationQuery {
         let mut circoscrizione: Option<String> = None;
 
         for a in &map.areas {
-            if xz[0] < a.bbox_min[0] || xz[0] > a.bbox_max[0] || xz[1] < a.bbox_min[1] || xz[1] > a.bbox_max[1] {
+            if xz[0] < a.bbox_min[0]
+                || xz[0] > a.bbox_max[0]
+                || xz[1] < a.bbox_min[1]
+                || xz[1] > a.bbox_max[1]
+            {
                 continue;
             }
             if point_in_polygon(xz, &a.polygon_xz) {
@@ -242,22 +246,23 @@ impl GeographicLocationQuery {
             }
         }
 
-        let (chosen_street, chosen_dist) = match (best_street, self.last_street.as_ref(), prev_street_dist) {
-            (Some((b_name, b_dist)), Some(prev_name), Some(p_dist)) if b_name != *prev_name => {
-                // Only switch at intersections if the new street is genuinely closer by hysteresis margin
-                if p_dist <= 26.0 && b_dist + self.hysteresis_margin_m > p_dist {
-                    (prev_name.clone(), p_dist)
-                } else {
-                    (b_name, b_dist)
+        let (chosen_street, chosen_dist) =
+            match (best_street, self.last_street.as_ref(), prev_street_dist) {
+                (Some((b_name, b_dist)), Some(prev_name), Some(p_dist)) if b_name != *prev_name => {
+                    // Only switch at intersections if the new street is genuinely closer by hysteresis margin
+                    if p_dist <= 26.0 && b_dist + self.hysteresis_margin_m > p_dist {
+                        (prev_name.clone(), p_dist)
+                    } else {
+                        (b_name, b_dist)
+                    }
                 }
-            }
-            (Some((b_name, b_dist)), _, _) => (b_name, b_dist),
-            (None, Some(prev_name), _) => (prev_name.clone(), 999.0),
-            (None, None, _) => (
-                piazza.clone().unwrap_or_else(|| "Area Urbana".to_string()),
-                999.0,
-            ),
-        };
+                (Some((b_name, b_dist)), _, _) => (b_name, b_dist),
+                (None, Some(prev_name), _) => (prev_name.clone(), 999.0),
+                (None, None, _) => (
+                    piazza.clone().unwrap_or_else(|| "Area Urbana".to_string()),
+                    999.0,
+                ),
+            };
         self.last_street = Some(chosen_street.clone());
         if let Some(ref d) = district {
             self.last_district = Some(d.clone());
@@ -285,20 +290,33 @@ impl GeographicLocationQuery {
             }
         }
 
-        let dist_play = (xz[0] - map.playable_center_xz[0]).hypot(xz[1] - map.playable_center_xz[1]);
+        let dist_play =
+            (xz[0] - map.playable_center_xz[0]).hypot(xz[1] - map.playable_center_xz[1]);
         GeographicLocation {
-            city: if map.city_name.is_empty() { "Area Urbana".into() } else { map.city_name.clone() },
+            city: if map.city_name.is_empty() {
+                "Area Urbana".into()
+            } else {
+                map.city_name.clone()
+            },
             district: district.unwrap_or_else(|| "Centro Urbano".into()),
             circoscrizione: circoscrizione.unwrap_or_default(),
             street: if let Some(ref pz) = piazza {
-                if chosen_dist > 14.0 { pz.clone() } else { chosen_street }
+                if chosen_dist > 14.0 {
+                    pz.clone()
+                } else {
+                    chosen_street
+                }
             } else {
                 chosen_street
             },
             piazza,
             nearest_house_number: nearest_num,
             nearest_poi,
-            nearest_poi_dist_m: if best_poi_d < 10_000.0 { best_poi_d } else { 0.0 },
+            nearest_poi_dist_m: if best_poi_d < 10_000.0 {
+                best_poi_d
+            } else {
+                0.0
+            },
             wgs84_lat_lon: [lat, lon],
             local_xz: xz,
             inside_playable_area: dist_play <= map.playable_radius_m,
@@ -405,7 +423,8 @@ impl CartographicMapData {
 
         // Remove previous streamed-only placeholders and re-insert exact active 3D footprints
         self.buildings.retain(|b| !b.id.starts_with("stream3d_"));
-        let mut existing_centroids: Vec<[f32; 2]> = self.buildings.iter().map(|b| b.centroid_xz).collect();
+        let mut existing_centroids: Vec<[f32; 2]> =
+            self.buildings.iter().map(|b| b.centroid_xz).collect();
 
         for (idx, fp) in footprints_2d.iter().enumerate() {
             if fp.len() < 3 {
@@ -490,7 +509,9 @@ impl CartographicMapData {
                             if sp.is_file() {
                                 if sp.extension().and_then(|s| s.to_str()) == Some("json") {
                                     osm_files.push(sp);
-                                } else if sp.file_name().and_then(|s| s.to_str()) == Some("stops.txt") {
+                                } else if sp.file_name().and_then(|s| s.to_str())
+                                    == Some("stops.txt")
+                                {
                                     gtfs_stops_files.push(sp);
                                 }
                             }
@@ -504,21 +525,32 @@ impl CartographicMapData {
         let mut seen_nodes: HashSet<u64> = HashSet::new();
 
         for path in osm_files {
-            let Ok(txt) = std::fs::read_to_string(&path) else { continue; };
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) else { continue; };
-            let Some(elems) = v["elements"].as_array() else { continue; };
+            let Ok(txt) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) else {
+                continue;
+            };
+            let Some(elems) = v["elements"].as_array() else {
+                continue;
+            };
 
             let mut node_coords: HashMap<u64, [f32; 2]> = HashMap::new();
             for el in elems {
                 if el["type"].as_str() == Some("node") {
-                    if let (Some(id), Some(lat), Some(lon)) = (el["id"].as_u64(), el["lat"].as_f64(), el["lon"].as_f64()) {
+                    if let (Some(id), Some(lat), Some(lon)) =
+                        (el["id"].as_u64(), el["lat"].as_f64(), el["lon"].as_f64())
+                    {
                         let xz = origin.wgs84_to_local_xz(lat, lon);
                         node_coords.insert(id, xz);
                         if !seen_nodes.insert(id) {
                             continue;
                         }
                         let tags = &el["tags"];
-                        if let (Some(street), Some(num)) = (tags["addr:street"].as_str(), tags["addr:housenumber"].as_str()) {
+                        if let (Some(street), Some(num)) = (
+                            tags["addr:street"].as_str(),
+                            tags["addr:housenumber"].as_str(),
+                        ) {
                             map.addresses.push(CartographicAddress {
                                 street: street.to_string(),
                                 house_number: num.to_string(),
@@ -526,11 +558,15 @@ impl CartographicMapData {
                             });
                         }
                         if let Some(name) = tags["name"].as_str() {
-                            let kind = if tags["highway"].as_str() == Some("bus_stop") || tags["public_transport"].is_string() {
+                            let kind = if tags["highway"].as_str() == Some("bus_stop")
+                                || tags["public_transport"].is_string()
+                            {
                                 Some(MapPoiKind::TransitStop)
                             } else if tags["railway"].as_str() == Some("station") {
                                 Some(MapPoiKind::TrainStation)
-                            } else if tags["amenity"].as_str() == Some("pharmacy") || tags["amenity"].as_str() == Some("hospital") {
+                            } else if tags["amenity"].as_str() == Some("pharmacy")
+                                || tags["amenity"].as_str() == Some("hospital")
+                            {
                                 Some(MapPoiKind::Health)
                             } else if tags["amenity"].as_str() == Some("parking") {
                                 Some(MapPoiKind::Parking)
@@ -548,7 +584,11 @@ impl CartographicMapData {
                                     name: name.to_string(),
                                     kind: k,
                                     xz,
-                                    category: tags["amenity"].as_str().or(tags["shop"].as_str()).unwrap_or("poi").to_string(),
+                                    category: tags["amenity"]
+                                        .as_str()
+                                        .or(tags["shop"].as_str())
+                                        .unwrap_or("poi")
+                                        .to_string(),
                                 });
                             }
                         }
@@ -560,11 +600,15 @@ impl CartographicMapData {
                 if el["type"].as_str() != Some("way") {
                     continue;
                 }
-                let Some(id) = el["id"].as_u64() else { continue; };
+                let Some(id) = el["id"].as_u64() else {
+                    continue;
+                };
                 if !seen_ways.insert(id) {
                     continue;
                 }
-                let Some(nodes_arr) = el["nodes"].as_array() else { continue; };
+                let Some(nodes_arr) = el["nodes"].as_array() else {
+                    continue;
+                };
                 let pts: Vec<[f32; 2]> = nodes_arr
                     .iter()
                     .filter_map(|n| n.as_u64().and_then(|nid| node_coords.get(&nid).copied()))
@@ -578,16 +622,30 @@ impl CartographicMapData {
                     let h = tags["height"]
                         .as_str()
                         .and_then(|s| s.trim_end_matches('m').trim().parse::<f32>().ok())
-                        .or_else(|| tags["building:levels"].as_str().and_then(|s| s.parse::<f32>().ok()).map(|lv| lv * 3.4))
+                        .or_else(|| {
+                            tags["building:levels"]
+                                .as_str()
+                                .and_then(|s| s.parse::<f32>().ok())
+                                .map(|lv| lv * 3.4)
+                        })
                         .unwrap_or(12.0);
                     let st = tags["addr:street"].as_str().map(str::to_string);
                     let hn = tags["addr:housenumber"].as_str().map(str::to_string);
                     let d = (pts[0][0]).hypot(pts[0][1]);
-                    map.add_building_polygon(format!("osm_{}", id), pts, h, st, hn, d <= playable_radius_m);
+                    map.add_building_polygon(
+                        format!("osm_{}", id),
+                        pts,
+                        h,
+                        st,
+                        hn,
+                        d <= playable_radius_m,
+                    );
                     continue;
                 }
 
-                if let Some(cls) = RoadClass::from_osm_tags(tags["highway"].as_str(), tags["railway"].as_str()) {
+                if let Some(cls) =
+                    RoadClass::from_osm_tags(tags["highway"].as_str(), tags["railway"].as_str())
+                {
                     let name = tags["name"].as_str().unwrap_or("").to_string();
                     let width_m = tags["width"]
                         .as_str()
@@ -607,7 +665,10 @@ impl CartographicMapData {
                         || (name.to_lowercase().contains("piazza") && pts.len() >= 4);
                     if is_area && !name.is_empty() && pts.len() >= 3 {
                         let (mut cx, mut cz) = (0.0f32, 0.0f32);
-                        for p in &pts { cx += p[0]; cz += p[1]; }
+                        for p in &pts {
+                            cx += p[0];
+                            cz += p[1];
+                        }
                         map.areas.push(CartographicArea {
                             name: name.clone(),
                             circoscrizione: None,
@@ -631,27 +692,31 @@ impl CartographicMapData {
                 }
 
                 // Parks / Water / Piazza areas
-                let area_kind = if tags["natural"].as_str() == Some("water") || tags["waterway"].is_string() {
-                    Some(AreaKind::Water)
-                } else if tags["leisure"].as_str() == Some("park")
-                    || tags["leisure"].as_str() == Some("garden")
-                    || tags["landuse"].as_str() == Some("grass")
-                {
-                    Some(AreaKind::Park)
-                } else if tags["place"].as_str() == Some("square") {
-                    Some(AreaKind::Piazza)
-                } else {
-                    None
-                };
+                let area_kind =
+                    if tags["natural"].as_str() == Some("water") || tags["waterway"].is_string() {
+                        Some(AreaKind::Water)
+                    } else if tags["leisure"].as_str() == Some("park")
+                        || tags["leisure"].as_str() == Some("garden")
+                        || tags["landuse"].as_str() == Some("grass")
+                    {
+                        Some(AreaKind::Park)
+                    } else if tags["place"].as_str() == Some("square") {
+                        Some(AreaKind::Piazza)
+                    } else {
+                        None
+                    };
                 if let Some(kind) = area_kind {
                     if pts.len() >= 3 {
                         let (mut min_x, mut min_z) = (f32::MAX, f32::MAX);
                         let (mut max_x, mut max_z) = (f32::MIN, f32::MIN);
                         let (mut cx, mut cz) = (0.0f32, 0.0f32);
                         for p in &pts {
-                            min_x = min_x.min(p[0]); min_z = min_z.min(p[1]);
-                            max_x = max_x.max(p[0]); max_z = max_z.max(p[1]);
-                            cx += p[0]; cz += p[1];
+                            min_x = min_x.min(p[0]);
+                            min_z = min_z.min(p[1]);
+                            max_x = max_x.max(p[0]);
+                            max_z = max_z.max(p[1]);
+                            cx += p[0];
+                            cz += p[1];
                         }
                         map.areas.push(CartographicArea {
                             name: tags["name"].as_str().unwrap_or("").to_string(),
@@ -660,7 +725,10 @@ impl CartographicMapData {
                             polygon_xz: pts,
                             bbox_min: [min_x, min_z],
                             bbox_max: [max_x, max_z],
-                            centroid_xz: [cx / nodes_arr.len().max(1) as f32, cz / nodes_arr.len().max(1) as f32],
+                            centroid_xz: [
+                                cx / nodes_arr.len().max(1) as f32,
+                                cz / nodes_arr.len().max(1) as f32,
+                            ],
                         });
                     }
                 }
@@ -669,35 +737,39 @@ impl CartographicMapData {
 
         // Load GTFS transit stops from any discovered `stops.txt`
         for gtfs_stops in gtfs_stops_files {
-        if let Ok(csv) = std::fs::read_to_string(&gtfs_stops) {
-            let mut lines = csv.lines();
-            if let Some(hdr) = lines.next() {
-                let cols: Vec<&str> = hdr.split(',').map(|s| s.trim_matches('"').trim()).collect();
-                let i_name = cols.iter().position(|&c| c == "stop_name");
-                let i_lat = cols.iter().position(|&c| c == "stop_lat");
-                let i_lon = cols.iter().position(|&c| c == "stop_lon");
-                if let (Some(inm), Some(ila), Some(ilo)) = (i_name, i_lat, i_lon) {
-                    for line in lines {
-                        let fields: Vec<&str> = line.split(',').map(|s| s.trim_matches('"').trim()).collect();
-                        if let (Some(&nm), Ok(lat), Ok(lon)) = (
-                            fields.get(inm),
-                            fields.get(ila).unwrap_or(&"").parse::<f64>(),
-                            fields.get(ilo).unwrap_or(&"").parse::<f64>(),
-                        ) {
-                            let xz = origin.wgs84_to_local_xz(lat, lon);
-                            if xz[0].hypot(xz[1]) < 6500.0 {
-                                map.pois.push(CartographicPoi {
-                                    name: nm.to_string(),
-                                    kind: MapPoiKind::TransitStop,
-                                    xz,
-                                    category: "Transit".into(),
-                                });
+            if let Ok(csv) = std::fs::read_to_string(&gtfs_stops) {
+                let mut lines = csv.lines();
+                if let Some(hdr) = lines.next() {
+                    let cols: Vec<&str> =
+                        hdr.split(',').map(|s| s.trim_matches('"').trim()).collect();
+                    let i_name = cols.iter().position(|&c| c == "stop_name");
+                    let i_lat = cols.iter().position(|&c| c == "stop_lat");
+                    let i_lon = cols.iter().position(|&c| c == "stop_lon");
+                    if let (Some(inm), Some(ila), Some(ilo)) = (i_name, i_lat, i_lon) {
+                        for line in lines {
+                            let fields: Vec<&str> = line
+                                .split(',')
+                                .map(|s| s.trim_matches('"').trim())
+                                .collect();
+                            if let (Some(&nm), Ok(lat), Ok(lon)) = (
+                                fields.get(inm),
+                                fields.get(ila).unwrap_or(&"").parse::<f64>(),
+                                fields.get(ilo).unwrap_or(&"").parse::<f64>(),
+                            ) {
+                                let xz = origin.wgs84_to_local_xz(lat, lon);
+                                if xz[0].hypot(xz[1]) < 6500.0 {
+                                    map.pois.push(CartographicPoi {
+                                        name: nm.to_string(),
+                                        kind: MapPoiKind::TransitStop,
+                                        xz,
+                                        category: "Transit".into(),
+                                    });
+                                }
                             }
                         }
                     }
                 }
             }
-        }
         }
 
         // Optional project-defined district polygons (`districts.json`)
@@ -707,11 +779,9 @@ impl CartographicMapData {
                 for d in arr {
                     let name = d["name"].as_str().unwrap_or("Quartiere").to_string();
                     let circ = d["circoscrizione"].as_str().map(str::to_string);
-                    if let (Some(lat), Some(lon), Some(rad_m)) = (
-                        d["lat"].as_f64(),
-                        d["lon"].as_f64(),
-                        d["radius_m"].as_f64(),
-                    ) {
+                    if let (Some(lat), Some(lon), Some(rad_m)) =
+                        (d["lat"].as_f64(), d["lon"].as_f64(), d["radius_m"].as_f64())
+                    {
                         let c = origin.wgs84_to_local_xz(lat, lon);
                         let r = rad_m as f32;
                         let poly = vec![
@@ -749,7 +819,10 @@ pub fn point_in_polygon(p: [f32; 2], poly: &[[f32; 2]]) -> bool {
         let pi = poly[i];
         let pj = poly[j];
         let intersect = ((pi[1] > p[1]) != (pj[1] > p[1]))
-            && (p[0] < (pj[0] - pi[0]) * (p[1] - pi[1]) / ((pj[1] - pi[1]).abs().max(1e-6) * (pj[1] - pi[1]).signum()) + pi[0]);
+            && (p[0]
+                < (pj[0] - pi[0]) * (p[1] - pi[1])
+                    / ((pj[1] - pi[1]).abs().max(1e-6) * (pj[1] - pi[1]).signum())
+                    + pi[0]);
         if intersect {
             inside = !inside;
         }
@@ -797,7 +870,11 @@ pub struct GpsRoute {
 
 impl CartographicMapData {
     /// Instant case-insensitive search across streets, POIs, and districts (works even for unloaded 3D regions!).
-    pub fn search_streets_and_pois(&self, query: &str, limit: usize) -> Vec<CartographySearchResult> {
+    pub fn search_streets_and_pois(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Vec<CartographySearchResult> {
         let q = query.trim().to_lowercase();
         if q.is_empty() || limit == 0 {
             return Vec::new();
@@ -805,21 +882,39 @@ impl CartographicMapData {
         let mut out = Vec::new();
         for a in &self.areas {
             if a.name.to_lowercase().contains(&q) {
-                out.push(CartographySearchResult { kind: "District".into(), name: a.name.clone(), xz: a.centroid_xz });
-                if out.len() >= limit { return out; }
+                out.push(CartographySearchResult {
+                    kind: "District".into(),
+                    name: a.name.clone(),
+                    xz: a.centroid_xz,
+                });
+                if out.len() >= limit {
+                    return out;
+                }
             }
         }
         for p in &self.pois {
             if p.name.to_lowercase().contains(&q) {
-                out.push(CartographySearchResult { kind: "POI".into(), name: p.name.clone(), xz: p.xz });
-                if out.len() >= limit { return out; }
+                out.push(CartographySearchResult {
+                    kind: "POI".into(),
+                    name: p.name.clone(),
+                    xz: p.xz,
+                });
+                if out.len() >= limit {
+                    return out;
+                }
             }
         }
         for r in &self.roads {
             if !r.name.is_empty() && r.name.to_lowercase().contains(&q) {
                 let mid = r.points_xz[r.points_xz.len() / 2];
-                out.push(CartographySearchResult { kind: "Street".into(), name: r.name.clone(), xz: mid });
-                if out.len() >= limit { return out; }
+                out.push(CartographySearchResult {
+                    kind: "Street".into(),
+                    name: r.name.clone(),
+                    xz: mid,
+                });
+                if out.len() >= limit {
+                    return out;
+                }
             }
         }
         out
@@ -831,7 +926,9 @@ impl CartographicMapData {
             return None;
         }
         // Build quantized road-vertex graph (2m snapping connects intersections cleanly)
-        let quant = |p: [f32; 2]| -> (i32, i32) { ((p[0] * 0.5).round() as i32, (p[1] * 0.5).round() as i32) };
+        let quant = |p: [f32; 2]| -> (i32, i32) {
+            ((p[0] * 0.5).round() as i32, (p[1] * 0.5).round() as i32)
+        };
         let mut nodes: Vec<[f32; 2]> = Vec::new();
         let mut node_map: HashMap<(i32, i32), usize> = HashMap::new();
         let mut adj: Vec<Vec<(usize, f32, String)>> = Vec::new();
@@ -950,7 +1047,14 @@ mod tests {
             [18.0, 30.0],
             [10.0, 30.0],
         ];
-        map.add_building_polygon("l_bldg".into(), l_poly, 14.0, Some("Via Test".into()), Some("4".into()), true);
+        map.add_building_polygon(
+            "l_bldg".into(),
+            l_poly,
+            14.0,
+            Some("Via Test".into()),
+            Some("4".into()),
+            true,
+        );
         assert_eq!(map.buildings.len(), 1);
         assert_eq!(map.buildings[0].tri_indices.len(), 12); // 4 triangles * 3
 
@@ -958,7 +1062,12 @@ mod tests {
             name: "DistrictAlpha".into(),
             circoscrizione: Some("Zone V".into()),
             kind: AreaKind::District,
-            polygon_xz: vec![[-100.0, -100.0], [100.0, -100.0], [100.0, 100.0], [-100.0, 100.0]],
+            polygon_xz: vec![
+                [-100.0, -100.0],
+                [100.0, -100.0],
+                [100.0, 100.0],
+                [-100.0, 100.0],
+            ],
             bbox_min: [-100.0, -100.0],
             bbox_max: [100.0, 100.0],
             centroid_xz: [0.0, 0.0],

@@ -33,7 +33,11 @@ pub enum VfxParamValue {
     Vec4([f32; 4]),
     Quat([f32; 4]),
     Color([f32; 4]),
-    HdrColor { rgb: [f32; 3], intensity: f32, alpha: f32 },
+    HdrColor {
+        rgb: [f32; 3],
+        intensity: f32,
+        alpha: f32,
+    },
     TextureRef(String),
     MeshRef(String),
     MaterialRef(String),
@@ -98,7 +102,9 @@ impl VfxParamBlock {
 
     #[inline]
     pub fn get_float(&self, slot: ParamSlotId, fallback: f32) -> f32 {
-        self.get(slot).and_then(VfxParamValue::as_f32).unwrap_or(fallback)
+        self.get(slot)
+            .and_then(VfxParamValue::as_f32)
+            .unwrap_or(fallback)
     }
 
     pub fn set(&mut self, slot: ParamSlotId, mut value: VfxParamValue) -> bool {
@@ -108,9 +114,15 @@ impl VfxParamBlock {
                 return false;
             }
             if let VfxParamValue::Float(ref mut v) = value {
-                if !v.is_finite() { return false; }
-                if let Some(lo) = desc.min { *v = v.max(lo); }
-                if let Some(hi) = desc.max { *v = v.min(hi); }
+                if !v.is_finite() {
+                    return false;
+                }
+                if let Some(lo) = desc.min {
+                    *v = v.max(lo);
+                }
+                if let Some(hi) = desc.max {
+                    *v = v.min(hi);
+                }
             }
             *dst = value;
             return true;
@@ -161,16 +173,32 @@ impl VfxCurve {
     pub fn linear(a: f32, b: f32) -> Self {
         Self {
             keys: vec![
-                VfxKeyframe { time: 0.0, value: a, in_tangent: 0.0, out_tangent: 0.0, interp: CurveInterp::Linear },
-                VfxKeyframe { time: 1.0, value: b, in_tangent: 0.0, out_tangent: 0.0, interp: CurveInterp::Linear },
+                VfxKeyframe {
+                    time: 0.0,
+                    value: a,
+                    in_tangent: 0.0,
+                    out_tangent: 0.0,
+                    interp: CurveInterp::Linear,
+                },
+                VfxKeyframe {
+                    time: 1.0,
+                    value: b,
+                    in_tangent: 0.0,
+                    out_tangent: 0.0,
+                    interp: CurveInterp::Linear,
+                },
             ],
             wrap: CurveWrapMode::Clamp,
         }
     }
 
     pub fn sample(&self, raw_t: f32) -> f32 {
-        if self.keys.is_empty() { return 0.0; }
-        if self.keys.len() == 1 { return self.keys[0].value; }
+        if self.keys.is_empty() {
+            return 0.0;
+        }
+        if self.keys.len() == 1 {
+            return self.keys[0].value;
+        }
         let t_min = self.keys.first().unwrap().time;
         let t_max = self.keys.last().unwrap().time;
         let span = (t_max - t_min).max(1e-5);
@@ -179,7 +207,11 @@ impl VfxCurve {
             CurveWrapMode::Loop => t_min + (raw_t - t_min).rem_euclid(span),
             CurveWrapMode::PingPong => {
                 let p = (raw_t - t_min).rem_euclid(span * 2.0);
-                if p <= span { t_min + p } else { t_max - (p - span) }
+                if p <= span {
+                    t_min + p
+                } else {
+                    t_max - (p - span)
+                }
             }
         };
         for w in self.keys.windows(2) {
@@ -200,7 +232,10 @@ impl VfxCurve {
                         let h10 = u3 - 2.0 * u2 + u;
                         let h01 = -2.0 * u3 + 3.0 * u2;
                         let h11 = u3 - u2;
-                        h00 * w[0].value + h10 * dt * w[0].out_tangent + h01 * w[1].value + h11 * dt * w[1].in_tangent
+                        h00 * w[0].value
+                            + h10 * dt * w[0].out_tangent
+                            + h01 * w[1].value
+                            + h11 * dt * w[1].in_tangent
                     }
                 };
             }
@@ -233,11 +268,18 @@ pub struct VfxHdrGradient {
 impl VfxHdrGradient {
     /// Samples linear HDR RGBA (`rgb * hdr_intensity`, `alpha`) at `t` in `[0..1]`.
     pub fn sample_hdr(&self, t: f32) -> [f32; 4] {
-        if self.stops.is_empty() { return [1.0, 1.0, 1.0, 1.0]; }
+        if self.stops.is_empty() {
+            return [1.0, 1.0, 1.0, 1.0];
+        }
         let t = t.clamp(0.0, 1.0);
         if t <= self.stops[0].t {
             let s = self.stops[0];
-            return [s.rgb[0] * s.hdr_intensity, s.rgb[1] * s.hdr_intensity, s.rgb[2] * s.hdr_intensity, s.alpha];
+            return [
+                s.rgb[0] * s.hdr_intensity,
+                s.rgb[1] * s.hdr_intensity,
+                s.rgb[2] * s.hdr_intensity,
+                s.alpha,
+            ];
         }
         for w in self.stops.windows(2) {
             if t >= w[0].t && t <= w[1].t {
@@ -252,7 +294,12 @@ impl VfxHdrGradient {
             }
         }
         let s = *self.stops.last().unwrap();
-        [s.rgb[0] * s.hdr_intensity, s.rgb[1] * s.hdr_intensity, s.rgb[2] * s.hdr_intensity, s.alpha]
+        [
+            s.rgb[0] * s.hdr_intensity,
+            s.rgb[1] * s.hdr_intensity,
+            s.rgb[2] * s.hdr_intensity,
+            s.alpha,
+        ]
     }
 }
 
@@ -263,21 +310,65 @@ impl VfxHdrGradient {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum EmissionShape {
     Point,
-    Line { half_length: f32 },
-    Circle { radius: f32, surface_only: bool },
-    Ring { inner_radius: f32, outer_radius: f32 },
-    Arc { radius: f32, angle_deg: f32 },
-    Sphere { radius: f32, surface_only: bool },
-    Hemisphere { radius: f32 },
-    Ellipsoid { radii: [f32; 3] },
-    Box { half_extents: [f32; 3] },
-    Cylinder { radius: f32, height: f32, surface_only: bool },
-    Capsule { radius: f32, half_height: f32 },
-    Cone { angle_deg: f32, radius: f32, height: f32 },
-    Torus { major_radius: f32, minor_radius: f32 },
-    Helix { radius: f32, height: f32, turns: f32 },
-    Spiral { max_radius: f32, turns: f32 },
-    SkeletalSocket { socket_name: String, radius: f32 },
+    Line {
+        half_length: f32,
+    },
+    Circle {
+        radius: f32,
+        surface_only: bool,
+    },
+    Ring {
+        inner_radius: f32,
+        outer_radius: f32,
+    },
+    Arc {
+        radius: f32,
+        angle_deg: f32,
+    },
+    Sphere {
+        radius: f32,
+        surface_only: bool,
+    },
+    Hemisphere {
+        radius: f32,
+    },
+    Ellipsoid {
+        radii: [f32; 3],
+    },
+    Box {
+        half_extents: [f32; 3],
+    },
+    Cylinder {
+        radius: f32,
+        height: f32,
+        surface_only: bool,
+    },
+    Capsule {
+        radius: f32,
+        half_height: f32,
+    },
+    Cone {
+        angle_deg: f32,
+        radius: f32,
+        height: f32,
+    },
+    Torus {
+        major_radius: f32,
+        minor_radius: f32,
+    },
+    Helix {
+        radius: f32,
+        height: f32,
+        turns: f32,
+    },
+    Spiral {
+        max_radius: f32,
+        turns: f32,
+    },
+    SkeletalSocket {
+        socket_name: String,
+        radius: f32,
+    },
 }
 
 impl EmissionShape {
@@ -290,27 +381,50 @@ impl EmissionShape {
                 let x = (rng.next_f32() * 2.0 - 1.0) * half_length;
                 (Vec3::new(x, 0.0, 0.0), Vec3::Y)
             }
-            Self::Circle { radius, surface_only } => {
+            Self::Circle {
+                radius,
+                surface_only,
+            } => {
                 let a = rng.next_f32() * tau;
-                let r = if surface_only { radius } else { radius * rng.next_f32().sqrt() };
+                let r = if surface_only {
+                    radius
+                } else {
+                    radius * rng.next_f32().sqrt()
+                };
                 let p = Vec3::new(a.cos() * r, 0.0, a.sin() * r);
                 (p, Vec3::new(a.cos(), 0.0, a.sin()))
             }
-            Self::Ring { inner_radius, outer_radius } => {
+            Self::Ring {
+                inner_radius,
+                outer_radius,
+            } => {
                 let a = rng.next_f32() * tau;
                 let r = inner_radius + (outer_radius - inner_radius).max(0.0) * rng.next_f32();
-                (Vec3::new(a.cos() * r, 0.0, a.sin() * r), Vec3::new(a.cos(), 0.0, a.sin()))
+                (
+                    Vec3::new(a.cos() * r, 0.0, a.sin() * r),
+                    Vec3::new(a.cos(), 0.0, a.sin()),
+                )
             }
             Self::Arc { radius, angle_deg } => {
                 let a = (rng.next_f32() - 0.5) * angle_deg.to_radians();
-                (Vec3::new(a.cos() * radius, 0.0, a.sin() * radius), Vec3::new(a.cos(), 0.0, a.sin()))
+                (
+                    Vec3::new(a.cos() * radius, 0.0, a.sin() * radius),
+                    Vec3::new(a.cos(), 0.0, a.sin()),
+                )
             }
-            Self::Sphere { radius, surface_only } => {
+            Self::Sphere {
+                radius,
+                surface_only,
+            } => {
                 let z = rng.next_f32() * 2.0 - 1.0;
                 let a = rng.next_f32() * tau;
                 let xy = (1.0 - z * z).max(0.0).sqrt();
                 let dir = Vec3::new(xy * a.cos(), z, xy * a.sin());
-                let r = if surface_only { radius } else { radius * rng.next_f32().cbrt() };
+                let r = if surface_only {
+                    radius
+                } else {
+                    radius * rng.next_f32().cbrt()
+                };
                 (dir * r, dir)
             }
             Self::Hemisphere { radius } => {
@@ -321,7 +435,11 @@ impl EmissionShape {
                 (dir * radius, dir)
             }
             Self::Ellipsoid { radii } => {
-                let (p, n) = Self::Sphere { radius: 1.0, surface_only: true }.sample(rng);
+                let (p, n) = Self::Sphere {
+                    radius: 1.0,
+                    surface_only: true,
+                }
+                .sample(rng);
                 (Vec3::new(p.x * radii[0], p.y * radii[1], p.z * radii[2]), n)
             }
             Self::Box { half_extents } => {
@@ -332,24 +450,51 @@ impl EmissionShape {
                 );
                 (p, p.normalize_or_zero())
             }
-            Self::Cylinder { radius, height, surface_only } => {
+            Self::Cylinder {
+                radius,
+                height,
+                surface_only,
+            } => {
                 let a = rng.next_f32() * tau;
-                let r = if surface_only { radius } else { radius * rng.next_f32().sqrt() };
+                let r = if surface_only {
+                    radius
+                } else {
+                    radius * rng.next_f32().sqrt()
+                };
                 let y = rng.next_f32() * height;
-                (Vec3::new(a.cos() * r, y, a.sin() * r), Vec3::new(a.cos(), 0.0, a.sin()))
+                (
+                    Vec3::new(a.cos() * r, y, a.sin() * r),
+                    Vec3::new(a.cos(), 0.0, a.sin()),
+                )
             }
-            Self::Capsule { radius, half_height } => {
+            Self::Capsule {
+                radius,
+                half_height,
+            } => {
                 let a = rng.next_f32() * tau;
                 let y = (rng.next_f32() * 2.0 - 1.0) * half_height;
-                (Vec3::new(a.cos() * radius, y, a.sin() * radius), Vec3::new(a.cos(), 0.0, a.sin()))
+                (
+                    Vec3::new(a.cos() * radius, y, a.sin() * radius),
+                    Vec3::new(a.cos(), 0.0, a.sin()),
+                )
             }
-            Self::Cone { angle_deg, radius, height } => {
+            Self::Cone {
+                angle_deg,
+                radius,
+                height,
+            } => {
                 let t = rng.next_f32();
                 let a = rng.next_f32() * tau;
                 let r = radius + t * height * angle_deg.to_radians().tan().max(0.0);
-                (Vec3::new(a.cos() * r, t * height, a.sin() * r), Vec3::new(a.cos(), 0.5, a.sin()).normalize())
+                (
+                    Vec3::new(a.cos() * r, t * height, a.sin() * r),
+                    Vec3::new(a.cos(), 0.5, a.sin()).normalize(),
+                )
             }
-            Self::Torus { major_radius, minor_radius } => {
+            Self::Torus {
+                major_radius,
+                minor_radius,
+            } => {
                 let u = rng.next_f32() * tau;
                 let v = rng.next_f32() * tau;
                 let r = major_radius + minor_radius * v.cos();
@@ -357,10 +502,17 @@ impl EmissionShape {
                 let n = Vec3::new(v.cos() * u.cos(), v.sin(), v.cos() * u.sin());
                 (p, n)
             }
-            Self::Helix { radius, height, turns } => {
+            Self::Helix {
+                radius,
+                height,
+                turns,
+            } => {
                 let t = rng.next_f32();
                 let a = t * turns * tau;
-                (Vec3::new(a.cos() * radius, t * height, a.sin() * radius), Vec3::new(a.cos(), 0.0, a.sin()))
+                (
+                    Vec3::new(a.cos() * radius, t * height, a.sin() * radius),
+                    Vec3::new(a.cos(), 0.0, a.sin()),
+                )
             }
             Self::Spiral { max_radius, turns } => {
                 let t = rng.next_f32();
@@ -368,7 +520,11 @@ impl EmissionShape {
                 let r = t * max_radius;
                 (Vec3::new(a.cos() * r, 0.0, a.sin() * r), Vec3::Y)
             }
-            Self::SkeletalSocket { radius, .. } => Self::Sphere { radius, surface_only: true }.sample(rng),
+            Self::SkeletalSocket { radius, .. } => Self::Sphere {
+                radius,
+                surface_only: true,
+            }
+            .sample(rng),
         }
     }
 }
@@ -396,9 +552,15 @@ impl EnergyLayerFlags {
     pub const DISSOLVE: Self = Self(1 << 12);
     pub const ALL: Self = Self(0x1FFF);
 
-    pub const fn with(self, other: Self) -> Self { Self(self.0 | other.0) }
-    pub const fn contains(self, other: Self) -> bool { (self.0 & other.0) == other.0 }
-    pub const fn enabled_count(self) -> u32 { self.0.count_ones() }
+    pub const fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+    pub const fn enabled_count(self) -> u32 {
+        self.0.count_ones()
+    }
 }
 
 // ============================================================================
@@ -415,7 +577,12 @@ fn vtx(p: Vec3, n: Vec3, uv: Vec2) -> Vertex {
 }
 
 /// Generates a curved 3D Crescent Energy Slash mesh with sharp tapered tips and UVs for animated dissolve.
-pub fn generate_crescent_slash_mesh(radius: f32, sweep_deg: f32, width: f32, segments: u32) -> MeshData {
+pub fn generate_crescent_slash_mesh(
+    radius: f32,
+    sweep_deg: f32,
+    width: f32,
+    segments: u32,
+) -> MeshData {
     let segs = segments.max(6);
     let half_rad = (sweep_deg.clamp(20.0, 340.0) * 0.5).to_radians();
     let mut vertices = Vec::with_capacity(((segs + 1) * 2) as usize);
@@ -439,7 +606,12 @@ pub fn generate_crescent_slash_mesh(radius: f32, sweep_deg: f32, width: f32, seg
 }
 
 /// Generates a longitudinal 3D Energy Beam tube with radial pulsing rings and scrolling UVs.
-pub fn generate_energy_beam_mesh(length: f32, radius: f32, radial_segs: u32, length_rings: u32) -> MeshData {
+pub fn generate_energy_beam_mesh(
+    length: f32,
+    radius: f32,
+    radial_segs: u32,
+    length_rings: u32,
+) -> MeshData {
     let rs = radial_segs.max(8);
     let lr = length_rings.max(4);
     let mut vertices = Vec::new();
@@ -470,7 +642,12 @@ pub fn generate_energy_beam_mesh(length: f32, radius: f32, radial_segs: u32, len
 }
 
 /// Generates a 3D expanding Shockwave Ring / Ground Pressure Wave mesh.
-pub fn generate_shockwave_ring_mesh(inner_r: f32, outer_r: f32, height: f32, segments: u32) -> MeshData {
+pub fn generate_shockwave_ring_mesh(
+    inner_r: f32,
+    outer_r: f32,
+    height: f32,
+    segments: u32,
+) -> MeshData {
     let segs = segments.max(12);
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
@@ -478,8 +655,16 @@ pub fn generate_shockwave_ring_mesh(inner_r: f32, outer_r: f32, height: f32, seg
         let u = i as f32 / segs as f32;
         let a = u * std::f32::consts::TAU;
         let (c, s) = (a.cos(), a.sin());
-        vertices.push(vtx(Vec3::new(c * inner_r, height, s * inner_r), Vec3::new(c, 0.5, s), Vec2::new(u, 0.0)));
-        vertices.push(vtx(Vec3::new(c * outer_r, 0.0, s * outer_r), Vec3::new(c, 0.5, s), Vec2::new(u, 1.0)));
+        vertices.push(vtx(
+            Vec3::new(c * inner_r, height, s * inner_r),
+            Vec3::new(c, 0.5, s),
+            Vec2::new(u, 0.0),
+        ));
+        vertices.push(vtx(
+            Vec3::new(c * outer_r, 0.0, s * outer_r),
+            Vec3::new(c, 0.5, s),
+            Vec2::new(u, 1.0),
+        ));
     }
     for i in 0..segs {
         let b = i * 2;
@@ -489,7 +674,14 @@ pub fn generate_shockwave_ring_mesh(inner_r: f32, outer_r: f32, height: f32, seg
 }
 
 /// Generates a twisted 3D Energy Vortex / Aura Flame Tornado shell.
-pub fn generate_vortex_tornado_mesh(height: f32, base_r: f32, top_r: f32, twist_turns: f32, rings: u32, sectors: u32) -> MeshData {
+pub fn generate_vortex_tornado_mesh(
+    height: f32,
+    base_r: f32,
+    top_r: f32,
+    twist_turns: f32,
+    rings: u32,
+    sectors: u32,
+) -> MeshData {
     let r_cnt = rings.max(6);
     let s_cnt = sectors.max(12);
     let mut vertices = Vec::new();
@@ -503,7 +695,11 @@ pub fn generate_vortex_tornado_mesh(height: f32, base_r: f32, top_r: f32, twist_
             let u = i as f32 / s_cnt as f32;
             let a = u * std::f32::consts::TAU + twist;
             let n = Vec3::new(a.cos(), 0.2, a.sin()).normalize();
-            vertices.push(vtx(Vec3::new(a.cos() * rad, y, a.sin() * rad), n, Vec2::new(u, v)));
+            vertices.push(vtx(
+                Vec3::new(a.cos() * rad, y, a.sin() * rad),
+                n,
+                Vec2::new(u, v),
+            ));
         }
     }
     let stride = s_cnt + 1;
@@ -522,14 +718,14 @@ pub fn generate_vortex_tornado_mesh(height: f32, base_r: f32, top_r: f32, twist_
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ShowcaseVfxKind {
-    GoldenAscension,   // Showcase A: multi-layer golden aura + ascending flames + arcs + pressure waves
+    GoldenAscension, // Showcase A: multi-layer golden aura + ascending flames + arcs + pressure waves
     AzureVortexSphere, // Showcase B: azure energy sphere + inner vortex + filaments + core + distortion
-    AstralBeam,        // Showcase C: multi-phase beam + charge + longitudinal turbulence + pressure rings
-    CrimsonCrescent,   // Showcase D: crimson/black curved crescent slash + glowing edge + dissolve
-    VioletThunder,     // Showcase E: violet electric field + branched arcs + sparks
-    MeteorImpact,      // Showcase F: flash + shockwaves + dust + debris + lighting + dissolve
-    PhantomStep,       // Showcase G: dash/teleport + afterimage + speed lines + distortion
-    CelestialBarrier,  // Showcase H: 3D energy shield dome + animated hex pattern + localized impacts
+    AstralBeam, // Showcase C: multi-phase beam + charge + longitudinal turbulence + pressure rings
+    CrimsonCrescent, // Showcase D: crimson/black curved crescent slash + glowing edge + dissolve
+    VioletThunder, // Showcase E: violet electric field + branched arcs + sparks
+    MeteorImpact, // Showcase F: flash + shockwaves + dust + debris + lighting + dissolve
+    PhantomStep, // Showcase G: dash/teleport + afterimage + speed lines + distortion
+    CelestialBarrier, // Showcase H: 3D energy shield dome + animated hex pattern + localized impacts
 }
 
 impl ShowcaseVfxKind {
@@ -582,15 +778,38 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
         ShowcaseVfxKind::GoldenAscension => VfxShowcaseAssembly {
             kind,
             name: "Golden Ascension".into(),
-            layers: EnergyLayerFlags::CORE.with(EnergyLayerFlags::INNER_GLOW).with(EnergyLayerFlags::OUTER_SHELL)
-                .with(EnergyLayerFlags::SPARKS).with(EnergyLayerFlags::ELECTRIC_ARCS).with(EnergyLayerFlags::WAVES),
-            shape: EmissionShape::Cylinder { radius: 0.75, height: 2.6, surface_only: true },
+            layers: EnergyLayerFlags::CORE
+                .with(EnergyLayerFlags::INNER_GLOW)
+                .with(EnergyLayerFlags::OUTER_SHELL)
+                .with(EnergyLayerFlags::SPARKS)
+                .with(EnergyLayerFlags::ELECTRIC_ARCS)
+                .with(EnergyLayerFlags::WAVES),
+            shape: EmissionShape::Cylinder {
+                radius: 0.75,
+                height: 2.6,
+                surface_only: true,
+            },
             params,
             gradient: VfxHdrGradient {
                 stops: vec![
-                    HdrColorStop { t: 0.0, rgb: [1.0, 0.98, 0.85], hdr_intensity: 4.5, alpha: 1.0 },
-                    HdrColorStop { t: 0.5, rgb: [1.0, 0.78, 0.12], hdr_intensity: 3.0, alpha: 0.9 },
-                    HdrColorStop { t: 1.0, rgb: [0.95, 0.45, 0.05], hdr_intensity: 1.5, alpha: 0.0 },
+                    HdrColorStop {
+                        t: 0.0,
+                        rgb: [1.0, 0.98, 0.85],
+                        hdr_intensity: 4.5,
+                        alpha: 1.0,
+                    },
+                    HdrColorStop {
+                        t: 0.5,
+                        rgb: [1.0, 0.78, 0.12],
+                        hdr_intensity: 3.0,
+                        alpha: 0.9,
+                    },
+                    HdrColorStop {
+                        t: 1.0,
+                        rgb: [0.95, 0.45, 0.05],
+                        hdr_intensity: 1.5,
+                        alpha: 0.0,
+                    },
                 ],
             },
             intensity_curve: VfxCurve::linear(0.4, 1.0),
@@ -600,15 +819,36 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
         ShowcaseVfxKind::AzureVortexSphere => VfxShowcaseAssembly {
             kind,
             name: "Azure Vortex Sphere".into(),
-            layers: EnergyLayerFlags::CORE.with(EnergyLayerFlags::INNER_GLOW).with(EnergyLayerFlags::FILAMENTS)
-                .with(EnergyLayerFlags::TURBULENCE).with(EnergyLayerFlags::DISTORTION),
-            shape: EmissionShape::Sphere { radius: 0.9, surface_only: false },
+            layers: EnergyLayerFlags::CORE
+                .with(EnergyLayerFlags::INNER_GLOW)
+                .with(EnergyLayerFlags::FILAMENTS)
+                .with(EnergyLayerFlags::TURBULENCE)
+                .with(EnergyLayerFlags::DISTORTION),
+            shape: EmissionShape::Sphere {
+                radius: 0.9,
+                surface_only: false,
+            },
             params,
             gradient: VfxHdrGradient {
                 stops: vec![
-                    HdrColorStop { t: 0.0, rgb: [0.95, 0.99, 1.0], hdr_intensity: 5.0, alpha: 1.0 },
-                    HdrColorStop { t: 0.6, rgb: [0.12, 0.68, 1.0], hdr_intensity: 3.5, alpha: 0.85 },
-                    HdrColorStop { t: 1.0, rgb: [0.02, 0.25, 0.85], hdr_intensity: 1.8, alpha: 0.0 },
+                    HdrColorStop {
+                        t: 0.0,
+                        rgb: [0.95, 0.99, 1.0],
+                        hdr_intensity: 5.0,
+                        alpha: 1.0,
+                    },
+                    HdrColorStop {
+                        t: 0.6,
+                        rgb: [0.12, 0.68, 1.0],
+                        hdr_intensity: 3.5,
+                        alpha: 0.85,
+                    },
+                    HdrColorStop {
+                        t: 1.0,
+                        rgb: [0.02, 0.25, 0.85],
+                        hdr_intensity: 1.8,
+                        alpha: 0.0,
+                    },
                 ],
             },
             intensity_curve: VfxCurve::linear(0.2, 1.0),
@@ -618,15 +858,37 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
         ShowcaseVfxKind::AstralBeam => VfxShowcaseAssembly {
             kind,
             name: "Astral Beam".into(),
-            layers: EnergyLayerFlags::CORE.with(EnergyLayerFlags::OUTER_SHELL).with(EnergyLayerFlags::WAVES)
-                .with(EnergyLayerFlags::SPARKS).with(EnergyLayerFlags::LIGHTING),
-            shape: EmissionShape::Cylinder { radius: 0.45, height: 14.0, surface_only: true },
+            layers: EnergyLayerFlags::CORE
+                .with(EnergyLayerFlags::OUTER_SHELL)
+                .with(EnergyLayerFlags::WAVES)
+                .with(EnergyLayerFlags::SPARKS)
+                .with(EnergyLayerFlags::LIGHTING),
+            shape: EmissionShape::Cylinder {
+                radius: 0.45,
+                height: 14.0,
+                surface_only: true,
+            },
             params,
             gradient: VfxHdrGradient {
                 stops: vec![
-                    HdrColorStop { t: 0.0, rgb: [1.0, 1.0, 1.0], hdr_intensity: 6.0, alpha: 1.0 },
-                    HdrColorStop { t: 0.5, rgb: [0.25, 0.82, 1.0], hdr_intensity: 4.0, alpha: 0.9 },
-                    HdrColorStop { t: 1.0, rgb: [0.1, 0.3, 0.95], hdr_intensity: 2.0, alpha: 0.0 },
+                    HdrColorStop {
+                        t: 0.0,
+                        rgb: [1.0, 1.0, 1.0],
+                        hdr_intensity: 6.0,
+                        alpha: 1.0,
+                    },
+                    HdrColorStop {
+                        t: 0.5,
+                        rgb: [0.25, 0.82, 1.0],
+                        hdr_intensity: 4.0,
+                        alpha: 0.9,
+                    },
+                    HdrColorStop {
+                        t: 1.0,
+                        rgb: [0.1, 0.3, 0.95],
+                        hdr_intensity: 2.0,
+                        alpha: 0.0,
+                    },
                 ],
             },
             intensity_curve: VfxCurve::linear(1.0, 1.0),
@@ -636,15 +898,36 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
         ShowcaseVfxKind::CrimsonCrescent => VfxShowcaseAssembly {
             kind,
             name: "Crimson Crescent".into(),
-            layers: EnergyLayerFlags::CORE.with(EnergyLayerFlags::OUTER_SHELL).with(EnergyLayerFlags::DISSOLVE)
-                .with(EnergyLayerFlags::DISTORTION).with(EnergyLayerFlags::SPARKS),
-            shape: EmissionShape::Arc { radius: 2.8, angle_deg: 165.0 },
+            layers: EnergyLayerFlags::CORE
+                .with(EnergyLayerFlags::OUTER_SHELL)
+                .with(EnergyLayerFlags::DISSOLVE)
+                .with(EnergyLayerFlags::DISTORTION)
+                .with(EnergyLayerFlags::SPARKS),
+            shape: EmissionShape::Arc {
+                radius: 2.8,
+                angle_deg: 165.0,
+            },
             params,
             gradient: VfxHdrGradient {
                 stops: vec![
-                    HdrColorStop { t: 0.0, rgb: [1.0, 0.9, 0.9], hdr_intensity: 4.5, alpha: 1.0 },
-                    HdrColorStop { t: 0.45, rgb: [0.95, 0.08, 0.18], hdr_intensity: 3.5, alpha: 0.95 },
-                    HdrColorStop { t: 1.0, rgb: [0.05, 0.02, 0.04], hdr_intensity: 1.0, alpha: 0.0 },
+                    HdrColorStop {
+                        t: 0.0,
+                        rgb: [1.0, 0.9, 0.9],
+                        hdr_intensity: 4.5,
+                        alpha: 1.0,
+                    },
+                    HdrColorStop {
+                        t: 0.45,
+                        rgb: [0.95, 0.08, 0.18],
+                        hdr_intensity: 3.5,
+                        alpha: 0.95,
+                    },
+                    HdrColorStop {
+                        t: 1.0,
+                        rgb: [0.05, 0.02, 0.04],
+                        hdr_intensity: 1.0,
+                        alpha: 0.0,
+                    },
                 ],
             },
             intensity_curve: VfxCurve::linear(1.0, 0.0),
@@ -654,15 +937,35 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
         ShowcaseVfxKind::VioletThunder => VfxShowcaseAssembly {
             kind,
             name: "Violet Thunder".into(),
-            layers: EnergyLayerFlags::ELECTRIC_ARCS.with(EnergyLayerFlags::SPARKS).with(EnergyLayerFlags::CORE)
+            layers: EnergyLayerFlags::ELECTRIC_ARCS
+                .with(EnergyLayerFlags::SPARKS)
+                .with(EnergyLayerFlags::CORE)
                 .with(EnergyLayerFlags::LIGHTING),
-            shape: EmissionShape::Torus { major_radius: 1.4, minor_radius: 0.25 },
+            shape: EmissionShape::Torus {
+                major_radius: 1.4,
+                minor_radius: 0.25,
+            },
             params,
             gradient: VfxHdrGradient {
                 stops: vec![
-                    HdrColorStop { t: 0.0, rgb: [0.98, 0.92, 1.0], hdr_intensity: 5.5, alpha: 1.0 },
-                    HdrColorStop { t: 0.6, rgb: [0.62, 0.18, 1.0], hdr_intensity: 3.8, alpha: 0.9 },
-                    HdrColorStop { t: 1.0, rgb: [0.22, 0.04, 0.55], hdr_intensity: 1.5, alpha: 0.0 },
+                    HdrColorStop {
+                        t: 0.0,
+                        rgb: [0.98, 0.92, 1.0],
+                        hdr_intensity: 5.5,
+                        alpha: 1.0,
+                    },
+                    HdrColorStop {
+                        t: 0.6,
+                        rgb: [0.62, 0.18, 1.0],
+                        hdr_intensity: 3.8,
+                        alpha: 0.9,
+                    },
+                    HdrColorStop {
+                        t: 1.0,
+                        rgb: [0.22, 0.04, 0.55],
+                        hdr_intensity: 1.5,
+                        alpha: 0.0,
+                    },
                 ],
             },
             intensity_curve: VfxCurve::linear(1.0, 0.2),
@@ -677,9 +980,24 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
             params,
             gradient: VfxHdrGradient {
                 stops: vec![
-                    HdrColorStop { t: 0.0, rgb: [1.0, 0.96, 0.82], hdr_intensity: 6.0, alpha: 1.0 },
-                    HdrColorStop { t: 0.4, rgb: [1.0, 0.42, 0.06], hdr_intensity: 3.8, alpha: 0.9 },
-                    HdrColorStop { t: 1.0, rgb: [0.18, 0.16, 0.15], hdr_intensity: 0.8, alpha: 0.0 },
+                    HdrColorStop {
+                        t: 0.0,
+                        rgb: [1.0, 0.96, 0.82],
+                        hdr_intensity: 6.0,
+                        alpha: 1.0,
+                    },
+                    HdrColorStop {
+                        t: 0.4,
+                        rgb: [1.0, 0.42, 0.06],
+                        hdr_intensity: 3.8,
+                        alpha: 0.9,
+                    },
+                    HdrColorStop {
+                        t: 1.0,
+                        rgb: [0.18, 0.16, 0.15],
+                        hdr_intensity: 0.8,
+                        alpha: 0.0,
+                    },
                 ],
             },
             intensity_curve: VfxCurve::linear(1.0, 0.0),
@@ -689,14 +1007,29 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
         ShowcaseVfxKind::PhantomStep => VfxShowcaseAssembly {
             kind,
             name: "Phantom Step".into(),
-            layers: EnergyLayerFlags::OUTER_SHELL.with(EnergyLayerFlags::DISTORTION).with(EnergyLayerFlags::SPARKS)
+            layers: EnergyLayerFlags::OUTER_SHELL
+                .with(EnergyLayerFlags::DISTORTION)
+                .with(EnergyLayerFlags::SPARKS)
                 .with(EnergyLayerFlags::DISSOLVE),
-            shape: EmissionShape::Capsule { radius: 0.45, half_height: 0.9 },
+            shape: EmissionShape::Capsule {
+                radius: 0.45,
+                half_height: 0.9,
+            },
             params,
             gradient: VfxHdrGradient {
                 stops: vec![
-                    HdrColorStop { t: 0.0, rgb: [0.45, 0.95, 1.0], hdr_intensity: 3.5, alpha: 0.85 },
-                    HdrColorStop { t: 1.0, rgb: [0.12, 0.18, 0.45], hdr_intensity: 1.2, alpha: 0.0 },
+                    HdrColorStop {
+                        t: 0.0,
+                        rgb: [0.45, 0.95, 1.0],
+                        hdr_intensity: 3.5,
+                        alpha: 0.85,
+                    },
+                    HdrColorStop {
+                        t: 1.0,
+                        rgb: [0.12, 0.18, 0.45],
+                        hdr_intensity: 1.2,
+                        alpha: 0.0,
+                    },
                 ],
             },
             intensity_curve: VfxCurve::linear(1.0, 0.0),
@@ -706,14 +1039,29 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
         ShowcaseVfxKind::CelestialBarrier => VfxShowcaseAssembly {
             kind,
             name: "Celestial Barrier".into(),
-            layers: EnergyLayerFlags::OUTER_SHELL.with(EnergyLayerFlags::INNER_GLOW).with(EnergyLayerFlags::WAVES)
+            layers: EnergyLayerFlags::OUTER_SHELL
+                .with(EnergyLayerFlags::INNER_GLOW)
+                .with(EnergyLayerFlags::WAVES)
                 .with(EnergyLayerFlags::DISTORTION),
-            shape: EmissionShape::Sphere { radius: 1.8, surface_only: true },
+            shape: EmissionShape::Sphere {
+                radius: 1.8,
+                surface_only: true,
+            },
             params,
             gradient: VfxHdrGradient {
                 stops: vec![
-                    HdrColorStop { t: 0.0, rgb: [0.85, 0.98, 1.0], hdr_intensity: 3.0, alpha: 0.7 },
-                    HdrColorStop { t: 1.0, rgb: [0.18, 0.72, 0.98], hdr_intensity: 2.2, alpha: 0.25 },
+                    HdrColorStop {
+                        t: 0.0,
+                        rgb: [0.85, 0.98, 1.0],
+                        hdr_intensity: 3.0,
+                        alpha: 0.7,
+                    },
+                    HdrColorStop {
+                        t: 1.0,
+                        rgb: [0.18, 0.72, 0.98],
+                        hdr_intensity: 2.2,
+                        alpha: 0.25,
+                    },
                 ],
             },
             intensity_curve: VfxCurve::linear(0.8, 1.0),
@@ -729,8 +1077,22 @@ pub fn build_showcase_vfx(kind: ShowcaseVfxKind) -> VfxShowcaseAssembly {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CombatVfxEventKind {
-    AttackStart, AttackActive, AttackEnd, Hit, CriticalHit, Block, Parry, Dodge,
-    Charge, Release, Landing, Stun, Knockback, Death, Combo, SkillActivation,
+    AttackStart,
+    AttackActive,
+    AttackEnd,
+    Hit,
+    CriticalHit,
+    Block,
+    Parry,
+    Dodge,
+    Charge,
+    Release,
+    Landing,
+    Stun,
+    Knockback,
+    Death,
+    Combo,
+    SkillActivation,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -755,7 +1117,12 @@ pub struct AudioReactiveSnapshot {
 
 impl AudioReactiveSnapshot {
     /// Drives compiled `ParamSlotId`s on a `VfxParamBlock` in O(1) without string lookups.
-    pub fn apply_to_params(&self, block: &mut VfxParamBlock, intensity_slot: ParamSlotId, turb_slot: ParamSlotId) {
+    pub fn apply_to_params(
+        &self,
+        block: &mut VfxParamBlock,
+        intensity_slot: ParamSlotId,
+        turb_slot: ParamSlotId,
+    ) {
         let inten = (0.6 + self.amplitude * 2.5 + self.beat_impulse * 1.8).clamp(0.1, 10.0);
         let turb = (0.5 + self.bass * 3.0 + self.treble * 1.2).clamp(0.0, 5.0);
         block.set(intensity_slot, VfxParamValue::Float(inten));
@@ -812,8 +1179,12 @@ fn fs_anime_vfx(in: VsOut) -> @location(0) vec4<f32> {
 
 /// Compiles `STYLIZED_ANIME_VFX_WGSL` to validated Vulkan 1.3 SPIR-V words via `naga`.
 pub fn compile_stylized_anime_vfx_spirv() -> anyhow::Result<Vec<u32>> {
-    let module = naga::front::wgsl::parse_str(STYLIZED_ANIME_VFX_WGSL)
-        .map_err(|e| anyhow::anyhow!("WGSL parse error: {}", e.emit_to_string(STYLIZED_ANIME_VFX_WGSL)))?;
+    let module = naga::front::wgsl::parse_str(STYLIZED_ANIME_VFX_WGSL).map_err(|e| {
+        anyhow::anyhow!(
+            "WGSL parse error: {}",
+            e.emit_to_string(STYLIZED_ANIME_VFX_WGSL)
+        )
+    })?;
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
         naga::valid::Capabilities::all(),
@@ -830,7 +1201,11 @@ pub fn compile_stylized_anime_vfx_spirv() -> anyhow::Result<Vec<u32>> {
 /// Ensures `Quat` & `Vec4` imports stay used for future transform/orientation helpers.
 pub fn orient_vfx_along_normal(normal: Vec3) -> Quat {
     let n = normal.normalize_or_zero();
-    if n.length_squared() < 1e-4 { Quat::IDENTITY } else { Quat::from_rotation_arc(Vec3::Y, n) }
+    if n.length_squared() < 1e-4 {
+        Quat::IDENTITY
+    } else {
+        Quat::from_rotation_arc(Vec3::Y, n)
+    }
 }
 
 pub fn pack_hdr_vec4(c: [f32; 4]) -> Vec4 {

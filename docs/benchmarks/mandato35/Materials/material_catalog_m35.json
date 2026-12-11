@@ -1,0 +1,815 @@
+{
+  "auto_discovered_user_pbr_sets": [
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\checkered_pavement_tiles_diff_4k.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures",
+      "displacement": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\checkered_pavement_tiles_disp_4k.png",
+      "emissive": null,
+      "metallic": null,
+      "name": "checkered_pavement_tiles",
+      "normal_dx": null,
+      "normal_gl": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\checkered_pavement_tiles_nor_gl_4k.exr",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\checkered_pavement_tiles_rough_4k.exr"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\herringbone_concrete_tile_03_diff_4k.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures",
+      "displacement": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\herringbone_concrete_tile_03_disp_4k.png",
+      "emissive": null,
+      "metallic": null,
+      "name": "herringbone_concrete_tile_03",
+      "normal_dx": null,
+      "normal_gl": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\herringbone_concrete_tile_03_nor_gl_4k.exr",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\herringbone_concrete_tile_03_rough_4k.exr"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\japanese_stone_wall_diff_4k.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures",
+      "displacement": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\japanese_stone_wall_disp_4k.png",
+      "emissive": null,
+      "metallic": null,
+      "name": "japanese_stone_wall",
+      "normal_dx": null,
+      "normal_gl": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\japanese_stone_wall_nor_gl_4k.exr",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\japanese_stone_wall_rough_4k.exr"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\mixed_brick_wall_diff_4k.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures",
+      "displacement": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\mixed_brick_wall_disp_4k.png",
+      "emissive": null,
+      "metallic": null,
+      "name": "mixed_brick_wall",
+      "normal_dx": null,
+      "normal_gl": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\mixed_brick_wall_nor_gl_4k.exr",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\mixed_brick_wall_rough_4k.exr"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\red_brick_floor_diff_4k.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures",
+      "displacement": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\red_brick_floor_disp_4k.png",
+      "emissive": null,
+      "metallic": null,
+      "name": "red_brick_floor",
+      "normal_dx": null,
+      "normal_gl": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\red_brick_floor_nor_gl_4k.exr",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\red_brick_floor_rough_4k.exr"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\stacked_brick_wall_diff_4k.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures",
+      "displacement": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\stacked_brick_wall_disp_4k.png",
+      "emissive": null,
+      "metallic": null,
+      "name": "stacked_brick_wall",
+      "normal_dx": null,
+      "normal_gl": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\stacked_brick_wall_nor_gl_4k.exr",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture\\Brick & Block\\textures\\stacked_brick_wall_rough_4k.exr"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Bricks104_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Bricks104_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Bricks104_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Bricks104",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Bricks104_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Bricks104_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Bricks104_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament018_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament018_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament018_4K-JPG_Metalness.jpg",
+      "name": "ChristmasTreeOrnament018",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament018_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament018_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament018_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament021_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament021_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament021_4K-JPG_Metalness.jpg",
+      "name": "ChristmasTreeOrnament021",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament021_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament021_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\ChristmasTreeOrnament021_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Facade022B_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Facade022B_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Facade022B_4K-JPG_Displacement.jpg",
+      "emissive": "D:\\materiale-per-engine\\Texture PBR\\Facade022B_4K-JPG_Emission.jpg",
+      "metallic": "D:\\materiale-per-engine\\Texture PBR\\Facade022B_4K-JPG_Metalness.jpg",
+      "name": "Facade022B",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Facade022B_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Facade022B_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Facade022B_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Facade024C_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Facade024C_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Facade024C_4K-JPG_Displacement.jpg",
+      "emissive": "D:\\materiale-per-engine\\Texture PBR\\Facade024C_4K-JPG_Emission.jpg",
+      "metallic": "D:\\materiale-per-engine\\Texture PBR\\Facade024C_4K-JPG_Metalness.jpg",
+      "name": "Facade024C",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Facade024C_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Facade024C_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Facade024C_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Foil002_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Foil002_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Foil002_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": "D:\\materiale-per-engine\\Texture PBR\\Foil002_4K-JPG_Metalness.jpg",
+      "name": "Foil002",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Foil002_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Foil002_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Foil002_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Ground054_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Ground054_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Ground054_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Ground054",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Ground054_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Ground054_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Ground054_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Ground093C_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Ground093C_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Ground093C_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Ground093C",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Ground093C_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Ground093C_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Ground093C_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\ManholeCover011_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\ManholeCover011_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\ManholeCover011_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": "D:\\materiale-per-engine\\Texture PBR\\ManholeCover011_4K-JPG_Metalness.jpg",
+      "name": "ManholeCover011",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\ManholeCover011_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\ManholeCover011_4K-JPG_NormalGL.jpg",
+      "opacity": "D:\\materiale-per-engine\\Texture PBR\\ManholeCover011_4K-JPG_Opacity.jpg",
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\ManholeCover011_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Marble012_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Marble012_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Marble012",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Marble012_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Marble012_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Marble012_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Metal063_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Metal063_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": "D:\\materiale-per-engine\\Texture PBR\\Metal063_4K-JPG_Metalness.jpg",
+      "name": "Metal063",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Metal063_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Metal063_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Metal063_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Metal064_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Metal064_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": "D:\\materiale-per-engine\\Texture PBR\\Metal064_4K-JPG_Metalness.jpg",
+      "name": "Metal064",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Metal064_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Metal064_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Metal064_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Moss002_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Moss002_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Moss002_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Moss002",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Moss002_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Moss002_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Moss002_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Road009C_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Road009C_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Road009C_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Road009C",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Road009C_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Road009C_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Road009C_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Rock030_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Rock030_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Rock030_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Rock030",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Rock030_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Rock030_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Rock030_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Rock064_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Rock064_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Rock064_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Rock064",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Rock064_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Rock064_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Rock064_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": "D:\\materiale-per-engine\\Texture PBR\\Snow015_4K-JPG_AmbientOcclusion.jpg",
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Snow015_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Snow015_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Snow015",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Snow015_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Snow015_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Snow015_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Wood066_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Wood066_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Wood066",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Wood066_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Wood066_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Wood066_4K-JPG_Roughness.jpg"
+    },
+    {
+      "ambient_occlusion": null,
+      "base_color": "D:\\materiale-per-engine\\Texture PBR\\Wood099_4K-JPG_Color.jpg",
+      "directory": "D:\\materiale-per-engine\\Texture PBR",
+      "displacement": "D:\\materiale-per-engine\\Texture PBR\\Wood099_4K-JPG_Displacement.jpg",
+      "emissive": null,
+      "metallic": null,
+      "name": "Wood099",
+      "normal_dx": "D:\\materiale-per-engine\\Texture PBR\\Wood099_4K-JPG_NormalDX.jpg",
+      "normal_gl": "D:\\materiale-per-engine\\Texture PBR\\Wood099_4K-JPG_NormalGL.jpg",
+      "opacity": null,
+      "packed_orm": null,
+      "packed_rma": null,
+      "roughness": "D:\\materiale-per-engine\\Texture PBR\\Wood099_4K-JPG_Roughness.jpg"
+    }
+  ],
+  "auto_discovered_user_pbr_sets_count": 25,
+  "professional_presets": [
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04388444870710373,
+        0.04388444870710373,
+        0.04388444870710373
+      ],
+      "distributable": true,
+      "effective_roughness": 0.6200000047683716,
+      "ior": 1.5299999713897705,
+      "metallic": 0.0,
+      "preset": "NaturalWood",
+      "shading_model": "DefaultLit",
+      "slug": "pro_natural_wood",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.3400000035762787,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "Parquet",
+      "shading_model": "ClearCoat",
+      "slug": "pro_parquet",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.03872518241405487,
+        0.03872518241405487,
+        0.03872518241405487
+      ],
+      "distributable": true,
+      "effective_roughness": 0.18000000715255737,
+      "ior": 1.4900000095367432,
+      "metallic": 0.0,
+      "preset": "Marble",
+      "shading_model": "DefaultLit",
+      "slug": "pro_marble",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04519808664917946,
+        0.04519808664917946,
+        0.04519808664917946
+      ],
+      "distributable": true,
+      "effective_roughness": 0.41999998688697815,
+      "ior": 1.5399999618530273,
+      "metallic": 0.0,
+      "preset": "Granite",
+      "shading_model": "DefaultLit",
+      "slug": "pro_granite",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04257998988032341,
+        0.04257998988032341,
+        0.04257998988032341
+      ],
+      "distributable": true,
+      "effective_roughness": 0.8399999737739563,
+      "ior": 1.5199999809265137,
+      "metallic": 0.0,
+      "preset": "Concrete",
+      "shading_model": "DefaultLit",
+      "slug": "pro_concrete",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.8199999928474426,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "Bricks",
+      "shading_model": "DefaultLit",
+      "slug": "pro_bricks",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.7799999713897705,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "Stone",
+      "shading_model": "DefaultLit",
+      "slug": "pro_stone",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.8799999952316284,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "Plaster",
+      "shading_model": "DefaultLit",
+      "slug": "pro_plaster",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04519808664917946,
+        0.04519808664917946,
+        0.04519808664917946
+      ],
+      "distributable": true,
+      "effective_roughness": 0.14000000059604645,
+      "ior": 1.5399999618530273,
+      "metallic": 0.0,
+      "preset": "Ceramic",
+      "shading_model": "DefaultLit",
+      "slug": "pro_ceramic",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.8600000143051147,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "Fabric",
+      "shading_model": "DefaultLit",
+      "slug": "pro_fabric",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.7799999713897705,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "Velvet",
+      "shading_model": "DefaultLit",
+      "slug": "pro_velvet",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.034965965896844864,
+        0.034965965896844864,
+        0.034965965896844864
+      ],
+      "distributable": true,
+      "effective_roughness": 0.47999998927116394,
+      "ior": 1.4600000381469727,
+      "metallic": 0.0,
+      "preset": "Leather",
+      "shading_model": "DefaultLit",
+      "slug": "pro_leather",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04257998988032341,
+        0.04257998988032341,
+        0.04257998988032341
+      ],
+      "distributable": true,
+      "effective_roughness": 0.7200000286102295,
+      "ior": 1.5199999809265137,
+      "metallic": 0.0,
+      "preset": "Rubber",
+      "shading_model": "DefaultLit",
+      "slug": "pro_rubber",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.034965965896844864,
+        0.034965965896844864,
+        0.034965965896844864
+      ],
+      "distributable": true,
+      "effective_roughness": 0.25999999046325684,
+      "ior": 1.4600000381469727,
+      "metallic": 0.0,
+      "preset": "Plastic",
+      "shading_model": "DefaultLit",
+      "slug": "pro_plastic",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.23999999463558197,
+      "ior": 1.5,
+      "metallic": 1.0,
+      "preset": "Aluminum",
+      "shading_model": "DefaultLit",
+      "slug": "pro_aluminum",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.2800000011920929,
+      "ior": 1.5,
+      "metallic": 1.0,
+      "preset": "Steel",
+      "shading_model": "DefaultLit",
+      "slug": "pro_steel",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.04500000178813934,
+      "ior": 1.5,
+      "metallic": 1.0,
+      "preset": "Chrome",
+      "shading_model": "DefaultLit",
+      "slug": "pro_chrome",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.18000000715255737,
+      "ior": 1.5,
+      "metallic": 1.0,
+      "preset": "Copper",
+      "shading_model": "DefaultLit",
+      "slug": "pro_copper",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.14000000059604645,
+      "ior": 1.5,
+      "metallic": 1.0,
+      "preset": "Gold",
+      "shading_model": "DefaultLit",
+      "slug": "pro_gold",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.30000001192092896,
+      "ior": 1.5,
+      "metallic": 1.0,
+      "preset": "BrushedMetal",
+      "shading_model": "DefaultLit",
+      "slug": "pro_brushed_metal",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.25999999046325684,
+      "ior": 1.5,
+      "metallic": 0.6499999761581421,
+      "preset": "CarPaint",
+      "shading_model": "ClearCoat",
+      "slug": "pro_car_paint",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Translucent",
+      "dielectric_f0": [
+        0.04257998988032341,
+        0.04257998988032341,
+        0.04257998988032341
+      ],
+      "distributable": true,
+      "effective_roughness": 0.04500000178813934,
+      "ior": 1.5199999809265137,
+      "metallic": 0.0,
+      "preset": "ClearGlass",
+      "shading_model": "DefaultLit",
+      "slug": "pro_clear_glass",
+      "transmission": 0.9399999976158142
+    },
+    {
+      "blend_mode": "Translucent",
+      "dielectric_f0": [
+        0.04388444870710373,
+        0.04388444870710373,
+        0.04388444870710373
+      ],
+      "distributable": true,
+      "effective_roughness": 0.05999999865889549,
+      "ior": 1.5299999713897705,
+      "metallic": 0.0,
+      "preset": "ColoredGlass",
+      "shading_model": "DefaultLit",
+      "slug": "pro_colored_glass",
+      "transmission": 0.8999999761581421
+    },
+    {
+      "blend_mode": "Translucent",
+      "dielectric_f0": [
+        0.020373184233903885,
+        0.020373184233903885,
+        0.020373184233903885
+      ],
+      "distributable": true,
+      "effective_roughness": 0.04500000178813934,
+      "ior": 1.3329999446868896,
+      "metallic": 0.0,
+      "preset": "Water",
+      "shading_model": "DefaultLit",
+      "slug": "pro_water",
+      "transmission": 0.9200000166893005
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.6399999856948853,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "Foliage",
+      "shading_model": "TwoSidedFoliage",
+      "slug": "pro_foliage",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.5,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "EmissivePanel",
+      "shading_model": "Unlit",
+      "slug": "pro_emissive_panel",
+      "transmission": 0.0
+    },
+    {
+      "blend_mode": "Opaque",
+      "dielectric_f0": [
+        0.04000000283122063,
+        0.04000000283122063,
+        0.04000000283122063
+      ],
+      "distributable": true,
+      "effective_roughness": 0.75,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "preset": "AnimeStylized",
+      "shading_model": "StylizedAnime",
+      "slug": "pro_anime_stylized",
+      "transmission": 0.0
+    }
+  ],
+  "professional_presets_count": 27
+}

@@ -11,7 +11,9 @@ use crate::blueprint_palette::pins_compatible;
 use crate::theme;
 use egui::{Color32, Pos2, Rounding, Vec2};
 use engine_core::EngineContext;
-use engine_scripting::{BlueprintGraph, BlueprintNodeKind, CompileStatus, NodeId, PinType, VariableContainer};
+use engine_scripting::{
+    BlueprintGraph, BlueprintNodeKind, CompileStatus, NodeId, PinType, VariableContainer,
+};
 
 mod asset_editors;
 mod canvas;
@@ -246,9 +248,13 @@ impl BlueprintEditorState {
     }
 
     fn bind_history(&mut self, root: &BlueprintGraph) {
-        if self.history_asset.as_ref().is_some_and(|(directory, name)| {
-            directory == &self.project_content_dir && name == &root.name
-        }) {
+        if self
+            .history_asset
+            .as_ref()
+            .is_some_and(|(directory, name)| {
+                directory == &self.project_content_dir && name == &root.name
+            })
+        {
             return;
         }
         self.clear_undo_history();
@@ -279,7 +285,9 @@ fn graph_for_tab_mut<'a>(
     tab: &ActiveGraphTab,
 ) -> Option<&'a mut BlueprintGraph> {
     match tab {
-        ActiveGraphTab::Viewport | ActiveGraphTab::EventGraph | ActiveGraphTab::DragonScript => Some(root),
+        ActiveGraphTab::Viewport | ActiveGraphTab::EventGraph | ActiveGraphTab::DragonScript => {
+            Some(root)
+        }
         ActiveGraphTab::SubGraph(name) => root
             .extra_graphs
             .iter_mut()
@@ -298,7 +306,10 @@ fn graph_for_tab_mut<'a>(
     }
 }
 
-pub(super) fn active_graph_mut<'a>(root: &'a mut BlueprintGraph, tab: &ActiveGraphTab) -> &'a mut BlueprintGraph {
+pub(super) fn active_graph_mut<'a>(
+    root: &'a mut BlueprintGraph,
+    tab: &ActiveGraphTab,
+) -> &'a mut BlueprintGraph {
     // Normalize invalid tabs before recording edits or drawing their canvas.
     match tab {
         ActiveGraphTab::SubGraph(name) if root.extra_graphs.iter().any(|g| g.name == *name) => {
@@ -315,16 +326,26 @@ pub(super) fn active_graph_mut<'a>(root: &'a mut BlueprintGraph, tab: &ActiveGra
 }
 
 /// Auto-connects a newly spawned node to `from_pin` if a compatible pin exists.
-pub(super) fn auto_connect_dragged_pin(graph: &mut BlueprintGraph, from: &DraggedPin, new_node_id: NodeId) {
+pub(super) fn auto_connect_dragged_pin(
+    graph: &mut BlueprintGraph,
+    from: &DraggedPin,
+    new_node_id: NodeId,
+) {
     let Some(kind) = graph.nodes.get(&new_node_id).map(|n| n.kind.clone()) else {
         return;
     };
     let (in_pins, out_pins) = kind.pins();
     if from.is_output {
-        if let Some(target_in) = in_pins.iter().find(|p| pins_compatible(from.pin_type, p.pin_type)) {
+        if let Some(target_in) = in_pins
+            .iter()
+            .find(|p| pins_compatible(from.pin_type, p.pin_type))
+        {
             graph.connect(from.node_id, &from.pin_name, new_node_id, &target_in.name);
         }
-    } else if let Some(target_out) = out_pins.iter().find(|p| pins_compatible(p.pin_type, from.pin_type)) {
+    } else if let Some(target_out) = out_pins
+        .iter()
+        .find(|p| pins_compatible(p.pin_type, from.pin_type))
+    {
         graph.connect(new_node_id, &target_out.name, from.node_id, &from.pin_name);
     }
 }
@@ -393,7 +414,9 @@ pub fn draw_blueprint_editor(
                 for nid in to_del {
                     if !active.remove_reroute_and_reconnect(nid) {
                         active.nodes.remove(&nid);
-                        active.links.retain(|l| l.from_node != nid && l.to_node != nid);
+                        active
+                            .links
+                            .retain(|l| l.from_node != nid && l.to_node != nid);
                     }
                 }
                 graph.compile_report.status = CompileStatus::Dirty;
@@ -405,7 +428,9 @@ pub fn draw_blueprint_editor(
                         state.push_active_undo(active);
                         if !active.remove_reroute_and_reconnect(nid) {
                             active.nodes.remove(&nid);
-                            active.links.retain(|l| l.from_node != nid && l.to_node != nid);
+                            active
+                                .links
+                                .retain(|l| l.from_node != nid && l.to_node != nid);
                         }
                         graph.compile_report.status = CompileStatus::Dirty;
                         state.selection = BpSelection::ClassDefaults;
@@ -439,18 +464,24 @@ pub fn draw_blueprint_editor(
             if targets.len() >= 2 {
                 let active = active_graph_mut(graph, &state.active_tab);
                 state.push_active_undo(active);
-                let target_set: std::collections::HashSet<NodeId> = targets.iter().copied().collect();
+                let target_set: std::collections::HashSet<NodeId> =
+                    targets.iter().copied().collect();
                 // Sort left-to-right so anchor is the leftmost node
                 targets.sort_by(|a, b| {
                     let xa = active.nodes.get(a).map(|n| n.position[0]).unwrap_or(0.0);
                     let xb = active.nodes.get(b).map(|n| n.position[0]).unwrap_or(0.0);
                     xa.partial_cmp(&xb).unwrap_or(std::cmp::Ordering::Equal)
                 });
-                let anchor_y = active.nodes.get(&targets[0]).map(|n| n.position[1]).unwrap_or(0.0);
+                let anchor_y = active
+                    .nodes
+                    .get(&targets[0])
+                    .map(|n| n.position[1])
+                    .unwrap_or(0.0);
                 let snapped_anchor = (anchor_y / 16.0).round() * 16.0;
 
                 // First align connected pairs along exec/data wires, then align any remaining selected nodes to anchor_y
-                let mut aligned: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
+                let mut aligned: std::collections::HashSet<NodeId> =
+                    std::collections::HashSet::new();
                 if let Some(first) = active.nodes.get_mut(&targets[0]) {
                     first.position[1] = snapped_anchor;
                     aligned.insert(targets[0]);
@@ -461,14 +492,24 @@ pub fn draw_blueprint_editor(
                     for l in &links_snap {
                         if target_set.contains(&l.from_node) && target_set.contains(&l.to_node) {
                             if aligned.contains(&l.from_node) && !aligned.contains(&l.to_node) {
-                                let src_y = active.nodes.get(&l.from_node).map(|n| n.position[1]).unwrap_or(snapped_anchor);
+                                let src_y = active
+                                    .nodes
+                                    .get(&l.from_node)
+                                    .map(|n| n.position[1])
+                                    .unwrap_or(snapped_anchor);
                                 if let Some(dst) = active.nodes.get_mut(&l.to_node) {
                                     dst.position[1] = (src_y / 16.0).round() * 16.0;
                                     aligned.insert(l.to_node);
                                     changed = true;
                                 }
-                            } else if aligned.contains(&l.to_node) && !aligned.contains(&l.from_node) {
-                                let dst_y = active.nodes.get(&l.to_node).map(|n| n.position[1]).unwrap_or(snapped_anchor);
+                            } else if aligned.contains(&l.to_node)
+                                && !aligned.contains(&l.from_node)
+                            {
+                                let dst_y = active
+                                    .nodes
+                                    .get(&l.to_node)
+                                    .map(|n| n.position[1])
+                                    .unwrap_or(snapped_anchor);
                                 if let Some(src) = active.nodes.get_mut(&l.from_node) {
                                     src.position[1] = (dst_y / 16.0).round() * 16.0;
                                     aligned.insert(l.from_node);
@@ -493,13 +534,25 @@ pub fn draw_blueprint_editor(
         // UE5 Arrow-Key Grid Nudge (`↑ ↓ ← →` moves selected Node(s) / Reroute / Comment by 16px, or 64px with Shift!)
         if state.node_menu.is_none() {
             let (dx, dy) = ui.input(|i| {
-                let step = if i.modifiers.shift { 64.0_f32 } else { 16.0_f32 };
+                let step = if i.modifiers.shift {
+                    64.0_f32
+                } else {
+                    16.0_f32
+                };
                 let mut x = 0.0_f32;
                 let mut y = 0.0_f32;
-                if i.key_pressed(egui::Key::ArrowLeft) { x -= step; }
-                if i.key_pressed(egui::Key::ArrowRight) { x += step; }
-                if i.key_pressed(egui::Key::ArrowUp) { y -= step; }
-                if i.key_pressed(egui::Key::ArrowDown) { y += step; }
+                if i.key_pressed(egui::Key::ArrowLeft) {
+                    x -= step;
+                }
+                if i.key_pressed(egui::Key::ArrowRight) {
+                    x += step;
+                }
+                if i.key_pressed(egui::Key::ArrowUp) {
+                    y -= step;
+                }
+                if i.key_pressed(egui::Key::ArrowDown) {
+                    y += step;
+                }
                 (x, y)
             });
             if dx != 0.0 || dy != 0.0 {
@@ -625,7 +678,12 @@ pub fn draw_blueprint_editor(
                 egui::Frame::none()
                     .fill(Color32::from_rgb(26, 29, 35))
                     .inner_margin(egui::Margin::symmetric(6.0, 3.0))
-                    .rounding(Rounding { nw: 4.0, ne: 4.0, sw: 0.0, se: 0.0 })
+                    .rounding(Rounding {
+                        nw: 4.0,
+                        ne: 4.0,
+                        sw: 0.0,
+                        se: 0.0,
+                    })
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             if state.allow_viewport {
@@ -651,19 +709,26 @@ pub fn draw_blueprint_editor(
                                     state.dragonscript_code = graph.export_to_dragonscript();
                                 }
                             }
-                            let sub_graphs: Vec<String> = graph.extra_graphs.iter().map(|g| g.name.clone()).collect();
+                            let sub_graphs: Vec<String> =
+                                graph.extra_graphs.iter().map(|g| g.name.clone()).collect();
                             for sg_name in sub_graphs {
-                                let active = state.active_tab == ActiveGraphTab::SubGraph(sg_name.clone());
-                                if ui.selectable_label(active, format!("📐 {}", sg_name)).clicked() {
+                                let active =
+                                    state.active_tab == ActiveGraphTab::SubGraph(sg_name.clone());
+                                if ui
+                                    .selectable_label(active, format!("📐 {}", sg_name))
+                                    .clicked()
+                                {
                                     state.active_tab = ActiveGraphTab::SubGraph(sg_name.clone());
                                     state.selection = BpSelection::SubGraph(sg_name);
                                     state.dragging_pin = None;
                                     state.node_menu = None;
                                 }
                             }
-                            let fns: Vec<String> = graph.functions.iter().map(|f| f.name.clone()).collect();
+                            let fns: Vec<String> =
+                                graph.functions.iter().map(|f| f.name.clone()).collect();
                             for fn_name in fns {
-                                let active = state.active_tab == ActiveGraphTab::Function(fn_name.clone());
+                                let active =
+                                    state.active_tab == ActiveGraphTab::Function(fn_name.clone());
                                 let lbl = if fn_name == "ConstructionScript" {
                                     "🔧 Construction Script".to_string()
                                 } else {
@@ -675,10 +740,15 @@ pub fn draw_blueprint_editor(
                                     state.node_menu = None;
                                 }
                             }
-                            let macs: Vec<String> = graph.macros.iter().map(|m| m.name.clone()).collect();
+                            let macs: Vec<String> =
+                                graph.macros.iter().map(|m| m.name.clone()).collect();
                             for m_name in macs {
-                                let active = state.active_tab == ActiveGraphTab::Macro(m_name.clone());
-                                if ui.selectable_label(active, format!("M {}", m_name)).clicked() {
+                                let active =
+                                    state.active_tab == ActiveGraphTab::Macro(m_name.clone());
+                                if ui
+                                    .selectable_label(active, format!("M {}", m_name))
+                                    .clicked()
+                                {
                                     state.active_tab = ActiveGraphTab::Macro(m_name);
                                     state.dragging_pin = None;
                                     state.node_menu = None;
@@ -690,7 +760,8 @@ pub fn draw_blueprint_editor(
                 let ctx_fns: Vec<String> = graph.functions.iter().map(|f| f.name.clone()).collect();
                 let ctx_macs: Vec<String> = graph.macros.iter().map(|m| m.name.clone()).collect();
                 let ctx_vars: Vec<String> = graph.var_defs.iter().map(|v| v.name.clone()).collect();
-                let ctx_disps: Vec<String> = graph.dispatchers.iter().map(|d| d.name.clone()).collect();
+                let ctx_disps: Vec<String> =
+                    graph.dispatchers.iter().map(|d| d.name.clone()).collect();
 
                 // Fulfill any node spawn requested from My Blueprint
                 if let Some((title, kind)) = spawn_node_req.take() {
@@ -700,8 +771,10 @@ pub fn draw_blueprint_editor(
                     let active_g = active_graph_mut(graph, &state.active_tab);
                     state.push_active_undo(active_g);
                     let pos = [
-                        (140.0 - state.pan_offset.x) / state.zoom + (active_g.nodes.len() as f32 * 24.0) % 220.0,
-                        (80.0 - state.pan_offset.y) / state.zoom + (active_g.nodes.len() as f32 * 20.0) % 140.0,
+                        (140.0 - state.pan_offset.x) / state.zoom
+                            + (active_g.nodes.len() as f32 * 24.0) % 220.0,
+                        (80.0 - state.pan_offset.y) / state.zoom
+                            + (active_g.nodes.len() as f32 * 20.0) % 140.0,
                     ];
                     let nid = active_g.add_node(title, pos, kind);
                     state.selection = BpSelection::Node(nid);
@@ -761,16 +834,26 @@ pub fn draw_blueprint_editor(
                         ui.set_min_size(Vec2::new(center_w - 16.0, compiler_h - 10.0));
                         ui.horizontal(|ui| {
                             let (badge, col) = match graph.compile_report.status {
-                                CompileStatus::UpToDate => ("✓ Compiler Results", theme::UE5_PLAY_GREEN),
-                                CompileStatus::Dirty => ("⚠ Compiler Results (Modified)", Color32::from_rgb(235, 180, 50)),
-                                CompileStatus::Error => ("✕ Compiler Results (Error)", theme::UE5_AXIS_X),
+                                CompileStatus::UpToDate => {
+                                    ("✓ Compiler Results", theme::UE5_PLAY_GREEN)
+                                }
+                                CompileStatus::Dirty => (
+                                    "⚠ Compiler Results (Modified)",
+                                    Color32::from_rgb(235, 180, 50),
+                                ),
+                                CompileStatus::Error => {
+                                    ("✕ Compiler Results (Error)", theme::UE5_AXIS_X)
+                                }
                             };
                             ui.colored_label(col, egui::RichText::new(badge).small().strong());
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("CLEAR").clicked() {
-                                    graph.compile_report.messages.clear();
-                                }
-                            });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.small_button("CLEAR").clicked() {
+                                        graph.compile_report.messages.clear();
+                                    }
+                                },
+                            );
                         });
                         egui::ScrollArea::vertical()
                             .id_salt("ue5_bp_compiler_log")
@@ -778,8 +861,10 @@ pub fn draw_blueprint_editor(
                             .show(ui, |ui| {
                                 if graph.compile_report.messages.is_empty() {
                                     ui.small(
-                                        egui::RichText::new("Ready — click Compile to validate nodes & interfaces.")
-                                            .color(Color32::from_rgb(130, 138, 152)),
+                                        egui::RichText::new(
+                                            "Ready — click Compile to validate nodes & interfaces.",
+                                        )
+                                        .color(Color32::from_rgb(130, 138, 152)),
                                     );
                                 } else {
                                     for msg in &graph.compile_report.messages {
@@ -803,10 +888,18 @@ pub fn draw_blueprint_editor(
                     .fill(Color32::from_rgb(27, 30, 38))
                     .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 47, 58)))
                     .inner_margin(egui::Margin::symmetric(8.0, 4.5))
-                    .rounding(Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 })
+                    .rounding(Rounding {
+                        nw: 5.0,
+                        ne: 5.0,
+                        sw: 0.0,
+                        se: 0.0,
+                    })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.colored_label(Color32::from_rgb(242, 188, 68), egui::RichText::new("◈").size(11.5).strong());
+                            ui.colored_label(
+                                Color32::from_rgb(242, 188, 68),
+                                egui::RichText::new("◈").size(11.5).strong(),
+                            );
                             ui.label(
                                 egui::RichText::new("Details")
                                     .size(11.5)
@@ -817,8 +910,14 @@ pub fn draw_blueprint_editor(
                     });
                 let dr = dhdr.response.rect;
                 ui.painter().line_segment(
-                    [egui::pos2(dr.left() + 2.0, dr.top() + 0.5), egui::pos2(dr.right() - 2.0, dr.top() + 0.5)],
-                    egui::Stroke::new(1.5_f32, Color32::from_rgb(242, 188, 68).linear_multiply(0.75)),
+                    [
+                        egui::pos2(dr.left() + 2.0, dr.top() + 0.5),
+                        egui::pos2(dr.right() - 2.0, dr.top() + 0.5),
+                    ],
+                    egui::Stroke::new(
+                        1.5_f32,
+                        Color32::from_rgb(242, 188, 68).linear_multiply(0.75),
+                    ),
                 );
                 egui::Frame::none()
                     .fill(Color32::from_rgb(17, 19, 25))
@@ -826,13 +925,18 @@ pub fn draw_blueprint_editor(
                     .inner_margin(egui::Margin::same(6.0))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            let cw = if state.details_search.is_empty() { 0.0 } else { 20.0 };
+                            let cw = if state.details_search.is_empty() {
+                                0.0
+                            } else {
+                                20.0
+                            };
                             ui.add(
                                 egui::TextEdit::singleline(&mut state.details_search)
                                     .hint_text("Search Details...")
                                     .desired_width((ui.available_width() - cw).max(60.0)),
                             );
-                            if !state.details_search.is_empty() && ui.small_button("✕").clicked() {
+                            if !state.details_search.is_empty() && ui.small_button("✕").clicked()
+                            {
                                 state.details_search.clear();
                             }
                         });

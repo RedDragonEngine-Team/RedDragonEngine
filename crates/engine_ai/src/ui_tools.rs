@@ -35,7 +35,9 @@ impl McpServer {
             "vault.search" => Some(self.tool_vault_search(agent_id, args)),
             "vault.list_categories" => Some(self.tool_vault_list_categories(agent_id)),
             "vault.inspect" => Some(self.tool_vault_inspect(agent_id, args)),
-            "vault.resolve_dependencies" => Some(self.tool_vault_resolve_dependencies(agent_id, args)),
+            "vault.resolve_dependencies" => {
+                Some(self.tool_vault_resolve_dependencies(agent_id, args))
+            }
             "vault.validate" => Some(self.tool_vault_validate(agent_id, args)),
             "vfx.create_variant" => Some(self.tool_vfx_create_variant(agent_id, args)),
             "skill.create_asset" => Some(self.tool_skill_create_asset(agent_id, args)),
@@ -49,8 +51,12 @@ impl McpServer {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing 'path' to .ui.json asset"))?;
         let tree = UiTree::load_from_file(Path::new(path))?;
-        self.coordinator
-            .record_activity(agent_id, "ui.inspect_tree", format!("Inspected UI asset {}", path), &self.ctx);
+        self.coordinator.record_activity(
+            agent_id,
+            "ui.inspect_tree",
+            format!("Inspected UI asset {}", path),
+            &self.ctx,
+        );
         Ok(json!({
             "path": path,
             "widget_count": tree.widgets.len(),
@@ -65,7 +71,10 @@ impl McpServer {
             .get("path")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing 'path' to .ui.json asset"))?;
-        let theme_name = args.get("theme").and_then(|v| v.as_str()).unwrap_or("ue5_dark");
+        let theme_name = args
+            .get("theme")
+            .and_then(|v| v.as_str())
+            .unwrap_or("ue5_dark");
         let theme = UiThemeAsset::by_name(theme_name);
 
         let mut tree = UiTree::load_from_file(Path::new(path))?;
@@ -124,7 +133,10 @@ impl McpServer {
         self.coordinator.record_activity(
             agent_id,
             "ui.validate_layout",
-            format!("Validated {} ({} errors, {} warnings)", path, total_errors, total_warnings),
+            format!(
+                "Validated {} ({} errors, {} warnings)",
+                path, total_errors, total_warnings
+            ),
             &self.ctx,
         );
         Ok(json!({
@@ -171,28 +183,45 @@ impl McpServer {
             }
         }
         if !found {
-            anyhow::bail!("Widget '{}' not found by semantic_tag or name in '{}'", target, path);
+            anyhow::bail!(
+                "Widget '{}' not found by semantic_tag or name in '{}'",
+                target,
+                path
+            );
         }
         tree.save_to_file(Path::new(path))?;
         let report = lint_ui_layout(&tree, 1920.0, 1080.0, "16:9");
-        self.coordinator
-            .record_activity(agent_id, "ui.refactor_widget", format!("Refactored '{}' in {}", target, path), &self.ctx);
+        self.coordinator.record_activity(
+            agent_id,
+            "ui.refactor_widget",
+            format!("Refactored '{}' in {}", target, path),
+            &self.ctx,
+        );
         Ok(json!({ "updated": true, "target": target, "validation": report }))
     }
 
     fn tool_ui_control_view(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let semantic_tag = args.get("semantic_tag").and_then(|v| v.as_str()).unwrap_or("UI.Screen.MainMenu");
-        let command = args.get("command").and_then(|v| v.as_str()).unwrap_or("OpenView");
+        let semantic_tag = args
+            .get("semantic_tag")
+            .and_then(|v| v.as_str())
+            .unwrap_or("UI.Screen.MainMenu");
+        let command = args
+            .get("command")
+            .and_then(|v| v.as_str())
+            .unwrap_or("OpenView");
         self.ctx.hooks.do_action(
             "ui.control_view",
             agent_id,
             &json!({ "semantic_tag": semantic_tag, "command": command }),
         );
-        self.coordinator.pending_editor_actions.write().push_back(json!({
-            "action": "ui_control_view",
-            "semantic_tag": semantic_tag,
-            "command": command
-        }));
+        self.coordinator
+            .pending_editor_actions
+            .write()
+            .push_back(json!({
+                "action": "ui_control_view",
+                "semantic_tag": semantic_tag,
+                "command": command
+            }));
         Ok(json!({ "queued": true, "semantic_tag": semantic_tag, "command": command }))
     }
 
@@ -202,32 +231,53 @@ impl McpServer {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing 'path' to .ui.json asset"))?;
         let w = args.get("width").and_then(|v| v.as_f64()).unwrap_or(1920.0) as f32;
-        let h = args.get("height").and_then(|v| v.as_f64()).unwrap_or(1080.0) as f32;
+        let h = args
+            .get("height")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1080.0) as f32;
         let tree = UiTree::load_from_file(Path::new(path))?;
         let mut cache = engine_ui::layout::UiLayoutCache::default();
         let mut paint = engine_ui::paint::UiPaintCompiler::new();
         let draw_list = cache.get_or_build(&tree, w, h).to_vec();
-        let vp = engine_ui::UiRect { x: 0.0, y: 0.0, width: w, height: h };
+        let vp = engine_ui::UiRect {
+            x: 0.0,
+            y: 0.0,
+            width: w,
+            height: h,
+        };
         let pstats = paint.compile(&draw_list, vp, 1);
-        let snap = engine_ui::builder::UiDebuggerSnapshot::capture(&tree, &cache, &draw_list, pstats, vp);
-        self.coordinator
-            .record_activity(agent_id, "ui.profile_tree", format!("Profiled UI asset {}", path), &self.ctx);
+        let snap =
+            engine_ui::builder::UiDebuggerSnapshot::capture(&tree, &cache, &draw_list, pstats, vp);
+        self.coordinator.record_activity(
+            agent_id,
+            "ui.profile_tree",
+            format!("Profiled UI asset {}", path),
+            &self.ctx,
+        );
         Ok(json!(snap))
     }
 
     fn tool_ui_list_themes(&self, agent_id: &str) -> anyhow::Result<Value> {
         let reg = engine_ui::style::ThemeRegistry::with_builtin_themes();
         let names: Vec<&String> = reg.themes.keys().collect();
-        self.coordinator
-            .record_activity(agent_id, "ui.list_themes", "Listed built-in UI themes", &self.ctx);
+        self.coordinator.record_activity(
+            agent_id,
+            "ui.list_themes",
+            "Listed built-in UI themes",
+            &self.ctx,
+        );
         Ok(json!({ "active": reg.active_theme, "themes": names }))
     }
 
     fn tool_engine_memory_inspector(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
         let top_n = args.get("top_n").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
         let snap = self.ctx.memory_inspector_snapshot(top_n);
-        self.coordinator
-            .record_activity(agent_id, "engine.memory_inspector", "Captured live AssetRegistry memory snapshot", &self.ctx);
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.memory_inspector",
+            "Captured live AssetRegistry memory snapshot",
+            &self.ctx,
+        );
         Ok(json!(snap))
     }
 
@@ -235,8 +285,12 @@ impl McpServer {
         let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
         let reg = engine_render::niagara::vfx_studio::VfxModuleRegistry::with_builtin_modules();
         let found: Vec<_> = reg.search(query).into_iter().cloned().collect();
-        self.coordinator
-            .record_activity(agent_id, "vfx.list_modules", format!("Listed {} VFX modules", found.len()), &self.ctx);
+        self.coordinator.record_activity(
+            agent_id,
+            "vfx.list_modules",
+            format!("Listed {} VFX modules", found.len()),
+            &self.ctx,
+        );
         Ok(json!({ "query": query, "modules": found }))
     }
 
@@ -247,9 +301,15 @@ impl McpServer {
             .ok_or_else(|| anyhow::anyhow!("Missing 'path' to ContentPack JSON"))?;
         let text = std::fs::read_to_string(path)?;
         let reg = engine_render::niagara::vfx_studio::VfxModuleRegistry::with_builtin_modules();
-        let pack = engine_render::niagara::skill_pack::ContentPackArchive::from_json_validated(&text, &reg)?;
-        self.coordinator
-            .record_activity(agent_id, "vfx.validate_pack", format!("Validated ContentPack {}", pack.manifest.pack_id), &self.ctx);
+        let pack = engine_render::niagara::skill_pack::ContentPackArchive::from_json_validated(
+            &text, &reg,
+        )?;
+        self.coordinator.record_activity(
+            agent_id,
+            "vfx.validate_pack",
+            format!("Validated ContentPack {}", pack.manifest.pack_id),
+            &self.ctx,
+        );
         Ok(json!({
             "valid": true,
             "pack_id": pack.manifest.pack_id,
@@ -261,10 +321,23 @@ impl McpServer {
     fn tool_vault_search(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
         let index = engine_assets::dragonvault::open_default_dragonvault(None)?;
         let q = engine_assets::dragonvault::VaultQuery {
-            text: args.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            category: args.get("category").and_then(|v| v.as_str()).map(|s| s.to_string()),
-            content_type: args.get("content_type").and_then(|v| v.as_str()).map(|s| s.to_string()),
-            provider: args.get("provider").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            text: args
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            category: args
+                .get("category")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
+            content_type: args
+                .get("content_type")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
+            provider: args
+                .get("provider")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
             limit: args.get("limit").and_then(|v| v.as_u64()).unwrap_or(25) as usize,
             offset: args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
             ..Default::default()
@@ -273,7 +346,10 @@ impl McpServer {
         self.coordinator.record_activity(
             agent_id,
             "vault.search",
-            format!("DragonVault search '{}' -> {} matches", q.text, page.total_matches),
+            format!(
+                "DragonVault search '{}' -> {} matches",
+                q.text, page.total_matches
+            ),
             &self.ctx,
         );
         Ok(json!(page))
@@ -331,11 +407,19 @@ impl McpServer {
         Ok(json!({ "metadata": meta, "compatibility": compat }))
     }
 
-    fn tool_vault_resolve_dependencies(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+    fn tool_vault_resolve_dependencies(
+        &self,
+        agent_id: &str,
+        args: &Value,
+    ) -> anyhow::Result<Value> {
         let roots: Vec<String> = args
             .get("root_ids")
             .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
             .unwrap_or_default();
         let index = engine_assets::dragonvault::open_default_dragonvault(None)?;
         let closure = engine_assets::dragonvault::resolve_selective_package_closure(&index, &roots);
@@ -385,7 +469,10 @@ impl McpServer {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing 'new_id'"))?;
         let _ = engine_assets::dragonvault::ContentId::parse(new_id)?;
-        let intensity = args.get("intensity").and_then(|v| v.as_f64()).unwrap_or(6.5) as f32;
+        let intensity = args
+            .get("intensity")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(6.5) as f32;
         let out_path = args.get("out_path").and_then(|v| v.as_str());
         let variant = json!({
             "schema_version": 1,

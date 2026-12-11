@@ -135,7 +135,10 @@ impl TransformTrack {
         let t = ((time_s - a.time_s) / (b.time_s - a.time_s).max(1e-6)).clamp(0.0, 1.0);
         (
             a.position.lerp(b.position, t),
-            a.rotation.normalize().slerp(b.rotation.normalize(), t).normalize(),
+            a.rotation
+                .normalize()
+                .slerp(b.rotation.normalize(), t)
+                .normalize(),
             a.scale.lerp(b.scale, t),
         )
     }
@@ -277,7 +280,12 @@ impl SequencePlayer {
 
     pub fn seek(&mut self, seq: &CinematicSequence, target_s: f32) -> SequenceEvalOutput {
         self.time_s = target_s.clamp(0.0, seq.duration_s);
-        self.evaluate_at(seq, self.time_s, Vec::new(), self.time_s >= seq.duration_s && !seq.looping)
+        self.evaluate_at(
+            seq,
+            self.time_s,
+            Vec::new(),
+            self.time_s >= seq.duration_s && !seq.looping,
+        )
     }
 
     pub fn step(&mut self, seq: &CinematicSequence, dt: f32) -> SequenceEvalOutput {
@@ -418,7 +426,11 @@ impl ReplayRecorder {
 
     /// Sample the recorded scene at `time_s`, optionally viewing through an alternative camera
     /// (FreeCam, OrbitCam, or DirectorCam) instead of the original recorded gameplay camera.
-    pub fn sample_at(&self, time_s: f32, override_camera: Option<CameraPose>) -> Option<ReplayFrame> {
+    pub fn sample_at(
+        &self,
+        time_s: f32,
+        override_camera: Option<CameraPose>,
+    ) -> Option<ReplayFrame> {
         if self.frames.is_empty() {
             return None;
         }

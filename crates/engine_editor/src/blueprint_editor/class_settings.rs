@@ -40,7 +40,11 @@ pub(super) fn draw_component_details_panel(
                 let mut loc = glam::Vec3::from_array(comp.location);
                 ui.horizontal(|ui| {
                     crate::ue5_panels::draw_ue5_vec3_row(ui, "Location", &mut loc, 0.05);
-                    if ui.small_button("↺").on_hover_text("Reset Location").clicked() {
+                    if ui
+                        .small_button("↺")
+                        .on_hover_text("Reset Location")
+                        .clicked()
+                    {
                         loc = glam::Vec3::ZERO;
                     }
                 });
@@ -49,7 +53,11 @@ pub(super) fn draw_component_details_panel(
                 let mut rot = glam::Vec3::from_array(comp.rotation_deg);
                 ui.horizontal(|ui| {
                     crate::ue5_panels::draw_ue5_vec3_row(ui, "Rotation°", &mut rot, 1.0);
-                    if ui.small_button("↺").on_hover_text("Reset Rotation").clicked() {
+                    if ui
+                        .small_button("↺")
+                        .on_hover_text("Reset Rotation")
+                        .clicked()
+                    {
                         rot = glam::Vec3::ZERO;
                     }
                 });
@@ -79,7 +87,10 @@ pub(super) fn draw_component_details_panel(
                 egui::CollapsingHeader::new("⤢ Spring Arm")
                     .default_open(true)
                     .show(ui, |ui| {
-                        ui.add(egui::Slider::new(&mut comp.arm_length, 0.2..=8.0).text("Target Arm Length"));
+                        ui.add(
+                            egui::Slider::new(&mut comp.arm_length, 0.2..=8.0)
+                                .text("Target Arm Length"),
+                        );
                     });
             }
             BlueprintComponentKind::PointLight | BlueprintComponentKind::SpotLight => {
@@ -90,10 +101,18 @@ pub(super) fn draw_component_details_panel(
                             ui.small("Color:");
                             ui.color_edit_button_rgb(&mut comp.color);
                         });
-                        ui.add(egui::Slider::new(&mut comp.intensity, 0.0..=20.0).text("Intensity"));
-                        ui.add(egui::Slider::new(&mut comp.radius, 0.2..=12.0).text("Attenuation Radius"));
+                        ui.add(
+                            egui::Slider::new(&mut comp.intensity, 0.0..=20.0).text("Intensity"),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut comp.radius, 0.2..=12.0)
+                                .text("Attenuation Radius"),
+                        );
                         if comp.kind == BlueprintComponentKind::SpotLight {
-                            ui.add(egui::Slider::new(&mut comp.fov_degrees, 10.0..=110.0).text("Outer Cone°"));
+                            ui.add(
+                                egui::Slider::new(&mut comp.fov_degrees, 10.0..=110.0)
+                                    .text("Outer Cone°"),
+                            );
                         }
                     });
             }
@@ -126,7 +145,9 @@ pub(super) fn draw_component_details_panel(
                     .default_open(true)
                     .show(ui, |ui| {
                         ui.add(egui::Slider::new(&mut comp.radius, 0.1..=3.0).text("Radius"));
-                        ui.add(egui::Slider::new(&mut comp.arm_length, 0.2..=3.0).text("Half Height"));
+                        ui.add(
+                            egui::Slider::new(&mut comp.arm_length, 0.2..=3.0).text("Half Height"),
+                        );
                     });
             }
             BlueprintComponentKind::StaticMesh | BlueprintComponentKind::SkeletalMesh => {
@@ -152,7 +173,9 @@ pub(super) fn draw_component_details_panel(
                             ui.text_edit_singleline(&mut comp.asset_path);
                         });
                         ui.add(egui::Slider::new(&mut comp.intensity, 0.0..=2.0).text("Volume"));
-                        ui.add(egui::Slider::new(&mut comp.radius, 0.5..=20.0).text("Audible Radius"));
+                        ui.add(
+                            egui::Slider::new(&mut comp.radius, 0.5..=20.0).text("Audible Radius"),
+                        );
                     });
             }
             BlueprintComponentKind::Arrow => {
@@ -247,8 +270,7 @@ pub(super) fn draw_class_settings_panel(
             }
             let chain = ctx.classes.read().inheritance_chain(&graph.name);
             ui.small(
-                egui::RichText::new(chain.join("  →  "))
-                    .color(Color32::from_rgb(130, 205, 255)),
+                egui::RichText::new(chain.join("  →  ")).color(Color32::from_rgb(130, 205, 255)),
             );
             ui.add_space(4.0);
 
@@ -269,7 +291,11 @@ pub(super) fn draw_class_settings_panel(
                     }
                 });
             if chosen_parent != graph.parent_class {
-                match ctx.classes.write().reparent_class(&graph.name, &chosen_parent) {
+                match ctx
+                    .classes
+                    .write()
+                    .reparent_class(&graph.name, &chosen_parent)
+                {
                     Ok(()) => {
                         state.push_root_undo(graph);
                         graph.parent_class = chosen_parent.clone();
@@ -280,7 +306,8 @@ pub(super) fn draw_class_settings_panel(
                         );
                     }
                     Err(e) => {
-                        ctx.logger.warn("Blueprint", format!("Reparent blocked: {}", e));
+                        ctx.logger
+                            .warn("Blueprint", format!("Reparent blocked: {}", e));
                     }
                 }
             }
@@ -298,7 +325,9 @@ pub(super) fn draw_class_settings_panel(
                 if ui
                     .add(
                         egui::Button::new(
-                            egui::RichText::new("+ Child BP").small().color(Color32::WHITE),
+                            egui::RichText::new("+ Child BP")
+                                .small()
+                                .color(Color32::WHITE),
                         )
                         .fill(crate::theme::UE5_ADD_GREEN),
                     )
@@ -325,7 +354,10 @@ pub(super) fn draw_class_settings_panel(
                         }
                         ctx.logger.info(
                             "Blueprint",
-                            format!("✓ Creato Child Blueprint '{}' (Parent: {})", cname, graph.name),
+                            format!(
+                                "✓ Creato Child Blueprint '{}' (Parent: {})",
+                                cname, graph.name
+                            ),
                         );
                         state.new_child_bp_name = format!("{}_Child2", graph.name);
                     }
@@ -352,27 +384,42 @@ pub(super) fn draw_class_settings_panel(
                         ui.horizontal(|ui| {
                             ui.colored_label(
                                 Color32::from_rgb(86, 214, 224),
-                                egui::RichText::new(format!("🔌 {}", iname)).strong().small(),
+                                egui::RichText::new(format!("🔌 {}", iname))
+                                    .strong()
+                                    .small(),
                             );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("✕").on_hover_text("Rimuovi interfaccia").clicked() {
-                                    remove_iface = Some(iname.clone());
-                                }
-                            });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .small_button("✕")
+                                        .on_hover_text("Rimuovi interfaccia")
+                                        .clicked()
+                                    {
+                                        remove_iface = Some(iname.clone());
+                                    }
+                                },
+                            );
                         });
                         if let Some(bpi) = reg_ifaces.get(iname) {
                             for m in &bpi.methods {
                                 ui.horizontal(|ui| {
                                     ui.small(format!("  • {}", m.name));
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui
-                                            .small_button("+ Event")
-                                            .on_hover_text("Aggiungi evento ricevitore nell'EventGraph")
-                                            .clicked()
-                                        {
-                                            spawn_iface_ev = Some((iname.clone(), m.name.clone()));
-                                        }
-                                    });
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui
+                                                .small_button("+ Event")
+                                                .on_hover_text(
+                                                    "Aggiungi evento ricevitore nell'EventGraph",
+                                                )
+                                                .clicked()
+                                            {
+                                                spawn_iface_ev =
+                                                    Some((iname.clone(), m.name.clone()));
+                                            }
+                                        },
+                                    );
                                 });
                             }
                         }
@@ -449,11 +496,16 @@ pub(super) fn draw_class_settings_panel(
                 let iname = state.new_interface_name.trim().to_string();
                 let mname = state.new_interface_method.trim().to_string();
                 if !iname.is_empty() && !mname.is_empty() {
-                    ctx.classes.write().register_interface(BlueprintInterfaceDef {
-                        name: iname.clone(),
-                        description: "Interfaccia Blueprint personalizzata.".into(),
-                        methods: vec![InterfaceMethodDef::new(mname, "Messaggio interfaccia custom.")],
-                    });
+                    ctx.classes
+                        .write()
+                        .register_interface(BlueprintInterfaceDef {
+                            name: iname.clone(),
+                            description: "Interfaccia Blueprint personalizzata.".into(),
+                            methods: vec![InterfaceMethodDef::new(
+                                mname,
+                                "Messaggio interfaccia custom.",
+                            )],
+                        });
                     if !graph.implemented_interfaces.contains(&iname) {
                         graph.implemented_interfaces.push(iname.clone());
                         ctx.classes.write().set_class_interfaces(
@@ -462,7 +514,8 @@ pub(super) fn draw_class_settings_panel(
                             &graph.implemented_interfaces,
                         );
                     }
-                    ctx.logger.info("Blueprint", format!("✓ Registrata Interfaccia '{}'", iname));
+                    ctx.logger
+                        .info("Blueprint", format!("✓ Registrata Interfaccia '{}'", iname));
                 }
             }
         });

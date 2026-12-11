@@ -197,9 +197,19 @@ impl ExportSettings {
             .version
             .trim()
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
-        let ver = if safe_ver.is_empty() { "1.0.0".to_string() } else { safe_ver };
+        let ver = if safe_ver.is_empty() {
+            "1.0.0".to_string()
+        } else {
+            safe_ver
+        };
         parent.join(format!("{}_v{}_Win64.zip", self.safe_stem(), ver))
     }
 
@@ -341,14 +351,25 @@ pub fn pick_export_folder_windows(initial_dir: &str) -> Option<String> {
          if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.SelectedPath }}"
     );
     let output = Command::new("powershell")
-        .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &script])
+        .args([
+            "-NoProfile",
+            "-STA",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &script,
+        ])
         .output()
         .ok()?;
     if !output.status.success() {
         return None;
     }
     let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if path.is_empty() { None } else { Some(path) }
+    if path.is_empty() {
+        None
+    } else {
+        Some(path)
+    }
 }
 
 /// Opens a native Windows File Dialog to pick a `.png` / `.ico` game window icon.
@@ -359,14 +380,25 @@ pub fn pick_icon_file_windows() -> Option<String> {
          $d.Filter = 'Immagini Icona (*.png;*.ico;*.jpg)|*.png;*.ico;*.jpg|Tutti i file (*.*)|*.*'; \
          if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }";
     let output = Command::new("powershell")
-        .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", script])
+        .args([
+            "-NoProfile",
+            "-STA",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            script,
+        ])
         .output()
         .ok()?;
     if !output.status.success() {
         return None;
     }
     let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if path.is_empty() { None } else { Some(path) }
+    if path.is_empty() {
+        None
+    } else {
+        Some(path)
+    }
 }
 
 /// Opens Windows Explorer directly on the exported game folder.
@@ -410,7 +442,10 @@ pub fn resolve_workspace_root() -> PathBuf {
 /// Resolves the `cargo` executable on Windows (checks PATH and `%USERPROFILE%\.cargo\bin\cargo.exe`).
 fn resolve_cargo_exe() -> PathBuf {
     if let Ok(profile) = std::env::var("USERPROFILE") {
-        let candidate = PathBuf::from(profile).join(".cargo").join("bin").join("cargo.exe");
+        let candidate = PathBuf::from(profile)
+            .join(".cargo")
+            .join("bin")
+            .join("cargo.exe");
         if candidate.exists() {
             return candidate;
         }
@@ -434,7 +469,10 @@ fn copy_character_runtime_dir(src: &Path, dst: &Path) -> std::io::Result<(usize,
             .and_then(|e| e.to_str())
             .map(|s| s.to_ascii_lowercase())
             .unwrap_or_default();
-        if matches!(ext.as_str(), "glb" | "gltf" | "png" | "jpg" | "jpeg" | "wav" | "ogg") {
+        if matches!(
+            ext.as_str(),
+            "glb" | "gltf" | "png" | "jpg" | "jpeg" | "wav" | "ogg"
+        ) {
             let to = dst.join(entry.file_name());
             if let Ok(copied) = std::fs::copy(&path, &to) {
                 files += 1;
@@ -456,7 +494,10 @@ fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u
         let name = entry.file_name().to_string_lossy().to_string();
         let to = dst.join(entry.file_name());
         if path.is_dir() {
-            if matches!(name.as_str(), "Autosave" | "Backups" | ".git" | "DerivedDataCache") {
+            if matches!(
+                name.as_str(),
+                "Autosave" | "Backups" | ".git" | "DerivedDataCache"
+            ) {
                 continue;
             }
             let (f, b) = copy_project_content_dir(&path, &to)?;
@@ -469,7 +510,10 @@ fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u
                 .map(|s| s.to_ascii_lowercase())
                 .unwrap_or_default();
             if name == "export_preset.json"
-                || matches!(ext.as_str(), "fbx" | "blend" | "psd" | "kra" | "xcf" | "tmp" | "bak")
+                || matches!(
+                    ext.as_str(),
+                    "fbx" | "blend" | "psd" | "kra" | "xcf" | "tmp" | "bak"
+                )
             {
                 continue;
             }
@@ -489,16 +533,27 @@ fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u
 /// project catalogs stored outside Content and sources imported from another disk.
 fn package_urban_streaming(content: &Path, output: &Path) -> Result<(), String> {
     let source = content.join("Data/urban_lidar_config.json");
-    if !source.is_file() { return Ok(()); }
+    if !source.is_file() {
+        return Ok(());
+    }
     let project = content.parent().ok_or("Missing project root")?;
-    let mut config: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(&source).map_err(|e| e.to_string())?,
-    ).map_err(|e| format!("{}: {e}", source.display()))?;
-    let Some(tiles) = config["tiles_dir"].as_str() else { return Ok(()); };
+    let mut config: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&source).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("{}: {e}", source.display()))?;
+    let Some(tiles) = config["tiles_dir"].as_str() else {
+        return Ok(());
+    };
     let tiles = project.join(tiles);
-    let common = |path: &Path| path.strip_prefix(project).ok()
-        .filter(|relative| relative.components().all(|c| matches!(c, std::path::Component::Normal(_))))
-        .map(Path::to_path_buf);
+    let common = |path: &Path| {
+        path.strip_prefix(project)
+            .ok()
+            .filter(|relative| {
+                relative
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+            })
+            .map(Path::to_path_buf)
+    };
     let relative = common(&tiles).unwrap_or_else(|| PathBuf::from("Content/Data/UrbanTiles"));
     let destination = output.join(&relative);
     std::fs::create_dir_all(&destination).map_err(|e| e.to_string())?;
@@ -515,9 +570,12 @@ fn package_urban_streaming(content: &Path, output: &Path) -> Result<(), String> 
     config["tiles_dir"] = relative.to_string_lossy().replace('\\', "/").into();
     config.as_object_mut().unwrap().remove("tile_file");
     for key in ["business_catalog", "traffic_signage_catalog"] {
-        let Some(file) = config["surface_materials"][key].as_str() else { continue; };
+        let Some(file) = config["surface_materials"][key].as_str() else {
+            continue;
+        };
         let path = project.join(file);
-        let relative = common(&path).unwrap_or_else(|| PathBuf::from(format!("Content/Data/{key}.json")));
+        let relative =
+            common(&path).unwrap_or_else(|| PathBuf::from(format!("Content/Data/{key}.json")));
         let target = output.join(&relative);
         std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
         std::fs::copy(&path, target).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -533,9 +591,14 @@ fn relocated_project_texture(path: &Path, content: Option<&Path>) -> Option<Path
     while let Some(part) = parts.next() {
         if part.as_os_str().eq_ignore_ascii_case("Content") {
             let suffix = parts.as_path();
-            if suffix.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+            if suffix
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+            {
                 let restored = content?.join(suffix);
-                if restored.is_file() { return Some(restored); }
+                if restored.is_file() {
+                    return Some(restored);
+                }
             }
         }
     }
@@ -760,14 +823,22 @@ fn run_export_worker(
             progress: 0.10,
             stage: "Preparazione cartella di esportazione...".to_string(),
         };
-        p.log(format!("Cartella di destinazione: {}", export_dir.display()));
+        p.log(format!(
+            "Cartella di destinazione: {}",
+            export_dir.display()
+        ));
     }
     if settings.clean_output_dir && export_dir.exists() {
         let _ = std::fs::remove_dir_all(&export_dir);
         progress.lock().log("✓ Vecchia cartella di build ripulita");
     }
-    std::fs::create_dir_all(&export_dir)
-        .map_err(|e| format!("Impossibile creare la cartella {}: {}", export_dir.display(), e))?;
+    std::fs::create_dir_all(&export_dir).map_err(|e| {
+        format!(
+            "Impossibile creare la cartella {}: {}",
+            export_dir.display(),
+            e
+        )
+    })?;
 
     // Step 2: Export Scene, Custom Meshes, Custom Icon, Config, Blueprints, UMG HUD
     {
@@ -781,9 +852,10 @@ fn run_export_worker(
     world
         .save_to_file(&export_dir.join("game.scene.json"))
         .map_err(|e| format!("Errore esportazione scena: {}", e))?;
-    progress
-        .lock()
-        .log(format!("✓ Scena esportata ({} entità)", world.entities.len()));
+    progress.lock().log(format!(
+        "✓ Scena esportata ({} entità)",
+        world.entities.len()
+    ));
 
     if !custom_meshes.is_empty() {
         let meshes_json = serde_json::to_string(&custom_meshes)
@@ -812,7 +884,9 @@ fn run_export_worker(
             let fname = format!("game.icon.{}", ext);
             if std::fs::copy(src_ico, export_dir.join(&fname)).is_ok() {
                 exported_icon_name = Some(fname.clone());
-                progress.lock().log(format!("✓ Icona personalizzata inclusa ({})", fname));
+                progress
+                    .lock()
+                    .log(format!("✓ Icona personalizzata inclusa ({})", fname));
             }
         }
     }
@@ -864,9 +938,10 @@ fn run_export_worker(
             .map_err(|e| format!("Errore serializzazione Blueprints: {}", e))?;
         std::fs::write(export_dir.join("game.blueprints.json"), bp_json)
             .map_err(|e| format!("Errore scrittura game.blueprints.json: {}", e))?;
-        progress
-            .lock()
-            .log(format!("✓ Blueprint compilati ed esportati ({})", blueprints.len()));
+        progress.lock().log(format!(
+            "✓ Blueprint compilati ed esportati ({})",
+            blueprints.len()
+        ));
         blueprints.len()
     } else {
         0
@@ -877,9 +952,10 @@ fn run_export_worker(
             .map_err(|e| format!("Errore serializzazione UMG HUD: {}", e))?;
         std::fs::write(export_dir.join("game.ui.json"), ui_json)
             .map_err(|e| format!("Errore scrittura game.ui.json: {}", e))?;
-        progress
-            .lock()
-            .log(format!("✓ HUD UMG esportato ({} widget)", tree.widgets.len()));
+        progress.lock().log(format!(
+            "✓ HUD UMG esportato ({} widget)",
+            tree.widgets.len()
+        ));
     }
 
     if let Some(inv_tree) = inventory_hud {
@@ -901,9 +977,12 @@ fn run_export_worker(
                 .map_err(|e| format!("Errore esportazione zone pre-renderizzate: {}", e))?;
             let mut copied_plates = 0usize;
             for z in &pre.zones {
-                for rel_opt in [Some(z.background_plate_path.as_str()), z.depth_mask_path.as_deref()]
-                    .into_iter()
-                    .flatten()
+                for rel_opt in [
+                    Some(z.background_plate_path.as_str()),
+                    z.depth_mask_path.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
                 {
                     let src = workspace_root.join(rel_opt);
                     if src.exists() {
@@ -961,10 +1040,14 @@ fn run_export_worker(
                 remy_dir.filter(|p| p.exists()).map(Path::to_path_buf)
             };
             if let Some(rsrc) = remy_src {
-                if let Ok((f, b)) = copy_character_runtime_dir(&rsrc, &export_dir.join("assets/characters/remy")) {
+                if let Ok((f, b)) =
+                    copy_character_runtime_dir(&rsrc, &export_dir.join("assets/characters/remy"))
+                {
                     total_files += f;
                     total_bytes += b;
-                    progress.lock().log(format!("✓ Asset Remy inclusi ({} file)", f));
+                    progress
+                        .lock()
+                        .log(format!("✓ Asset Remy inclusi ({} file)", f));
                 }
             }
         }
@@ -976,17 +1059,23 @@ fn run_export_worker(
         if uses_zombie {
             let zsrc = workspace_root.join("assets/characters/zombie");
             if zsrc.exists() {
-                if let Ok((f, b)) = copy_character_runtime_dir(&zsrc, &export_dir.join("assets/characters/zombie")) {
+                if let Ok((f, b)) =
+                    copy_character_runtime_dir(&zsrc, &export_dir.join("assets/characters/zombie"))
+                {
                     total_files += f;
                     total_bytes += b;
-                    progress.lock().log(format!("✓ Asset Zombie inclusi ({} file)", f));
+                    progress
+                        .lock()
+                        .log(format!("✓ Asset Zombie inclusi ({} file)", f));
                 }
             }
         }
 
         if let Some(ref content_src) = proj.project_content_dir {
             if content_src.exists() {
-                if let Ok((f, b)) = copy_project_content_dir(content_src, &export_dir.join("Content")) {
+                if let Ok((f, b)) =
+                    copy_project_content_dir(content_src, &export_dir.join("Content"))
+                {
                     if f > 0 {
                         total_files += f;
                         total_bytes += b;
@@ -999,7 +1088,9 @@ fn run_export_worker(
             }
         }
 
-        if let Some(content) = proj.project_content_dir.as_deref() { package_urban_streaming(content, &export_dir)?; }
+        if let Some(content) = proj.project_content_dir.as_deref() {
+            package_urban_streaming(content, &export_dir)?;
+        }
         // Every material serialized in the runtime library may be assigned later by a Blueprint
         // or a streamed district, including materials absent from the startup scene.
         let mut custom_tex_count = 0usize;
@@ -1012,10 +1103,20 @@ fn run_export_worker(
             ] {
                 if let Some(tex_str) = tex_slot.clone() {
                     let requested = Path::new(&tex_str);
-                    let project_path = proj.project_content_dir.as_deref().and_then(Path::parent)
-                        .filter(|_| requested.is_relative()).map(|dir| dir.join(requested));
-                    let src_path = project_path.filter(|p| p.is_file())
-                        .or_else(|| relocated_project_texture(requested, proj.project_content_dir.as_deref()))
+                    let project_path = proj
+                        .project_content_dir
+                        .as_deref()
+                        .and_then(Path::parent)
+                        .filter(|_| requested.is_relative())
+                        .map(|dir| dir.join(requested));
+                    let src_path = project_path
+                        .filter(|p| p.is_file())
+                        .or_else(|| {
+                            relocated_project_texture(
+                                requested,
+                                proj.project_content_dir.as_deref(),
+                            )
+                        })
                         .or_else(|| requested.is_file().then(|| requested.to_path_buf()))
                         .or_else(|| engine_core::material_packs::resolve_engine_texture(requested));
                     if let Some(src_path) = src_path {
@@ -1041,24 +1142,30 @@ fn run_export_worker(
                             if let Some(parent) = dst_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
                             }
-                            let copied = std::fs::copy(&src_path, &dst_path)
-                                .map_err(|error| format!("{} -> {}: {error}", src_path.display(), dst_path.display()))?;
+                            let copied = std::fs::copy(&src_path, &dst_path).map_err(|error| {
+                                format!("{} -> {}: {error}", src_path.display(), dst_path.display())
+                            })?;
                             total_files += 1;
                             total_bytes += copied;
                             custom_tex_count += 1;
                         }
                         *tex_slot = Some(rel_dst.to_string_lossy().replace('\\', "/"));
                     } else {
-                        progress.lock().log(format!("Missing texture in material {}: {}", m.name, requested.display()));
+                        progress.lock().log(format!(
+                            "Missing texture in material {}: {}",
+                            m.name,
+                            requested.display()
+                        ));
                         *tex_slot = None;
                     }
                 }
             }
         }
         if custom_tex_count > 0 {
-            progress
-                .lock()
-                .log(format!("✓ Texture della scena copiate e rese portabili ({})", custom_tex_count));
+            progress.lock().log(format!(
+                "✓ Texture della scena copiate e rese portabili ({})",
+                custom_tex_count
+            ));
         }
         if !license_notices.is_empty() {
             let _ = std::fs::write(export_dir.join("THIRD_PARTY_NOTICES.txt"), license_notices);
@@ -1085,9 +1192,14 @@ fn run_export_worker(
         .material_interactions
         .to_json()
         .map_err(|e| format!("Errore serializzazione interazioni materiali: {}", e))?;
-    std::fs::write(export_dir.join("game.material_interactions.json"), interactions_json)
-        .map_err(|e| format!("Errore scrittura game.material_interactions.json: {}", e))?;
-    progress.lock().log("✓ Matrice interazioni materiali esportata");
+    std::fs::write(
+        export_dir.join("game.material_interactions.json"),
+        interactions_json,
+    )
+    .map_err(|e| format!("Errore scrittura game.material_interactions.json: {}", e))?;
+    progress
+        .lock()
+        .log("✓ Matrice interazioni materiali esportata");
 
     // Step 4: Compile Standalone Vulkan 1.3 Runtime Executable (`engine-runtime.exe`)
     let target_exe = workspace_root
@@ -1108,7 +1220,11 @@ fn run_export_worker(
             };
             p.log(format!(
                 "Avvio `cargo build {} -p engine_runtime`...",
-                if settings.build_profile.is_release() { "--release" } else { "" }
+                if settings.build_profile.is_release() {
+                    "--release"
+                } else {
+                    ""
+                }
             ));
         }
 
@@ -1174,7 +1290,9 @@ fn run_export_worker(
                 status.code()
             ));
         }
-        progress.lock().log("✓ Compilazione Rust completata con successo!");
+        progress
+            .lock()
+            .log("✓ Compilazione Rust completata con successo!");
     }
 
     // Step 5: Bundle compiled .exe + LEGGIMI.txt + optional manifest.json
@@ -1247,7 +1365,10 @@ fn run_export_worker(
         for entry in &entries {
             let cat = if entry.path.ends_with(".exe") {
                 "executable"
-            } else if entry.path.contains("/Cooked/") || entry.path.ends_with(".emesh") || entry.path.ends_with(".etex") {
+            } else if entry.path.contains("/Cooked/")
+                || entry.path.ends_with(".emesh")
+                || entry.path.ends_with(".etex")
+            {
                 "cooked_assets"
             } else if entry.path.starts_with("Content/") || entry.path.starts_with("assets/") {
                 "content"
@@ -1297,9 +1418,8 @@ fn run_export_worker(
         }
         let src_esc = export_dir.to_string_lossy().replace('\'', "''");
         let dst_esc = zip_path.to_string_lossy().replace('\'', "''");
-        let script = format!(
-            "Compress-Archive -Path '{src_esc}' -DestinationPath '{dst_esc}' -Force"
-        );
+        let script =
+            format!("Compress-Archive -Path '{src_esc}' -DestinationPath '{dst_esc}' -Force");
         match Command::new("powershell")
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
             .status()
@@ -1365,13 +1485,20 @@ mod tests {
         project.init_on_disk().unwrap();
         let index = open_default_dragonvault(Some(&project.content_dir())).unwrap();
         let matches = index.search(&VaultQuery {
-            tags: vec!["pbr_material_pack".into()], content_type: Some("material".into()), limit: 1,
+            tags: vec!["pbr_material_pack".into()],
+            content_type: Some("material".into()),
+            limit: 1,
             ..Default::default()
         });
         let meta = matches.items.first().unwrap();
         assert_eq!(meta.dependencies.len(), 3);
-        let material = engine_assets::dragonvault_materials::import_into_project(meta, &project).unwrap().unwrap();
-        let file = project.saved_dir().join("materials").join(format!("{}.mat.json", material.name));
+        let material = engine_assets::dragonvault_materials::import_into_project(meta, &project)
+            .unwrap()
+            .unwrap();
+        let file = project
+            .saved_dir()
+            .join("materials")
+            .join(format!("{}.mat.json", material.name));
         let mut saved: Material = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
         let packed = saved.metallic_roughness_texture.as_ref().unwrap();
         assert!(Path::new(packed).is_relative() && project.project_dir().join(packed).is_file());
@@ -1380,33 +1507,59 @@ mod tests {
         world.spawn(Entity::new("TestMesh").with_mesh("cube", &material.name));
         let settings = ExportSettings {
             output_parent_dir: parent.join("exports").to_string_lossy().into_owned(),
-            compile_runtime_exe: false, open_folder_after_export: false,
+            compile_runtime_exe: false,
+            open_folder_after_export: false,
             ..Default::default()
         };
         // Supply a local executable to exercise the normal bundling step without compiling or launching a second process.
-        let runtime_dir = parent.join("target").join(settings.build_profile.target_subdir());
+        let runtime_dir = parent
+            .join("target")
+            .join(settings.build_profile.target_subdir());
         std::fs::create_dir_all(&runtime_dir).unwrap();
         std::fs::write(runtime_dir.join("engine-runtime.exe"), b"fixture").unwrap();
         let context = ExportProjectContext {
-            project_template: "Empty".into(), project_content_dir: Some(project.content_dir()),
-            engine_settings: Default::default(), material_interactions: Default::default(),
-            active_widget_name: String::new(), remy_dir: None,
+            project_template: "Empty".into(),
+            project_content_dir: Some(project.content_dir()),
+            engine_settings: Default::default(),
+            material_interactions: Default::default(),
+            active_widget_name: String::new(),
+            remy_dir: None,
             #[cfg(feature = "plugin_prerendered_bg")]
             prerendered_bg: None,
         };
-        run_export_worker(&settings, &context, &parent, &world, vec![saved], Default::default(),
-            Default::default(), None, None, "", &Arc::new(Mutex::new(ExportProgress::default()))).unwrap();
+        run_export_worker(
+            &settings,
+            &context,
+            &parent,
+            &world,
+            vec![saved],
+            Default::default(),
+            Default::default(),
+            None,
+            None,
+            "",
+            &Arc::new(Mutex::new(ExportProgress::default())),
+        )
+        .unwrap();
         let output = settings.final_export_dir();
-        let bundled: Vec<Material> = serde_json::from_slice(&std::fs::read(output.join("game.materials.json")).unwrap()).unwrap();
+        let bundled: Vec<Material> =
+            serde_json::from_slice(&std::fs::read(output.join("game.materials.json")).unwrap())
+                .unwrap();
         let exported = &bundled[0];
         for (src, dest) in [
             (&material.albedo_texture, &exported.albedo_texture),
             (&material.normal_texture, &exported.normal_texture),
-            (&material.metallic_roughness_texture, &exported.metallic_roughness_texture),
+            (
+                &material.metallic_roughness_texture,
+                &exported.metallic_roughness_texture,
+            ),
         ] {
             let dest = Path::new(dest.as_deref().unwrap());
             assert!(dest.is_relative());
-            assert_eq!(std::fs::read(src.as_deref().unwrap()).unwrap(), std::fs::read(output.join(dest)).unwrap());
+            assert_eq!(
+                std::fs::read(src.as_deref().unwrap()).unwrap(),
+                std::fs::read(output.join(dest)).unwrap()
+            );
         }
         std::fs::remove_dir_all(parent).unwrap();
     }

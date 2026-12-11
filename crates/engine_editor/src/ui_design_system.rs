@@ -48,7 +48,10 @@ pub fn draw_angled_panel(
     painter.add(Shape::convex_polygon(pts.clone(), fill, Stroke::NONE));
     // Subtle metallic top highlight strip
     painter.line_segment(
-        [Pos2::new(rect.left() + cut_tl + 2.0, rect.top() + 1.5), Pos2::new(rect.right() - 4.0, rect.top() + 1.5)],
+        [
+            Pos2::new(rect.left() + cut_tl + 2.0, rect.top() + 1.5),
+            Pos2::new(rect.right() - 4.0, rect.top() + 1.5),
+        ],
         Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(220, 225, 255, 48)),
     );
     let mut closed = pts;
@@ -109,7 +112,10 @@ pub fn draw_slanted_health_bar(
         ));
         // Gloss highlight along upper edge
         painter.line_segment(
-            [Pos2::new(rect.left() + skew_x + 2.0, rect.top() + 2.0), Pos2::new(fx + skew_x - 2.0, rect.top() + 2.0)],
+            [
+                Pos2::new(rect.left() + skew_x + 2.0, rect.top() + 2.0),
+                Pos2::new(fx + skew_x - 2.0, rect.top() + 2.0),
+            ],
             Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 95)),
         );
     }
@@ -117,11 +123,18 @@ pub fn draw_slanted_health_bar(
     let mut closed = bg_pts;
     closed.push(closed[0]);
     let b_col = if critical_pulse > 0.01 {
-        Color32::from_rgb(255, (60.0 + 160.0 * critical_pulse) as u8, (60.0 + 80.0 * critical_pulse) as u8)
+        Color32::from_rgb(
+            255,
+            (60.0 + 160.0 * critical_pulse) as u8,
+            (60.0 + 80.0 * critical_pulse) as u8,
+        )
     } else {
         border_col
     };
-    painter.add(Shape::line(closed, Stroke::new(1.3 + critical_pulse * 1.1, b_col)));
+    painter.add(Shape::line(
+        closed,
+        Stroke::new(1.3 + critical_pulse * 1.1, b_col),
+    ));
 }
 
 /// Draws a segmented cyan/purple energy bar ("Furia Metal") with emissive highlight.
@@ -148,7 +161,11 @@ pub fn draw_segmented_energy_bar(
             Pos2::new(x1, rect.bottom()),
             Pos2::new(x0, rect.bottom()),
         ];
-        painter.add(Shape::convex_polygon(pts.clone(), Color32::from_rgb(20, 14, 38), Stroke::NONE));
+        painter.add(Shape::convex_polygon(
+            pts.clone(),
+            Color32::from_rgb(20, 14, 38),
+            Stroke::NONE,
+        ));
 
         let seg_fill = (filled_exact - i as f32).clamp(0.0, 1.0);
         if seg_fill > 0.02 {
@@ -199,7 +216,11 @@ pub fn draw_compact_boss_bar(
     let by = vp.top() + 54.0;
     let card = Rect::from_min_size(Pos2::new(bx, by), Vec2::new(bw, bh));
 
-    let accent = if is_boss { MetalAnimePalette::GOLD } else { MetalAnimePalette::MAGENTA };
+    let accent = if is_boss {
+        MetalAnimePalette::GOLD
+    } else {
+        MetalAnimePalette::MAGENTA
+    };
     let bg = Color32::from_rgba_unmultiplied(12, 9, 22, (238.0 * appear_alpha) as u8);
     draw_angled_panel(painter, card, 14.0, 14.0, bg, accent, 1.8);
 
@@ -213,7 +234,11 @@ pub fn draw_compact_boss_bar(
             icon_c + Vec2::new(0.0, r),
             icon_c + Vec2::new(-r, 0.0),
         ],
-        if is_boss { MetalAnimePalette::CRIMSON } else { MetalAnimePalette::ELECTRIC_PURPLE },
+        if is_boss {
+            MetalAnimePalette::CRIMSON
+        } else {
+            MetalAnimePalette::ELECTRIC_PURPLE
+        },
         Stroke::new(1.5_f32, accent),
     ));
     painter.text(
@@ -234,14 +259,23 @@ pub fn draw_compact_boss_bar(
         Align2::LEFT_CENTER,
         title,
         FontId::proportional(12.0 * ui_scale),
-        if is_boss { Color32::from_rgb(255, 228, 128) } else { MetalAnimePalette::WHITE },
+        if is_boss {
+            Color32::from_rgb(255, 228, 128)
+        } else {
+            MetalAnimePalette::WHITE
+        },
     );
 
     let hp_frac = (hp / max_hp.max(1.0)).clamp(0.0, 1.0);
     painter.text(
         Pos2::new(card.right() - 16.0, card.top() + 13.0),
         Align2::RIGHT_CENTER,
-        format!("{:.0} / {:.0}  ({:.0}%)", hp.max(0.0), max_hp, hp_frac * 100.0),
+        format!(
+            "{:.0} / {:.0}  ({:.0}%)",
+            hp.max(0.0),
+            max_hp,
+            hp_frac * 100.0
+        ),
         FontId::proportional(10.5 * ui_scale),
         MetalAnimePalette::SILVER,
     );
@@ -256,8 +290,16 @@ pub fn draw_compact_boss_bar(
         7.0,
         hp_frac,
         trail_frac,
-        if is_boss { Color32::from_rgb(220, 28, 72) } else { Color32::from_rgb(210, 38, 125) },
-        if is_boss { Color32::from_rgb(255, 165, 38) } else { Color32::from_rgb(255, 72, 165) },
+        if is_boss {
+            Color32::from_rgb(220, 28, 72)
+        } else {
+            Color32::from_rgb(210, 38, 125)
+        },
+        if is_boss {
+            Color32::from_rgb(255, 165, 38)
+        } else {
+            Color32::from_rgb(255, 72, 165)
+        },
         MetalAnimePalette::CRIMSON_DARK,
         accent,
         0.0,
@@ -268,7 +310,10 @@ pub fn draw_compact_boss_bar(
         for p in [0.33_f32, 0.66_f32] {
             let tx = bar_r.left() + bar_r.width() * p;
             painter.line_segment(
-                [Pos2::new(tx + 7.0, bar_r.top()), Pos2::new(tx, bar_r.bottom())],
+                [
+                    Pos2::new(tx + 7.0, bar_r.top()),
+                    Pos2::new(tx, bar_r.bottom()),
+                ],
                 Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(15, 10, 24, 210)),
             );
         }

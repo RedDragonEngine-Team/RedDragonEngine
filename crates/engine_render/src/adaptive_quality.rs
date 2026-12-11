@@ -21,7 +21,12 @@ pub struct HardwareCapabilityProfile {
 }
 
 impl HardwareCapabilityProfile {
-    pub fn classify(gpu_name: impl Into<String>, vram_mb: u64, supports_rt: bool, supports_mesh: bool) -> Self {
+    pub fn classify(
+        gpu_name: impl Into<String>,
+        vram_mb: u64,
+        supports_rt: bool,
+        supports_mesh: bool,
+    ) -> Self {
         let recommended_tier = if vram_mb >= 12_288 && supports_rt {
             QualityTier::Ultra
         } else if vram_mb >= 8_192 {
@@ -68,7 +73,8 @@ fn deserialize_target_fps<'de, D: Deserializer<'de>>(deserializer: D) -> Result<
     match Input::deserialize(deserializer)? {
         Input::Rate(rate) => Ok(rate),
         Input::Legacy(label) if label == "Uncapped" => Ok(0),
-        Input::Legacy(label) => label.strip_prefix("Fps")
+        Input::Legacy(label) => label
+            .strip_prefix("Fps")
             .and_then(|rate| rate.parse().ok())
             .ok_or_else(|| serde::de::Error::custom("Expected a numeric target frame rate")),
     }
@@ -91,7 +97,10 @@ impl Default for AdaptiveQualityController {
 
 impl AdaptiveQualityController {
     pub fn apply_tier(tier: QualityTier, settings: &mut RenderSettings) {
-        if tier != QualityTier::Custom {settings.raster_target_fps = 0; settings.raster_detail = Default::default();}
+        if tier != QualityTier::Custom {
+            settings.raster_target_fps = 0;
+            settings.raster_detail = Default::default();
+        }
         match tier {
             QualityTier::IntegratedGpu => {
                 settings.gi_quality = GiQuality::Low;
@@ -111,7 +120,11 @@ impl AdaptiveQualityController {
                 settings.gi_ao_strength = 0.35;
                 settings.bloom_intensity = 0.05;
                 settings.fog_density = 0.002;
-                settings.render_scale = if tier == QualityTier::VeryLow { 0.70 } else { 0.85 };
+                settings.render_scale = if tier == QualityTier::VeryLow {
+                    0.70
+                } else {
+                    0.85
+                };
             }
             QualityTier::Medium => {
                 settings.gi_quality = GiQuality::Medium;
@@ -132,7 +145,11 @@ impl AdaptiveQualityController {
                 settings.gi_ao_strength = 0.85;
                 settings.bloom_intensity = 0.28;
                 settings.fog_density = 0.010;
-                settings.render_scale = if tier == QualityTier::Cinematic { 1.25 } else { 1.0 };
+                settings.render_scale = if tier == QualityTier::Cinematic {
+                    1.25
+                } else {
+                    1.0
+                };
             }
             QualityTier::Custom => {}
         }
@@ -145,8 +162,16 @@ impl AdaptiveQualityController {
 
     /// The raster resolution controller can change sampling independently of GI.
     pub fn resolution(&mut self, max_scale: f32, target: u32, gpu_ms: Option<f64>) -> f32 {
-        let max_scale = if max_scale.is_finite() {max_scale.clamp(0.5,1.0)} else {1.0};
-        if target == 0 || !self.auto_enabled || self.max_render_scale != max_scale || self.target_fps != target {
+        let max_scale = if max_scale.is_finite() {
+            max_scale.clamp(0.5, 1.0)
+        } else {
+            1.0
+        };
+        if target == 0
+            || !self.auto_enabled
+            || self.max_render_scale != max_scale
+            || self.target_fps != target
+        {
             self.auto_enabled = target != 0;
             self.target_fps = target;
             self.max_render_scale = max_scale;
@@ -155,7 +180,7 @@ impl AdaptiveQualityController {
             self.cooldown_frames = 8;
         }
         if let Some(ms) = gpu_ms.filter(|ms| ms.is_finite() && *ms > 0.0) {
-            self.step_impl(ms as f32,None);
+            self.step_impl(ms as f32, None);
         }
         self.current_render_scale
     }
@@ -168,27 +193,49 @@ impl AdaptiveQualityController {
             self.cooldown_frames -= 1;
             return;
         }
-        if self.decisions_log.len() >= 128 {self.decisions_log.drain(..32);}
+        if self.decisions_log.len() >= 128 {
+            self.decisions_log.drain(..32);
+        }
         let target_ms = 1000.0 / self.target_fps as f32;
         if gpu_frame_ms > target_ms * 1.15 {
             // Over budget: gently step down render scale first, then GI quality
             if self.current_render_scale > self.min_render_scale + 0.02 {
-                self.current_render_scale = (self.current_render_scale - 0.05).max(self.min_render_scale);
-                if let Some(settings) = settings.as_deref_mut() { settings.render_scale = self.current_render_scale; }
-                self.decisions_log.push(format!("GPU {:.2}ms > {:.2}ms -> scale {:.2}", gpu_frame_ms, target_ms, self.current_render_scale));
-            } else if let Some(settings) = settings.as_deref_mut().filter(|s| s.gi_quality != GiQuality::Low) {
+                self.current_render_scale =
+                    (self.current_render_scale - 0.05).max(self.min_render_scale);
+                if let Some(settings) = settings.as_deref_mut() {
+                    settings.render_scale = self.current_render_scale;
+                }
+                self.decisions_log.push(format!(
+                    "GPU {:.2}ms > {:.2}ms -> scale {:.2}",
+                    gpu_frame_ms, target_ms, self.current_render_scale
+                ));
+            } else if let Some(settings) = settings
+                .as_deref_mut()
+                .filter(|s| s.gi_quality != GiQuality::Low)
+            {
                 settings.gi_quality = match settings.gi_quality {
                     GiQuality::Ultra => GiQuality::High,
                     GiQuality::High => GiQuality::Medium,
                     GiQuality::Medium | GiQuality::Low => GiQuality::Low,
                 };
-                self.decisions_log.push(format!("GPU {:.2}ms -> GI {:?}", gpu_frame_ms, settings.gi_quality));
+                self.decisions_log.push(format!(
+                    "GPU {:.2}ms -> GI {:?}",
+                    gpu_frame_ms, settings.gi_quality
+                ));
             }
             self.cooldown_frames = 30;
-        } else if gpu_frame_ms < target_ms * 0.72 && self.current_render_scale < self.max_render_scale - 0.02 {
-            self.current_render_scale = (self.current_render_scale + 0.05).min(self.max_render_scale);
-            if let Some(settings) = settings.as_deref_mut() { settings.render_scale = self.current_render_scale; }
-            self.decisions_log.push(format!("Headroom {:.2}ms -> scale {:.2}", gpu_frame_ms, self.current_render_scale));
+        } else if gpu_frame_ms < target_ms * 0.72
+            && self.current_render_scale < self.max_render_scale - 0.02
+        {
+            self.current_render_scale =
+                (self.current_render_scale + 0.05).min(self.max_render_scale);
+            if let Some(settings) = settings.as_deref_mut() {
+                settings.render_scale = self.current_render_scale;
+            }
+            self.decisions_log.push(format!(
+                "Headroom {:.2}ms -> scale {:.2}",
+                gpu_frame_ms, self.current_render_scale
+            ));
             self.cooldown_frames = 45;
         }
     }
@@ -201,13 +248,19 @@ mod tests {
     #[test]
     fn fixed_scale_ignores_gpu_pressure_and_dynamic_scale_has_a_dead_band() {
         let mut controller = AdaptiveQualityController::default();
-        for _ in 0..100 { assert_eq!(controller.resolution(0.75,0,Some(90.0)),0.75); }
-        for _ in 0..40 { assert_eq!(controller.resolution(0.85,30,Some(33.0)),0.85); }
-        let lower = controller.resolution(0.85,30,Some(48.0));
+        for _ in 0..100 {
+            assert_eq!(controller.resolution(0.75, 0, Some(90.0)), 0.75);
+        }
+        for _ in 0..40 {
+            assert_eq!(controller.resolution(0.85, 30, Some(33.0)), 0.85);
+        }
+        let lower = controller.resolution(0.85, 30, Some(48.0));
         assert!(lower < 0.85);
-        for _ in 0..30 { assert_eq!(controller.resolution(0.85,30,Some(10.0)),lower); }
-        assert!(controller.resolution(0.85,30,Some(10.0)) > lower);
-        assert_eq!(controller.resolution(1.0,0,None),1.0);
+        for _ in 0..30 {
+            assert_eq!(controller.resolution(0.85, 30, Some(10.0)), lower);
+        }
+        assert!(controller.resolution(0.85, 30, Some(10.0)) > lower);
+        assert_eq!(controller.resolution(1.0, 0, None), 1.0);
     }
 
     #[test]
@@ -225,7 +278,10 @@ mod tests {
         let hw = HardwareCapabilityProfile::classify("NVIDIA GeForce RTX 3060", 12288, true, true);
         assert_eq!(hw.recommended_tier, QualityTier::Ultra);
 
-        let mut ctrl = AdaptiveQualityController { auto_enabled: true, ..Default::default() };
+        let mut ctrl = AdaptiveQualityController {
+            auto_enabled: true,
+            ..Default::default()
+        };
         let mut settings = RenderSettings::default();
         // Simulate GPU spike > 19.2ms (over 60 FPS 16.6ms * 1.15)
         ctrl.step(24.0, &mut settings);

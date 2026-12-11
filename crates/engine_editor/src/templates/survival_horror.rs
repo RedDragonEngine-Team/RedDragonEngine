@@ -44,17 +44,23 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         let mut hud = UiTree::new();
         hud.create_default_hud();
         app.ui_widgets.insert("WBP_MainHUD".into(), hud);
-        app.widget_graphs.insert("WBP_MainHUD".into(), EditorApp::make_default_widget_graph("WBP_MainHUD"));
+        app.widget_graphs.insert(
+            "WBP_MainHUD".into(),
+            EditorApp::make_default_widget_graph("WBP_MainHUD"),
+        );
 
         // Resident Evil Zero–style Main Menu exposed as BOTH:
         // - Full WYSIWYG Widget Blueprint (`WBP_MainMenu` + full EventGraph, 10 Functions & 2 Macros)
         // - Standalone Blueprint Controller (`BP_MainMenuController` in `Blueprints` folder!)
         #[cfg(feature = "plugin_survival_horror")]
         {
-            let menu_bp = crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&app.project_name);
+            let menu_bp = crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(
+                &app.project_name,
+            );
             let menu_graph = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
             app.ui_widgets.insert("WBP_MainMenu".into(), menu_bp);
-            app.widget_graphs.insert("WBP_MainMenu".into(), menu_graph.clone());
+            app.widget_graphs
+                .insert("WBP_MainMenu".into(), menu_graph.clone());
             {
                 let mut ctrl_menu = menu_graph;
                 ctrl_menu.name = "BP_MainMenuController".into();
@@ -67,14 +73,18 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
             let inv_bp = crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint();
             let inv_graph = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
             app.ui_widgets.insert("WBP_Inventory".into(), inv_bp);
-            app.widget_graphs.insert("WBP_Inventory".into(), inv_graph.clone());
+            app.widget_graphs
+                .insert("WBP_Inventory".into(), inv_graph.clone());
             {
                 let mut ctrl_bp = inv_graph;
                 ctrl_bp.name = "BP_REmakeInventoryController".into();
                 app.blueprints.write().insert(ctrl_bp);
-                app.blueprints.write().insert(crate::app::horror_main_menu::make_bp_main_menu_actor());
+                app.blueprints
+                    .write()
+                    .insert(crate::app::horror_main_menu::make_bp_main_menu_actor());
             }
-            app.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+            app.remake_inventory =
+                plugin_survival_horror::RemakeInventory::default_mansion_loadout();
             // Leave slots 5..8 free in the Mansion Hallway template so the player explores to pick up Sword Key, Herbs & Ink Ribbon!
             app.remake_inventory.slots[5] = None;
             app.remake_inventory.slots[7] = None;
@@ -207,17 +217,35 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [12.0, 0.5, 16.0] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [12.0, 0.5, 16.0],
+            },
             ..Default::default()
         },
     );
 
     // Spawn invisible 3D room collision boundaries matching the Victorian Library walls/bookcases
     let bounds = [
-        ("Library_Bound_Left", Vec3::new(-4.8, 2.0, -2.0), [0.4, 3.0, 10.0]),
-        ("Library_Bound_Right", Vec3::new(4.8, 2.0, -2.0), [0.4, 3.0, 10.0]),
-        ("Library_Bound_Front", Vec3::new(0.0, 2.0, 6.4), [5.2, 3.0, 0.4]),
-        ("Library_Bound_Back", Vec3::new(0.0, 2.0, -10.2), [5.2, 3.0, 0.4]),
+        (
+            "Library_Bound_Left",
+            Vec3::new(-4.8, 2.0, -2.0),
+            [0.4, 3.0, 10.0],
+        ),
+        (
+            "Library_Bound_Right",
+            Vec3::new(4.8, 2.0, -2.0),
+            [0.4, 3.0, 10.0],
+        ),
+        (
+            "Library_Bound_Front",
+            Vec3::new(0.0, 2.0, 6.4),
+            [5.2, 3.0, 0.4],
+        ),
+        (
+            "Library_Bound_Back",
+            Vec3::new(0.0, 2.0, -10.2),
+            [5.2, 3.0, 0.4],
+        ),
     ];
     for (name, pos, he) in bounds {
         let id = app.ctx.world.write().spawn(
@@ -358,5 +386,7 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
         app.camera.fov_degrees = z.fov_degrees;
     }
     app.invalidate_collision_cache();
-    app.show_toast("🏛 Biblioteca Vittoriana caricata (3 Inquadrature Pre-Renderizzate GC + Ombre Dinamiche)");
+    app.show_toast(
+        "🏛 Biblioteca Vittoriana caricata (3 Inquadrature Pre-Renderizzate GC + Ombre Dinamiche)",
+    );
 }

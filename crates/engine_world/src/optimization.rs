@@ -41,8 +41,16 @@ impl ChunkStreamer {
                 self.desired_scratch.insert((cx + dx, cz + dz));
             }
         }
-        let to_load: Vec<_> = self.desired_scratch.difference(&self.loaded_chunks).copied().collect();
-        let to_unload: Vec<_> = self.loaded_chunks.difference(&self.desired_scratch).copied().collect();
+        let to_load: Vec<_> = self
+            .desired_scratch
+            .difference(&self.loaded_chunks)
+            .copied()
+            .collect();
+        let to_unload: Vec<_> = self
+            .loaded_chunks
+            .difference(&self.desired_scratch)
+            .copied()
+            .collect();
         if !to_load.is_empty() || !to_unload.is_empty() {
             std::mem::swap(&mut self.loaded_chunks, &mut self.desired_scratch);
         }

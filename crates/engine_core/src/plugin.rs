@@ -295,7 +295,10 @@ impl PluginManager {
     }
 
     /// Computes and validates the topological load plan across all currently registered plugins.
-    pub fn validate_resolution_plan(&self, target_platform: &str) -> Result<ResolutionPlan, String> {
+    pub fn validate_resolution_plan(
+        &self,
+        target_platform: &str,
+    ) -> Result<ResolutionPlan, String> {
         let descriptors: Vec<PluginDescriptor> = self
             .plugins
             .iter()
@@ -305,7 +308,11 @@ impl PluginManager {
         resolve_plugins(&descriptors, ENGINE_VERSION, target_platform)
     }
 
-    pub fn register(&mut self, mut plugin: Box<dyn EnginePlugin>, ctx: &EngineContext) -> anyhow::Result<()> {
+    pub fn register(
+        &mut self,
+        mut plugin: Box<dyn EnginePlugin>,
+        ctx: &EngineContext,
+    ) -> anyhow::Result<()> {
         let manifest = plugin.manifest();
 
         if self.plugins.iter().any(|p| p.manifest.id == manifest.id) {
@@ -346,8 +353,15 @@ impl PluginManager {
 
         // 2. Validate incompatibilities & required dependencies (plus SemVer constraints)
         for bad in &descriptor.incompatible_with {
-            if self.plugins.iter().any(|p| p.manifest.id == *bad && p.enabled) {
-                let msg = format!("Plugin '{}' conflicts with active plugin '{}'", manifest.id, bad);
+            if self
+                .plugins
+                .iter()
+                .any(|p| p.manifest.id == *bad && p.enabled)
+            {
+                let msg = format!(
+                    "Plugin '{}' conflicts with active plugin '{}'",
+                    manifest.id, bad
+                );
                 self.diagnostics.push(PluginDiagnostic {
                     plugin_id: manifest.id.clone(),
                     severity: DiagnosticSeverity::Error,
@@ -384,11 +398,17 @@ impl PluginManager {
                         plugin_id: manifest.id.clone(),
                         severity: DiagnosticSeverity::Info,
                         stage: PluginLifecycleState::Resolved,
-                        message: format!("Optional dependency '{}' not present; skipping optional bridge", dep.plugin_id),
+                        message: format!(
+                            "Optional dependency '{}' not present; skipping optional bridge",
+                            dep.plugin_id
+                        ),
                     });
                 }
                 None => {
-                    let msg = format!("Plugin '{}' requires missing dependency '{}'", manifest.id, dep.plugin_id);
+                    let msg = format!(
+                        "Plugin '{}' requires missing dependency '{}'",
+                        manifest.id, dep.plugin_id
+                    );
                     self.diagnostics.push(PluginDiagnostic {
                         plugin_id: manifest.id.clone(),
                         severity: DiagnosticSeverity::Error,
@@ -402,7 +422,10 @@ impl PluginManager {
 
         ctx.logger.info(
             "PluginManager",
-            format!("Loading plugin '{}' v{} [{}]", manifest.name, manifest.version, manifest.category),
+            format!(
+                "Loading plugin '{}' v{} [{}]",
+                manifest.name, manifest.version, manifest.category
+            ),
         );
 
         if let Err(err) = plugin.on_load(ctx) {
@@ -556,7 +579,11 @@ impl PluginManager {
 
     /// Configures enabled/disabled plugins from a project's `enabled_plugins` allowlist.
     /// When `allowlist` is `Some(ids)`, any optional plugin NOT in `ids` is cleanly suspended at zero runtime cost!
-    pub fn apply_project_plugin_filter(&mut self, allowlist: Option<&[String]>, ctx: &EngineContext) {
+    pub fn apply_project_plugin_filter(
+        &mut self,
+        allowlist: Option<&[String]>,
+        ctx: &EngineContext,
+    ) {
         let Some(allowed) = allowlist else {
             return;
         };
@@ -756,7 +783,9 @@ mod tests {
         let mut mgr = PluginManager::new();
 
         // Engine version compatibility gate
-        assert!(mgr.register(Box::new(IncompatibleEnginePlugin), &ctx).is_err());
+        assert!(mgr
+            .register(Box::new(IncompatibleEnginePlugin), &ctx)
+            .is_err());
         assert_eq!(mgr.diagnostics().len(), 1);
 
         // Register valid plugin with optional missing dependency

@@ -23,10 +23,14 @@ pub fn draw_ue5_vec3_row(ui: &mut Ui, label: &str, v: &mut Vec3, speed: f32) -> 
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
-                        let (bar_rect, _) = ui.allocate_exact_size(Vec2::new(3.0, 18.0), Sense::hover());
+                        let (bar_rect, _) =
+                            ui.allocate_exact_size(Vec2::new(3.0, 18.0), Sense::hover());
                         ui.painter().rect_filled(bar_rect, 1.0, color);
                         if ui
-                            .add_sized([46.0, 18.0], egui::DragValue::new(val).speed(speed).fixed_decimals(1))
+                            .add_sized(
+                                [46.0, 18.0],
+                                egui::DragValue::new(val).speed(speed).fixed_decimals(1),
+                            )
                             .changed()
                         {
                             changed = true;
@@ -62,7 +66,12 @@ pub enum ActorIconKind {
 }
 
 /// Paints a crisp 20x20 vector icon inside `rect` so Place Actors never shows missing-glyph boxes.
-pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKind, accent: Color32) {
+pub fn paint_actor_vector_icon(
+    p: &egui::Painter,
+    rect: Rect,
+    kind: ActorIconKind,
+    accent: Color32,
+) {
     let c = rect.center();
     let r = (rect.width().min(rect.height()) * 0.42).max(5.0);
     match kind {
@@ -84,12 +93,23 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
             // Red skull / hostile badge
             p.circle_filled(Pos2::new(c.x, c.y - r * 0.15), r * 0.68, accent);
             p.rect_filled(
-                Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.55), Vec2::new(r * 0.72, r * 0.45)),
+                Rect::from_center_size(
+                    Pos2::new(c.x, c.y + r * 0.55),
+                    Vec2::new(r * 0.72, r * 0.45),
+                ),
                 Rounding::same(1.5),
                 accent,
             );
-            p.circle_filled(Pos2::new(c.x - r * 0.25, c.y - r * 0.15), r * 0.17, theme::UE5_BG_DARKEST);
-            p.circle_filled(Pos2::new(c.x + r * 0.25, c.y - r * 0.15), r * 0.17, theme::UE5_BG_DARKEST);
+            p.circle_filled(
+                Pos2::new(c.x - r * 0.25, c.y - r * 0.15),
+                r * 0.17,
+                theme::UE5_BG_DARKEST,
+            );
+            p.circle_filled(
+                Pos2::new(c.x + r * 0.25, c.y - r * 0.15),
+                r * 0.17,
+                theme::UE5_BG_DARKEST,
+            );
         }
         ActorIconKind::Cube => {
             // Isometric cube
@@ -112,8 +132,16 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
                 Pos2::new(c.x + r * 0.88, c.y + r * 0.48),
             ];
             p.add(egui::Shape::convex_polygon(top, accent, Stroke::NONE));
-            p.add(egui::Shape::convex_polygon(left, accent.linear_multiply(0.72), Stroke::NONE));
-            p.add(egui::Shape::convex_polygon(right, accent.linear_multiply(0.52), Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(
+                left,
+                accent.linear_multiply(0.72),
+                Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                right,
+                accent.linear_multiply(0.52),
+                Stroke::NONE,
+            ));
         }
         ActorIconKind::Sphere => {
             p.circle_filled(c, r * 0.82, accent);
@@ -131,8 +159,15 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
                 let step_h = r * (0.55 + frac * 0.65);
                 let min_x = c.x - r * 0.9 + i as f32 * step_w;
                 let max_y = c.y + r * 0.85;
-                let sr = Rect::from_min_max(Pos2::new(min_x, max_y - step_h), Pos2::new(min_x + step_w - 0.5, max_y));
-                p.rect_filled(sr, Rounding::same(1.0), accent.linear_multiply(0.75 + frac * 0.25));
+                let sr = Rect::from_min_max(
+                    Pos2::new(min_x, max_y - step_h),
+                    Pos2::new(min_x + step_w - 0.5, max_y),
+                );
+                p.rect_filled(
+                    sr,
+                    Rounding::same(1.0),
+                    accent.linear_multiply(0.75 + frac * 0.25),
+                );
             }
         }
         ActorIconKind::DirectionalLight => {
@@ -140,14 +175,20 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
             for i in 0..8 {
                 let a = i as f32 * std::f32::consts::FRAC_PI_4;
                 let d = Vec2::new(a.cos(), a.sin());
-                p.line_segment([c + d * (r * 0.62), c + d * (r * 0.98)], Stroke::new(1.5_f32, accent));
+                p.line_segment(
+                    [c + d * (r * 0.62), c + d * (r * 0.98)],
+                    Stroke::new(1.5_f32, accent),
+                );
             }
         }
         ActorIconKind::PointLight => {
             // Warm lightbulb
             p.circle_filled(Pos2::new(c.x, c.y - r * 0.18), r * 0.58, accent);
             p.rect_filled(
-                Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.58), Vec2::new(r * 0.56, r * 0.36)),
+                Rect::from_center_size(
+                    Pos2::new(c.x, c.y + r * 0.58),
+                    Vec2::new(r * 0.56, r * 0.36),
+                ),
                 Rounding::same(1.5),
                 Color32::from_rgb(185, 188, 195),
             );
@@ -159,7 +200,11 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
                 Pos2::new(c.x + r * 0.85, c.y + r * 0.75),
                 Pos2::new(c.x - r * 0.85, c.y + r * 0.75),
             ];
-            p.add(egui::Shape::convex_polygon(cone, accent.linear_multiply(0.85), Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(
+                cone,
+                accent.linear_multiply(0.85),
+                Stroke::NONE,
+            ));
             p.circle_filled(Pos2::new(c.x, c.y - r * 0.65), r * 0.3, Color32::WHITE);
         }
         ActorIconKind::RectLight => {
@@ -186,41 +231,71 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
                 Pos2::new(c.x - r * 0.28, c.y - r * 0.28),
             ];
             for i in 0..pts.len() {
-                p.line_segment([pts[i], pts[(i + 1) % pts.len()]], Stroke::new(1.5_f32, accent));
+                p.line_segment(
+                    [pts[i], pts[(i + 1) % pts.len()]],
+                    Stroke::new(1.5_f32, accent),
+                );
             }
             p.circle_filled(c, r * 0.28, accent);
         }
         ActorIconKind::GeoCity => {
             // City skyline bars
-            let b1 = Rect::from_min_max(Pos2::new(c.x - r * 0.85, c.y - r * 0.15), Pos2::new(c.x - r * 0.32, c.y + r * 0.85));
-            let b2 = Rect::from_min_max(Pos2::new(c.x - r * 0.25, c.y - r * 0.85), Pos2::new(c.x + r * 0.28, c.y + r * 0.85));
-            let b3 = Rect::from_min_max(Pos2::new(c.x + r * 0.35, c.y - r * 0.42), Pos2::new(c.x + r * 0.88, c.y + r * 0.85));
+            let b1 = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.85, c.y - r * 0.15),
+                Pos2::new(c.x - r * 0.32, c.y + r * 0.85),
+            );
+            let b2 = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.25, c.y - r * 0.85),
+                Pos2::new(c.x + r * 0.28, c.y + r * 0.85),
+            );
+            let b3 = Rect::from_min_max(
+                Pos2::new(c.x + r * 0.35, c.y - r * 0.42),
+                Pos2::new(c.x + r * 0.88, c.y + r * 0.85),
+            );
             p.rect_filled(b1, 1.0, accent.linear_multiply(0.75));
             p.rect_filled(b2, 1.0, accent);
             p.rect_filled(b3, 1.0, accent.linear_multiply(0.85));
         }
         ActorIconKind::Camera => {
             // Cinema camera body + lens cone
-            let body = Rect::from_center_size(Pos2::new(c.x - r * 0.2, c.y + r * 0.08), Vec2::new(r * 1.15, r * 0.85));
+            let body = Rect::from_center_size(
+                Pos2::new(c.x - r * 0.2, c.y + r * 0.08),
+                Vec2::new(r * 1.15, r * 0.85),
+            );
             p.rect_filled(body, Rounding::same(2.0), accent);
             let lens = vec![
                 Pos2::new(body.right(), c.y + r * 0.08),
                 Pos2::new(c.x + r * 0.92, c.y - r * 0.36),
                 Pos2::new(c.x + r * 0.92, c.y + r * 0.52),
             ];
-            p.add(egui::Shape::convex_polygon(lens, accent.linear_multiply(0.85), Stroke::NONE));
-            p.circle_filled(Pos2::new(body.left() + r * 0.3, body.top() - r * 0.22), r * 0.24, accent.linear_multiply(0.9));
+            p.add(egui::Shape::convex_polygon(
+                lens,
+                accent.linear_multiply(0.85),
+                Stroke::NONE,
+            ));
+            p.circle_filled(
+                Pos2::new(body.left() + r * 0.3, body.top() - r * 0.22),
+                r * 0.24,
+                accent.linear_multiply(0.9),
+            );
         }
         ActorIconKind::Character => {
             // Humanoid silhouette
             p.circle_filled(Pos2::new(c.x, c.y - r * 0.52), r * 0.34, accent);
-            let torso = Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.28), Vec2::new(r * 0.85, r * 0.92));
+            let torso = Rect::from_center_size(
+                Pos2::new(c.x, c.y + r * 0.28),
+                Vec2::new(r * 0.85, r * 0.92),
+            );
             p.rect_filled(torso, Rounding::same(3.0), accent);
         }
         ActorIconKind::Volume => {
             // Dashed / wireframe trigger volume cube
             let box_r = Rect::from_center_size(c, Vec2::new(r * 1.55, r * 1.45));
-            p.rect_filled(box_r, Rounding::same(2.0), Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 36));
+            p.rect_filled(
+                box_r,
+                Rounding::same(2.0),
+                Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 36),
+            );
             p.rect_stroke(box_r, Rounding::same(2.0), Stroke::new(1.5_f32, accent));
         }
         ActorIconKind::Foliage => {
@@ -231,12 +306,18 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
                 Pos2::new(c.x - r * 0.78, c.y + r * 0.32),
             ];
             p.add(egui::Shape::convex_polygon(crown, accent, Stroke::NONE));
-            let trunk = Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.65), Vec2::new(r * 0.28, r * 0.52));
+            let trunk = Rect::from_center_size(
+                Pos2::new(c.x, c.y + r * 0.65),
+                Vec2::new(r * 0.28, r * 0.52),
+            );
             p.rect_filled(trunk, 1.0, Color32::from_rgb(138, 96, 62));
         }
         ActorIconKind::Audio => {
             // UE5 Speaker cone + soundwave arcs
-            let box_r = Rect::from_center_size(Pos2::new(c.x - r * 0.45, c.y), Vec2::new(r * 0.48, r * 0.66));
+            let box_r = Rect::from_center_size(
+                Pos2::new(c.x - r * 0.45, c.y),
+                Vec2::new(r * 0.48, r * 0.66),
+            );
             p.rect_filled(box_r, Rounding::same(1.5), accent);
             let cone = vec![
                 Pos2::new(box_r.right() - 1.0, box_r.top()),
@@ -246,19 +327,33 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
             ];
             p.add(egui::Shape::convex_polygon(cone, accent, Stroke::NONE));
             p.line_segment(
-                [Pos2::new(c.x + r * 0.52, c.y - r * 0.36), Pos2::new(c.x + r * 0.52, c.y + r * 0.36)],
+                [
+                    Pos2::new(c.x + r * 0.52, c.y - r * 0.36),
+                    Pos2::new(c.x + r * 0.52, c.y + r * 0.36),
+                ],
                 Stroke::new(1.5_f32, accent),
             );
             p.line_segment(
-                [Pos2::new(c.x + r * 0.80, c.y - r * 0.60), Pos2::new(c.x + r * 0.80, c.y + r * 0.60)],
+                [
+                    Pos2::new(c.x + r * 0.80, c.y - r * 0.60),
+                    Pos2::new(c.x + r * 0.80, c.y + r * 0.60),
+                ],
                 Stroke::new(1.3_f32, accent.linear_multiply(0.8)),
             );
         }
         ActorIconKind::EmptyActor => {
             // Classic UE5 Empty Actor sphere + orbital ring
             p.circle_filled(c, r * 0.46, accent);
-            p.circle_stroke(c, r * 0.82, Stroke::new(1.4_f32, accent.linear_multiply(0.85)));
-            p.circle_filled(c + Vec2::new(-r * 0.16, -r * 0.16), r * 0.15, Color32::from_rgba_unmultiplied(255, 255, 255, 190));
+            p.circle_stroke(
+                c,
+                r * 0.82,
+                Stroke::new(1.4_f32, accent.linear_multiply(0.85)),
+            );
+            p.circle_filled(
+                c + Vec2::new(-r * 0.16, -r * 0.16),
+                r * 0.15,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 190),
+            );
         }
     }
 }
@@ -323,9 +418,27 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
             p.line_segment([tray.left_top(), tray.left_bottom()], st);
             p.line_segment([tray.left_bottom(), tray.right_bottom()], st);
             p.line_segment([tray.right_bottom(), tray.right_top()], st);
-            p.line_segment([Pos2::new(c.x, c.y + r * 0.32), Pos2::new(c.x, c.y - r * 0.72)], st);
-            p.line_segment([Pos2::new(c.x, c.y - r * 0.72), Pos2::new(c.x - r * 0.42, c.y - r * 0.28)], st);
-            p.line_segment([Pos2::new(c.x, c.y - r * 0.72), Pos2::new(c.x + r * 0.42, c.y - r * 0.28)], st);
+            p.line_segment(
+                [
+                    Pos2::new(c.x, c.y + r * 0.32),
+                    Pos2::new(c.x, c.y - r * 0.72),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    Pos2::new(c.x, c.y - r * 0.72),
+                    Pos2::new(c.x - r * 0.42, c.y - r * 0.28),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    Pos2::new(c.x, c.y - r * 0.72),
+                    Pos2::new(c.x + r * 0.42, c.y - r * 0.28),
+                ],
+                st,
+            );
         }
         UiIconKind::Import => {
             // Box with downward arrow
@@ -336,14 +449,38 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
             p.line_segment([tray.left_top(), tray.left_bottom()], st);
             p.line_segment([tray.left_bottom(), tray.right_bottom()], st);
             p.line_segment([tray.right_bottom(), tray.right_top()], st);
-            p.line_segment([Pos2::new(c.x, c.y - r * 0.75), Pos2::new(c.x, c.y + r * 0.32)], st);
-            p.line_segment([Pos2::new(c.x, c.y + r * 0.32), Pos2::new(c.x - r * 0.42, c.y - r * 0.12)], st);
-            p.line_segment([Pos2::new(c.x, c.y + r * 0.32), Pos2::new(c.x + r * 0.42, c.y - r * 0.12)], st);
+            p.line_segment(
+                [
+                    Pos2::new(c.x, c.y - r * 0.75),
+                    Pos2::new(c.x, c.y + r * 0.32),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    Pos2::new(c.x, c.y + r * 0.32),
+                    Pos2::new(c.x - r * 0.42, c.y - r * 0.12),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    Pos2::new(c.x, c.y + r * 0.32),
+                    Pos2::new(c.x + r * 0.42, c.y - r * 0.12),
+                ],
+                st,
+            );
         }
         UiIconKind::Plugins => {
             // Interlocking puzzle/module squares
-            let a = Rect::from_center_size(c + Vec2::new(-r * 0.28, -r * 0.22), Vec2::new(r * 0.88, r * 0.88));
-            let b = Rect::from_center_size(c + Vec2::new(r * 0.28, r * 0.28), Vec2::new(r * 0.88, r * 0.88));
+            let a = Rect::from_center_size(
+                c + Vec2::new(-r * 0.28, -r * 0.22),
+                Vec2::new(r * 0.88, r * 0.88),
+            );
+            let b = Rect::from_center_size(
+                c + Vec2::new(r * 0.28, r * 0.28),
+                Vec2::new(r * 0.88, r * 0.88),
+            );
             p.rect_stroke(a, Rounding::same(1.5), st);
             p.rect_filled(b, Rounding::same(1.5), color.linear_multiply(0.85));
         }
@@ -353,12 +490,21 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
             for i in 0..6 {
                 let a = i as f32 * std::f32::consts::FRAC_PI_3;
                 let d = Vec2::new(a.cos(), a.sin());
-                p.line_segment([c + d * (r * 0.56), c + d * (r * 0.92)], Stroke::new(1.8_f32, color));
+                p.line_segment(
+                    [c + d * (r * 0.56), c + d * (r * 0.92)],
+                    Stroke::new(1.8_f32, color),
+                );
             }
         }
         UiIconKind::Folder => {
-            let tab = Rect::from_min_size(Pos2::new(c.x - r * 0.82, c.y - r * 0.65), Vec2::new(r * 0.72, r * 0.36));
-            let body = Rect::from_min_size(Pos2::new(c.x - r * 0.82, c.y - r * 0.35), Vec2::new(r * 1.64, r * 1.05));
+            let tab = Rect::from_min_size(
+                Pos2::new(c.x - r * 0.82, c.y - r * 0.65),
+                Vec2::new(r * 0.72, r * 0.36),
+            );
+            let body = Rect::from_min_size(
+                Pos2::new(c.x - r * 0.82, c.y - r * 0.35),
+                Vec2::new(r * 1.64, r * 1.05),
+            );
             p.rect_filled(tab, 1.0, color.linear_multiply(0.85));
             p.rect_filled(body, 1.5, color);
         }
@@ -371,13 +517,28 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
                 Pos2::new(c.x, c.y + r * 0.55),
             ];
             for i in 0..4 {
-                p.line_segment([pts_top[i], pts_top[(i + 1) % 4]], Stroke::new(1.2_f32, color));
+                p.line_segment(
+                    [pts_top[i], pts_top[(i + 1) % 4]],
+                    Stroke::new(1.2_f32, color),
+                );
             }
             p.circle_filled(c, r * 0.32, color);
         }
         UiIconKind::EyeClosed => {
-            p.line_segment([Pos2::new(c.x - r * 0.82, c.y), Pos2::new(c.x + r * 0.82, c.y)], Stroke::new(1.3_f32, color));
-            p.line_segment([Pos2::new(c.x - r * 0.55, c.y - r * 0.45), Pos2::new(c.x + r * 0.55, c.y + r * 0.45)], Stroke::new(1.1_f32, color));
+            p.line_segment(
+                [
+                    Pos2::new(c.x - r * 0.82, c.y),
+                    Pos2::new(c.x + r * 0.82, c.y),
+                ],
+                Stroke::new(1.3_f32, color),
+            );
+            p.line_segment(
+                [
+                    Pos2::new(c.x - r * 0.55, c.y - r * 0.45),
+                    Pos2::new(c.x + r * 0.55, c.y + r * 0.45),
+                ],
+                Stroke::new(1.1_f32, color),
+            );
         }
         UiIconKind::LevelMap => {
             // Iconic UE5 Orange Mountain / Level Map icon (two jagged peaks + flat horizon base)
@@ -393,9 +554,16 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
                 Pos2::new(c.x + r * 0.88, base_y),
             ];
             p.add(egui::Shape::convex_polygon(peak1, color, Stroke::NONE));
-            p.add(egui::Shape::convex_polygon(peak2, color.linear_multiply(0.82), Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(
+                peak2,
+                color.linear_multiply(0.82),
+                Stroke::NONE,
+            ));
             p.line_segment(
-                [Pos2::new(c.x - r * 0.92, base_y + 1.5), Pos2::new(c.x + r * 0.92, base_y + 1.5)],
+                [
+                    Pos2::new(c.x - r * 0.92, base_y + 1.5),
+                    Pos2::new(c.x + r * 0.92, base_y + 1.5),
+                ],
                 Stroke::new(1.3_f32, color),
             );
         }
@@ -414,39 +582,79 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
         }
         UiIconKind::ContentSearch => {
             // Folder + small magnifying glass lens
-            let tab = Rect::from_min_size(Pos2::new(c.x - r * 0.82, c.y - r * 0.62), Vec2::new(r * 0.65, r * 0.30));
-            let body = Rect::from_min_size(Pos2::new(c.x - r * 0.82, c.y - r * 0.34), Vec2::new(r * 1.45, r * 0.95));
+            let tab = Rect::from_min_size(
+                Pos2::new(c.x - r * 0.82, c.y - r * 0.62),
+                Vec2::new(r * 0.65, r * 0.30),
+            );
+            let body = Rect::from_min_size(
+                Pos2::new(c.x - r * 0.82, c.y - r * 0.34),
+                Vec2::new(r * 1.45, r * 0.95),
+            );
             p.rect_filled(tab, 1.0, color.linear_multiply(0.8));
             p.rect_stroke(body, Rounding::same(1.5), st);
             let lens = Pos2::new(c.x + r * 0.36, c.y + r * 0.25);
             p.circle_stroke(lens, r * 0.34, Stroke::new(1.3_f32, color));
-            p.line_segment([lens + Vec2::new(r * 0.24, r * 0.24), lens + Vec2::new(r * 0.56, r * 0.56)], st);
+            p.line_segment(
+                [
+                    lens + Vec2::new(r * 0.24, r * 0.24),
+                    lens + Vec2::new(r * 0.56, r * 0.56),
+                ],
+                st,
+            );
         }
         UiIconKind::SelectionMode => {
             // UE5 Selection Mode: 3D cube + pointer arrow
-            let cube = Rect::from_min_size(Pos2::new(c.x - r * 0.78, c.y - r * 0.68), Vec2::new(r * 1.05, r * 1.05));
+            let cube = Rect::from_min_size(
+                Pos2::new(c.x - r * 0.78, c.y - r * 0.68),
+                Vec2::new(r * 1.05, r * 1.05),
+            );
             p.rect_filled(cube, 1.2, color);
             let ptr = vec![
                 Pos2::new(c.x + r * 0.05, c.y - r * 0.05),
                 Pos2::new(c.x + r * 0.82, c.y + r * 0.35),
                 Pos2::new(c.x + r * 0.32, c.y + r * 0.82),
             ];
-            p.add(egui::Shape::convex_polygon(ptr, Color32::WHITE, Stroke::new(1.0_f32, Color32::from_rgb(24, 24, 28))));
+            p.add(egui::Shape::convex_polygon(
+                ptr,
+                Color32::WHITE,
+                Stroke::new(1.0_f32, Color32::from_rgb(24, 24, 28)),
+            ));
         }
         UiIconKind::QuickAdd => {
             // UE5 Quickly Add to Project: 3D cube + green '+' badge
-            let cube = Rect::from_min_size(Pos2::new(c.x - r * 0.78, c.y - r * 0.72), Vec2::new(r * 1.12, r * 1.12));
+            let cube = Rect::from_min_size(
+                Pos2::new(c.x - r * 0.78, c.y - r * 0.72),
+                Vec2::new(r * 1.12, r * 1.12),
+            );
             p.rect_filled(cube, 1.5, color);
             let pc = Pos2::new(c.x + r * 0.42, c.y + r * 0.42);
             let green = Color32::from_rgb(106, 224, 82);
-            p.line_segment([pc + Vec2::new(-r * 0.36, 0.0), pc + Vec2::new(r * 0.36, 0.0)], Stroke::new(2.0_f32, green));
-            p.line_segment([pc + Vec2::new(0.0, -r * 0.36), pc + Vec2::new(0.0, r * 0.36)], Stroke::new(2.0_f32, green));
+            p.line_segment(
+                [
+                    pc + Vec2::new(-r * 0.36, 0.0),
+                    pc + Vec2::new(r * 0.36, 0.0),
+                ],
+                Stroke::new(2.0_f32, green),
+            );
+            p.line_segment(
+                [
+                    pc + Vec2::new(0.0, -r * 0.36),
+                    pc + Vec2::new(0.0, r * 0.36),
+                ],
+                Stroke::new(2.0_f32, green),
+            );
         }
         UiIconKind::Blueprints => {
             // UE5 Blueprints toolbar icon: 1 node branching into 2 nodes
             let n0 = Rect::from_center_size(Pos2::new(c.x - r * 0.58, c.y), Vec2::splat(r * 0.50));
-            let n1 = Rect::from_center_size(Pos2::new(c.x + r * 0.56, c.y - r * 0.46), Vec2::splat(r * 0.46));
-            let n2 = Rect::from_center_size(Pos2::new(c.x + r * 0.56, c.y + r * 0.46), Vec2::splat(r * 0.46));
+            let n1 = Rect::from_center_size(
+                Pos2::new(c.x + r * 0.56, c.y - r * 0.46),
+                Vec2::splat(r * 0.46),
+            );
+            let n2 = Rect::from_center_size(
+                Pos2::new(c.x + r * 0.56, c.y + r * 0.46),
+                Vec2::splat(r * 0.46),
+            );
             let mid = Pos2::new(c.x, c.y);
             p.line_segment([n0.right_center(), mid], st);
             p.line_segment([mid, Pos2::new(c.x, n1.center().y)], st);
@@ -459,13 +667,28 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
         }
         UiIconKind::Cinematics => {
             // UE5 Film Clapperboard icon
-            let body = Rect::from_min_size(Pos2::new(c.x - r * 0.78, c.y - r * 0.15), Vec2::new(r * 1.56, r * 0.92));
+            let body = Rect::from_min_size(
+                Pos2::new(c.x - r * 0.78, c.y - r * 0.15),
+                Vec2::new(r * 1.56, r * 0.92),
+            );
             p.rect_stroke(body, Rounding::same(1.5), st);
             let top_l = Pos2::new(c.x - r * 0.78, c.y - r * 0.45);
             let top_r = Pos2::new(c.x + r * 0.78, c.y - r * 0.72);
             p.line_segment([top_l, top_r], Stroke::new(2.0_f32, color));
-            p.line_segment([Pos2::new(c.x - r * 0.32, c.y - r * 0.52), Pos2::new(c.x - r * 0.12, c.y - r * 0.18)], st);
-            p.line_segment([Pos2::new(c.x + r * 0.22, c.y - r * 0.62), Pos2::new(c.x + r * 0.42, c.y - r * 0.18)], st);
+            p.line_segment(
+                [
+                    Pos2::new(c.x - r * 0.32, c.y - r * 0.52),
+                    Pos2::new(c.x - r * 0.12, c.y - r * 0.18),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    Pos2::new(c.x + r * 0.22, c.y - r * 0.62),
+                    Pos2::new(c.x + r * 0.42, c.y - r * 0.18),
+                ],
+                st,
+            );
         }
         UiIconKind::Platforms => {
             // Minimal UE5 chevron/platform launch icon
@@ -476,17 +699,35 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
             ];
             p.line_segment([pts[0], pts[1]], Stroke::new(2.2_f32, color));
             p.line_segment([pts[1], pts[2]], Stroke::new(2.2_f32, color));
-            p.line_segment([Pos2::new(c.x - r * 0.36, c.y + r * 0.26), Pos2::new(c.x, c.y - r * 0.08)], Stroke::new(1.8_f32, color));
-            p.line_segment([Pos2::new(c.x, c.y - r * 0.08), Pos2::new(c.x + r * 0.36, c.y + r * 0.26)], Stroke::new(1.8_f32, color));
+            p.line_segment(
+                [
+                    Pos2::new(c.x - r * 0.36, c.y + r * 0.26),
+                    Pos2::new(c.x, c.y - r * 0.08),
+                ],
+                Stroke::new(1.8_f32, color),
+            );
+            p.line_segment(
+                [
+                    Pos2::new(c.x, c.y - r * 0.08),
+                    Pos2::new(c.x + r * 0.36, c.y + r * 0.26),
+                ],
+                Stroke::new(1.8_f32, color),
+            );
         }
     }
 }
 
 /// Draws a flat, ultra-minimal UE5 toolbar icon button (transparent idle, subtle hover fill).
-pub fn draw_ue5_toolbar_icon_btn(ui: &mut Ui, icon: UiIconKind, icon_col: Color32, tooltip: &str) -> bool {
+pub fn draw_ue5_toolbar_icon_btn(
+    ui: &mut Ui,
+    icon: UiIconKind,
+    icon_col: Color32,
+    tooltip: &str,
+) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(26.0, 24.0), Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(54, 56, 62));
+        ui.painter()
+            .rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(54, 56, 62));
     }
     let icon_rect = Rect::from_center_size(rect.center(), Vec2::new(15.0, 15.0));
     paint_ui_icon(ui.painter(), icon_rect, icon, icon_col);
@@ -506,47 +747,86 @@ pub fn draw_ue5_toolbar_dropdown(
     let is_open = ui.memory(|m| m.is_popup_open(popup_id));
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(34.0, 24.0), Sense::click());
     if is_open || resp.hovered() {
-        ui.painter().rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(54, 56, 62));
+        ui.painter()
+            .rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(54, 56, 62));
     }
-    let icon_rect = Rect::from_center_size(Pos2::new(rect.left() + 12.0, rect.center().y), Vec2::new(15.0, 15.0));
+    let icon_rect = Rect::from_center_size(
+        Pos2::new(rect.left() + 12.0, rect.center().y),
+        Vec2::new(15.0, 15.0),
+    );
     paint_ui_icon(ui.painter(), icon_rect, icon, icon_col);
     // Tiny UE5 downward chevron
     let cx = rect.right() - 7.0;
     let cy = rect.center().y + 1.0;
     let chev_col = Color32::from_rgb(176, 180, 188);
-    ui.painter().line_segment([Pos2::new(cx - 2.6, cy - 1.5), Pos2::new(cx, cy + 1.5)], Stroke::new(1.2_f32, chev_col));
-    ui.painter().line_segment([Pos2::new(cx, cy + 1.5), Pos2::new(cx + 2.6, cy - 1.5)], Stroke::new(1.2_f32, chev_col));
+    ui.painter().line_segment(
+        [Pos2::new(cx - 2.6, cy - 1.5), Pos2::new(cx, cy + 1.5)],
+        Stroke::new(1.2_f32, chev_col),
+    );
+    ui.painter().line_segment(
+        [Pos2::new(cx, cy + 1.5), Pos2::new(cx + 2.6, cy - 1.5)],
+        Stroke::new(1.2_f32, chev_col),
+    );
 
     if resp.clone().on_hover_text(tooltip).clicked() {
         ui.memory_mut(|m| m.toggle_popup(popup_id));
     }
-    egui::popup_below_widget(ui, popup_id, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
-        ui.set_min_width(190.0);
-        add_contents(ui);
-    });
+    egui::popup_below_widget(
+        ui,
+        popup_id,
+        &resp,
+        egui::PopupCloseBehavior::CloseOnClick,
+        |ui| {
+            ui.set_min_width(190.0);
+            add_contents(ui);
+        },
+    );
 }
 
 /// Draws a sleek UE5-style icon+label button.
-pub fn draw_icon_button(ui: &mut Ui, icon: UiIconKind, icon_col: Color32, label: &str, fill: Option<Color32>, tooltip: &str) -> bool {
+pub fn draw_icon_button(
+    ui: &mut Ui,
+    icon: UiIconKind,
+    icon_col: Color32,
+    label: &str,
+    fill: Option<Color32>,
+    tooltip: &str,
+) -> bool {
     let font = egui::FontId::proportional(11.5);
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font, Color32::from_rgb(232, 234, 238));
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_string(), font, Color32::from_rgb(232, 234, 238));
     let w = 16.0 + 4.0 + galley.size().x + 14.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), Sense::click());
     let bg = if let Some(f) = fill {
-        if resp.hovered() { f.linear_multiply(1.18) } else { f }
+        if resp.hovered() {
+            f.linear_multiply(1.18)
+        } else {
+            f
+        }
     } else if resp.hovered() {
         Color32::from_rgb(52, 54, 62)
     } else {
         theme::UE5_HEADER
     };
-    let border = if resp.hovered() { theme::UE5_ACCENT } else { theme::UE5_BORDER };
+    let border = if resp.hovered() {
+        theme::UE5_ACCENT
+    } else {
+        theme::UE5_BORDER
+    };
     let p = ui.painter();
     p.rect_filled(rect, Rounding::same(3.0), bg);
     p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, border));
-    let icon_rect = Rect::from_min_size(Pos2::new(rect.left() + 6.0, rect.center().y - 7.0), Vec2::new(14.0, 14.0));
+    let icon_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 6.0, rect.center().y - 7.0),
+        Vec2::new(14.0, 14.0),
+    );
     paint_ui_icon(p, icon_rect, icon, icon_col);
     p.galley(
-        Pos2::new(icon_rect.right() + 5.0, rect.center().y - galley.size().y * 0.5),
+        Pos2::new(
+            icon_rect.right() + 5.0,
+            rect.center().y - galley.size().y * 0.5,
+        ),
         galley,
         Color32::WHITE,
     );
@@ -557,13 +837,22 @@ pub fn draw_icon_button(ui: &mut Ui, icon: UiIconKind, icon_col: Color32, label:
 pub fn draw_eye_toggle_button(ui: &mut Ui, active: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(16.0, 16.0), Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(rect, Rounding::same(2.0), Color32::from_rgb(54, 58, 66));
+        ui.painter()
+            .rect_filled(rect, Rounding::same(2.0), Color32::from_rgb(54, 58, 66));
     }
-    let col = if active { Color32::from_rgb(206, 212, 224) } else { Color32::from_rgb(82, 86, 94) };
+    let col = if active {
+        Color32::from_rgb(206, 212, 224)
+    } else {
+        Color32::from_rgb(82, 86, 94)
+    };
     paint_ui_icon(
         ui.painter(),
         rect.shrink(1.0),
-        if active { UiIconKind::EyeOpen } else { UiIconKind::EyeClosed },
+        if active {
+            UiIconKind::EyeOpen
+        } else {
+            UiIconKind::EyeClosed
+        },
         col,
     );
     resp.on_hover_text("Toggle Visibility").clicked()
@@ -581,7 +870,12 @@ pub fn draw_place_actor_card_v2(
     let desired = Vec2::new(ui.available_width(), 34.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click_and_drag());
     let bg = if resp.dragged() || resp.is_pointer_button_down_on() {
-        Color32::from_rgba_unmultiplied(theme::UE5_ACCENT.r(), theme::UE5_ACCENT.g(), theme::UE5_ACCENT.b(), 195)
+        Color32::from_rgba_unmultiplied(
+            theme::UE5_ACCENT.r(),
+            theme::UE5_ACCENT.g(),
+            theme::UE5_ACCENT.b(),
+            195,
+        )
     } else if resp.hovered() {
         Color32::from_rgb(50, 54, 62)
     } else {
@@ -610,14 +904,21 @@ pub fn draw_place_actor_card_v2(
     // Crisp 2x3 drag-grip dots on the right (UE5 Drag-to-Viewport affordance)
     let gx = rect.right() - 15.0;
     let gy = rect.center().y;
-    let grip_col = if resp.hovered() { Color32::from_gray(210) } else { Color32::from_gray(115) };
+    let grip_col = if resp.hovered() {
+        Color32::from_gray(210)
+    } else {
+        Color32::from_gray(115)
+    };
     for row in [-4.0_f32, 0.0, 4.0] {
         for col in [0.0_f32, 4.0] {
             p.circle_filled(Pos2::new(gx + col, gy + row), 1.15, grip_col);
         }
     }
 
-    resp.on_hover_text(format!("{}\nTrascina nella Viewport 3D per posizionarlo in scena", tooltip))
+    resp.on_hover_text(format!(
+        "{}\nTrascina nella Viewport 3D per posizionarlo in scena",
+        tooltip
+    ))
 }
 
 /// Crisp RedDragonEngine circular emblem for the top-left menu bar.
@@ -626,7 +927,11 @@ pub fn draw_engine_emblem(ui: &mut Ui) {
     let p = ui.painter();
     let c = rect.center();
     p.circle_filled(c, 8.5, theme::UE5_BRAND_RED);
-    p.circle_stroke(c, 8.5, Stroke::new(1.0_f32, Color32::from_rgb(255, 130, 96)));
+    p.circle_stroke(
+        c,
+        8.5,
+        Stroke::new(1.0_f32, Color32::from_rgb(255, 130, 96)),
+    );
     // Inner crisp dragon-diamond mark
     let pts = vec![
         Pos2::new(c.x, c.y - 4.8),
@@ -634,7 +939,11 @@ pub fn draw_engine_emblem(ui: &mut Ui) {
         Pos2::new(c.x, c.y + 4.8),
         Pos2::new(c.x - 4.2, c.y),
     ];
-    p.add(egui::Shape::convex_polygon(pts, Color32::WHITE, Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(
+        pts,
+        Color32::WHITE,
+        Stroke::NONE,
+    ));
     resp.on_hover_text("RedDragonEngine Editor");
 }
 
@@ -675,10 +984,16 @@ pub fn draw_place_actor_card(ui: &mut Ui, icon: &str, title: &str, subtitle: &st
 
 /// Draw a UE5 Content Browser folder tile with customizable tint color, returning `egui::Response`
 /// so callers can attach right-click context menus (Rename, Set Color, Favorite, Show in Explorer, Delete).
-pub fn draw_ue5_folder_tile_colored(ui: &mut Ui, name: &str, color: Color32, selected: bool) -> egui::Response {
-    let view_mode = ui
-        .ctx()
-        .data(|d| d.get_temp::<ContentViewMode>(egui::Id::new(CB_VIEW_MODE_ID)).unwrap_or_default());
+pub fn draw_ue5_folder_tile_colored(
+    ui: &mut Ui,
+    name: &str,
+    color: Color32,
+    selected: bool,
+) -> egui::Response {
+    let view_mode = ui.ctx().data(|d| {
+        d.get_temp::<ContentViewMode>(egui::Id::new(CB_VIEW_MODE_ID))
+            .unwrap_or_default()
+    });
 
     match view_mode {
         ContentViewMode::List => {
@@ -696,12 +1011,29 @@ pub fn draw_ue5_folder_tile_colored(ui: &mut Ui, name: &str, color: Color32, sel
             p.rect_stroke(
                 rect,
                 Rounding::same(4.0),
-                Stroke::new(1.0_f32, if selected { theme::UE5_ACCENT } else { theme::UE5_BORDER }),
+                Stroke::new(
+                    1.0_f32,
+                    if selected {
+                        theme::UE5_ACCENT
+                    } else {
+                        theme::UE5_BORDER
+                    },
+                ),
             );
             let stripe = Rect::from_min_size(rect.min, Vec2::new(4.0, rect.height()));
-            p.rect_filled(stripe, Rounding { nw: 4.0, sw: 4.0, ne: 0.0, se: 0.0 }, color);
+            p.rect_filled(
+                stripe,
+                Rounding {
+                    nw: 4.0,
+                    sw: 4.0,
+                    ne: 0.0,
+                    se: 0.0,
+                },
+                color,
+            );
             // Mini folder icon
-            let f_body = Rect::from_min_size(rect.min + Vec2::new(10.0, 8.0), Vec2::new(16.0, 11.0));
+            let f_body =
+                Rect::from_min_size(rect.min + Vec2::new(10.0, 8.0), Vec2::new(16.0, 11.0));
             let f_tab = Rect::from_min_size(rect.min + Vec2::new(10.0, 5.0), Vec2::new(7.0, 4.0));
             p.rect_filled(f_tab, 1.0, color.linear_multiply(0.8));
             p.rect_filled(f_body, 2.0, color);
@@ -735,11 +1067,15 @@ pub fn draw_ue5_folder_tile_colored(ui: &mut Ui, name: &str, color: Color32, sel
             };
             p.rect_filled(rect, Rounding::same(2.0), bg);
             p.line_segment(
-                [Pos2::new(rect.left(), rect.bottom()), Pos2::new(rect.right(), rect.bottom())],
+                [
+                    Pos2::new(rect.left(), rect.bottom()),
+                    Pos2::new(rect.right(), rect.bottom()),
+                ],
                 Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 68, 76, 80)),
             );
             // Column 1: Folder Badge
-            let badge_r = Rect::from_min_size(rect.min + Vec2::new(6.0, 3.0), Vec2::new(40.0, 18.0));
+            let badge_r =
+                Rect::from_min_size(rect.min + Vec2::new(6.0, 3.0), Vec2::new(40.0, 18.0));
             p.rect_filled(badge_r, Rounding::same(3.0), color);
             p.text(
                 badge_r.center(),
@@ -792,7 +1128,11 @@ pub fn draw_ue5_folder_tile_colored(ui: &mut Ui, name: &str, color: Color32, sel
     p.rect_filled(body, 3.0, color);
     p.rect_stroke(body, 3.0, Stroke::new(1.0_f32, color.linear_multiply(0.6)));
 
-    let short = if name.len() > 11 { format!("{}..", &name[..9]) } else { name.to_string() };
+    let short = if name.len() > 11 {
+        format!("{}..", &name[..9])
+    } else {
+        name.to_string()
+    };
     p.text(
         Pos2::new(rect.center().x, rect.bottom() - 10.0),
         egui::Align2::CENTER_CENTER,
@@ -829,9 +1169,10 @@ pub fn draw_ue5_asset_tile(
     swatch_preview: Option<Color32>,
     selected: bool,
 ) -> egui::Response {
-    let view_mode = ui
-        .ctx()
-        .data(|d| d.get_temp::<ContentViewMode>(egui::Id::new(CB_VIEW_MODE_ID)).unwrap_or_default());
+    let view_mode = ui.ctx().data(|d| {
+        d.get_temp::<ContentViewMode>(egui::Id::new(CB_VIEW_MODE_ID))
+            .unwrap_or_default()
+    });
 
     match view_mode {
         ContentViewMode::List => {
@@ -847,16 +1188,54 @@ pub fn draw_ue5_asset_tile(
                 Color32::from_rgb(28, 31, 37)
             };
             p.rect_filled(rect, Rounding::same(4.0), bg);
-            p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, if selected { theme::UE5_ACCENT } else { theme::UE5_BORDER }));
+            p.rect_stroke(
+                rect,
+                Rounding::same(4.0),
+                Stroke::new(
+                    1.0_f32,
+                    if selected {
+                        theme::UE5_ACCENT
+                    } else {
+                        theme::UE5_BORDER
+                    },
+                ),
+            );
             let stripe = Rect::from_min_size(rect.min, Vec2::new(4.0, rect.height()));
-            p.rect_filled(stripe, Rounding { nw: 4.0, sw: 4.0, ne: 0.0, se: 0.0 }, swatch_preview.unwrap_or(stripe_color));
+            p.rect_filled(
+                stripe,
+                Rounding {
+                    nw: 4.0,
+                    sw: 4.0,
+                    ne: 0.0,
+                    se: 0.0,
+                },
+                swatch_preview.unwrap_or(stripe_color),
+            );
             let is_bp = matches!(icon, "BP" | "BPI" | "BFL" | "STR" | "ENM" | "WBP");
-            let badge_r = Rect::from_min_size(rect.min + Vec2::new(8.0, 4.0), Vec2::new(if is_bp { 20.0 } else { 34.0 }, 18.0));
+            let badge_r = Rect::from_min_size(
+                rect.min + Vec2::new(8.0, 4.0),
+                Vec2::new(if is_bp { 20.0 } else { 34.0 }, 18.0),
+            );
             if is_bp {
                 paint_blueprint_class_icon(p, badge_r, asset_type, stripe_color);
             } else {
-                p.rect_filled(badge_r, Rounding::same(3.0), Color32::from_rgba_unmultiplied(stripe_color.r(), stripe_color.g(), stripe_color.b(), 65));
-                p.text(badge_r.center(), Align2::CENTER_CENTER, icon, FontId::monospace(9.5), Color32::WHITE);
+                p.rect_filled(
+                    badge_r,
+                    Rounding::same(3.0),
+                    Color32::from_rgba_unmultiplied(
+                        stripe_color.r(),
+                        stripe_color.g(),
+                        stripe_color.b(),
+                        65,
+                    ),
+                );
+                p.text(
+                    badge_r.center(),
+                    Align2::CENTER_CENTER,
+                    icon,
+                    FontId::monospace(9.5),
+                    Color32::WHITE,
+                );
             }
             p.text(
                 Pos2::new(badge_r.right() + 7.0, rect.center().y),
@@ -889,14 +1268,19 @@ pub fn draw_ue5_asset_tile(
             };
             p.rect_filled(rect, Rounding::same(2.0), bg);
             p.line_segment(
-                [Pos2::new(rect.left(), rect.bottom()), Pos2::new(rect.right(), rect.bottom())],
+                [
+                    Pos2::new(rect.left(), rect.bottom()),
+                    Pos2::new(rect.right(), rect.bottom()),
+                ],
                 Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 68, 76, 80)),
             );
             // Column 1: Colored Badge or Blueprint Vector Icon
             let is_bp = matches!(icon, "BP" | "BPI" | "BFL" | "STR" | "ENM" | "WBP");
-            let badge_r = Rect::from_min_size(rect.min + Vec2::new(6.0, 3.0), Vec2::new(40.0, 18.0));
+            let badge_r =
+                Rect::from_min_size(rect.min + Vec2::new(6.0, 3.0), Vec2::new(40.0, 18.0));
             if is_bp {
-                let ico_r = Rect::from_min_size(rect.min + Vec2::new(6.0, 2.0), Vec2::new(20.0, 20.0));
+                let ico_r =
+                    Rect::from_min_size(rect.min + Vec2::new(6.0, 2.0), Vec2::new(20.0, 20.0));
                 paint_blueprint_class_icon(p, ico_r, asset_type, stripe_color);
                 p.text(
                     Pos2::new(ico_r.right() + 4.0, rect.center().y),
@@ -906,8 +1290,18 @@ pub fn draw_ue5_asset_tile(
                     Color32::from_rgb(185, 205, 230),
                 );
             } else {
-                p.rect_filled(badge_r, Rounding::same(3.0), swatch_preview.unwrap_or(stripe_color));
-                p.text(badge_r.center(), Align2::CENTER_CENTER, icon, FontId::monospace(9.5), Color32::WHITE);
+                p.rect_filled(
+                    badge_r,
+                    Rounding::same(3.0),
+                    swatch_preview.unwrap_or(stripe_color),
+                );
+                p.text(
+                    badge_r.center(),
+                    Align2::CENTER_CENTER,
+                    icon,
+                    FontId::monospace(9.5),
+                    Color32::WHITE,
+                );
             }
             // Column 2: Asset Name
             let col2_x = rect.left() + 60.0;
@@ -928,7 +1322,11 @@ pub fn draw_ue5_asset_tile(
                 Color32::from_rgb(168, 182, 202),
             );
             // Column 4: Color Dot / Status
-            p.circle_filled(Pos2::new(rect.right() - 16.0, rect.center().y), 4.0, stripe_color);
+            p.circle_filled(
+                Pos2::new(rect.right() - 16.0, rect.center().y),
+                4.0,
+                stripe_color,
+            );
             return resp;
         }
         ContentViewMode::Grid => {}
@@ -957,10 +1355,18 @@ pub fn draw_ue5_asset_tile(
     p.rect_stroke(rect, Rounding::same(6.0), Stroke::new(1.0_f32, border_col));
 
     // Top thumbnail preview area
-    let thumb_rect = Rect::from_min_size(rect.min + Vec2::new(2.0, 2.0), Vec2::new(size.x - 4.0, 62.0));
+    let thumb_rect = Rect::from_min_size(
+        rect.min + Vec2::new(2.0, 2.0),
+        Vec2::new(size.x - 4.0, 62.0),
+    );
     p.rect_filled(
         thumb_rect,
-        Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 },
+        Rounding {
+            nw: 5.0,
+            ne: 5.0,
+            sw: 0.0,
+            se: 0.0,
+        },
         theme::UE5_BG_DARKEST,
     );
 
@@ -972,19 +1378,40 @@ pub fn draw_ue5_asset_tile(
             6.0,
             Color32::from_rgba_unmultiplied(255, 255, 255, 75),
         );
-        p.circle_stroke(thumb_rect.center(), 20.0, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 50)));
+        p.circle_stroke(
+            thumb_rect.center(),
+            20.0,
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 50)),
+        );
     } else if matches!(icon, "BP" | "BPI" | "BFL" | "STR" | "ENM" | "WBP") {
         // Subtle UE5 blueprint grid inside thumbnail
-        let grid_col = Color32::from_rgba_unmultiplied(stripe_color.r(), stripe_color.g(), stripe_color.b(), 22);
+        let grid_col = Color32::from_rgba_unmultiplied(
+            stripe_color.r(),
+            stripe_color.g(),
+            stripe_color.b(),
+            22,
+        );
         let step = 12.0;
         let mut gx = thumb_rect.left() + step;
         while gx < thumb_rect.right() {
-            p.line_segment([Pos2::new(gx, thumb_rect.top()), Pos2::new(gx, thumb_rect.bottom())], Stroke::new(1.0_f32, grid_col));
+            p.line_segment(
+                [
+                    Pos2::new(gx, thumb_rect.top()),
+                    Pos2::new(gx, thumb_rect.bottom()),
+                ],
+                Stroke::new(1.0_f32, grid_col),
+            );
             gx += step;
         }
         let mut gy = thumb_rect.top() + step;
         while gy < thumb_rect.bottom() {
-            p.line_segment([Pos2::new(thumb_rect.left(), gy), Pos2::new(thumb_rect.right(), gy)], Stroke::new(1.0_f32, grid_col));
+            p.line_segment(
+                [
+                    Pos2::new(thumb_rect.left(), gy),
+                    Pos2::new(thumb_rect.right(), gy),
+                ],
+                Stroke::new(1.0_f32, grid_col),
+            );
             gy += step;
         }
         let ico_rect = Rect::from_center_size(thumb_rect.center(), Vec2::new(42.0, 42.0));
@@ -1000,8 +1427,16 @@ pub fn draw_ue5_asset_tile(
     } else {
         // Crisp geometric icon badge
         let badge_rect = Rect::from_center_size(thumb_rect.center(), Vec2::new(36.0, 36.0));
-        p.rect_filled(badge_rect, Rounding::same(8.0), stripe_color.linear_multiply(0.28));
-        p.rect_stroke(badge_rect, Rounding::same(8.0), Stroke::new(1.2_f32, stripe_color));
+        p.rect_filled(
+            badge_rect,
+            Rounding::same(8.0),
+            stripe_color.linear_multiply(0.28),
+        );
+        p.rect_stroke(
+            badge_rect,
+            Rounding::same(8.0),
+            Stroke::new(1.2_f32, stripe_color),
+        );
         p.text(
             badge_rect.center(),
             egui::Align2::CENTER_CENTER,
@@ -1012,7 +1447,10 @@ pub fn draw_ue5_asset_tile(
     }
 
     // 3px UE5 asset-type color stripe
-    let stripe_rect = Rect::from_min_size(Pos2::new(rect.left() + 2.0, thumb_rect.bottom()), Vec2::new(size.x - 4.0, 3.0));
+    let stripe_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 2.0, thumb_rect.bottom()),
+        Vec2::new(size.x - 4.0, 3.0),
+    );
     p.rect_filled(stripe_rect, Rounding::ZERO, stripe_color);
 
     // UTF-8 safe truncated asset name
@@ -1074,8 +1512,12 @@ pub fn draw_modular_panel_header(
                     ui.spacing_mut().item_spacing.x = 3.0;
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new("×").size(12.0).color(theme::UE5_TEXT_MUTED))
-                                .frame(false),
+                            egui::Button::new(
+                                egui::RichText::new("×")
+                                    .size(12.0)
+                                    .color(theme::UE5_TEXT_MUTED),
+                            )
+                            .frame(false),
                         )
                         .on_hover_text("Hide Panel")
                         .clicked()
@@ -1084,8 +1526,12 @@ pub fn draw_modular_panel_header(
                     }
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new("OS").size(10.0).color(theme::UE5_TEXT_MUTED))
-                                .frame(false),
+                            egui::Button::new(
+                                egui::RichText::new("OS")
+                                    .size(10.0)
+                                    .color(theme::UE5_TEXT_MUTED),
+                            )
+                            .frame(false),
                         )
                         .on_hover_text("Pop Out into Native OS Window")
                         .clicked()
@@ -1095,8 +1541,12 @@ pub fn draw_modular_panel_header(
                     let dock_lbl = if *is_floating { "Dock" } else { "Float" };
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new(dock_lbl).size(10.0).color(theme::UE5_TEXT_MUTED))
-                                .frame(false),
+                            egui::Button::new(
+                                egui::RichText::new(dock_lbl)
+                                    .size(10.0)
+                                    .color(theme::UE5_TEXT_MUTED),
+                            )
+                            .frame(false),
                         )
                         .on_hover_text("Toggle Docked / Floating")
                         .clicked()
@@ -1142,9 +1592,12 @@ pub fn animate_window_open(ui_ctx: &egui::Context, key: &str, is_open: bool) -> 
     let t = 1.0 - (1.0 - raw).powi(4);
     let glow_mix = (1.0 - t).clamp(0.0, 1.0);
     let border_col = Color32::from_rgb(
-        (theme::UE5_BORDER.r() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.r() as f32 * glow_mix) as u8,
-        (theme::UE5_BORDER.g() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.g() as f32 * glow_mix) as u8,
-        (theme::UE5_BORDER.b() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.b() as f32 * glow_mix) as u8,
+        (theme::UE5_BORDER.r() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.r() as f32 * glow_mix)
+            as u8,
+        (theme::UE5_BORDER.g() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.g() as f32 * glow_mix)
+            as u8,
+        (theme::UE5_BORDER.b() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.b() as f32 * glow_mix)
+            as u8,
     );
     let bg = Color32::from_rgba_unmultiplied(
         theme::UE5_PANEL.r(),
@@ -1160,8 +1613,17 @@ pub fn animate_window_open(ui_ctx: &egui::Context, key: &str, is_open: bool) -> 
 
 /// Smooth ease-out-cubic slide progress (`0.0 -> 1.0` open, `1.0 -> 0.0` close) for docked UE5 panels
 /// (Content Drawer, Left Place Actors Dock, Right Outliner/Details Dock).
-pub fn animate_panel_slide(ui_ctx: &egui::Context, key: &str, is_open: bool, duration_s: f32) -> f32 {
-    let raw = ui_ctx.animate_bool_with_time(egui::Id::new(("panel_slide_anim", key)), is_open, duration_s);
+pub fn animate_panel_slide(
+    ui_ctx: &egui::Context,
+    key: &str,
+    is_open: bool,
+    duration_s: f32,
+) -> f32 {
+    let raw = ui_ctx.animate_bool_with_time(
+        egui::Id::new(("panel_slide_anim", key)),
+        is_open,
+        duration_s,
+    );
     if raw > 0.0 && raw < 1.0 {
         ui_ctx.request_repaint();
     }
@@ -1241,7 +1703,12 @@ pub fn blueprint_class_accent(class_hint: &str) -> Color32 {
 
 /// Paints a crisp, distinctive UE5-style vector icon for any Blueprint class type
 /// (used in Pick Parent Class cards, Class Inheritance Tree, and Content Browser Grid/List/Columns!).
-pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &str, accent: Color32) {
+pub fn paint_blueprint_class_icon(
+    p: &egui::Painter,
+    rect: Rect,
+    class_hint: &str,
+    accent: Color32,
+) {
     let s = rect.width().min(rect.height());
     let c = rect.center();
     let rnd = (s * 0.20).clamp(3.0, 8.0);
@@ -1249,7 +1716,11 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
     // Rich rounded badge background with subtle inner highlight
     let bg = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 54);
     p.rect_filled(rect, Rounding::same(rnd), bg);
-    p.rect_stroke(rect, Rounding::same(rnd), Stroke::new((s * 0.045).clamp(1.0, 1.6), accent));
+    p.rect_stroke(
+        rect,
+        Rounding::same(rnd),
+        Stroke::new((s * 0.045).clamp(1.0, 1.6), accent),
+    );
 
     let fg = Color32::WHITE;
     let soft = Color32::from_rgba_unmultiplied(255, 255, 255, 165);
@@ -1261,14 +1732,41 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
         // Stylized Humanoid Character silhouette (head + torso + arms + legs)
         let hr = s * 0.12;
         p.circle_filled(c + Vec2::new(0.0, -s * 0.24), hr, fg);
-        p.line_segment([c + Vec2::new(0.0, -s * 0.11), c + Vec2::new(0.0, s * 0.10)], Stroke::new(sw * 1.4, fg));
-        p.line_segment([c + Vec2::new(-s * 0.21, -s * 0.03), c + Vec2::new(s * 0.21, -s * 0.07)], st);
-        p.line_segment([c + Vec2::new(0.0, s * 0.09), c + Vec2::new(-s * 0.16, s * 0.30)], st);
-        p.line_segment([c + Vec2::new(0.0, s * 0.09), c + Vec2::new(s * 0.17, s * 0.28)], st);
+        p.line_segment(
+            [c + Vec2::new(0.0, -s * 0.11), c + Vec2::new(0.0, s * 0.10)],
+            Stroke::new(sw * 1.4, fg),
+        );
+        p.line_segment(
+            [
+                c + Vec2::new(-s * 0.21, -s * 0.03),
+                c + Vec2::new(s * 0.21, -s * 0.07),
+            ],
+            st,
+        );
+        p.line_segment(
+            [
+                c + Vec2::new(0.0, s * 0.09),
+                c + Vec2::new(-s * 0.16, s * 0.30),
+            ],
+            st,
+        );
+        p.line_segment(
+            [
+                c + Vec2::new(0.0, s * 0.09),
+                c + Vec2::new(s * 0.17, s * 0.28),
+            ],
+            st,
+        );
     } else if h.contains("pawn") {
         // Classic Chess Pawn silhouette (head + collar + flared body + pedestal)
         p.circle_filled(c + Vec2::new(0.0, -s * 0.22), s * 0.125, fg);
-        p.line_segment([c + Vec2::new(-s * 0.13, -s * 0.07), c + Vec2::new(s * 0.13, -s * 0.07)], st);
+        p.line_segment(
+            [
+                c + Vec2::new(-s * 0.13, -s * 0.07),
+                c + Vec2::new(s * 0.13, -s * 0.07),
+            ],
+            st,
+        );
         let body = vec![
             c + Vec2::new(-s * 0.08, -s * 0.05),
             c + Vec2::new(s * 0.08, -s * 0.05),
@@ -1276,7 +1774,10 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
             c + Vec2::new(-s * 0.18, s * 0.20),
         ];
         p.add(egui::Shape::convex_polygon(body, fg, Stroke::NONE));
-        let base = Rect::from_min_max(c + Vec2::new(-s * 0.23, s * 0.20), c + Vec2::new(s * 0.23, s * 0.30));
+        let base = Rect::from_min_max(
+            c + Vec2::new(-s * 0.23, s * 0.20),
+            c + Vec2::new(s * 0.23, s * 0.30),
+        );
         p.rect_filled(base, Rounding::same(2.0), fg);
     } else if h.contains("playercontroller") {
         // Gamepad Controller (shell + D-pad + 2 action buttons)
@@ -1284,11 +1785,27 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
         p.rect_stroke(body, Rounding::same(s * 0.14), st);
         // D-pad left
         let dp = c + Vec2::new(-s * 0.14, 0.0);
-        p.line_segment([dp + Vec2::new(-s * 0.07, 0.0), dp + Vec2::new(s * 0.07, 0.0)], st);
-        p.line_segment([dp + Vec2::new(0.0, -s * 0.07), dp + Vec2::new(0.0, s * 0.07)], st);
+        p.line_segment(
+            [
+                dp + Vec2::new(-s * 0.07, 0.0),
+                dp + Vec2::new(s * 0.07, 0.0),
+            ],
+            st,
+        );
+        p.line_segment(
+            [
+                dp + Vec2::new(0.0, -s * 0.07),
+                dp + Vec2::new(0.0, s * 0.07),
+            ],
+            st,
+        );
         // Action buttons right
         p.circle_filled(c + Vec2::new(s * 0.11, -s * 0.05), (s * 0.048).max(1.4), fg);
-        p.circle_filled(c + Vec2::new(s * 0.19, s * 0.04), (s * 0.048).max(1.4), accent);
+        p.circle_filled(
+            c + Vec2::new(s * 0.19, s * 0.04),
+            (s * 0.048).max(1.4),
+            accent,
+        );
     } else if h.contains("aicontroller") || h.contains("behavior") {
         // AI Neural Hub (central core + 4 connected satellite nodes)
         let pts = [
@@ -1312,25 +1829,52 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
             c + Vec2::new(-s * 0.14, s * 0.08),
         ];
         p.add(egui::Shape::convex_polygon(cup, fg, Stroke::NONE));
-        p.line_segment([c + Vec2::new(0.0, s * 0.08), c + Vec2::new(0.0, s * 0.22)], Stroke::new(sw * 1.3, fg));
-        p.line_segment([c + Vec2::new(-s * 0.16, s * 0.24), c + Vec2::new(s * 0.16, s * 0.24)], Stroke::new(sw * 1.4, fg));
+        p.line_segment(
+            [c + Vec2::new(0.0, s * 0.08), c + Vec2::new(0.0, s * 0.22)],
+            Stroke::new(sw * 1.3, fg),
+        );
+        p.line_segment(
+            [
+                c + Vec2::new(-s * 0.16, s * 0.24),
+                c + Vec2::new(s * 0.16, s * 0.24),
+            ],
+            Stroke::new(sw * 1.4, fg),
+        );
     } else if h.contains("gameinstance") {
         // Global Persistent Singleton Globe (circle + equator + meridian)
         let r = s * 0.28;
         p.circle_stroke(c, r, st);
-        p.line_segment([c + Vec2::new(-r, 0.0), c + Vec2::new(r, 0.0)], Stroke::new(sw * 0.85, soft));
-        p.line_segment([c + Vec2::new(0.0, -r), c + Vec2::new(0.0, r)], Stroke::new(sw * 0.85, soft));
+        p.line_segment(
+            [c + Vec2::new(-r, 0.0), c + Vec2::new(r, 0.0)],
+            Stroke::new(sw * 0.85, soft),
+        );
+        p.line_segment(
+            [c + Vec2::new(0.0, -r), c + Vec2::new(0.0, r)],
+            Stroke::new(sw * 0.85, soft),
+        );
         p.circle_stroke(c, r * 0.52, Stroke::new(sw * 0.75, accent));
     } else if h.contains("playerstart") {
         // Start Flag / Beacon
-        p.line_segment([c + Vec2::new(-s * 0.14, -s * 0.26), c + Vec2::new(-s * 0.14, s * 0.26)], Stroke::new(sw * 1.2, fg));
+        p.line_segment(
+            [
+                c + Vec2::new(-s * 0.14, -s * 0.26),
+                c + Vec2::new(-s * 0.14, s * 0.26),
+            ],
+            Stroke::new(sw * 1.2, fg),
+        );
         let flag = vec![
             c + Vec2::new(-s * 0.12, -s * 0.26),
             c + Vec2::new(s * 0.24, -s * 0.14),
             c + Vec2::new(-s * 0.12, -s * 0.02),
         ];
         p.add(egui::Shape::convex_polygon(flag, fg, Stroke::NONE));
-        p.line_segment([c + Vec2::new(-s * 0.24, s * 0.26), c + Vec2::new(s * 0.12, s * 0.26)], st);
+        p.line_segment(
+            [
+                c + Vec2::new(-s * 0.24, s * 0.26),
+                c + Vec2::new(s * 0.12, s * 0.26),
+            ],
+            st,
+        );
     } else if h.contains("component") {
         // Modular Gear / Cog Component
         let r = s * 0.18;
@@ -1338,12 +1882,16 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
         for i in 0..6 {
             let a = (i as f32 / 6.0) * std::f32::consts::TAU;
             let dir = Vec2::new(a.cos(), a.sin());
-            p.line_segment([c + dir * (r * 0.9), c + dir * (r * 1.55)], Stroke::new(sw * 1.3, fg));
+            p.line_segment(
+                [c + dir * (r * 0.9), c + dir * (r * 1.55)],
+                Stroke::new(sw * 1.3, fg),
+            );
         }
         p.circle_filled(c, s * 0.06, accent);
     } else if h.contains("camera") {
         // Cinema Camera (body + lens triangle)
-        let body = Rect::from_center_size(c + Vec2::new(-s * 0.08, 0.0), Vec2::new(s * 0.36, s * 0.26));
+        let body =
+            Rect::from_center_size(c + Vec2::new(-s * 0.08, 0.0), Vec2::new(s * 0.36, s * 0.26));
         p.rect_filled(body, Rounding::same(2.0), fg);
         let lens = vec![
             c + Vec2::new(s * 0.10, 0.0),
@@ -1364,38 +1912,71 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
         let b = Rect::from_center_size(c, Vec2::splat(s * 0.52));
         p.rect_stroke(b, Rounding::same(2.0), st);
         let d = s * 0.12;
-        let dia = vec![c + Vec2::new(0.0, -d), c + Vec2::new(d, 0.0), c + Vec2::new(0.0, d), c + Vec2::new(-d, 0.0)];
+        let dia = vec![
+            c + Vec2::new(0.0, -d),
+            c + Vec2::new(d, 0.0),
+            c + Vec2::new(0.0, d),
+            c + Vec2::new(-d, 0.0),
+        ];
         p.add(egui::Shape::convex_polygon(dia, fg, Stroke::NONE));
     } else if h.contains("interface") || h.contains("bpi") {
         // Blueprint Interface (two interlocking rings)
         p.circle_stroke(c + Vec2::new(-s * 0.10, 0.0), s * 0.16, st);
-        p.circle_stroke(c + Vec2::new(s * 0.10, 0.0), s * 0.16, Stroke::new(sw, accent));
+        p.circle_stroke(
+            c + Vec2::new(s * 0.10, 0.0),
+            s * 0.16,
+            Stroke::new(sw, accent),
+        );
     } else if h.contains("function") || h.contains("bfl") {
         // Function Library `f(x)` glyph
-        p.text(c, egui::Align2::CENTER_CENTER, "f(x)", egui::FontId::monospace((s * 0.36).clamp(8.5, 16.0)), fg);
+        p.text(
+            c,
+            egui::Align2::CENTER_CENTER,
+            "f(x)",
+            egui::FontId::monospace((s * 0.36).clamp(8.5, 16.0)),
+            fg,
+        );
     } else if h.contains("struct") || h.contains("str") {
         // Struct: 3 stacked data bars
-        for (i, col) in [( -0.16, fg ), ( 0.0, soft ), ( 0.16, accent )] {
-            let r = Rect::from_center_size(c + Vec2::new(0.0, s * i), Vec2::new(s * 0.48, s * 0.09));
+        for (i, col) in [(-0.16, fg), (0.0, soft), (0.16, accent)] {
+            let r =
+                Rect::from_center_size(c + Vec2::new(0.0, s * i), Vec2::new(s * 0.48, s * 0.09));
             p.rect_filled(r, Rounding::same(1.5), col);
         }
     } else if h.contains("enum") || h.contains("enm") {
         // Enum: 3 bulleted rows
         for i in [-0.16_f32, 0.0, 0.16] {
             p.circle_filled(c + Vec2::new(-s * 0.18, s * i), (s * 0.045).max(1.3), fg);
-            p.line_segment([c + Vec2::new(-s * 0.08, s * i), c + Vec2::new(s * 0.22, s * i)], st);
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.08, s * i),
+                    c + Vec2::new(s * 0.22, s * i),
+                ],
+                st,
+            );
         }
     } else if h.contains("widget") || h.contains("wbp") {
         // Widget UI Frame with header bar & button
         let f = Rect::from_center_size(c, Vec2::new(s * 0.56, s * 0.44));
         p.rect_stroke(f, Rounding::same(2.5), st);
-        p.line_segment([Pos2::new(f.left(), f.top() + s * 0.12), Pos2::new(f.right(), f.top() + s * 0.12)], Stroke::new(sw * 0.9, soft));
-        let btn = Rect::from_center_size(c + Vec2::new(0.0, s * 0.08), Vec2::new(s * 0.26, s * 0.11));
+        p.line_segment(
+            [
+                Pos2::new(f.left(), f.top() + s * 0.12),
+                Pos2::new(f.right(), f.top() + s * 0.12),
+            ],
+            Stroke::new(sw * 0.9, soft),
+        );
+        let btn =
+            Rect::from_center_size(c + Vec2::new(0.0, s * 0.08), Vec2::new(s * 0.26, s * 0.11));
         p.rect_filled(btn, Rounding::same(2.0), fg);
     } else if h.contains("object") {
         // Base UObject Sphere with highlight glint
         p.circle_stroke(c, s * 0.25, st);
-        p.circle_filled(c + Vec2::new(-s * 0.08, -s * 0.08), (s * 0.06).max(1.5), soft);
+        p.circle_filled(
+            c + Vec2::new(-s * 0.08, -s * 0.08),
+            (s * 0.06).max(1.5),
+            soft,
+        );
     } else {
         // Classic UE5 3D Isometric Cube (Actor / StaticMeshActor / Default Blueprint)
         let r = s * 0.28;
@@ -1407,9 +1988,23 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
         let ll = c + Vec2::new(-r * 0.88, r * 0.46);
         let lr = c + Vec2::new(r * 0.88, r * 0.46);
         // Subtle lit top face
-        p.add(egui::Shape::convex_polygon(vec![top, ur, mid, ul], Color32::from_rgba_unmultiplied(255, 255, 255, 75), Stroke::NONE));
+        p.add(egui::Shape::convex_polygon(
+            vec![top, ur, mid, ul],
+            Color32::from_rgba_unmultiplied(255, 255, 255, 75),
+            Stroke::NONE,
+        ));
         // Outer hexagon + inner Y-edges
-        for (a, b) in [(top, ur), (ur, lr), (lr, bot), (bot, ll), (ll, ul), (ul, top), (ul, mid), (ur, mid), (mid, bot)] {
+        for (a, b) in [
+            (top, ur),
+            (ur, lr),
+            (lr, bot),
+            (bot, ll),
+            (ll, ul),
+            (ul, top),
+            (ul, mid),
+            (ur, mid),
+            (mid, bot),
+        ] {
             p.line_segment([a, b], st);
         }
     }

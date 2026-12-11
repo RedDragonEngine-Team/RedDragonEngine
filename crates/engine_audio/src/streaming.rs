@@ -37,7 +37,8 @@ pub struct AudioAnalysis {
 
 /// Decodes WAV, OGG Vorbis, FLAC, or MP3 from disk into de-interleaved stereo `f32` PCM.
 pub fn decode_audio_file(path: &Path) -> Result<DecodedAudio> {
-    let file = File::open(path).with_context(|| format!("Failed to open audio file {}", path.display()))?;
+    let file = File::open(path)
+        .with_context(|| format!("Failed to open audio file {}", path.display()))?;
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
@@ -71,7 +72,8 @@ fn decode_mss(mss: MediaSourceStream, hint: &Hint) -> Result<DecodedAudio> {
     let codec_params = track.codec_params.clone();
     let sample_rate = codec_params.sample_rate.unwrap_or(44_100);
     let source_channels = codec_params.channels.map(|c| c.count() as u16).unwrap_or(2);
-    let mut decoder = symphonia::default::get_codecs().make(&codec_params, &DecoderOptions::default())?;
+    let mut decoder =
+        symphonia::default::get_codecs().make(&codec_params, &DecoderOptions::default())?;
 
     let mut left = Vec::new();
     let mut right = Vec::new();
@@ -79,7 +81,11 @@ fn decode_mss(mss: MediaSourceStream, hint: &Hint) -> Result<DecodedAudio> {
     loop {
         let packet = match format.next_packet() {
             Ok(p) => p,
-            Err(SymphoniaError::IoError(ref e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(SymphoniaError::IoError(ref e))
+                if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break
+            }
             Err(SymphoniaError::ResetRequired) => {
                 decoder.reset();
                 continue;
@@ -173,9 +179,21 @@ pub fn analyze_audio(left: &[f32], right: &[f32], sample_rate: u32, bins: usize)
         peak = peak.max(l.abs()).max(r.abs());
         sum_sq += (l as f64 * l as f64 + r as f64 * r as f64) * 0.5;
     }
-    let rms = if n > 0 { (sum_sq / n as f64).sqrt() as f32 } else { 0.0 };
-    let peak_db = if peak > 1e-7 { 20.0 * peak.log10() } else { -96.0 };
-    let rms_db = if rms > 1e-7 { 20.0 * rms.log10() } else { -96.0 };
+    let rms = if n > 0 {
+        (sum_sq / n as f64).sqrt() as f32
+    } else {
+        0.0
+    };
+    let peak_db = if peak > 1e-7 {
+        20.0 * peak.log10()
+    } else {
+        -96.0
+    };
+    let rms_db = if rms > 1e-7 {
+        20.0 * rms.log10()
+    } else {
+        -96.0
+    };
 
     let bin_count = bins.max(1).min(n.max(1));
     let mut waveform_peaks = Vec::with_capacity(bin_count);
@@ -195,7 +213,11 @@ pub fn analyze_audio(left: &[f32], right: &[f32], sample_rate: u32, bins: usize)
         sample_rate,
         channels: 2,
         frame_count: n,
-        duration_s: if sample_rate > 0 { n as f32 / sample_rate as f32 } else { 0.0 },
+        duration_s: if sample_rate > 0 {
+            n as f32 / sample_rate as f32
+        } else {
+            0.0
+        },
         peak_linear: peak,
         peak_db,
         rms_db,
@@ -265,8 +287,18 @@ pub fn load_cooked_audio_from_bytes(bytes: &[u8]) -> Result<DecodedAudio> {
     let mut right = Vec::with_capacity(n);
     for i in 0..n {
         let off = 12 + i * 8;
-        left.push(f32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]));
-        right.push(f32::from_le_bytes([bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]]));
+        left.push(f32::from_le_bytes([
+            bytes[off],
+            bytes[off + 1],
+            bytes[off + 2],
+            bytes[off + 3],
+        ]));
+        right.push(f32::from_le_bytes([
+            bytes[off + 4],
+            bytes[off + 5],
+            bytes[off + 6],
+            bytes[off + 7],
+        ]));
     }
     Ok(DecodedAudio {
         left,

@@ -158,7 +158,8 @@ pub fn dispatch_physical_impact(
 
     // 5. Camera Shake / Hitstop Feedback
     if intensity >= 0.45 || impact.should_fracture {
-        let trauma = (intensity * 0.28 + if impact.should_fracture { 0.22 } else { 0.0 }).clamp(0.0, 1.0);
+        let trauma =
+            (intensity * 0.28 + if impact.should_fracture { 0.22 } else { 0.0 }).clamp(0.0, 1.0);
         let hitstop = if impact.should_fracture || impact.computed_damage >= 35.0 {
             0.035
         } else {

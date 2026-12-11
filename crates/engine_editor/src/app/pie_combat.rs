@@ -15,7 +15,9 @@ impl EditorApp {
             return;
         }
         if !self.horror_pistol_equipped {
-            self.show_toast("Nessuna arma equipaggiata! Premi [Tab / I] per equipaggiare la Pistola.");
+            self.show_toast(
+                "Nessuna arma equipaggiata! Premi [Tab / I] per equipaggiare la Pistola.",
+            );
             return;
         }
         if self.shoot_anim_timer > 0.18 {
@@ -46,15 +48,23 @@ impl EditorApp {
 
         // 2. Gunshot MetaSound SFX + recoil camera shake
         let sfx = engine_audio::MetaSoundPatch::preset_explosion();
-        let _ = self.audio_mixer.play_patch_pitched(&sfx, &std::collections::HashMap::new(), 0.72, 0.72, 2.35);
+        let _ = self.audio_mixer.play_patch_pitched(
+            &sfx,
+            &std::collections::HashMap::new(),
+            0.72,
+            0.72,
+            2.35,
+        );
         self.camera.shake_intensity = 0.14;
 
         // 3. Spawn brief Muzzle Flash light & originate 3D LineTrace directly from the tip of the 3D pistol barrel!
         let player_fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
-        let muzzle_pos = self
-            .pistol_muzzle_pos
-            .unwrap_or_else(|| self.player_ctrl.position + Vec3::new(0.0, 1.38, 0.0) + player_fwd * 0.75);
-        let fwd = if self.mannequin_sm.current_state == "Aim" || self.mannequin_sm.current_state == "Shooting" {
+        let muzzle_pos = self.pistol_muzzle_pos.unwrap_or_else(|| {
+            self.player_ctrl.position + Vec3::new(0.0, 1.38, 0.0) + player_fwd * 0.75
+        });
+        let fwd = if self.mannequin_sm.current_state == "Aim"
+            || self.mannequin_sm.current_state == "Shooting"
+        {
             player_fwd
         } else {
             self.pistol_muzzle_dir.unwrap_or(player_fwd)
@@ -69,8 +79,16 @@ impl EditorApp {
             } else {
                 let flash = Entity::new("MuzzleFlash_FX")
                     .with_class("PointLight")
-                    .with_transform(Transform::from_xyz(muzzle_pos.x, muzzle_pos.y, muzzle_pos.z))
-                    .with_light(engine_core::world::LightComponent::point([1.0, 0.78, 0.35], 9.0, 7.5));
+                    .with_transform(Transform::from_xyz(
+                        muzzle_pos.x,
+                        muzzle_pos.y,
+                        muzzle_pos.z,
+                    ))
+                    .with_light(engine_core::world::LightComponent::point(
+                        [1.0, 0.78, 0.35],
+                        9.0,
+                        7.5,
+                    ));
                 w.spawn(flash);
             }
         }
@@ -94,7 +112,10 @@ impl EditorApp {
                 if !z.alive {
                     continue;
                 }
-                let zpos = w.get(z.entity_id).map(|e| e.transform.position).unwrap_or(Vec3::ZERO);
+                let zpos = w
+                    .get(z.entity_id)
+                    .map(|e| e.transform.position)
+                    .unwrap_or(Vec3::ZERO);
                 let z_center = zpos + Vec3::new(0.0, 1.05, 0.0);
                 let to_z = z_center - muzzle_pos;
                 let proj = to_z.dot(fwd);
@@ -110,13 +131,22 @@ impl EditorApp {
             let z = &mut self.zombie_enemies[zi];
             let zname = z.display_name.clone();
             let zmax = z.max_hp;
-            let (rem_hp, died) = z.take_damage(&self.ctx, 34.0, fwd, self.player_ctrl.position, &mut self.combat_coordinator);
+            let (rem_hp, died) = z.take_damage(
+                &self.ctx,
+                34.0,
+                fwd,
+                self.player_ctrl.position,
+                &mut self.combat_coordinator,
+            );
             zombie_hit = Some((zname, rem_hp, zmax, died, dist));
         }
 
         let msg = if let Some((zname, rem_hp, zmax, died, dist)) = zombie_hit {
             if died {
-                format!("{} ELIMINATED ({:.1}m)! | Ammo: {}/15", zname, dist, self.horror_ammo)
+                format!(
+                    "{} ELIMINATED ({:.1}m)! | Ammo: {}/15",
+                    zname, dist, self.horror_ammo
+                )
             } else {
                 format!(
                     "HIT {}! (-34 HP | HP: {:.0}/{:.0} | {:.1}m) | Ammo: {}/15",
@@ -132,7 +162,12 @@ impl EditorApp {
                     if !e.active
                         || e.mesh.is_none()
                         || e.class_name == "PlayerStart"
-                        || e.tags.iter().any(|t| t == "Player" || t == "RemyPart" || t == "ZombiePart" || t == "PlayerStart")
+                        || e.tags.iter().any(|t| {
+                            t == "Player"
+                                || t == "RemyPart"
+                                || t == "ZombiePart"
+                                || t == "PlayerStart"
+                        })
                     {
                         continue;
                     }
@@ -149,7 +184,10 @@ impl EditorApp {
                 }
             }
             if let Some(target) = hit_name {
-                format!("BANG! Hit '{}' ({:.1}m) | Ammo: {}/12", target, best_t, self.horror_ammo)
+                format!(
+                    "BANG! Hit '{}' ({:.1}m) | Ammo: {}/12",
+                    target, best_t, self.horror_ammo
+                )
             } else {
                 format!("BANG! | Ammo: {}/12  ([R] Reload)", self.horror_ammo)
             }
@@ -189,7 +227,11 @@ impl EditorApp {
             }
         }
         let mut w = self.ctx.world.write();
-        let count = w.entities.values().filter(|e| e.class_name == "PlayerStart").count();
+        let count = w
+            .entities
+            .values()
+            .filter(|e| e.class_name == "PlayerStart")
+            .count();
         let name = if count == 0 {
             "PlayerStart".to_string()
         } else {
@@ -227,19 +269,33 @@ impl EditorApp {
     /// (so Stop PIE restores every actor, enemy & transform cleanly like UE5/Unity), hides `PlayerStart`
     /// markers, and spawns/positions `Remy_Player` at the active `PlayerStart`.
     pub(crate) fn enter_pie_at_player_start(&mut self) {
-        let loaded_project_profile = match self.character_debug.load_project_movement_profile(&self.current_project.project_dir()) {
+        let loaded_project_profile = match self
+            .character_debug
+            .load_project_movement_profile(&self.current_project.project_dir())
+        {
             Ok(loaded) => {
-                self.character_debug.apply_profile_to_controller(&mut self.player_ctrl);
+                self.character_debug
+                    .apply_profile_to_controller(&mut self.player_ctrl);
                 if loaded {
-                    self.ctx.logger.info("CharacterProfile", format!(
-                        "Loaded project movement profile '{}'", self.character_debug.profile.profile_id));
+                    self.ctx.logger.info(
+                        "CharacterProfile",
+                        format!(
+                            "Loaded project movement profile '{}'",
+                            self.character_debug.profile.profile_id
+                        ),
+                    );
                 }
                 loaded
             }
             Err(error) => {
-                self.character_debug.apply_profile_to_controller(&mut self.player_ctrl);
-                self.ctx.logger.error("CharacterProfile", format!(
-                    "Could not load project movement profile; keeping editor preset: {error}"));
+                self.character_debug
+                    .apply_profile_to_controller(&mut self.player_ctrl);
+                self.ctx.logger.error(
+                    "CharacterProfile",
+                    format!(
+                        "Could not load project movement profile; keeping editor preset: {error}"
+                    ),
+                );
                 false
             }
         };
@@ -247,7 +303,8 @@ impl EditorApp {
         // (including "Nuova Partita" & respawn when `pie_snapshot` is already `Some`), so
         // `preset_humanoid_athletic()` (5.6/9.2 m/s) can NEVER overwrite `BP_HorrorSurvivor`!
         if !loaded_project_profile {
-            self.player_ctrl.apply_engine_settings(&self.engine_settings);
+            self.player_ctrl
+                .apply_engine_settings(&self.engine_settings);
         }
         self.character_debug.last_synced_bp_sig = 0;
         self.sync_character_blueprint_to_controller();
@@ -266,7 +323,7 @@ impl EditorApp {
                 player_cam_pitch: self.player_ctrl.cam_pitch,
                 player_cam_distance: self.player_ctrl.cam_distance,
                 #[cfg(feature = "plugin_survival_horror")]
-            remake_inventory: self.remake_inventory.clone(),
+                remake_inventory: self.remake_inventory.clone(),
             });
             let initial_max_hp = if self.action_rpg.enabled {
                 self.action_rpg.player_combatant.max_health()
@@ -281,13 +338,18 @@ impl EditorApp {
             self.horror_ammo = 12;
             self.shoot_anim_timer = 0.0;
             self.muzzle_flash_timer = 0.0;
-            self.combat_coordinator =
-                engine_gameplay::enemy_ai::CombatCoordinator::new(self.engine_settings.max_attack_tokens.max(1));
+            self.combat_coordinator = engine_gameplay::enemy_ai::CombatCoordinator::new(
+                self.engine_settings.max_attack_tokens.max(1),
+            );
             // Sync all Rapier3D physics bodies to current World transforms before entering PIE
             {
                 let w = self.ctx.world.read();
                 for e in w.entities.values() {
-                    self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
+                    self.physics.set_body_transform(
+                        e.id,
+                        e.transform.position,
+                        e.transform.rotation,
+                    );
                 }
             }
             self.invalidate_collision_cache();
@@ -310,8 +372,8 @@ impl EditorApp {
             found
         };
 
-        let show_third_person_body =
-            self.player_ctrl.scheme != engine_gameplay::player_controller::ControlScheme::FirstPerson;
+        let show_third_person_body = self.player_ctrl.scheme
+            != engine_gameplay::player_controller::ControlScheme::FirstPerson;
         self.set_player_visible_in_world(show_third_person_body);
 
         if let Some((mut pos, rot)) = start_tf {
@@ -336,7 +398,9 @@ impl EditorApp {
             self.character_debug.reset_runtime_for_pie(pos);
             self.character_debug.motor.yaw_rad = yaw;
             self.character_debug.motor.grounded = self.player_ctrl.grounded;
-            if self.player_ctrl.scheme == engine_gameplay::player_controller::ControlScheme::FirstPerson {
+            if self.player_ctrl.scheme
+                == engine_gameplay::player_controller::ControlScheme::FirstPerson
+            {
                 self.player_ctrl.cam_yaw = yaw;
                 self.player_ctrl.cam_pitch = 0.0;
             }
@@ -349,10 +413,14 @@ impl EditorApp {
             }
             self.ctx.logger.info(
                 "PlayerStart",
-                format!("Spawned Remy_Player at PlayerStart ({:.2}, {:.2}, {:.2})", pos.x, pos.y, pos.z),
+                format!(
+                    "Spawned Remy_Player at PlayerStart ({:.2}, {:.2}, {:.2})",
+                    pos.x, pos.y, pos.z
+                ),
             );
         } else {
-            self.character_debug.reset_runtime_for_pie(self.player_ctrl.position);
+            self.character_debug
+                .reset_runtime_for_pie(self.player_ctrl.position);
             self.character_debug.motor.yaw_rad = self.player_ctrl.yaw;
             self.character_debug.motor.grounded = self.player_ctrl.grounded;
         }
@@ -411,7 +479,8 @@ impl EditorApp {
             for (bp_name, graph) in &bps.graphs {
                 if placed_bp_names.contains(bp_name) {
                     for comp in &graph.components {
-                        if comp.kind == engine_scripting::BlueprintComponentKind::CustomBlueprintComponent
+                        if comp.kind
+                            == engine_scripting::BlueprintComponentKind::CustomBlueprintComponent
                             && comp.visible
                             && !comp.asset_path.is_empty()
                         {
@@ -549,13 +618,15 @@ impl EditorApp {
             }
         }
         // Clear PIE-only locomotion authority and debug state together with the restored player.
-        self.character_debug.reset_runtime_for_pie(self.player_ctrl.position);
+        self.character_debug
+            .reset_runtime_for_pie(self.player_ctrl.position);
         self.character_debug.motor.yaw_rad = self.player_ctrl.yaw;
         self.character_debug.motor.grounded = self.player_ctrl.grounded;
         self.action_rpg.reset_pickup_session();
 
-        self.combat_coordinator =
-            engine_gameplay::enemy_ai::CombatCoordinator::new(self.engine_settings.max_attack_tokens.max(1));
+        self.combat_coordinator = engine_gameplay::enemy_ai::CombatCoordinator::new(
+            self.engine_settings.max_attack_tokens.max(1),
+        );
         for z in &mut self.zombie_enemies {
             z.reset_for_editor(&self.ctx, self.renderer.as_mut());
         }
@@ -583,9 +654,9 @@ impl EditorApp {
         self.mannequin_sm.blend_from_state = None;
         self.mannequin_sm.blend_elapsed = 0.0;
         self.mannequin_sm.set_param("Speed", 0.0);
-        let poses = self
-            .mannequin_sm
-            .update(0.0, &self.mannequin_clips, &self.mannequin_skel, None);
+        let poses =
+            self.mannequin_sm
+                .update(0.0, &self.mannequin_clips, &self.mannequin_skel, None);
         let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
         if let Some(r) = self.renderer.as_mut() {
             for (mesh_key, base_mesh, _) in &self.player_rig_parts {
@@ -612,6 +683,9 @@ impl EditorApp {
             self.set_player_visible_in_world(false);
         }
         self.show_toast("■ Stop PIE — Scena, nemici e posizioni resettati allo stato iniziale");
-        self.ctx.logger.info("PIE", "Restored pre-PIE World snapshot, Zombie rigs & Editor camera");
+        self.ctx.logger.info(
+            "PIE",
+            "Restored pre-PIE World snapshot, Zombie rigs & Editor camera",
+        );
     }
 }

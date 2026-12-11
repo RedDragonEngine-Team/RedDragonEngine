@@ -20,8 +20,8 @@ use engine_animation::{AnimStateMachine, AnimationClip, BoneTransform, Skeleton}
 use engine_core::camera::Camera;
 use engine_core::world::EntityId;
 use engine_gameplay::character_locomotion::{
-    CharacterMovementProfile, JumpPhase7, MotionAuthorityMode, MovementDomain, MovingPlatformTracker,
-    UniversalCharacterMotor,
+    CharacterMovementProfile, JumpPhase7, MotionAuthorityMode, MovementDomain,
+    MovingPlatformTracker, UniversalCharacterMotor,
 };
 use engine_gameplay::equipment_attach::{EquipmentAttachmentController, EquipmentStance};
 use engine_gameplay::player_controller::PlayerController;
@@ -103,7 +103,7 @@ pub struct CharacterDebugState {
     pub last_actor_rot: Quat,
     pub posed_bone_segments: Vec<(Vec3, Vec3, bool)>, // (parent_world, child_world, is_ik_bone)
     pub posed_joint_positions: Vec<Vec3>,
-    pub left_foot_target: Option<(Vec3, bool)>,  // (world_pos, stance_locked)
+    pub left_foot_target: Option<(Vec3, bool)>, // (world_pos, stance_locked)
     pub right_foot_target: Option<(Vec3, bool)>, // (world_pos, stance_locked)
     pub foot_poles_world: Vec<Vec3>,
     pub left_hand_ik_target: Option<Vec3>,
@@ -230,13 +230,25 @@ impl CharacterDebugState {
         ctrl.grounded = self.motor.grounded;
         ctrl.last_fall_damage = self.motor.last_fall_damage;
         ctrl.jump_state = match self.motor.jump_phase {
-            JumpPhase7::Grounded => engine_gameplay::player_controller::JumpLifecycleState::Grounded,
-            JumpPhase7::Anticipation => engine_gameplay::player_controller::JumpLifecycleState::JumpStart,
-            JumpPhase7::Ascending => engine_gameplay::player_controller::JumpLifecycleState::Ascending,
+            JumpPhase7::Grounded => {
+                engine_gameplay::player_controller::JumpLifecycleState::Grounded
+            }
+            JumpPhase7::Anticipation => {
+                engine_gameplay::player_controller::JumpLifecycleState::JumpStart
+            }
+            JumpPhase7::Ascending => {
+                engine_gameplay::player_controller::JumpLifecycleState::Ascending
+            }
             JumpPhase7::Apex => engine_gameplay::player_controller::JumpLifecycleState::Apex,
-            JumpPhase7::Descending => engine_gameplay::player_controller::JumpLifecycleState::Falling,
-            JumpPhase7::LightLanding => engine_gameplay::player_controller::JumpLifecycleState::Landing,
-            JumpPhase7::HeavyLanding => engine_gameplay::player_controller::JumpLifecycleState::HardLanding,
+            JumpPhase7::Descending => {
+                engine_gameplay::player_controller::JumpLifecycleState::Falling
+            }
+            JumpPhase7::LightLanding => {
+                engine_gameplay::player_controller::JumpLifecycleState::Landing
+            }
+            JumpPhase7::HeavyLanding => {
+                engine_gameplay::player_controller::JumpLifecycleState::HardLanding
+            }
         };
     }
 
@@ -248,28 +260,54 @@ impl CharacterDebugState {
         self.motor.profile = self.profile.clone();
         self.current_capsule_height_m = self.profile.standing_height_m;
         let protagonist_path = project_dir.join("Content/Data/protagonist.json");
-        if !protagonist_path.is_file() { return Ok(false); }
+        if !protagonist_path.is_file() {
+            return Ok(false);
+        }
         let protagonist: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(&protagonist_path).map_err(|e| format!("{}: {e}", protagonist_path.display()))?
-        ).map_err(|e| format!("{}: {e}", protagonist_path.display()))?;
-        let Some(profile_ref) = protagonist.get("movement_profile").and_then(serde_json::Value::as_str) else {
+            &std::fs::read(&protagonist_path)
+                .map_err(|e| format!("{}: {e}", protagonist_path.display()))?,
+        )
+        .map_err(|e| format!("{}: {e}", protagonist_path.display()))?;
+        let Some(profile_ref) = protagonist
+            .get("movement_profile")
+            .and_then(serde_json::Value::as_str)
+        else {
             return Ok(false);
         };
         let relative = Path::new(profile_ref);
-        if relative.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
-            return Err(format!("movement_profile must be a project-relative path: {profile_ref}"));
+        if relative.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        }) {
+            return Err(format!(
+                "movement_profile must be a project-relative path: {profile_ref}"
+            ));
         }
         let profile_path = project_dir.join(relative);
         let profile: CharacterMovementProfile = serde_json::from_slice(
-            &std::fs::read(&profile_path).map_err(|e| format!("{}: {e}", profile_path.display()))?
-        ).map_err(|e| format!("{}: {e}", profile_path.display()))?;
-        if !profile.capsule_radius_m.is_finite() || profile.capsule_radius_m <= 0.0
-            || !profile.standing_height_m.is_finite() || profile.standing_height_m <= profile.capsule_radius_m * 2.0
-            || !profile.crouched_height_m.is_finite() || profile.crouched_height_m < profile.capsule_radius_m * 2.0
-            || !profile.run_speed_m_s.is_finite() || profile.run_speed_m_s <= 0.0
-            || !profile.jump_velocity_m_s.is_finite() || profile.jump_velocity_m_s < 0.0
-            || !profile.gravity_up_m_s2.is_finite() || profile.gravity_up_m_s2 <= 0.0 {
-            return Err(format!("{} contains invalid capsule or locomotion values", profile_path.display()));
+            &std::fs::read(&profile_path)
+                .map_err(|e| format!("{}: {e}", profile_path.display()))?,
+        )
+        .map_err(|e| format!("{}: {e}", profile_path.display()))?;
+        if !profile.capsule_radius_m.is_finite()
+            || profile.capsule_radius_m <= 0.0
+            || !profile.standing_height_m.is_finite()
+            || profile.standing_height_m <= profile.capsule_radius_m * 2.0
+            || !profile.crouched_height_m.is_finite()
+            || profile.crouched_height_m < profile.capsule_radius_m * 2.0
+            || !profile.run_speed_m_s.is_finite()
+            || profile.run_speed_m_s <= 0.0
+            || !profile.jump_velocity_m_s.is_finite()
+            || profile.jump_velocity_m_s < 0.0
+            || !profile.gravity_up_m_s2.is_finite()
+            || profile.gravity_up_m_s2 <= 0.0
+        {
+            return Err(format!(
+                "{} contains invalid capsule or locomotion values",
+                profile_path.display()
+            ));
         }
         self.profile = profile;
         self.motor.profile = self.profile.clone();
@@ -396,7 +434,8 @@ impl CharacterDebugState {
 
         self.foot_poles_world.clear();
         if let Some(leg_l) = self.foot_ik.legs.first() {
-            self.left_foot_target = Some((leg_l.last_target_world, leg_l.locked_world_xz.is_some()));
+            self.left_foot_target =
+                Some((leg_l.last_target_world, leg_l.locked_world_xz.is_some()));
             self.foot_poles_world.push(leg_l.last_pole_world);
         }
         if let Some(leg_r) = self.foot_ik.legs.get(1) {
@@ -498,7 +537,11 @@ impl CharacterDebugState {
                 } else {
                     Color32::from_rgb(64, 224, 255)
                 };
-                draw_line_3d(a, b, Stroke::new(if is_ik { 2.2_f32 } else { 1.6_f32 }, col));
+                draw_line_3d(
+                    a,
+                    b,
+                    Stroke::new(if is_ik { 2.2_f32 } else { 1.6_f32 }, col),
+                );
             }
             for &jp in &self.posed_joint_positions {
                 if let Some(sp) = proj(jp) {
@@ -511,8 +554,10 @@ impl CharacterDebugState {
 
         // 3. Foot IK Targets, Stance Lock Diamonds, Knee Poles & Hand IK Targets
         if self.draw_ik_targets {
-            for (ft_opt, label) in [(self.left_foot_target, "IK_L"), (self.right_foot_target, "IK_R")]
-            {
+            for (ft_opt, label) in [
+                (self.left_foot_target, "IK_L"),
+                (self.right_foot_target, "IK_R"),
+            ] {
                 if let Some((tp, locked)) = ft_opt {
                     if let Some(sp) = proj(tp) {
                         let col = if locked {
@@ -568,9 +613,24 @@ impl CharacterDebugState {
         // 4. Primary Socket Axis Triad, Swept Held-Object Collider & Active Melee Hitboxes
         if self.draw_sockets_and_colliders {
             if let Some((s_pos, s_rot)) = self.primary_socket_pose {
-                draw_arrow_3d(s_pos, s_pos + s_rot * Vec3::X * 0.22, Color32::from_rgb(255, 72, 72), 2.2);
-                draw_arrow_3d(s_pos, s_pos + s_rot * Vec3::Y * 0.22, Color32::from_rgb(72, 255, 96), 2.2);
-                draw_arrow_3d(s_pos, s_pos + s_rot * Vec3::Z * 0.22, Color32::from_rgb(80, 156, 255), 2.2);
+                draw_arrow_3d(
+                    s_pos,
+                    s_pos + s_rot * Vec3::X * 0.22,
+                    Color32::from_rgb(255, 72, 72),
+                    2.2,
+                );
+                draw_arrow_3d(
+                    s_pos,
+                    s_pos + s_rot * Vec3::Y * 0.22,
+                    Color32::from_rgb(72, 255, 96),
+                    2.2,
+                );
+                draw_arrow_3d(
+                    s_pos,
+                    s_pos + s_rot * Vec3::Z * 0.22,
+                    Color32::from_rgb(80, 156, 255),
+                    2.2,
+                );
             }
             if let Some((base, tip, rad, deflect)) = self.held_collider_world {
                 let col = if deflect > 0.05 {
@@ -581,7 +641,11 @@ impl CharacterDebugState {
                 draw_line_3d(base, tip, Stroke::new(2.6_f32, col));
                 for end_p in [base, tip] {
                     if let Some(sp) = proj(end_p) {
-                        painter.circle_stroke(sp, (rad * 65.0).clamp(5.0, 22.0), Stroke::new(1.6_f32, col));
+                        painter.circle_stroke(
+                            sp,
+                            (rad * 65.0).clamp(5.0, 22.0),
+                            Stroke::new(1.6_f32, col),
+                        );
                     }
                 }
             }
@@ -613,21 +677,30 @@ impl CharacterDebugState {
             if speed_xz > 0.25 {
                 let decel = ctrl.ground_decel.max(4.0);
                 let stop_dist = (speed_xz * speed_xz) / (2.0 * decel);
-                let stop_pt = root + ctrl.velocity_xz.normalize_or_zero() * stop_dist + Vec3::Y * 0.05;
+                let stop_pt =
+                    root + ctrl.velocity_xz.normalize_or_zero() * stop_dist + Vec3::Y * 0.05;
                 draw_line_3d(
                     root + Vec3::Y * 0.05,
                     stop_pt,
                     Stroke::new(1.6_f32, Color32::from_rgb(255, 148, 52)),
                 );
                 if let Some(sp) = proj(stop_pt) {
-                    painter.circle_stroke(sp, 5.5, Stroke::new(2.0_f32, Color32::from_rgb(255, 148, 52)));
+                    painter.circle_stroke(
+                        sp,
+                        5.5,
+                        Stroke::new(2.0_f32, Color32::from_rgb(255, 148, 52)),
+                    );
                 }
             }
             // Historical breadcrumb trail
             let mut prev_opt: Option<Vec3> = None;
             for &pt in &self.trajectory_trail {
                 if let Some(prev) = prev_opt {
-                    draw_line_3d(prev, pt, Stroke::new(1.8_f32, Color32::from_rgba_unmultiplied(86, 214, 255, 190)));
+                    draw_line_3d(
+                        prev,
+                        pt,
+                        Stroke::new(1.8_f32, Color32::from_rgba_unmultiplied(86, 214, 255, 190)),
+                    );
                 }
                 prev_opt = Some(pt);
             }
@@ -1085,7 +1158,11 @@ mod locomotion_bridge_tests {
 
     #[test]
     fn persistent_motor_is_the_source_for_legacy_controller_state() {
-        let skeleton = Skeleton { name: "bridge_test".into(), bones: Vec::new(), root_transform: Mat4::IDENTITY };
+        let skeleton = Skeleton {
+            name: "bridge_test".into(),
+            bones: Vec::new(),
+            root_transform: Mat4::IDENTITY,
+        };
         let mut debug = CharacterDebugState::new(&skeleton);
         debug.motor.position = Vec3::new(3.0, 4.0, 5.0);
         debug.motor.yaw_rad = 0.75;
@@ -1103,19 +1180,37 @@ mod locomotion_bridge_tests {
         assert_eq!(controller.velocity_y, -2.0);
         assert!(!controller.grounded);
         assert_eq!(controller.last_fall_damage, 12.0);
-        assert_eq!(controller.jump_state, engine_gameplay::player_controller::JumpLifecycleState::Falling);
+        assert_eq!(
+            controller.jump_state,
+            engine_gameplay::player_controller::JumpLifecycleState::Falling
+        );
     }
 
     #[test]
     fn project_profile_loads_by_relative_asset_reference_and_missing_reference_resets_preset() {
-        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let project_dir = std::env::temp_dir().join(format!("rd-locomotion-{nonce}"));
         let data_dir = project_dir.join("Content/Data");
         std::fs::create_dir_all(&data_dir).unwrap();
-        std::fs::write(data_dir.join("protagonist.json"), r#"{"movement_profile":"Content/Data/movement.json"}"#).unwrap();
-        std::fs::write(data_dir.join("movement.json"), r#"{"profile_id":"project_test","run_speed_m_s":3.25}"#).unwrap();
+        std::fs::write(
+            data_dir.join("protagonist.json"),
+            r#"{"movement_profile":"Content/Data/movement.json"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            data_dir.join("movement.json"),
+            r#"{"profile_id":"project_test","run_speed_m_s":3.25}"#,
+        )
+        .unwrap();
 
-        let skeleton = Skeleton { name: "loader_test".into(), bones: Vec::new(), root_transform: Mat4::IDENTITY };
+        let skeleton = Skeleton {
+            name: "loader_test".into(),
+            bones: Vec::new(),
+            root_transform: Mat4::IDENTITY,
+        };
         let mut debug = CharacterDebugState::new(&skeleton);
         assert!(debug.load_project_movement_profile(&project_dir).unwrap());
         assert_eq!(debug.profile.profile_id, "project_test");

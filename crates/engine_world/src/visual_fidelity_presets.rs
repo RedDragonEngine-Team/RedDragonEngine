@@ -110,7 +110,11 @@ pub fn generate_recessed_window_mesh(spec: &FacadeOpeningSpec) -> MeshData {
         &mut vertices,
         &mut indices,
         Vec3::new(0.0, -hh - ft * 0.5, (spec.sill_protrusion_m - rd) * 0.5),
-        Vec3::new(hw + ft * 1.4, ft * 0.55, (rd + spec.sill_protrusion_m) * 0.5),
+        Vec3::new(
+            hw + ft * 1.4,
+            ft * 0.55,
+            (rd + spec.sill_protrusion_m) * 0.5,
+        ),
         spec.frame_color,
     );
     // Left & right jambs
@@ -318,9 +322,20 @@ mod tests {
         assert!(mesh.vertices.len() >= 144);
         assert_eq!(mesh.indices.len() % 3, 0);
         // Verify non-flat Z depth (recessed glazing behind sill/shutters)
-        let min_z = mesh.vertices.iter().map(|v| v.position[2]).fold(f32::INFINITY, f32::min);
-        let max_z = mesh.vertices.iter().map(|v| v.position[2]).fold(f32::NEG_INFINITY, f32::max);
-        assert!(max_z - min_z >= 0.20, "recessed window must have true 3D depth");
+        let min_z = mesh
+            .vertices
+            .iter()
+            .map(|v| v.position[2])
+            .fold(f32::INFINITY, f32::min);
+        let max_z = mesh
+            .vertices
+            .iter()
+            .map(|v| v.position[2])
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            max_z - min_z >= 0.20,
+            "recessed window must have true 3D depth"
+        );
     }
 
     #[test]
@@ -349,7 +364,10 @@ mod tests {
     fn world_origin_rebasing_clipmaps_splatting_and_1m_foliage_cull() {
         let mut rebaser = WorldOriginRebaser::new(2048.0);
         let cam_local = rebaser.update_camera(glam::DVec3::new(125_000.5, 42.0, -88_400.25));
-        assert!(cam_local.length() < 1e-4, "camera must rebase to near-zero local f32 origin");
+        assert!(
+            cam_local.length() < 1e-4,
+            "camera must rebase to near-zero local f32 origin"
+        );
         let actor_local = rebaser.world_to_local_f32(glam::DVec3::new(125_010.5, 44.0, -88_395.25));
         assert!((actor_local.x - 10.0).abs() < 1e-3 && (actor_local.z - 5.0).abs() < 1e-3);
 
@@ -360,8 +378,14 @@ mod tests {
         // Steep cliff favors rock (channel 1), high altitude favors snow (channel 2)
         let cliff_w = evaluate_terrain_splat_weights(120.0, 0.25, 0.0);
         let snow_w = evaluate_terrain_splat_weights(1800.0, 0.95, 0.0);
-        assert!(cliff_w[1] > 0.65, "steep slope must select rock: {cliff_w:?}");
-        assert!(snow_w[2] > 0.65, "high elevation must select snow: {snow_w:?}");
+        assert!(
+            cliff_w[1] > 0.65,
+            "steep slope must select rock: {cliff_w:?}"
+        );
+        assert!(
+            snow_w[2] > 0.65,
+            "high elevation must select snow: {snow_w:?}"
+        );
 
         // 1,000,000 foliage instances distance/LOD classification + player bending interaction field
         let cfg = FoliageShadingConfig::default();
@@ -464,7 +488,9 @@ pub fn evaluate_terrain_splat_weights(height_m: f32, normal_y: f32, wetness: f32
     let slope = 1.0 - normal_y.clamp(0.0, 1.0);
     let rock = ((slope - 0.25) / 0.30).clamp(0.0, 1.0);
     let snow = ((height_m - 900.0) / 450.0).clamp(0.0, 1.0) * (1.0 - rock * 0.65);
-    let mud = wetness.clamp(0.0, 1.0) * (1.0 - ((height_m - 60.0) / 120.0).clamp(0.0, 1.0)) * (1.0 - rock);
+    let mud = wetness.clamp(0.0, 1.0)
+        * (1.0 - ((height_m - 60.0) / 120.0).clamp(0.0, 1.0))
+        * (1.0 - rock);
     let grass = (1.0 - rock - snow - mud).max(0.02);
     let sum = (grass + rock + snow + mud).max(1e-5);
     [grass / sum, rock / sum, snow / sum, mud / sum]
@@ -479,7 +505,11 @@ impl FoliageShadingConfig {
         radius_m: f32,
         height_weight: f32,
     ) -> Vec3 {
-        let delta = Vec3::new(plant_pos.x - interactor_pos.x, 0.0, plant_pos.z - interactor_pos.z);
+        let delta = Vec3::new(
+            plant_pos.x - interactor_pos.x,
+            0.0,
+            plant_pos.z - interactor_pos.z,
+        );
         let d = delta.length();
         let r = radius_m.max(0.1);
         if d >= r || height_weight <= 0.0 {
@@ -608,7 +638,15 @@ mod tests_mandato31_world {
         assert!((evaluate_clipmap_morph_weight([90.0, 0.0], 100.0) - 0.5).abs() < 1e-4);
         assert_eq!(evaluate_clipmap_morph_weight([100.0, 0.0], 100.0), 1.0);
 
-        let w = evaluate_hierarchical_vegetation_wind(Vec3::new(4.0, 2.0, 1.0), 0.9, 0.7, 0.8, [1.0, 0.0], 14.0, 1.5);
+        let w = evaluate_hierarchical_vegetation_wind(
+            Vec3::new(4.0, 2.0, 1.0),
+            0.9,
+            0.7,
+            0.8,
+            [1.0, 0.0],
+            14.0,
+            1.5,
+        );
         assert!(w.length() > 0.05 && w.is_finite());
 
         let (autumn_col, snow_a) = evaluate_seasonal_foliage_albedo(0.55);

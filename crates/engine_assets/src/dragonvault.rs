@@ -58,7 +58,10 @@ impl ContentId {
             || trimmed.contains(':')
             || trimmed.contains(char::is_whitespace)
         {
-            bail!("Unsafe ContentId '{}': must be dot-separated identifier without path chars", raw);
+            bail!(
+                "Unsafe ContentId '{}': must be dot-separated identifier without path chars",
+                raw
+            );
         }
         let segments: Vec<&str> = trimmed.split('.').collect();
         if segments.len() < 3 || segments.iter().any(|s| s.is_empty()) {
@@ -179,7 +182,13 @@ impl ContentMetadata {
         h.update(b"RDE_DRAGONVAULT_META_V1");
         h.update(self.id.as_bytes());
         h.update(self.content_type.as_bytes());
-        h.update(format!("{}.{}.{}", self.version.major, self.version.minor, self.version.patch).as_bytes());
+        h.update(
+            format!(
+                "{}.{}.{}",
+                self.version.major, self.version.minor, self.version.patch
+            )
+            .as_bytes(),
+        );
         h.update(self.content_hash.as_bytes());
         h.finalize().to_hex().to_string()
     }
@@ -220,40 +229,380 @@ impl ContentTypeRegistry {
             types: BTreeMap::new(),
         };
         let builtins: &[(&str, &str, &str, &str, &[&str], &str, &str, u64, bool)] = &[
-            ("vfx", "Visual Effect", "VFX", "spark", &["vfx.json", "rdevfx"], "VFX Studio", "render.vfx", 16 * 1024 * 1024, true),
-            ("vfx_module", "VFX Module", "VFX", "module", &["vfxmod.json"], "VFX Studio", "render.vfx", 4 * 1024 * 1024, true),
-            ("vfx_material", "VFX Material", "Materials", "shader", &["vfxmat.json"], "Material Editor", "render.pbr", 8 * 1024 * 1024, true),
-            ("skill", "Skill / Ability", "Skills & Abilities", "bolt", &["skill.json", "rdeskill"], "Skill Composer", "gameplay.gas", 8 * 1024 * 1024, true),
-            ("animation", "Animation Clip", "Animations", "anim", &["anim.json", "glb"], "Animation Editor", "animation.core", 128 * 1024 * 1024, true),
-            ("character", "Character Archetype", "Characters", "person", &["char.json", "glb"], "Character Editor", "gameplay.character", 256 * 1024 * 1024, true),
-            ("skeleton", "Skeleton & Rig", "Skeletons", "bone", &["skel.json", "glb"], "Skeleton Editor", "animation.rig", 64 * 1024 * 1024, true),
-            ("mesh", "Static Mesh", "Meshes", "cube", &["glb", "gltf", "obj", "stl"], "Static Mesh Editor", "render.mesh", 256 * 1024 * 1024, true),
-            ("model3d", "3D Model", "3D Models", "model", &["glb", "gltf", "fbx", "obj"], "Static Mesh Editor", "render.mesh", 512 * 1024 * 1024, true),
-            ("weapon", "Weapon", "Weapons", "sword", &["weapon.json", "glb"], "Gameplay Inspector", "gameplay.combat", 128 * 1024 * 1024, true),
-            ("vehicle", "Vehicle", "Vehicles", "car", &["vehicle.json", "glb"], "Vehicle Editor", "gameplay.vehicle", 256 * 1024 * 1024, true),
-            ("building", "Building", "Buildings", "building", &["building.json", "glb"], "Urban Editor", "world.urban", 256 * 1024 * 1024, true),
-            ("environment", "Environment", "Environments", "landscape", &["env.json", "scene.json"], "Level Editor", "world.core", 512 * 1024 * 1024, true),
-            ("vegetation", "Vegetation", "Vegetation", "tree", &["foliage.json", "glb"], "Foliage Editor", "render.instancing", 128 * 1024 * 1024, true),
-            ("terrain", "Terrain", "Terrains", "mountain", &["terrain.json", "raw"], "Terrain Editor", "world.terrain", 512 * 1024 * 1024, true),
-            ("geodata", "Geodata / GIS", "Geodata", "map", &["geojson", "las", "laz"], "GIS Importer", "world.gis", 512 * 1024 * 1024, true),
-            ("material", "PBR Material", "Materials", "sphere", &["mat.json"], "Material Editor", "render.pbr", 16 * 1024 * 1024, true),
-            ("texture", "Texture", "Textures", "image", &["png", "jpg", "hdr", "tga", "webp"], "Texture Viewer", "render.texture", 256 * 1024 * 1024, true),
-            ("shader", "WGSL Shader", "Shaders", "code", &["wgsl"], "Shader Inspector", "render.vulkan", 4 * 1024 * 1024, true),
-            ("audio", "Sound Effect", "Audio", "speaker", &["wav", "ogg", "flac"], "MetaSound Editor", "audio.core", 128 * 1024 * 1024, true),
-            ("music", "Music Track", "Music", "note", &["ogg", "wav", "flac"], "MetaSound Editor", "audio.core", 256 * 1024 * 1024, true),
-            ("icon", "UI Icon", "Icons", "badge", &["png", "svg"], "UI Designer", "ui.core", 16 * 1024 * 1024, true),
-            ("font", "Font Family", "Fonts", "font", &["ttf", "otf"], "UI Designer", "ui.typography", 64 * 1024 * 1024, true),
-            ("ui", "UI Widget / Screen", "UI", "layout", &["ui.json"], "UI Designer", "ui.core", 16 * 1024 * 1024, true),
-            ("blueprint", "Blueprint Graph", "Blueprints", "graph", &["bp.json"], "Blueprint Editor", "scripting.bp", 16 * 1024 * 1024, true),
-            ("script", "Declarative Script", "Scripts", "script", &["rdes", "json"], "Script Editor", "scripting.vm", 8 * 1024 * 1024, true),
-            ("plugin", "Engine Plugin", "Plugins", "puzzle", &["plugin.json"], "Plugins Manager", "core.plugin", 64 * 1024 * 1024, false),
-            ("prefab", "Entity Prefab", "Prefabs", "box", &["prefab.json"], "Prefab Editor", "core.ecs", 32 * 1024 * 1024, true),
-            ("ai", "AI Behavior", "AI", "brain", &["bt.json", "ai.json"], "AI Graph Editor", "ai.behavior", 16 * 1024 * 1024, true),
-            ("gameplay_component", "Gameplay Component", "Gameplay", "gear", &["comp.json"], "Details Inspector", "gameplay.core", 8 * 1024 * 1024, true),
-            ("cinematic", "Cinematic Sequence", "Cinematics", "film", &["seq.json"], "Sequencer", "gameplay.sequencer", 32 * 1024 * 1024, true),
-            ("template", "Project Template", "Templates", "template", &["template.json"], "Project Browser", "core.project", 128 * 1024 * 1024, true),
-            ("content_pack", "Content Pack", "Content Packs", "archive", &["rdepack.json", "pack.json"], "DragonVault", "assets.pack", 512 * 1024 * 1024, true),
-            ("editor_tool", "Editor Tool", "Editor Tools", "wrench", &["tool.json"], "Editor Extensions", "editor.ext", 16 * 1024 * 1024, true),
+            (
+                "vfx",
+                "Visual Effect",
+                "VFX",
+                "spark",
+                &["vfx.json", "rdevfx"],
+                "VFX Studio",
+                "render.vfx",
+                16 * 1024 * 1024,
+                true,
+            ),
+            (
+                "vfx_module",
+                "VFX Module",
+                "VFX",
+                "module",
+                &["vfxmod.json"],
+                "VFX Studio",
+                "render.vfx",
+                4 * 1024 * 1024,
+                true,
+            ),
+            (
+                "vfx_material",
+                "VFX Material",
+                "Materials",
+                "shader",
+                &["vfxmat.json"],
+                "Material Editor",
+                "render.pbr",
+                8 * 1024 * 1024,
+                true,
+            ),
+            (
+                "skill",
+                "Skill / Ability",
+                "Skills & Abilities",
+                "bolt",
+                &["skill.json", "rdeskill"],
+                "Skill Composer",
+                "gameplay.gas",
+                8 * 1024 * 1024,
+                true,
+            ),
+            (
+                "animation",
+                "Animation Clip",
+                "Animations",
+                "anim",
+                &["anim.json", "glb"],
+                "Animation Editor",
+                "animation.core",
+                128 * 1024 * 1024,
+                true,
+            ),
+            (
+                "character",
+                "Character Archetype",
+                "Characters",
+                "person",
+                &["char.json", "glb"],
+                "Character Editor",
+                "gameplay.character",
+                256 * 1024 * 1024,
+                true,
+            ),
+            (
+                "skeleton",
+                "Skeleton & Rig",
+                "Skeletons",
+                "bone",
+                &["skel.json", "glb"],
+                "Skeleton Editor",
+                "animation.rig",
+                64 * 1024 * 1024,
+                true,
+            ),
+            (
+                "mesh",
+                "Static Mesh",
+                "Meshes",
+                "cube",
+                &["glb", "gltf", "obj", "stl"],
+                "Static Mesh Editor",
+                "render.mesh",
+                256 * 1024 * 1024,
+                true,
+            ),
+            (
+                "model3d",
+                "3D Model",
+                "3D Models",
+                "model",
+                &["glb", "gltf", "fbx", "obj"],
+                "Static Mesh Editor",
+                "render.mesh",
+                512 * 1024 * 1024,
+                true,
+            ),
+            (
+                "weapon",
+                "Weapon",
+                "Weapons",
+                "sword",
+                &["weapon.json", "glb"],
+                "Gameplay Inspector",
+                "gameplay.combat",
+                128 * 1024 * 1024,
+                true,
+            ),
+            (
+                "vehicle",
+                "Vehicle",
+                "Vehicles",
+                "car",
+                &["vehicle.json", "glb"],
+                "Vehicle Editor",
+                "gameplay.vehicle",
+                256 * 1024 * 1024,
+                true,
+            ),
+            (
+                "building",
+                "Building",
+                "Buildings",
+                "building",
+                &["building.json", "glb"],
+                "Urban Editor",
+                "world.urban",
+                256 * 1024 * 1024,
+                true,
+            ),
+            (
+                "environment",
+                "Environment",
+                "Environments",
+                "landscape",
+                &["env.json", "scene.json"],
+                "Level Editor",
+                "world.core",
+                512 * 1024 * 1024,
+                true,
+            ),
+            (
+                "vegetation",
+                "Vegetation",
+                "Vegetation",
+                "tree",
+                &["foliage.json", "glb"],
+                "Foliage Editor",
+                "render.instancing",
+                128 * 1024 * 1024,
+                true,
+            ),
+            (
+                "terrain",
+                "Terrain",
+                "Terrains",
+                "mountain",
+                &["terrain.json", "raw"],
+                "Terrain Editor",
+                "world.terrain",
+                512 * 1024 * 1024,
+                true,
+            ),
+            (
+                "geodata",
+                "Geodata / GIS",
+                "Geodata",
+                "map",
+                &["geojson", "las", "laz"],
+                "GIS Importer",
+                "world.gis",
+                512 * 1024 * 1024,
+                true,
+            ),
+            (
+                "material",
+                "PBR Material",
+                "Materials",
+                "sphere",
+                &["mat.json"],
+                "Material Editor",
+                "render.pbr",
+                16 * 1024 * 1024,
+                true,
+            ),
+            (
+                "texture",
+                "Texture",
+                "Textures",
+                "image",
+                &["png", "jpg", "hdr", "tga", "webp"],
+                "Texture Viewer",
+                "render.texture",
+                256 * 1024 * 1024,
+                true,
+            ),
+            (
+                "shader",
+                "WGSL Shader",
+                "Shaders",
+                "code",
+                &["wgsl"],
+                "Shader Inspector",
+                "render.vulkan",
+                4 * 1024 * 1024,
+                true,
+            ),
+            (
+                "audio",
+                "Sound Effect",
+                "Audio",
+                "speaker",
+                &["wav", "ogg", "flac"],
+                "MetaSound Editor",
+                "audio.core",
+                128 * 1024 * 1024,
+                true,
+            ),
+            (
+                "music",
+                "Music Track",
+                "Music",
+                "note",
+                &["ogg", "wav", "flac"],
+                "MetaSound Editor",
+                "audio.core",
+                256 * 1024 * 1024,
+                true,
+            ),
+            (
+                "icon",
+                "UI Icon",
+                "Icons",
+                "badge",
+                &["png", "svg"],
+                "UI Designer",
+                "ui.core",
+                16 * 1024 * 1024,
+                true,
+            ),
+            (
+                "font",
+                "Font Family",
+                "Fonts",
+                "font",
+                &["ttf", "otf"],
+                "UI Designer",
+                "ui.typography",
+                64 * 1024 * 1024,
+                true,
+            ),
+            (
+                "ui",
+                "UI Widget / Screen",
+                "UI",
+                "layout",
+                &["ui.json"],
+                "UI Designer",
+                "ui.core",
+                16 * 1024 * 1024,
+                true,
+            ),
+            (
+                "blueprint",
+                "Blueprint Graph",
+                "Blueprints",
+                "graph",
+                &["bp.json"],
+                "Blueprint Editor",
+                "scripting.bp",
+                16 * 1024 * 1024,
+                true,
+            ),
+            (
+                "script",
+                "Declarative Script",
+                "Scripts",
+                "script",
+                &["rdes", "json"],
+                "Script Editor",
+                "scripting.vm",
+                8 * 1024 * 1024,
+                true,
+            ),
+            (
+                "plugin",
+                "Engine Plugin",
+                "Plugins",
+                "puzzle",
+                &["plugin.json"],
+                "Plugins Manager",
+                "core.plugin",
+                64 * 1024 * 1024,
+                false,
+            ),
+            (
+                "prefab",
+                "Entity Prefab",
+                "Prefabs",
+                "box",
+                &["prefab.json"],
+                "Prefab Editor",
+                "core.ecs",
+                32 * 1024 * 1024,
+                true,
+            ),
+            (
+                "ai",
+                "AI Behavior",
+                "AI",
+                "brain",
+                &["bt.json", "ai.json"],
+                "AI Graph Editor",
+                "ai.behavior",
+                16 * 1024 * 1024,
+                true,
+            ),
+            (
+                "gameplay_component",
+                "Gameplay Component",
+                "Gameplay",
+                "gear",
+                &["comp.json"],
+                "Details Inspector",
+                "gameplay.core",
+                8 * 1024 * 1024,
+                true,
+            ),
+            (
+                "cinematic",
+                "Cinematic Sequence",
+                "Cinematics",
+                "film",
+                &["seq.json"],
+                "Sequencer",
+                "gameplay.sequencer",
+                32 * 1024 * 1024,
+                true,
+            ),
+            (
+                "template",
+                "Project Template",
+                "Templates",
+                "template",
+                &["template.json"],
+                "Project Browser",
+                "core.project",
+                128 * 1024 * 1024,
+                true,
+            ),
+            (
+                "content_pack",
+                "Content Pack",
+                "Content Packs",
+                "archive",
+                &["rdepack.json", "pack.json"],
+                "DragonVault",
+                "assets.pack",
+                512 * 1024 * 1024,
+                true,
+            ),
+            (
+                "editor_tool",
+                "Editor Tool",
+                "Editor Tools",
+                "wrench",
+                &["tool.json"],
+                "Editor Extensions",
+                "editor.ext",
+                16 * 1024 * 1024,
+                true,
+            ),
         ];
 
         for (id, name, cat, icon, exts, editor, cap, max_bytes, decl) in builtins {
@@ -382,10 +731,13 @@ impl ContentProvider for DirectoryContentProvider {
         let mut results = Vec::new();
         let manifest_path = self.root_dir.join("manifest.json");
         if manifest_path.exists() {
-            let text = fs::read_to_string(&manifest_path)
-                .with_context(|| format!("Reading DragonVault manifest {}", manifest_path.display()))?;
-            let manifest: VaultDirectoryManifest = serde_json::from_str(&text)
-                .with_context(|| format!("Parsing DragonVault manifest {}", manifest_path.display()))?;
+            let text = fs::read_to_string(&manifest_path).with_context(|| {
+                format!("Reading DragonVault manifest {}", manifest_path.display())
+            })?;
+            let manifest: VaultDirectoryManifest =
+                serde_json::from_str(&text).with_context(|| {
+                    format!("Parsing DragonVault manifest {}", manifest_path.display())
+                })?;
             for mut entry in manifest.entries {
                 entry.source_provider = self.id.clone();
                 if let Some(rel) = &entry.payload_path {
@@ -410,7 +762,8 @@ impl ContentProvider for DirectoryContentProvider {
                     } else if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
                         if name.ends_with(".meta.json") {
                             if let Ok(text) = fs::read_to_string(&p) {
-                                if let Ok(mut meta) = serde_json::from_str::<ContentMetadata>(&text) {
+                                if let Ok(mut meta) = serde_json::from_str::<ContentMetadata>(&text)
+                                {
                                     meta.source_provider = self.id.clone();
                                     meta.install_location = Some(self.root_dir.clone());
                                     if let Some(rel) = &meta.payload_path {
@@ -693,7 +1046,11 @@ impl DragonVaultIndex {
                 }
             }
             if let Some(cap) = &q.required_capability {
-                if !r.required_capabilities.iter().any(|c| c.eq_ignore_ascii_case(cap)) {
+                if !r
+                    .required_capabilities
+                    .iter()
+                    .any(|c| c.eq_ignore_ascii_case(cap))
+                {
                     continue;
                 }
             }
@@ -706,7 +1063,9 @@ impl DragonVaultIndex {
                 continue;
             }
             *category_facets.entry(r.category.clone()).or_insert(0) += 1;
-            *provider_facets.entry(r.source_provider.clone()).or_insert(0) += 1;
+            *provider_facets
+                .entry(r.source_provider.clone())
+                .or_insert(0) += 1;
             matched.push(slot);
         }
 
@@ -722,7 +1081,8 @@ impl DragonVaultIndex {
                 matched.sort_by_key(|&a| self.records[a].size_bytes);
             }
             VaultSortOrder::SizeDesc => {
-                matched.sort_by(|&a, &b| self.records[b].size_bytes.cmp(&self.records[a].size_bytes));
+                matched
+                    .sort_by(|&a, &b| self.records[b].size_bytes.cmp(&self.records[a].size_bytes));
             }
             VaultSortOrder::Relevance => {
                 if !query_tokens.is_empty() && matched.len() <= 4096 {
@@ -763,9 +1123,38 @@ impl DragonVaultIndex {
 
     /// Generates `count` synthetic lightweight metadata records for 1k..1M scalability benchmarks (§61).
     pub fn populate_synthetic_benchmark(&mut self, count: usize) {
-        let categories = ["VFX", "Skills & Abilities", "Materials", "Meshes", "Audio", "UI", "Blueprints", "Prefabs"];
-        let types = ["vfx", "skill", "vfx_material", "mesh", "audio", "ui", "blueprint", "prefab"];
-        let themes = ["celestial", "eclipse", "solar", "astral", "nova", "serpent", "elemental", "blade", "plasma", "arcane"];
+        let categories = [
+            "VFX",
+            "Skills & Abilities",
+            "Materials",
+            "Meshes",
+            "Audio",
+            "UI",
+            "Blueprints",
+            "Prefabs",
+        ];
+        let types = [
+            "vfx",
+            "skill",
+            "vfx_material",
+            "mesh",
+            "audio",
+            "ui",
+            "blueprint",
+            "prefab",
+        ];
+        let themes = [
+            "celestial",
+            "eclipse",
+            "solar",
+            "astral",
+            "nova",
+            "serpent",
+            "elemental",
+            "blade",
+            "plasma",
+            "arcane",
+        ];
         let authors = ["RedDragon Official", "Studio Forge", "VFX Lab", "Community"];
 
         self.records.reserve(count);
@@ -944,7 +1333,10 @@ pub fn inspect_compatibility(
         match index.get(&dep.asset_id) {
             None => {
                 if dep.optional {
-                    warnings.push(format!("Optional dependency '{}' not installed", dep.asset_id));
+                    warnings.push(format!(
+                        "Optional dependency '{}' not installed",
+                        dep.asset_id
+                    ));
                 } else {
                     missing_dependencies.push(dep.asset_id.clone());
                 }
@@ -1071,11 +1463,18 @@ pub struct PinnedVaultAsset {
 }
 
 impl VaultProjectLockfile {
-    pub fn pin_from_index(&mut self, index: &DragonVaultIndex, root_ids: &[String]) -> Result<usize> {
+    pub fn pin_from_index(
+        &mut self,
+        index: &DragonVaultIndex,
+        root_ids: &[String],
+    ) -> Result<usize> {
         self.schema_version = 1;
         let closure = resolve_selective_package_closure(index, root_ids);
         if !closure.missing_ids.is_empty() {
-            bail!("Cannot pin missing DragonVault assets: {:?}", closure.missing_ids);
+            bail!(
+                "Cannot pin missing DragonVault assets: {:?}",
+                closure.missing_ids
+            );
         }
         for id in &closure.included_ids {
             if let Some(meta) = index.get(id) {
@@ -1125,7 +1524,13 @@ impl VaultContentPack {
         let mut h = blake3::Hasher::new();
         h.update(b"RDE_VAULT_PACK_V1");
         h.update(self.pack_id.as_bytes());
-        h.update(format!("{}.{}.{}", self.version.major, self.version.minor, self.version.patch).as_bytes());
+        h.update(
+            format!(
+                "{}.{}.{}",
+                self.version.major, self.version.minor, self.version.patch
+            )
+            .as_bytes(),
+        );
         h.update(self.author.as_bytes());
         h.update(self.license.as_bytes());
         for e in &self.entries {
@@ -1144,15 +1549,24 @@ impl VaultContentPack {
     /// per-type size limits, integrity hash, and internal dependency closure (§60).
     pub fn validate(&self, registry: &ContentTypeRegistry) -> Result<()> {
         if self.schema_version == 0 || self.schema_version > 1 {
-            bail!("Unsupported VaultContentPack schema_version {}", self.schema_version);
+            bail!(
+                "Unsupported VaultContentPack schema_version {}",
+                self.schema_version
+            );
         }
         if !self.declarative_only {
-            bail!("Security policy rejected non-declarative VaultContentPack '{}'", self.pack_id);
+            bail!(
+                "Security policy rejected non-declarative VaultContentPack '{}'",
+                self.pack_id
+            );
         }
         let _ = ContentId::parse(&self.pack_id)
             .with_context(|| format!("Invalid pack_id '{}'", self.pack_id))?;
         if self.author.trim().is_empty() || self.license.trim().is_empty() {
-            bail!("VaultContentPack '{}' must specify non-empty author and license", self.pack_id);
+            bail!(
+                "VaultContentPack '{}' must specify non-empty author and license",
+                self.pack_id
+            );
         }
         let expected = self.compute_integrity_hash();
         if self.integrity_hash != expected {
@@ -1168,12 +1582,22 @@ impl VaultContentPack {
             let _ = ContentId::parse(&e.metadata.id)?;
             // Reject Windows drive prefixes (e.g. C:\ or D:/), absolute paths, and traversal (§52)
             let p_bytes = e.relative_payload_path.as_bytes();
-            if (p_bytes.len() >= 2 && p_bytes[1] == b':') || e.relative_payload_path.starts_with('/') || e.relative_payload_path.starts_with('\\') {
-                bail!("Security policy rejected absolute or drive-prefixed path '{}'", e.relative_payload_path);
+            if (p_bytes.len() >= 2 && p_bytes[1] == b':')
+                || e.relative_payload_path.starts_with('/')
+                || e.relative_payload_path.starts_with('\\')
+            {
+                bail!(
+                    "Security policy rejected absolute or drive-prefixed path '{}'",
+                    e.relative_payload_path
+                );
             }
             validate_safe_relative_path(&e.relative_payload_path)?;
             if !local_ids.insert(e.metadata.id.clone()) {
-                bail!("Security policy rejected duplicate entry ID '{}' in pack '{}'", e.metadata.id, self.pack_id);
+                bail!(
+                    "Security policy rejected duplicate entry ID '{}' in pack '{}'",
+                    e.metadata.id,
+                    self.pack_id
+                );
             }
             if let Some(desc) = registry.get(&e.metadata.content_type) {
                 if e.metadata.size_bytes > desc.max_payload_bytes {
@@ -1258,7 +1682,11 @@ struct PersistentVaultCache {
 impl DragonVaultIndex {
     /// Saves the pre-built catalog + inverted indexes as an LZ4-compressed persistent cache (§44).
     /// Eliminates cold-scan rebuilds on editor/runtime warm startup!
-    pub fn save_persistent_index(&self, cache_path: &Path, manifest_revision: u64) -> Result<usize> {
+    pub fn save_persistent_index(
+        &self,
+        cache_path: &Path,
+        manifest_revision: u64,
+    ) -> Result<usize> {
         let payload = PersistentVaultCache {
             schema_version: 2,
             manifest_revision,
@@ -1285,8 +1713,12 @@ impl DragonVaultIndex {
 
     /// Loads a validated persistent LZ4 catalog cache directly into memory (warm startup §44).
     pub fn load_persistent_index(cache_path: &Path) -> Result<(Self, u64)> {
-        let bytes = fs::read(cache_path)
-            .with_context(|| format!("Reading DragonVault persistent cache {}", cache_path.display()))?;
+        let bytes = fs::read(cache_path).with_context(|| {
+            format!(
+                "Reading DragonVault persistent cache {}",
+                cache_path.display()
+            )
+        })?;
         if bytes.len() < 40 || &bytes[0..8] != b"RDEVC002" {
             bail!("Invalid or outdated DragonVault persistent cache magic");
         }
@@ -1300,7 +1732,10 @@ impl DragonVaultIndex {
             .map_err(|e| anyhow::anyhow!("LZ4 decompress error: {}", e))?;
         let cache: PersistentVaultCache = serde_json::from_slice(&raw)?;
         if cache.schema_version != 2 {
-            bail!("Unsupported DragonVault cache schema {}", cache.schema_version);
+            bail!(
+                "Unsupported DragonVault cache schema {}",
+                cache.schema_version
+            );
         }
         let mut id_to_slot = HashMap::with_capacity(cache.records.len());
         for (i, r) in cache.records.iter().enumerate() {
@@ -1472,7 +1907,8 @@ impl CompactBinaryVault {
             sym_blob.extend_from_slice(b);
         }
 
-        let mut body = Vec::with_capacity(24 + sym_blob.len() + self.text_arena.len() + rec_bytes.len());
+        let mut body =
+            Vec::with_capacity(24 + sym_blob.len() + self.text_arena.len() + rec_bytes.len());
         body.extend_from_slice(&self.manifest_revision.to_le_bytes());
         body.extend_from_slice(&(self.symbols.len() as u32).to_le_bytes());
         body.extend_from_slice(&(sym_blob.len() as u32).to_le_bytes());
@@ -1521,9 +1957,14 @@ impl CompactBinaryVault {
         if compressed.len() < 4 {
             bail!("Truncated LZ4 size prefix");
         }
-        let declared_uncompressed = u32::from_le_bytes([compressed[0], compressed[1], compressed[2], compressed[3]]) as usize;
+        let declared_uncompressed =
+            u32::from_le_bytes([compressed[0], compressed[1], compressed[2], compressed[3]])
+                as usize;
         if declared_uncompressed > 512 * 1024 * 1024 {
-            bail!("RDEVB003 rejected decompression bomb ({} bytes)", declared_uncompressed);
+            bail!(
+                "RDEVB003 rejected decompression bomb ({} bytes)",
+                declared_uncompressed
+            );
         }
         let body = lz4_flex::decompress_size_prepended(compressed)
             .map_err(|e| anyhow::anyhow!("RDEVB003 LZ4 decode error: {}", e))?;
@@ -1546,7 +1987,11 @@ impl CompactBinaryVault {
             .and_then(|v| v.checked_add(rec_byte_len))
             .ok_or_else(|| anyhow::anyhow!("RDEVB003 section size overflow"))?;
         if body.len() < total_needed {
-            bail!("RDEVB003 truncated sections (have {}, need {})", body.len(), total_needed);
+            bail!(
+                "RDEVB003 truncated sections (have {}, need {})",
+                body.len(),
+                total_needed
+            );
         }
 
         let mut cur = 24usize;
@@ -1571,7 +2016,8 @@ impl CompactBinaryVault {
         let text_arena = body[arena_start..arena_start + arena_len].to_vec();
         let rec_start = arena_start + arena_len;
         let mut records = vec![BinaryCatalogRecord::default(); rec_count];
-        bytemuck::cast_slice_mut(&mut records).copy_from_slice(&body[rec_start..rec_start + rec_byte_len]);
+        bytemuck::cast_slice_mut(&mut records)
+            .copy_from_slice(&body[rec_start..rec_start + rec_byte_len]);
 
         let mut id_hash_to_slot = HashMap::with_capacity(rec_count);
         for (i, r) in records.iter().enumerate() {
@@ -1596,7 +2042,9 @@ impl CompactBinaryVault {
     pub fn record_id(&self, slot: usize) -> &str {
         let r = &self.records[slot];
         let s = r.id_off as usize;
-        let e = s.saturating_add(r.id_len as usize).min(self.text_arena.len());
+        let e = s
+            .saturating_add(r.id_len as usize)
+            .min(self.text_arena.len());
         std::str::from_utf8(&self.text_arena[s..e]).unwrap_or("")
     }
 
@@ -1676,10 +2124,8 @@ mod tests {
         }];
         idx.upsert(skill).unwrap();
 
-        let closure = resolve_selective_package_closure(
-            &idx,
-            &["rde.official.skill.test_blast".to_string()],
-        );
+        let closure =
+            resolve_selective_package_closure(&idx, &["rde.official.skill.test_blast".to_string()]);
         assert_eq!(closure.included_ids.len(), 2);
         assert_eq!(closure.excluded_catalog_count, 499);
         assert!(closure.missing_ids.is_empty());
@@ -1775,10 +2221,17 @@ mod tests {
         );
         let mut idx = open_default_dragonvault(None).unwrap();
         // The original catalog and each bundled PBR pack are separate official manifests.
-        let originals = idx.all_records().iter()
-            .filter(|entry| entry.install_location.as_ref() == Some(&official_dir)).count();
+        let originals = idx
+            .all_records()
+            .iter()
+            .filter(|entry| entry.install_location.as_ref() == Some(&official_dir))
+            .count();
         assert_eq!(originals, 286, "Original official manifest is incomplete");
-        let packs = idx.all_records().iter().filter(|entry| entry.tags.iter().any(|tag| tag == "pbr_material_pack")).count();
+        let packs = idx
+            .all_records()
+            .iter()
+            .filter(|entry| entry.tags.iter().any(|tag| tag == "pbr_material_pack"))
+            .count();
         assert!(packs > 0);
         assert_eq!(idx.len(), originals + packs);
         assert!(
@@ -1821,12 +2274,10 @@ mod tests {
         assert!(idx.get("project.demo.vfx.plasma_wave").is_some());
 
         // Workflow B: Official Skill references DragonVault VFX assets and passes compatibility check
-        let caps: HashSet<String> = [
-            "render.vfx", "render.vulkan", "render.pbr", "gameplay.gas",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
+        let caps: HashSet<String> = ["render.vfx", "render.vulkan", "render.pbr", "gameplay.gas"]
+            .into_iter()
+            .map(String::from)
+            .collect();
         let compat = inspect_compatibility(
             &idx,
             "rde.official.skill.charged_energy_attack",
@@ -1834,7 +2285,11 @@ mod tests {
             &caps,
         )
         .unwrap();
-        assert!(compat.compatible, "Expected charged_energy_attack compatible: {:?}", compat);
+        assert!(
+            compat.compatible,
+            "Expected charged_energy_attack compatible: {:?}",
+            compat
+        );
 
         // Workflow C: Export -> Validate -> Transactional Import of a VaultContentPack
         let mut pack = VaultContentPack {
@@ -1854,11 +2309,16 @@ mod tests {
             integrity_hash: String::new(),
         };
         pack.finalize();
-        let imported = pack.install_transactional(&tmp_dir.join("installed"), &mut idx).unwrap();
+        let imported = pack
+            .install_transactional(&tmp_dir.join("installed"), &mut idx)
+            .unwrap();
         assert_eq!(imported, 1);
 
         // Workflow E: 100 lightweight variants referencing 1 base asset (zero duplicated base payload!)
-        let base = idx.get("rde.official.vfx.eclipse_crescent").unwrap().clone();
+        let base = idx
+            .get("rde.official.vfx.eclipse_crescent")
+            .unwrap()
+            .clone();
         for i in 0..100 {
             let mut v = base.clone();
             v.id = format!("project.variants.vfx.eclipse_var_{:03}", i);
@@ -1878,9 +2338,16 @@ mod tests {
         // Workflow F: Selective Packaging + Project Lockfile excludes all unused catalog items
         let mut lockfile = VaultProjectLockfile::default();
         let pinned = lockfile
-            .pin_from_index(&idx, &["rde.official.skill.charged_energy_attack".to_string()])
+            .pin_from_index(
+                &idx,
+                &["rde.official.skill.charged_energy_attack".to_string()],
+            )
             .unwrap();
-        assert!(pinned >= 4 && pinned < 15, "Expected tight transitive closure, got {}", pinned);
+        assert!(
+            pinned >= 4 && pinned < 15,
+            "Expected tight transitive closure, got {}",
+            pinned
+        );
         let closure = resolve_selective_package_closure(
             &idx,
             &["rde.official.skill.charged_energy_attack".to_string()],
@@ -1901,7 +2368,9 @@ mod tests {
         assert!(sz > 40);
         let loaded = CompactBinaryVault::load_binary_v3(&p).unwrap();
         assert_eq!(loaded.len(), idx.len());
-        let slot = loaded.lookup_slot("rde.official.vfx.celestial_wave").expect("O(1) binary lookup");
+        let slot = loaded
+            .lookup_slot("rde.official.vfx.celestial_wave")
+            .expect("O(1) binary lookup");
         assert_eq!(loaded.record_id(slot), "rde.official.vfx.celestial_wave");
         let _ = fs::remove_file(&p);
 
@@ -1987,7 +2456,13 @@ pub fn asset_thumbnail_hash(entry: &ContentMetadata, spec: &ThumbnailBakeSpec) -
     let mut hasher = blake3::Hasher::new();
     hasher.update(entry.id.as_bytes());
     hasher.update(entry.title.as_bytes());
-    hasher.update(format!("{}.{}.{}", entry.version.major, entry.version.minor, entry.version.patch).as_bytes());
+    hasher.update(
+        format!(
+            "{}.{}.{}",
+            entry.version.major, entry.version.minor, entry.version.patch
+        )
+        .as_bytes(),
+    );
     hasher.update(&spec.width.to_le_bytes());
     hasher.update(&spec.height.to_le_bytes());
     hasher.finalize().to_hex().to_string()
@@ -2049,7 +2524,8 @@ pub fn render_studio_thumbnail_rgba(entry: &ContentMetadata, spec: &ThumbnailBak
                     for c in 0..3 {
                         let sky = 0.55 + 0.35 * accent[c];
                         let water = accent[c] * (0.25 + 0.55 * (1.0 - depth_t));
-                        rgba[idx + c] = ((water * (1.0 - fres) + sky * fres).clamp(0.0, 1.0) * 255.0) as u8;
+                        rgba[idx + c] =
+                            ((water * (1.0 - fres) + sky * fres).clamp(0.0, 1.0) * 255.0) as u8;
                     }
                 } else {
                     let sky_t = (ny / 1.05).clamp(0.0, 1.0);
@@ -2058,19 +2534,28 @@ pub fn render_studio_thumbnail_rgba(entry: &ContentMetadata, spec: &ThumbnailBak
                     rgba[idx + 2] = ((0.85 + 0.12 * (1.0 - sky_t)) * 255.0) as u8;
                 }
                 rgba[idx + 3] = 255;
-            } else if ctype == "atmosphere_weather" || ctype == "post_process_profile" || ctype == "weather_front_preset" {
+            } else if ctype == "atmosphere_weather"
+                || ctype == "post_process_profile"
+                || ctype == "weather_front_preset"
+            {
                 // Atmospheric sky dome + solar disc & cloud band / synoptic storm front
                 let sun_d2 = (nx - 0.32).powi(2) + (ny - 0.36).powi(2);
                 let sun_glow = (-sun_d2 * 9.5).exp();
-                let cloud = ((nx * 4.5 + hb[3] as f32 * 0.05).sin() * (ny * 6.0).cos()).max(0.0) * 0.25;
+                let cloud =
+                    ((nx * 4.5 + hb[3] as f32 * 0.05).sin() * (ny * 6.0).cos()).max(0.0) * 0.25;
                 let rain_streak = if ctype == "weather_front_preset" {
-                    ((nx * 18.0 + ny * 6.0 + hb[5] as f32 * 0.1).sin().abs() > 0.92) as u8 as f32 * 0.18
+                    ((nx * 18.0 + ny * 6.0 + hb[5] as f32 * 0.1).sin().abs() > 0.92) as u8 as f32
+                        * 0.18
                 } else {
                     0.0
                 };
                 let grad = (ny * 0.5 + 0.5).clamp(0.0, 1.0);
                 for c in 0..3 {
-                    let v = (accent[c] * (0.30 + 0.60 * (1.0 - grad)) + sun_glow * 0.85 + cloud + rain_streak).clamp(0.0, 1.0);
+                    let v = (accent[c] * (0.30 + 0.60 * (1.0 - grad))
+                        + sun_glow * 0.85
+                        + cloud
+                        + rain_streak)
+                        .clamp(0.0, 1.0);
                     rgba[idx + c] = (v * 255.0) as u8;
                 }
                 rgba[idx + 3] = 255;
@@ -2084,7 +2569,9 @@ pub fn render_studio_thumbnail_rgba(entry: &ContentMetadata, spec: &ThumbnailBak
                     } else {
                         accent[c] * 0.28 * (1.0 + ny * 0.5)
                     };
-                    rgba[idx + c] = ((sky_ground + horizon * 0.25 + sun_spot * 0.95).clamp(0.0, 1.0) * 255.0) as u8;
+                    rgba[idx + c] = ((sky_ground + horizon * 0.25 + sun_spot * 0.95)
+                        .clamp(0.0, 1.0)
+                        * 255.0) as u8;
                 }
                 rgba[idx + 3] = 255;
             } else if ctype == "color_grading_lut3d" {
@@ -2100,7 +2587,8 @@ pub fn render_studio_thumbnail_rgba(entry: &ContentMetadata, spec: &ThumbnailBak
                 } else {
                     rgba[idx] = ((u01 * accent[0]).clamp(0.0, 1.0) * 255.0) as u8;
                     rgba[idx + 1] = ((v01 * accent[1]).clamp(0.0, 1.0) * 255.0) as u8;
-                    rgba[idx + 2] = (((1.0 - 0.5 * (u01 + v01)) * accent[2]).clamp(0.0, 1.0) * 255.0) as u8;
+                    rgba[idx + 2] =
+                        (((1.0 - 0.5 * (u01 + v01)) * accent[2]).clamp(0.0, 1.0) * 255.0) as u8;
                 }
                 rgba[idx + 3] = 255;
             } else if ctype == "pbr_texture_set" {
@@ -2135,11 +2623,19 @@ pub fn render_studio_thumbnail_rgba(entry: &ContentMetadata, spec: &ThumbnailBak
                     rgba[idx + 2] = 238;
                 }
                 rgba[idx + 3] = 255;
-            } else if ctype == "decal_preset" || ctype == "material_graph" || ctype == "material_function" || ctype == "lighting_scene_template" {
+            } else if ctype == "decal_preset"
+                || ctype == "material_graph"
+                || ctype == "material_function"
+                || ctype == "lighting_scene_template"
+            {
                 // Rounded studio tile / projected card motif
                 if nx.abs() <= 0.72 && ny.abs() <= 0.72 {
                     let pat = ((nx * 6.0).cos() * (ny * 6.0).cos() * 0.5 + 0.5) * 0.35;
-                    let border = if nx.abs() > 0.64 || ny.abs() > 0.64 { 0.35 } else { 0.0 };
+                    let border = if nx.abs() > 0.64 || ny.abs() > 0.64 {
+                        0.35
+                    } else {
+                        0.0
+                    };
                     for c in 0..3 {
                         let v = (accent[c] * (0.45 + pat) + border).clamp(0.0, 1.0);
                         rgba[idx + c] = (v * 255.0) as u8;
@@ -2269,8 +2765,12 @@ pub fn bake_vault_thumbnails_to_png_dir(
         let rgba = render_studio_thumbnail_rgba(asset, spec);
         let img = image::RgbaImage::from_raw(spec.width, spec.height, rgba.clone())
             .context("invalid RGBA buffer dimensions for DragonVault thumbnail")?;
-        img.save(&png_path)
-            .with_context(|| format!("failed to write DragonVault PNG thumbnail {}", png_path.display()))?;
+        img.save(&png_path).with_context(|| {
+            format!(
+                "failed to write DragonVault PNG thumbnail {}",
+                png_path.display()
+            )
+        })?;
         report.newly_baked += 1;
         report.entries.insert(
             asset.id.clone(),
@@ -2284,7 +2784,10 @@ pub fn bake_vault_thumbnails_to_png_dir(
         );
     }
 
-    fs::write(&manifest_path, serde_json::to_string_pretty(&report.entries)?)?;
+    fs::write(
+        &manifest_path,
+        serde_json::to_string_pretty(&report.entries)?,
+    )?;
     Ok(report)
 }
 
@@ -2386,19 +2889,45 @@ pub fn populate_mandato30_procedural_expansion(index: &mut DragonVaultIndex) -> 
             "Materials",
             "PBR Ultra",
             &[
-                "clearcoat_crimson_auto", "clearcoat_midnight_sapphire", "clearcoat_racing_emerald",
-                "aniso_brushed_titanium", "aniso_spun_stainless", "aniso_copper_turbine",
-                "sss_imperial_jade", "sss_translucent_alabaster", "sss_beeswax_amber",
-                "sss_human_epidermis_warm", "sss_human_epidermis_cool", "velvet_royal_burgundy",
-                "velvet_emerald_drape", "cloth_linen_natural", "cloth_carbon_kevlar",
-                "glass_architectural_lowiron", "glass_frosted_bathroom", "glass_stained_cathedral",
-                "metal_aged_bronze_patina", "metal_galvanized_steel", "metal_forged_iron",
-                "metal_hammered_gold", "stone_wet_basalt_cliff", "stone_travertine_polished",
-                "stone_granite_speckled", "concrete_weathered_bunker", "concrete_rain_streaked",
-                "asphalt_fresh_highway", "asphalt_wet_night_city", "wood_charred_shou_sugi",
-                "wood_lacquered_walnut", "wood_weathered_pier", "ceramic_glazed_terracotta",
-                "ceramic_porcelain_tile", "leather_distressed_saddle", "leather_stitch_automotive",
-                "foliage_waxy_monstera", "foliage_autumn_maple", "ice_glacier_refraction",
+                "clearcoat_crimson_auto",
+                "clearcoat_midnight_sapphire",
+                "clearcoat_racing_emerald",
+                "aniso_brushed_titanium",
+                "aniso_spun_stainless",
+                "aniso_copper_turbine",
+                "sss_imperial_jade",
+                "sss_translucent_alabaster",
+                "sss_beeswax_amber",
+                "sss_human_epidermis_warm",
+                "sss_human_epidermis_cool",
+                "velvet_royal_burgundy",
+                "velvet_emerald_drape",
+                "cloth_linen_natural",
+                "cloth_carbon_kevlar",
+                "glass_architectural_lowiron",
+                "glass_frosted_bathroom",
+                "glass_stained_cathedral",
+                "metal_aged_bronze_patina",
+                "metal_galvanized_steel",
+                "metal_forged_iron",
+                "metal_hammered_gold",
+                "stone_wet_basalt_cliff",
+                "stone_travertine_polished",
+                "stone_granite_speckled",
+                "concrete_weathered_bunker",
+                "concrete_rain_streaked",
+                "asphalt_fresh_highway",
+                "asphalt_wet_night_city",
+                "wood_charred_shou_sugi",
+                "wood_lacquered_walnut",
+                "wood_weathered_pier",
+                "ceramic_glazed_terracotta",
+                "ceramic_porcelain_tile",
+                "leather_distressed_saddle",
+                "leather_stitch_automotive",
+                "foliage_waxy_monstera",
+                "foliage_autumn_maple",
+                "ice_glacier_refraction",
                 "snow_fresh_powder_sparkle",
             ],
         ),
@@ -2407,14 +2936,30 @@ pub fn populate_mandato30_procedural_expansion(index: &mut DragonVaultIndex) -> 
             "Anime & Stylized",
             "DragonAnime Ultra",
             &[
-                "anime_skin_peach_sdf", "anime_skin_sunset_warm", "anime_skin_moonlit_cool",
-                "anime_hair_cobalt_aniso", "anime_hair_silver_angelic", "anime_hair_crimson_flare",
-                "anime_eye_crystalline_cyan", "anime_eye_amber_gold", "anime_cloth_school_navy",
-                "anime_cloth_cape_scarlet", "anime_armor_cel_chrome", "anime_armor_obsidian_rim",
-                "anime_weapon_spirit_jade", "anime_energy_plasma_core", "manga_halftone_ink_heavy",
-                "manga_hatching_dramatic", "watercolor_ghibli_meadow", "watercolor_cloud_pastel",
-                "cel_mecha_white_panel", "cel_mecha_warning_orange", "cel_water_foam_bands",
-                "cel_foliage_canopy_lush", "cel_stone_ruins_moss", "cel_impact_inverted_flash",
+                "anime_skin_peach_sdf",
+                "anime_skin_sunset_warm",
+                "anime_skin_moonlit_cool",
+                "anime_hair_cobalt_aniso",
+                "anime_hair_silver_angelic",
+                "anime_hair_crimson_flare",
+                "anime_eye_crystalline_cyan",
+                "anime_eye_amber_gold",
+                "anime_cloth_school_navy",
+                "anime_cloth_cape_scarlet",
+                "anime_armor_cel_chrome",
+                "anime_armor_obsidian_rim",
+                "anime_weapon_spirit_jade",
+                "anime_energy_plasma_core",
+                "manga_halftone_ink_heavy",
+                "manga_hatching_dramatic",
+                "watercolor_ghibli_meadow",
+                "watercolor_cloud_pastel",
+                "cel_mecha_white_panel",
+                "cel_mecha_warning_orange",
+                "cel_water_foam_bands",
+                "cel_foliage_canopy_lush",
+                "cel_stone_ruins_moss",
+                "cel_impact_inverted_flash",
             ],
         ),
         (
@@ -2422,14 +2967,30 @@ pub fn populate_mandato30_procedural_expansion(index: &mut DragonVaultIndex) -> 
             "Material Graphs",
             "Node Templates",
             &[
-                "mg_triplanar_alpine_cliff", "mg_voronoi_molten_magma", "mg_fbm_mossy_cobblestone",
-                "mg_parallax_ancient_bricks", "mg_fresnel_hologram_grid", "mg_wetness_rain_ripples",
-                "mg_anisotropic_vinyl_disc", "mg_clearcoat_carbon_weave", "mg_subsurface_glacial_ice",
-                "mg_edge_wear_painted_steel", "mg_rust_procedural_mask", "mg_sand_wind_dunes",
-                "mg_anime_sdf_face_ramp", "mg_anime_halftone_shader", "mg_emissive_cyber_circuit",
-                "mg_water_shoreline_blend", "mg_foliage_wind_translucency", "mg_snow_altitude_accumulate",
-                "mg_glass_chromatic_refract", "mg_velvet_sheen_grazing", "mg_dissolve_ember_edge",
-                "mg_forcefield_hex_pulse", "mg_terrain_4layer_splat", "mg_caustics_seabed_projector",
+                "mg_triplanar_alpine_cliff",
+                "mg_voronoi_molten_magma",
+                "mg_fbm_mossy_cobblestone",
+                "mg_parallax_ancient_bricks",
+                "mg_fresnel_hologram_grid",
+                "mg_wetness_rain_ripples",
+                "mg_anisotropic_vinyl_disc",
+                "mg_clearcoat_carbon_weave",
+                "mg_subsurface_glacial_ice",
+                "mg_edge_wear_painted_steel",
+                "mg_rust_procedural_mask",
+                "mg_sand_wind_dunes",
+                "mg_anime_sdf_face_ramp",
+                "mg_anime_halftone_shader",
+                "mg_emissive_cyber_circuit",
+                "mg_water_shoreline_blend",
+                "mg_foliage_wind_translucency",
+                "mg_snow_altitude_accumulate",
+                "mg_glass_chromatic_refract",
+                "mg_velvet_sheen_grazing",
+                "mg_dissolve_ember_edge",
+                "mg_forcefield_hex_pulse",
+                "mg_terrain_4layer_splat",
+                "mg_caustics_seabed_projector",
             ],
         ),
         (
@@ -2437,14 +2998,30 @@ pub fn populate_mandato30_procedural_expansion(index: &mut DragonVaultIndex) -> 
             "Decals",
             "Surface Interaction",
             &[
-                "decal_rain_puddle_large", "decal_rain_puddle_alley", "decal_tire_skid_dual",
-                "decal_tire_burnout_arc", "decal_bullet_concrete_spall", "decal_bullet_metal_dent",
-                "decal_bullet_glass_spiderweb", "decal_bullet_wood_splinter", "decal_plasma_scorch_crater",
-                "decal_explosion_soot_blast", "decal_lightning_lichtenberg", "decal_frost_ice_patch",
-                "decal_snow_boot_footprint", "decal_mud_boot_track", "decal_mud_wheel_splatter",
-                "decal_oil_iridescent_slick", "decal_moss_wall_creep", "decal_rust_drain_streak",
-                "decal_road_crosswalk_paint", "decal_road_manhole_iron", "decal_asphalt_crack_network",
-                "decal_magic_rune_scorch", "decal_sword_slash_gouge", "decal_water_wet_shore_edge",
+                "decal_rain_puddle_large",
+                "decal_rain_puddle_alley",
+                "decal_tire_skid_dual",
+                "decal_tire_burnout_arc",
+                "decal_bullet_concrete_spall",
+                "decal_bullet_metal_dent",
+                "decal_bullet_glass_spiderweb",
+                "decal_bullet_wood_splinter",
+                "decal_plasma_scorch_crater",
+                "decal_explosion_soot_blast",
+                "decal_lightning_lichtenberg",
+                "decal_frost_ice_patch",
+                "decal_snow_boot_footprint",
+                "decal_mud_boot_track",
+                "decal_mud_wheel_splatter",
+                "decal_oil_iridescent_slick",
+                "decal_moss_wall_creep",
+                "decal_rust_drain_streak",
+                "decal_road_crosswalk_paint",
+                "decal_road_manhole_iron",
+                "decal_asphalt_crack_network",
+                "decal_magic_rune_scorch",
+                "decal_sword_slash_gouge",
+                "decal_water_wet_shore_edge",
             ],
         ),
         (
@@ -2452,12 +3029,24 @@ pub fn populate_mandato30_procedural_expansion(index: &mut DragonVaultIndex) -> 
             "Water",
             "DragonWater Ultra",
             &[
-                "water_atlantic_open_ocean", "water_storm_hurricane_fft", "water_caribbean_turquoise",
-                "water_mediterranean_cove", "water_alpine_glacial_lake", "water_forest_mountain_river",
-                "water_rapid_whitewater_stream", "water_olympic_swimming_pool", "water_thermal_hot_spring",
-                "water_swamp_murky_peat", "water_harbor_industrial", "water_arctic_pack_ice_sea",
-                "water_anime_azure_coast", "water_anime_sunset_reflection", "water_cavern_bioluminescent",
-                "water_rain_flooded_street", "water_zen_koi_pond", "water_waterfall_plunge_pool",
+                "water_atlantic_open_ocean",
+                "water_storm_hurricane_fft",
+                "water_caribbean_turquoise",
+                "water_mediterranean_cove",
+                "water_alpine_glacial_lake",
+                "water_forest_mountain_river",
+                "water_rapid_whitewater_stream",
+                "water_olympic_swimming_pool",
+                "water_thermal_hot_spring",
+                "water_swamp_murky_peat",
+                "water_harbor_industrial",
+                "water_arctic_pack_ice_sea",
+                "water_anime_azure_coast",
+                "water_anime_sunset_reflection",
+                "water_cavern_bioluminescent",
+                "water_rain_flooded_street",
+                "water_zen_koi_pond",
+                "water_waterfall_plunge_pool",
             ],
         ),
         (
@@ -2465,13 +3054,26 @@ pub fn populate_mandato30_procedural_expansion(index: &mut DragonVaultIndex) -> 
             "Atmosphere & Weather",
             "DragonAtmosphere Ultra",
             &[
-                "sky_clear_high_noon", "sky_golden_hour_sunset", "sky_alpine_crisp_dawn",
-                "sky_overcast_nimbus_deck", "sky_monsoon_heavy_rain", "sky_supercell_thunderstorm",
-                "sky_blizzard_whiteout", "sky_dense_harbor_fog", "sky_moonlit_starry_night",
-                "sky_cyberpunk_neon_smog", "sky_sahara_dust_haze", "sky_arctic_aurora_night",
-                "sky_volcanic_ash_twilight", "sky_autumn_misty_morning", "sky_anime_cumulus_summer",
-                "sky_anime_sakura_spring", "sky_anime_twilight_violet", "sky_eclipse_corona",
-                "sky_tropical_trade_clouds", "sky_high_altitude_stratosphere",
+                "sky_clear_high_noon",
+                "sky_golden_hour_sunset",
+                "sky_alpine_crisp_dawn",
+                "sky_overcast_nimbus_deck",
+                "sky_monsoon_heavy_rain",
+                "sky_supercell_thunderstorm",
+                "sky_blizzard_whiteout",
+                "sky_dense_harbor_fog",
+                "sky_moonlit_starry_night",
+                "sky_cyberpunk_neon_smog",
+                "sky_sahara_dust_haze",
+                "sky_arctic_aurora_night",
+                "sky_volcanic_ash_twilight",
+                "sky_autumn_misty_morning",
+                "sky_anime_cumulus_summer",
+                "sky_anime_sakura_spring",
+                "sky_anime_twilight_violet",
+                "sky_eclipse_corona",
+                "sky_tropical_trade_clouds",
+                "sky_high_altitude_stratosphere",
             ],
         ),
         (
@@ -2479,18 +3081,42 @@ pub fn populate_mandato30_procedural_expansion(index: &mut DragonVaultIndex) -> 
             "VFX",
             "DragonFX Curl & SDF",
             &[
-                "vfx_ultra_bonfire_curl_embers", "vfx_ultra_flamethrower_jet", "vfx_ultra_inferno_pillar",
-                "vfx_ultra_plasma_arc_welder", "vfx_ultra_chain_lightning_sdf", "vfx_ultra_emp_shock_sphere",
-                "vfx_ultra_arcane_nebula_vortex", "vfx_ultra_void_singularity", "vfx_ultra_holy_radiance_burst",
-                "vfx_ultra_tornado_debris_funnel", "vfx_ultra_waterfall_mist_spray", "vfx_ultra_avalanche_powder",
-                "vfx_ultra_thruster_mach_diamonds", "vfx_ultra_hologram_glitch_scan", "vfx_ultra_shield_hex_deflect",
-                "vfx_ultra_katana_sakura_slash", "vfx_ultra_spirit_dragon_ribbon", "vfx_ultra_limit_break_aura",
-                "vfx_ultra_c4_demolition_plume", "vfx_ultra_meteor_crater_impact", "vfx_ultra_shrapnel_ricochet",
-                "vfx_ultra_acid_caustic_boil", "vfx_ultra_cryo_shatter_nova", "vfx_ultra_sandstorm_gust",
-                "vfx_ultra_fireworks_chrysanthemum", "vfx_ultra_volcano_lava_fountain", "vfx_ultra_underwater_bubbles",
-                "vfx_ultra_tire_drift_thick_smoke", "vfx_ultra_jet_contrail_ribbon", "vfx_ultra_magic_portal_ring",
-                "vfx_ultra_laser_cutting_sparks", "vfx_ultra_rain_roof_drip_line", "vfx_ultra_leaves_autumn_whirl",
-                "vfx_ultra_fireflies_meadow_swarm", "vfx_ultra_blood_mist_stylized", "vfx_ultra_quantum_teleport_dissolve",
+                "vfx_ultra_bonfire_curl_embers",
+                "vfx_ultra_flamethrower_jet",
+                "vfx_ultra_inferno_pillar",
+                "vfx_ultra_plasma_arc_welder",
+                "vfx_ultra_chain_lightning_sdf",
+                "vfx_ultra_emp_shock_sphere",
+                "vfx_ultra_arcane_nebula_vortex",
+                "vfx_ultra_void_singularity",
+                "vfx_ultra_holy_radiance_burst",
+                "vfx_ultra_tornado_debris_funnel",
+                "vfx_ultra_waterfall_mist_spray",
+                "vfx_ultra_avalanche_powder",
+                "vfx_ultra_thruster_mach_diamonds",
+                "vfx_ultra_hologram_glitch_scan",
+                "vfx_ultra_shield_hex_deflect",
+                "vfx_ultra_katana_sakura_slash",
+                "vfx_ultra_spirit_dragon_ribbon",
+                "vfx_ultra_limit_break_aura",
+                "vfx_ultra_c4_demolition_plume",
+                "vfx_ultra_meteor_crater_impact",
+                "vfx_ultra_shrapnel_ricochet",
+                "vfx_ultra_acid_caustic_boil",
+                "vfx_ultra_cryo_shatter_nova",
+                "vfx_ultra_sandstorm_gust",
+                "vfx_ultra_fireworks_chrysanthemum",
+                "vfx_ultra_volcano_lava_fountain",
+                "vfx_ultra_underwater_bubbles",
+                "vfx_ultra_tire_drift_thick_smoke",
+                "vfx_ultra_jet_contrail_ribbon",
+                "vfx_ultra_magic_portal_ring",
+                "vfx_ultra_laser_cutting_sparks",
+                "vfx_ultra_rain_roof_drip_line",
+                "vfx_ultra_leaves_autumn_whirl",
+                "vfx_ultra_fireflies_meadow_swarm",
+                "vfx_ultra_blood_mist_stylized",
+                "vfx_ultra_quantum_teleport_dissolve",
             ],
         ),
         (
@@ -2498,12 +3124,24 @@ pub fn populate_mandato30_procedural_expansion(index: &mut DragonVaultIndex) -> 
             "Cinematics & Post",
             "DragonCinematics",
             &[
-                "pp_agx_natural_reference", "pp_aces_blockbuster_teal_orange", "pp_khronos_pbr_neutral_studio",
-                "pp_portrait_85mm_f1_4_bokeh", "pp_anamorphic_2_39_scifi_flare", "pp_noir_high_contrast_mono",
-                "pp_survival_horror_bleach_bypass", "pp_anime_vibrant_cel_bloom", "pp_vintage_kodachrome_warm",
-                "pp_arctic_cold_blue_grade", "pp_golden_desert_mirage", "pp_night_vision_phosphor",
-                "pp_underwater_caustic_tint", "pp_cyberpunk_magenta_cyan", "pp_documentary_clean_rec709",
-                "pp_dreamy_soft_halation", "pp_action_shutter_180_motion", "pp_architectural_archviz_crisp",
+                "pp_agx_natural_reference",
+                "pp_aces_blockbuster_teal_orange",
+                "pp_khronos_pbr_neutral_studio",
+                "pp_portrait_85mm_f1_4_bokeh",
+                "pp_anamorphic_2_39_scifi_flare",
+                "pp_noir_high_contrast_mono",
+                "pp_survival_horror_bleach_bypass",
+                "pp_anime_vibrant_cel_bloom",
+                "pp_vintage_kodachrome_warm",
+                "pp_arctic_cold_blue_grade",
+                "pp_golden_desert_mirage",
+                "pp_night_vision_phosphor",
+                "pp_underwater_caustic_tint",
+                "pp_cyberpunk_magenta_cyan",
+                "pp_documentary_clean_rec709",
+                "pp_dreamy_soft_halation",
+                "pp_action_shutter_180_motion",
+                "pp_architectural_archviz_crisp",
             ],
         ),
     ];
@@ -2616,7 +3254,9 @@ pub struct DragonVaultCatalogQualityAudit {
 
 /// Audits the complete DragonVault catalog for metadata completeness, provenance/license integrity,
 /// dependency acyclicity, and description uniqueness (`WS23`).
-pub fn audit_dragonvault_catalog_quality(index: &DragonVaultIndex) -> DragonVaultCatalogQualityAudit {
+pub fn audit_dragonvault_catalog_quality(
+    index: &DragonVaultIndex,
+) -> DragonVaultCatalogQualityAudit {
     let records = index.all_records();
     let mut ctypes = HashSet::new();
     let mut cats = HashSet::new();
@@ -2629,7 +3269,10 @@ pub fn audit_dragonvault_catalog_quality(index: &DragonVaultIndex) -> DragonVaul
         cats.insert(r.category.clone());
         descs.insert(format!("{}:{}", r.id, r.description));
         *family_counts.entry(r.content_type.clone()).or_insert(0) += 1;
-        if r.license.trim().is_empty() || r.provenance.trim().is_empty() || r.author.trim().is_empty() {
+        if r.license.trim().is_empty()
+            || r.provenance.trim().is_empty()
+            || r.author.trim().is_empty()
+        {
             missing += 1;
         }
     }
@@ -2668,23 +3311,62 @@ pub fn index_production_manifest_into_vault(
     let mut added = 0usize;
     for item in arr {
         let id_slug = item.get("id").and_then(|v| v.as_str()).unwrap_or("asset");
-        let cat_raw = item.get("category").and_then(|v| v.as_str()).unwrap_or("prop");
-        let style = item.get("style_class").and_then(|v| v.as_str()).unwrap_or("photorealistic");
-        let author = item.get("author").and_then(|v| v.as_str()).unwrap_or("Poly Haven / Khronos");
-        let license = item.get("license").and_then(|v| v.as_str()).unwrap_or("CC0-1.0");
-        let local_path = item.get("local_path").and_then(|v| v.as_str()).unwrap_or("");
+        let cat_raw = item
+            .get("category")
+            .and_then(|v| v.as_str())
+            .unwrap_or("prop");
+        let style = item
+            .get("style_class")
+            .and_then(|v| v.as_str())
+            .unwrap_or("photorealistic");
+        let author = item
+            .get("author")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Poly Haven / Khronos");
+        let license = item
+            .get("license")
+            .and_then(|v| v.as_str())
+            .unwrap_or("CC0-1.0");
+        let local_path = item
+            .get("local_path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         let sha256 = item.get("sha256").and_then(|v| v.as_str()).unwrap_or("");
         let size_bytes = item.get("size_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
 
         let (ctype, category, tier) = match cat_raw {
-            "pbr_texture_set" => ("pbr_texture_set", "Textures", AssetQualityTier::ProductionReal3D),
+            "pbr_texture_set" => (
+                "pbr_texture_set",
+                "Textures",
+                AssetQualityTier::ProductionReal3D,
+            ),
             "hdri_environment" => ("hdri", "Lighting", AssetQualityTier::ProductionReal3D),
-            "vehicle" => ("static_mesh", "Vehicles", AssetQualityTier::ProductionReal3D),
-            "character_rigged_realistic" | "character_rigged_stylized" => ("skeletal_mesh", "Characters", AssetQualityTier::ProductionReal3D),
-            "vegetation" => ("vegetation_mesh", "Vegetation", AssetQualityTier::ProductionReal3D),
+            "vehicle" => (
+                "static_mesh",
+                "Vehicles",
+                AssetQualityTier::ProductionReal3D,
+            ),
+            "character_rigged_realistic" | "character_rigged_stylized" => (
+                "skeletal_mesh",
+                "Characters",
+                AssetQualityTier::ProductionReal3D,
+            ),
+            "vegetation" => (
+                "vegetation_mesh",
+                "Vegetation",
+                AssetQualityTier::ProductionReal3D,
+            ),
             "nature_rock" => ("static_mesh", "Terrain", AssetQualityTier::ProductionReal3D),
-            "transparency_refraction" | "diagnostic_brdf" => ("diagnostic_mesh", "Diagnostics", AssetQualityTier::Diagnostic),
-            _ => ("static_mesh", "Architecture", AssetQualityTier::ProductionReal3D),
+            "transparency_refraction" | "diagnostic_brdf" => (
+                "diagnostic_mesh",
+                "Diagnostics",
+                AssetQualityTier::Diagnostic,
+            ),
+            _ => (
+                "static_mesh",
+                "Architecture",
+                AssetQualityTier::ProductionReal3D,
+            ),
         };
         let tier_tag = match tier {
             AssetQualityTier::ProductionReal3D => "tier:production_real_3d",
@@ -2698,7 +3380,13 @@ pub fn index_production_manifest_into_vault(
                 category: category.to_string(),
                 icon_token: ctype.to_string(),
                 metadata_schema: "rde.schema.v32".to_string(),
-                supported_extensions: vec![".glb".to_string(), ".gltf".to_string(), ".hdr".to_string(), ".jpg".to_string(), ".png".to_string()],
+                supported_extensions: vec![
+                    ".glb".to_string(),
+                    ".gltf".to_string(),
+                    ".hdr".to_string(),
+                    ".jpg".to_string(),
+                    ".png".to_string(),
+                ],
                 associated_editor: "DragonGraphicsStudio".to_string(),
                 runtime_capability: "render.vulkan".to_string(),
                 max_payload_bytes: 256 * 1024 * 1024,
@@ -2762,12 +3450,28 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.08ms/frame",
             "4096x4096 (BC7+BC5)",
             &[
-                "carrara_marble", "nero_marquina_stone", "roman_travertine", "dolomite_limestone",
-                "icelandic_basalt", "scottish_granite", "oxidized_copper", "brushed_inconel",
-                "anodized_aerospace_alu", "forged_carbon_composite", "american_black_walnut", "nordic_white_ash",
-                "teak_marine_decking", "venetian_stucco_plaster", "board_formed_concrete",
+                "carrara_marble",
+                "nero_marquina_stone",
+                "roman_travertine",
+                "dolomite_limestone",
+                "icelandic_basalt",
+                "scottish_granite",
+                "oxidized_copper",
+                "brushed_inconel",
+                "anodized_aerospace_alu",
+                "forged_carbon_composite",
+                "american_black_walnut",
+                "nordic_white_ash",
+                "teak_marine_decking",
+                "venetian_stucco_plaster",
+                "board_formed_concrete",
             ],
-            &["polished_dry", "honed_matte", "weathered_exterior", "rain_soaked_coat"],
+            &[
+                "polished_dry",
+                "honed_matte",
+                "weathered_exterior",
+                "rain_soaked_coat",
+            ],
         ),
         (
             "procedural_surface",
@@ -2776,11 +3480,24 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.11ms/frame",
             "Procedural Infinite (Triplanar)",
             &[
-                "proc_cliff_strata", "proc_hex_basalt_columns", "proc_desert_ripple_sand", "proc_cracked_salt_flat",
-                "proc_volcanic_pahoehoe_lava", "proc_mossy_forest_loam", "proc_industrial_diamond_plate", "proc_knurled_gunmetal",
-                "proc_woven_ rattan_cane", "proc_glazed_mosaic_ceramic",
+                "proc_cliff_strata",
+                "proc_hex_basalt_columns",
+                "proc_desert_ripple_sand",
+                "proc_cracked_salt_flat",
+                "proc_volcanic_pahoehoe_lava",
+                "proc_mossy_forest_loam",
+                "proc_industrial_diamond_plate",
+                "proc_knurled_gunmetal",
+                "proc_woven_ rattan_cane",
+                "proc_glazed_mosaic_ceramic",
             ],
-            &["macro_clean", "micro_eroded", "dust_settled", "wet_puddled", "frost_rimmed"],
+            &[
+                "macro_clean",
+                "micro_eroded",
+                "dust_settled",
+                "wet_puddled",
+                "frost_rimmed",
+            ],
         ),
         (
             "anime_material_preset",
@@ -2789,11 +3506,25 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.06ms/frame",
             "2048x2048 (Crisp Ramp + SDF)",
             &[
-                "anime_heroine_porcelain_sdf", "anime_shonen_warm_skin", "anime_cyber_visor_neon", "anime_silk_kimono_floral",
-                "anime_mecha_titanium_cel", "anime_blade_hamon_temper", "anime_school_blazer_wool", "anime_painted_ghibli_bark",
-                "anime_crystal_mana_gem", "anime_manga_screen_tone", "anime_ink_wash_sumi", "anime_sunset_cloud_rim",
+                "anime_heroine_porcelain_sdf",
+                "anime_shonen_warm_skin",
+                "anime_cyber_visor_neon",
+                "anime_silk_kimono_floral",
+                "anime_mecha_titanium_cel",
+                "anime_blade_hamon_temper",
+                "anime_school_blazer_wool",
+                "anime_painted_ghibli_bark",
+                "anime_crystal_mana_gem",
+                "anime_manga_screen_tone",
+                "anime_ink_wash_sumi",
+                "anime_sunset_cloud_rim",
             ],
-            &["daylight_2band", "dramatic_3band", "twilight_rim_boost", "crosshatch_shadow"],
+            &[
+                "daylight_2band",
+                "dramatic_3band",
+                "twilight_rim_boost",
+                "crosshatch_shadow",
+            ],
         ),
         (
             "character_material",
@@ -2802,11 +3533,25 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.12ms/frame",
             "4096x4096 (UDIM + MicroNormal)",
             &[
-                "char_skin_mediterranean_olive", "char_skin_nordic_freckled", "char_skin_deep_ebony_pore", "char_skin_east_asian_dewy",
-                "char_eye_emerald_hazel_cornea", "char_eye_arctic_blue_limbus", "char_eye_dark_amber_caustic", "char_hair_chestnut_marschner",
-                "char_hair_platinum_blonde_trt", "char_hair_raven_black_cuticle", "char_cloth_merino_knit_sheen", "char_cloth_tactical_ripstop",
+                "char_skin_mediterranean_olive",
+                "char_skin_nordic_freckled",
+                "char_skin_deep_ebony_pore",
+                "char_skin_east_asian_dewy",
+                "char_eye_emerald_hazel_cornea",
+                "char_eye_arctic_blue_limbus",
+                "char_eye_dark_amber_caustic",
+                "char_hair_chestnut_marschner",
+                "char_hair_platinum_blonde_trt",
+                "char_hair_raven_black_cuticle",
+                "char_cloth_merino_knit_sheen",
+                "char_cloth_tactical_ripstop",
             ],
-            &["studio_neutral", "perspiration_sheen", "cinematic_closeup", "windswept_detail"],
+            &[
+                "studio_neutral",
+                "perspiration_sheen",
+                "cinematic_closeup",
+                "windswept_detail",
+            ],
         ),
         (
             "pbr_texture_set",
@@ -2815,12 +3560,28 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.05ms/frame (VT Streamed)",
             "8192x8192 (Virtual Texture BC7)",
             &[
-                "texset_medieval_cobble", "texset_modern_asphalt_aggregate", "texset_terracotta_roof_tiles", "texset_slate_shingle_wall",
-                "texset_red_brick_flemish_bond", "texset_rusted_ship_hull", "texset_corrugated_warehouse_tin", "texset_alpine_scree_gravel",
-                "texset_riverbed_wet_pebbles", "texset_pine_needle_duff", "texset_herringbone_oak_parquet", "texset_industrial_epoxied_floor",
-                "texset_sandstone_ashlar_block", "texset_glacier_crevasse_blue_ice", "texset_charred_forest_bark",
+                "texset_medieval_cobble",
+                "texset_modern_asphalt_aggregate",
+                "texset_terracotta_roof_tiles",
+                "texset_slate_shingle_wall",
+                "texset_red_brick_flemish_bond",
+                "texset_rusted_ship_hull",
+                "texset_corrugated_warehouse_tin",
+                "texset_alpine_scree_gravel",
+                "texset_riverbed_wet_pebbles",
+                "texset_pine_needle_duff",
+                "texset_herringbone_oak_parquet",
+                "texset_industrial_epoxied_floor",
+                "texset_sandstone_ashlar_block",
+                "texset_glacier_crevasse_blue_ice",
+                "texset_charred_forest_bark",
             ],
-            &["2k_standard", "4k_hero", "8k_virtual_streamed", "rvt_terrain_blend"],
+            &[
+                "2k_standard",
+                "4k_hero",
+                "8k_virtual_streamed",
+                "rvt_terrain_blend",
+            ],
         ),
         (
             "decal_preset",
@@ -2829,11 +3590,25 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.03ms/decal",
             "2048x2048 (Alpha + Roughness)",
             &[
-                "decal_arch_plaster_spall", "decal_arch_water_leak_stain", "decal_arch_graffiti_stencil", "decal_road_yellow_divider",
-                "decal_road_tar_crack_seal", "decal_road_storm_drain_grate", "decal_combat_ap_ricochet", "decal_combat_frag_crater",
-                "decal_nature_lichen_cluster", "decal_nature_fallen_autumn_leaves", "decal_nature_wet_tide_line", "decal_industrial_hazard_chevron",
+                "decal_arch_plaster_spall",
+                "decal_arch_water_leak_stain",
+                "decal_arch_graffiti_stencil",
+                "decal_road_yellow_divider",
+                "decal_road_tar_crack_seal",
+                "decal_road_storm_drain_grate",
+                "decal_combat_ap_ricochet",
+                "decal_combat_frag_crater",
+                "decal_nature_lichen_cluster",
+                "decal_nature_fallen_autumn_leaves",
+                "decal_nature_wet_tide_line",
+                "decal_industrial_hazard_chevron",
             ],
-            &["subtle_aged", "fresh_sharp", "heavy_cluster", "rain_darkened"],
+            &[
+                "subtle_aged",
+                "fresh_sharp",
+                "heavy_cluster",
+                "rain_darkened",
+            ],
         ),
         (
             "vfx_ultra",
@@ -2842,12 +3617,28 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.22ms/system (Compact 32B)",
             "Half-Res Bilateral + Full-Res Core",
             &[
-                "vfx_m31_campfire_vorticity_plume", "vfx_m31_oil_rig_blowout_inferno", "vfx_m31_tesla_arc_discharge", "vfx_m31_railgun_mach_cone",
-                "vfx_m31_ocean_cliff_breakers_spray", "vfx_m31_waterfall_base_turbulence", "vfx_m31_blizzard_ground_spindrift", "vfx_m31_volcanic_pyroclastic_surge",
-                "vfx_m31_concrete_pillar_shatter", "vfx_m31_tempered_glass_burst", "vfx_m31_arcane_sigil_convergence", "vfx_m31_anime_beam_clash_shockwave",
-                "vfx_m31_jet_afterburner_shock", "vfx_m31_forest_pollen_sunbeams", "vfx_m31_swamp_methane_wisps",
+                "vfx_m31_campfire_vorticity_plume",
+                "vfx_m31_oil_rig_blowout_inferno",
+                "vfx_m31_tesla_arc_discharge",
+                "vfx_m31_railgun_mach_cone",
+                "vfx_m31_ocean_cliff_breakers_spray",
+                "vfx_m31_waterfall_base_turbulence",
+                "vfx_m31_blizzard_ground_spindrift",
+                "vfx_m31_volcanic_pyroclastic_surge",
+                "vfx_m31_concrete_pillar_shatter",
+                "vfx_m31_tempered_glass_burst",
+                "vfx_m31_arcane_sigil_convergence",
+                "vfx_m31_anime_beam_clash_shockwave",
+                "vfx_m31_jet_afterburner_shock",
+                "vfx_m31_forest_pollen_sunbeams",
+                "vfx_m31_swamp_methane_wisps",
             ],
-            &["low_budget_2k", "balanced_16k", "hero_64k_bitonic", "cinematic_250k_sdf"],
+            &[
+                "low_budget_2k",
+                "balanced_16k",
+                "hero_64k_bitonic",
+                "cinematic_250k_sdf",
+            ],
         ),
         (
             "material_function",
@@ -2856,11 +3647,24 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "6-18 ALU ops",
             "Shader Subgraph Asset",
             &[
-                "mf_turquin_multiscatter_comp", "mf_airy_thinfilm_iridescence", "mf_charlie_velvet_sheen", "mf_kaplanyan_specular_aa",
-                "mf_horizon_pom_self_shadow", "mf_height_lerp_4way_splat", "mf_world_aligned_triplanar_norm", "mf_rain_ripple_ring_normals",
-                "mf_snow_upward_accumulation", "mf_curvature_edge_metal_wear", "mf_udim_tile_hash_variation",
+                "mf_turquin_multiscatter_comp",
+                "mf_airy_thinfilm_iridescence",
+                "mf_charlie_velvet_sheen",
+                "mf_kaplanyan_specular_aa",
+                "mf_horizon_pom_self_shadow",
+                "mf_height_lerp_4way_splat",
+                "mf_world_aligned_triplanar_norm",
+                "mf_rain_ripple_ring_normals",
+                "mf_snow_upward_accumulation",
+                "mf_curvature_edge_metal_wear",
+                "mf_udim_tile_hash_variation",
             ],
-            &["fast_mobile", "standard_pbr", "anisotropic_pro", "raytrace_consistent"],
+            &[
+                "fast_mobile",
+                "standard_pbr",
+                "anisotropic_pro",
+                "raytrace_consistent",
+            ],
         ),
         (
             "material_graph",
@@ -2869,11 +3673,25 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.09ms/frame",
             "Live Naga WGSL->SPIR-V",
             &[
-                "mg_m31_automotive_pearl_clearcoat", "mg_m31_cathedral_stained_transmission", "mg_m31_brushed_watch_bezel_aniso", "mg_m31_royal_silk_brocade_sheen",
-                "mg_m31_human_dermis_preintegrated", "mg_m31_cornea_iris_refraction", "mg_m31_alpine_granite_snow_rvt", "mg_m31_wet_cyberpunk_asphalt_puddle",
-                "mg_m31_stylized_manga_crosshatch", "mg_m31_iridescent_titanium_exhaust", "mg_m31_weathered_shipwreck_rust", "mg_m31_bioluminescent_cave_crystal",
+                "mg_m31_automotive_pearl_clearcoat",
+                "mg_m31_cathedral_stained_transmission",
+                "mg_m31_brushed_watch_bezel_aniso",
+                "mg_m31_royal_silk_brocade_sheen",
+                "mg_m31_human_dermis_preintegrated",
+                "mg_m31_cornea_iris_refraction",
+                "mg_m31_alpine_granite_snow_rvt",
+                "mg_m31_wet_cyberpunk_asphalt_puddle",
+                "mg_m31_stylized_manga_crosshatch",
+                "mg_m31_iridescent_titanium_exhaust",
+                "mg_m31_weathered_shipwreck_rust",
+                "mg_m31_bioluminescent_cave_crystal",
             ],
-            &["base_template", "wet_dynamic_variant", "damaged_scorch_variant", "lod_optimized_variant"],
+            &[
+                "base_template",
+                "wet_dynamic_variant",
+                "damaged_scorch_variant",
+                "lod_optimized_variant",
+            ],
         ),
         (
             "procedural_hdri",
@@ -2882,11 +3700,22 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.04ms (SH9 + Prefiltered IBL)",
             "2048x1024 RG11B10F / RGB9E5",
             &[
-                "hdri_mediterranean_noon_clear", "hdri_sicilian_golden_sunset", "hdri_dolomites_crisp_morning", "hdri_nordic_overcast_softbox",
-                "hdri_studio_3point_portrait", "hdri_studio_automotive_light_strip", "hdri_tokyo_neon_rain_alley", "hdri_sahara_high_albedo_sky",
+                "hdri_mediterranean_noon_clear",
+                "hdri_sicilian_golden_sunset",
+                "hdri_dolomites_crisp_morning",
+                "hdri_nordic_overcast_softbox",
+                "hdri_studio_3point_portrait",
+                "hdri_studio_automotive_light_strip",
+                "hdri_tokyo_neon_rain_alley",
+                "hdri_sahara_high_albedo_sky",
                 "hdri_moonlit_clear_midnight",
             ],
-            &["ev100_calibrated", "high_contrast_sun", "diffused_cloud_deck", "cinematic_warm_fill"],
+            &[
+                "ev100_calibrated",
+                "high_contrast_sun",
+                "diffused_cloud_deck",
+                "cinematic_warm_fill",
+            ],
         ),
         (
             "color_grading_lut3d",
@@ -2895,11 +3724,23 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.03ms (32^3 Trilinear)",
             "32x32x32 Linear/Log Cube",
             &[
-                "lut3d_agx_neutral_master", "lut3d_kodak_2383_warm_print", "lut3d_fuji_3513_cool_highlight", "lut3d_bleach_bypass_gritty",
-                "lut3d_scifi_cyan_tungsten", "lut3d_nordic_thriller_slate", "lut3d_mediterranean_amber_sun", "lut3d_anime_shinkai_vivid_sky",
-                "lut3d_archviz_true_color", "lut3d_gothic_moonlight_silver",
+                "lut3d_agx_neutral_master",
+                "lut3d_kodak_2383_warm_print",
+                "lut3d_fuji_3513_cool_highlight",
+                "lut3d_bleach_bypass_gritty",
+                "lut3d_scifi_cyan_tungsten",
+                "lut3d_nordic_thriller_slate",
+                "lut3d_mediterranean_amber_sun",
+                "lut3d_anime_shinkai_vivid_sky",
+                "lut3d_archviz_true_color",
+                "lut3d_gothic_moonlight_silver",
             ],
-            &["subtle_25pct", "balanced_65pct", "full_100pct_grade", "hdr10_pq_master"],
+            &[
+                "subtle_25pct",
+                "balanced_65pct",
+                "full_100pct_grade",
+                "hdr10_pq_master",
+            ],
         ),
         (
             "atmosphere_weather",
@@ -2908,8 +3749,14 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.18ms (SkyView + Cloud Raymarch)",
             "Physical Rayleigh/Mie + Nubis",
             &[
-                "atmo_clear_continental_d65", "atmo_marine_haze_mie_glow", "atmo_high_mountain_low_aerosol", "atmo_crimson_horizon_dusk",
-                "atmo_silver_lining_stratocumulus", "atmo_towering_cumulonimbus_anvil", "atmo_polar_twilight_blue_hour", "atmo_desert_harmattan_dust",
+                "atmo_clear_continental_d65",
+                "atmo_marine_haze_mie_glow",
+                "atmo_high_mountain_low_aerosol",
+                "atmo_crimson_horizon_dusk",
+                "atmo_silver_lining_stratocumulus",
+                "atmo_towering_cumulonimbus_anvil",
+                "atmo_polar_twilight_blue_hour",
+                "atmo_desert_harmattan_dust",
                 "atmo_stylized_cel_azure_dome",
             ],
             &["dawn_06h", "noon_12h", "golden_18h", "night_23h"],
@@ -2921,10 +3768,21 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.05ms CPU/GPU State",
             "Dynamic Moving Front (180m-2km)",
             &[
-                "front_approaching_atlantic_squall", "front_summer_heat_thunderhead", "front_alpine_blizzard_whiteout", "front_coastal_advection_sea_fog",
-                "front_autumn_drizzle_clearing", "front_monsoon_deluge_curtain", "front_saharan_sirocco_gust", "front_post_storm_rainbow_break",
+                "front_approaching_atlantic_squall",
+                "front_summer_heat_thunderhead",
+                "front_alpine_blizzard_whiteout",
+                "front_coastal_advection_sea_fog",
+                "front_autumn_drizzle_clearing",
+                "front_monsoon_deluge_curtain",
+                "front_saharan_sirocco_gust",
+                "front_post_storm_rainbow_break",
             ],
-            &["gentle_onset", "peak_intensity", "gusting_turbulent", "rapid_dissipation"],
+            &[
+                "gentle_onset",
+                "peak_intensity",
+                "gusting_turbulent",
+                "rapid_dissipation",
+            ],
         ),
         (
             "vegetation_biome",
@@ -2933,11 +3791,24 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.14ms (GPU Hi-Z Instance Cull)",
             "2M Instances + Octahedral Impostor",
             &[
-                "biome_mediterranean_olive_maquis", "biome_alpine_spruce_timberline", "biome_temperate_beech_fern_forest", "biome_arid_canyon_scrub_joshua",
-                "biome_subarctic_birch_tundra", "biome_riparian_willow_reed_marsh", "biome_japanese_cedar_moss_grove", "biome_tropical_palm_monstera_coast",
-                "biome_stylized_ghibli_wildflower", "biome_charred_postfire_regrowth", "biome_urban_park_plane_trees",
+                "biome_mediterranean_olive_maquis",
+                "biome_alpine_spruce_timberline",
+                "biome_temperate_beech_fern_forest",
+                "biome_arid_canyon_scrub_joshua",
+                "biome_subarctic_birch_tundra",
+                "biome_riparian_willow_reed_marsh",
+                "biome_japanese_cedar_moss_grove",
+                "biome_tropical_palm_monstera_coast",
+                "biome_stylized_ghibli_wildflower",
+                "biome_charred_postfire_regrowth",
+                "biome_urban_park_plane_trees",
             ],
-            &["spring_bloom", "summer_lush", "autumn_amber", "winter_snow_laden"],
+            &[
+                "spring_bloom",
+                "summer_lush",
+                "autumn_amber",
+                "winter_snow_laden",
+            ],
         ),
         (
             "water_preset",
@@ -2946,11 +3817,22 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.24ms (3-Cascade FFT + Caustics)",
             "Swell 256m + Chop 32m + Capillary 4m",
             &[
-                "water31_north_atlantic_gale", "water31_tyrrhenian_turquoise_bay", "water31_coral_lagoon_caustics", "water31_fjord_mirror_glacier",
-                "water31_mountain_boulder_rapids", "water31_basalt_cliff_waterfall", "water31_flooded_asphalt_street", "water31_thermal_sulfur_basin",
+                "water31_north_atlantic_gale",
+                "water31_tyrrhenian_turquoise_bay",
+                "water31_coral_lagoon_caustics",
+                "water31_fjord_mirror_glacier",
+                "water31_mountain_boulder_rapids",
+                "water31_basalt_cliff_waterfall",
+                "water31_flooded_asphalt_street",
+                "water31_thermal_sulfur_basin",
                 "water31_anime_cel_crest_ocean",
             ],
-            &["calm_breeze_4mps", "moderate_chop_11mps", "heavy_swell_20mps", "storm_whitecaps_28mps"],
+            &[
+                "calm_breeze_4mps",
+                "moderate_chop_11mps",
+                "heavy_swell_20mps",
+                "storm_whitecaps_28mps",
+            ],
         ),
         (
             "lighting_scene_template",
@@ -2959,11 +3841,22 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
             "0.35ms (Cascaded DDGI + VSM)",
             "Ready-to-Spawn Scene Rig",
             &[
-                "rig_rembrandt_character_portrait", "rig_automotive_zebras_studio", "rig_archviz_sun_sky_portal", "rig_cyberpunk_wet_neon_cross",
-                "rig_museum_gallery_track_spots", "rig_cornell_multibounce_reference", "rig_campfire_night_rim_fill", "rig_anime_three_band_key_rim",
+                "rig_rembrandt_character_portrait",
+                "rig_automotive_zebras_studio",
+                "rig_archviz_sun_sky_portal",
+                "rig_cyberpunk_wet_neon_cross",
+                "rig_museum_gallery_track_spots",
+                "rig_cornell_multibounce_reference",
+                "rig_campfire_night_rim_fill",
+                "rig_anime_three_band_key_rim",
                 "rig_industrial_hangar_skylights",
             ],
-            &["raster_high", "hybrid_rtx_balanced", "native_rtx_ultra", "pathtraced_groundtruth"],
+            &[
+                "raster_high",
+                "hybrid_rtx_balanced",
+                "native_rtx_ultra",
+                "pathtraced_groundtruth",
+            ],
         ),
     ];
 
@@ -3007,7 +3900,9 @@ pub fn populate_mandato31_aaa_curated_expansion(index: &mut DragonVaultIndex) ->
                 let param_spec = format!(
                     "roughness={rough:.2}, IOR={ior:.2}, CCT={kelvin}K, gpu_cost={gpu_cost}, target_res={rec_res}"
                 );
-                let hash = blake3::hash(format!("{id}:{param_spec}").as_bytes()).to_hex().to_string();
+                let hash = blake3::hash(format!("{id}:{param_spec}").as_bytes())
+                    .to_hex()
+                    .to_string();
                 let meta = ContentMetadata {
                     id,
                     content_type: ctype.to_string(),
@@ -3079,7 +3974,11 @@ mod tests_mandato26_baker {
             ..Default::default()
         };
         let first = bake_vault_thumbnails(&idx, &spec, None);
-        assert!(first.total_assets >= 200, "expected >=200 official assets, got {}", first.total_assets);
+        assert!(
+            first.total_assets >= 200,
+            "expected >=200 official assets, got {}",
+            first.total_assets
+        );
         assert_eq!(first.newly_baked, first.total_assets);
         assert_eq!(first.cache_hits, 0);
 
@@ -3113,7 +4012,11 @@ mod tests_mandato26_baker {
 
         // Mandato 30 §22 (WS15) + Mandato 31 WS23: Verify 1,500+ curated DragonVault catalog & quality audit!
         let expanded = open_expanded_dragonvault(None).unwrap();
-        assert!(expanded.len() >= 1500, "expected >= 1500 curated DragonVault assets, got {}", expanded.len());
+        assert!(
+            expanded.len() >= 1500,
+            "expected >= 1500 curated DragonVault assets, got {}",
+            expanded.len()
+        );
         let qa = audit_dragonvault_catalog_quality(&expanded);
         assert_eq!(qa.missing_license_or_provenance, 0);
         assert_eq!(qa.dependency_cycles, 0);
@@ -3167,7 +4070,8 @@ mod tests_mandato26_baker {
                 gltf_extensions: Vec::new(),
                 dependencies: Vec::new(),
                 copyright_metadata: None,
-                license_classification: crate::import_manager::AssetLicenseClassification::UserLocalLicenseUnknown,
+                license_classification:
+                    crate::import_manager::AssetLicenseClassification::UserLocalLicenseUnknown,
                 distributable_in_public_packs: false,
                 issues: Vec::new(),
                 compatibility: crate::import_manager::AssetCompatibilityStatus::Valid,
@@ -3218,17 +4122,30 @@ pub fn register_user_local_inventory(
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
             .collect();
         let slug = slug.trim_matches('_').to_string();
-        let slug = if slug.is_empty() { "model".to_string() } else { slug };
+        let slug = if slug.is_empty() {
+            "model".to_string()
+        } else {
+            slug
+        };
         let short_hash: String = asset.blake3_hash.chars().take(12).collect();
         let id = format!("user.local.model3d.{}_{}", slug, short_hash);
 
-        let category = if asset.skeleton_count > 0 || slug.contains("character") || slug.contains("man") || slug.contains("cyborg") || slug.contains("male") {
+        let category = if asset.skeleton_count > 0
+            || slug.contains("character")
+            || slug.contains("man")
+            || slug.contains("cyborg")
+            || slug.contains("male")
+        {
             "Characters"
         } else if slug.contains("tree") || slug.contains("vegetation") || slug.contains("plant") {
             "Vegetation"
         } else if slug.contains("cottage") || slug.contains("house") || slug.contains("building") {
             "Buildings"
-        } else if slug.contains("ak47") || slug.contains("weapon") || slug.contains("katana") || slug.contains("turret") {
+        } else if slug.contains("ak47")
+            || slug.contains("weapon")
+            || slug.contains("katana")
+            || slug.contains("turret")
+        {
             "Weapons"
         } else {
             "3D Models"

@@ -1,7 +1,9 @@
 //! Game Frameworks, Project Template Wizard & 3 Independent Modular Prototypes
 //! (`engine_core::frameworks`).
 
-use crate::plugin_sdk::{resolve_plugins, PluginCategory, PluginDependency, PluginDescriptor, ResolutionPlan, SemVer};
+use crate::plugin_sdk::{
+    resolve_plugins, PluginCategory, PluginDependency, PluginDescriptor, ResolutionPlan, SemVer,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -45,17 +47,41 @@ impl GameFrameworkKind {
     /// Composable plugin set for each genre framework (never embedded in `engine_core`).
     pub fn default_plugins(self) -> Vec<&'static str> {
         match self {
-            Self::ActionRpg => vec!["gameplay.character", "gameplay.health", "gameplay.combat", "gameplay.inventory", "gameplay.quests"],
-            Self::SurvivalHorror => vec!["gameplay.character", "gameplay.health", "gameplay.inventory", "genre.survival_horror", "official.prerendered_bg"],
-            Self::FirstPersonShooter => vec!["gameplay.character", "gameplay.health", "gameplay.weapons"],
-            Self::ThirdPersonShooter => vec!["gameplay.character", "gameplay.health", "gameplay.weapons"],
+            Self::ActionRpg => vec![
+                "gameplay.character",
+                "gameplay.health",
+                "gameplay.combat",
+                "gameplay.inventory",
+                "gameplay.quests",
+            ],
+            Self::SurvivalHorror => vec![
+                "gameplay.character",
+                "gameplay.health",
+                "gameplay.inventory",
+                "genre.survival_horror",
+                "official.prerendered_bg",
+            ],
+            Self::FirstPersonShooter => {
+                vec!["gameplay.character", "gameplay.health", "gameplay.weapons"]
+            }
+            Self::ThirdPersonShooter => {
+                vec!["gameplay.character", "gameplay.health", "gameplay.weapons"]
+            }
             Self::Racing => vec!["gameplay.vehicles", "engine.physics", "engine.audio"],
-            Self::OpenWorld => vec!["gameplay.character", "gameplay.vehicles", "engine.world_streaming"],
+            Self::OpenWorld => vec![
+                "gameplay.character",
+                "gameplay.vehicles",
+                "engine.world_streaming",
+            ],
             Self::Sandbox | Self::Simulation => vec!["engine.physics"],
             Self::Platformer => vec!["gameplay.character", "engine.physics"],
             Self::Fighting => vec!["gameplay.character", "gameplay.health", "gameplay.combat"],
             Self::Strategy | Self::CityBuilder => vec!["engine.navigation", "engine.ui"],
-            Self::Adventure => vec!["gameplay.character", "gameplay.inventory", "gameplay.quests"],
+            Self::Adventure => vec![
+                "gameplay.character",
+                "gameplay.inventory",
+                "gameplay.quests",
+            ],
             Self::Multiplayer | Self::Mmo => vec!["engine.networking", "gameplay.character"],
         }
     }
@@ -126,28 +152,114 @@ pub fn builtin_plugin_catalog() -> Vec<PluginDescriptor> {
         d
     };
     vec![
-        mk("engine.render", "Vulkan 1.3 Renderer", PluginCategory::RenderingBackend, &[]),
-        mk("engine.physics", "Rapier3D + XPBD Physics", PluginCategory::PhysicsBackend, &[]),
-        mk("engine.audio", "MetaSound Spatial Audio", PluginCategory::AudioBackend, &[]),
-        mk("engine.animation", "Skeletal & ABP Animation", PluginCategory::Engine, &[]),
+        mk(
+            "engine.render",
+            "Vulkan 1.3 Renderer",
+            PluginCategory::RenderingBackend,
+            &[],
+        ),
+        mk(
+            "engine.physics",
+            "Rapier3D + XPBD Physics",
+            PluginCategory::PhysicsBackend,
+            &[],
+        ),
+        mk(
+            "engine.audio",
+            "MetaSound Spatial Audio",
+            PluginCategory::AudioBackend,
+            &[],
+        ),
+        mk(
+            "engine.animation",
+            "Skeletal & ABP Animation",
+            PluginCategory::Engine,
+            &[],
+        ),
         mk("engine.ui", "UMG Widget UI", PluginCategory::Engine, &[]),
-        mk("engine.navigation", "NavMesh A* Navigation", PluginCategory::Engine, &[]),
-        mk("engine.world_streaming", "World Partition Streaming", PluginCategory::Engine, &[]),
-        mk("engine.networking", "Multiplayer Replication", PluginCategory::Runtime, &[]),
-        mk("gameplay.character", "Character Controller", PluginCategory::Gameplay, &["engine.physics"]),
-        mk("gameplay.health", "Health & Damage", PluginCategory::Gameplay, &[]),
-        mk("gameplay.combat", "Combat System", PluginCategory::Gameplay, &["gameplay.health"]),
-        mk("gameplay.weapons", "Ranged Weapons", PluginCategory::Gameplay, &["gameplay.health"]),
-        mk("gameplay.inventory", "Inventory & Items", PluginCategory::Gameplay, &[]),
-        mk("gameplay.quests", "Quests & Dialogue", PluginCategory::Gameplay, &[]),
-        mk("gameplay.vehicles", "Vehicle Physics", PluginCategory::Gameplay, &["engine.physics"]),
-        mk("genre.survival_horror", "Survival Horror Kit", PluginCategory::GameFramework, &["gameplay.character", "gameplay.inventory", "gameplay.health"]),
-        mk("official.prerendered_bg", "Pre-Rendered Backgrounds", PluginCategory::RenderingBackend, &["engine.render"]),
+        mk(
+            "engine.navigation",
+            "NavMesh A* Navigation",
+            PluginCategory::Engine,
+            &[],
+        ),
+        mk(
+            "engine.world_streaming",
+            "World Partition Streaming",
+            PluginCategory::Engine,
+            &[],
+        ),
+        mk(
+            "engine.networking",
+            "Multiplayer Replication",
+            PluginCategory::Runtime,
+            &[],
+        ),
+        mk(
+            "gameplay.character",
+            "Character Controller",
+            PluginCategory::Gameplay,
+            &["engine.physics"],
+        ),
+        mk(
+            "gameplay.health",
+            "Health & Damage",
+            PluginCategory::Gameplay,
+            &[],
+        ),
+        mk(
+            "gameplay.combat",
+            "Combat System",
+            PluginCategory::Gameplay,
+            &["gameplay.health"],
+        ),
+        mk(
+            "gameplay.weapons",
+            "Ranged Weapons",
+            PluginCategory::Gameplay,
+            &["gameplay.health"],
+        ),
+        mk(
+            "gameplay.inventory",
+            "Inventory & Items",
+            PluginCategory::Gameplay,
+            &[],
+        ),
+        mk(
+            "gameplay.quests",
+            "Quests & Dialogue",
+            PluginCategory::Gameplay,
+            &[],
+        ),
+        mk(
+            "gameplay.vehicles",
+            "Vehicle Physics",
+            PluginCategory::Gameplay,
+            &["engine.physics"],
+        ),
+        mk(
+            "genre.survival_horror",
+            "Survival Horror Kit",
+            PluginCategory::GameFramework,
+            &[
+                "gameplay.character",
+                "gameplay.inventory",
+                "gameplay.health",
+            ],
+        ),
+        mk(
+            "official.prerendered_bg",
+            "Pre-Rendered Backgrounds",
+            PluginCategory::RenderingBackend,
+            &["engine.render"],
+        ),
     ]
 }
 
 /// Resolves a `ProjectCompositionSpec` into a verified topological plugin load plan (excluding unused modules!).
-pub fn resolve_project_composition(spec: &ProjectCompositionSpec) -> Result<ResolutionPlan, String> {
+pub fn resolve_project_composition(
+    spec: &ProjectCompositionSpec,
+) -> Result<ResolutionPlan, String> {
     let catalog = builtin_plugin_catalog();
     let normalize_id = |raw: &str| -> String {
         match raw {
@@ -156,7 +268,11 @@ pub fn resolve_project_composition(spec: &ProjectCompositionSpec) -> Result<Reso
             other => other.into(),
         }
     };
-    let mut wanted: Vec<String> = spec.enabled_plugins.iter().map(|s| normalize_id(s)).collect();
+    let mut wanted: Vec<String> = spec
+        .enabled_plugins
+        .iter()
+        .map(|s| normalize_id(s))
+        .collect();
     for fw in &spec.frameworks {
         for p in fw.default_plugins() {
             if !wanted.iter().any(|x| x == p) {
@@ -190,7 +306,11 @@ pub fn prototype_a_minimal_physics_sandbox() -> ProjectCompositionSpec {
         project_name: "MinimalPhysicsSandbox".into(),
         template: ProjectTemplateKind::PhysicsSimulation,
         frameworks: vec![],
-        enabled_plugins: vec!["engine.render".into(), "engine.physics".into(), "engine.ui".into()],
+        enabled_plugins: vec![
+            "engine.render".into(),
+            "engine.physics".into(),
+            "engine.ui".into(),
+        ],
         headless: false,
         target_platform: "windows".into(),
     }
@@ -201,7 +321,11 @@ pub fn prototype_b_action_gameplay() -> ProjectCompositionSpec {
         project_name: "ActionGameplayPrototype".into(),
         template: ProjectTemplateKind::ActionRpg,
         frameworks: vec![GameFrameworkKind::ActionRpg],
-        enabled_plugins: vec!["engine.render".into(), "engine.animation".into(), "engine.ui".into()],
+        enabled_plugins: vec![
+            "engine.render".into(),
+            "engine.animation".into(),
+            "engine.ui".into(),
+        ],
         headless: false,
         target_platform: "windows".into(),
     }
@@ -229,12 +353,16 @@ mod tests {
         assert!(plan_a.load_order.contains(&"engine.physics".to_string()));
         assert!(!plan_a.load_order.contains(&"gameplay.combat".to_string()));
         assert!(!plan_a.load_order.contains(&"gameplay.vehicles".to_string()));
-        assert!(!plan_a.load_order.contains(&"gameplay.inventory".to_string()));
+        assert!(!plan_a
+            .load_order
+            .contains(&"gameplay.inventory".to_string()));
 
         // Progetto B: Action Gameplay includes combat + health + inventory, NO vehicles
         let plan_b = resolve_project_composition(&prototype_b_action_gameplay()).unwrap();
         assert!(plan_b.load_order.contains(&"gameplay.combat".to_string()));
-        assert!(plan_b.load_order.contains(&"gameplay.inventory".to_string()));
+        assert!(plan_b
+            .load_order
+            .contains(&"gameplay.inventory".to_string()));
         assert!(!plan_b.load_order.contains(&"gameplay.vehicles".to_string()));
 
         // Progetto C: Driving includes vehicles + physics + audio, NO combat/quests/inventory

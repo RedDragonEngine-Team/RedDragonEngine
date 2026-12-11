@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, Serialize, Deserialize)]
 pub struct ClusteredLightPod {
-    pub pos_radius: [f32; 4], // xyz = world_pos, w = radius_m
+    pub pos_radius: [f32; 4],      // xyz = world_pos, w = radius_m
     pub color_intensity: [f32; 4], // rgb = linear color, w = intensity
 }
 
@@ -143,7 +143,15 @@ pub struct GiIndirectReservoir {
 }
 
 impl GiIndirectReservoir {
-    pub fn update(&mut self, pos: Vec3, normal: Vec3, radiance: Vec3, receiver_pos: Vec3, receiver_n: Vec3, u: f32) {
+    pub fn update(
+        &mut self,
+        pos: Vec3,
+        normal: Vec3,
+        radiance: Vec3,
+        receiver_pos: Vec3,
+        receiver_n: Vec3,
+        u: f32,
+    ) {
         self.m_samples += 1;
         let wi = (pos - receiver_pos).normalize_or_zero();
         let cos_r = receiver_n.normalize_or_zero().dot(wi).max(0.0);
@@ -187,13 +195,18 @@ pub fn evaluate_bent_normal_ao(shading_normal: Vec3, bent_normal: Vec3, ao: f32)
     let alignment = n.dot(bn).clamp(0.0, 1.0);
     let diffuse_ao = ao.clamp(0.0, 1.0);
     // Specular occlusion (Lagarde / Jiménez) tightens when bent normal diverges from shading normal
-    let spec_ao = (diffuse_ao.powf(1.5 - 0.5 * alignment) * (0.5 + 0.5 * alignment)).clamp(0.0, 1.0);
+    let spec_ao =
+        (diffuse_ao.powf(1.5 - 0.5 * alignment) * (0.5 + 0.5 * alignment)).clamp(0.0, 1.0);
     (diffuse_ao, spec_ao)
 }
 
 /// Evaluates target PDF (unshadowed luminance contribution) of a point light at `world_pos`.
 pub fn light_target_pdf(light: &ClusteredLightPod, world_pos: Vec3, normal: Vec3) -> f32 {
-    let lpos = Vec3::new(light.pos_radius[0], light.pos_radius[1], light.pos_radius[2]);
+    let lpos = Vec3::new(
+        light.pos_radius[0],
+        light.pos_radius[1],
+        light.pos_radius[2],
+    );
     let radius = light.pos_radius[3].max(0.1);
     let to_l = lpos - world_pos;
     let dist_sq = to_l.length_squared();
@@ -203,7 +216,9 @@ pub fn light_target_pdf(light: &ClusteredLightPod, world_pos: Vec3, normal: Vec3
     let dist = dist_sq.sqrt().max(0.05);
     let ndl = normal.normalize_or_zero().dot(to_l / dist).max(0.0);
     let atten = (1.0 - (dist / radius)).clamp(0.0, 1.0).powi(2) / (dist_sq + 0.25);
-    let lum = 0.2126 * light.color_intensity[0] + 0.7152 * light.color_intensity[1] + 0.0722 * light.color_intensity[2];
+    let lum = 0.2126 * light.color_intensity[0]
+        + 0.7152 * light.color_intensity[1]
+        + 0.0722 * light.color_intensity[2];
     lum * light.color_intensity[3] * ndl * atten
 }
 
@@ -263,13 +278,18 @@ mod tests {
 
     #[test]
     fn clustered_grid_and_restir_reservoir_compile_and_conserve_expectation() {
-        let spv = compile_wgsl_to_spirv(CLUSTERED_RESTIR_WGSL, "clustered_restir_main", ShaderStage::Compute)
-            .expect("CLUSTERED_RESTIR_WGSL must compile via naga");
+        let spv = compile_wgsl_to_spirv(
+            CLUSTERED_RESTIR_WGSL,
+            "clustered_restir_main",
+            ShaderStage::Compute,
+        )
+        .expect("CLUSTERED_RESTIR_WGSL must compile via naga");
         assert!(!spv.is_empty());
 
         let grid = ClusteredLightGridConfig::default();
         assert_eq!(grid.total_clusters(), 16 * 9 * 24);
-        let assigned = grid.assign_lights_by_depth_slices(&[(2.0, 1.5), (45.0, 8.0), (180.0, 20.0)]);
+        let assigned =
+            grid.assign_lights_by_depth_slices(&[(2.0, 1.5), (45.0, 8.0), (180.0, 20.0)]);
         assert!(assigned.iter().any(|s| s.contains(&0)));
         assert!(assigned.iter().any(|s| s.contains(&2)));
 

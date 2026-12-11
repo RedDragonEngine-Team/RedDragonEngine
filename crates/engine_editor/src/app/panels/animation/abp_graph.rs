@@ -8,7 +8,8 @@
 //! - Right-drag / Middle-drag to pan, scroll wheel to zoom, `Delete` to remove, `Ctrl+D` to duplicate, `Frame All`.
 
 use super::abp_nodes::{
-    build_action_catalog, AbpLink, AbpNode, AbpPinKind, AbpSubGraph, AbpVariable, AnimBlueprintAsset,
+    build_action_catalog, AbpLink, AbpNode, AbpPinKind, AbpSubGraph, AbpVariable,
+    AnimBlueprintAsset,
 };
 use super::skeletal_mesh::{draw_skeletal_preview_viewport, PreviewPoseParams, SkeletalMeshAsset};
 use crate::theme;
@@ -402,16 +403,24 @@ fn delete_node(asset: &mut AnimBlueprintAsset, sub: AbpSubGraph, id: u32) {
     match sub {
         AbpSubGraph::AnimGraph => {
             asset.anim_nodes.retain(|n| n.id != id);
-            asset.anim_links.retain(|l| l.from_node != id && l.to_node != id);
+            asset
+                .anim_links
+                .retain(|l| l.from_node != id && l.to_node != id);
         }
         AbpSubGraph::EventGraph => {
             asset.event_nodes.retain(|n| n.id != id);
-            asset.event_links.retain(|l| l.from_node != id && l.to_node != id);
+            asset
+                .event_links
+                .retain(|l| l.from_node != id && l.to_node != id);
         }
     }
 }
 
-fn duplicate_selected_node(asset: &mut AnimBlueprintAsset, sub: AbpSubGraph, id: u32) -> Option<u32> {
+fn duplicate_selected_node(
+    asset: &mut AnimBlueprintAsset,
+    sub: AbpSubGraph,
+    id: u32,
+) -> Option<u32> {
     let nodes = match sub {
         AbpSubGraph::AnimGraph => &mut asset.anim_nodes,
         AbpSubGraph::EventGraph => &mut asset.event_nodes,
@@ -441,12 +450,18 @@ fn draw_abp_node_canvas(
     let step = (24.0 * graph_ui.zoom).clamp(12.0, 64.0);
     let mut gx = rect.left() + (graph_ui.pan.x % step);
     while gx < rect.right() {
-        p.line_segment([Pos2::new(gx, rect.top()), Pos2::new(gx, rect.bottom())], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(54, 58, 66, 60)));
+        p.line_segment(
+            [Pos2::new(gx, rect.top()), Pos2::new(gx, rect.bottom())],
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(54, 58, 66, 60)),
+        );
         gx += step;
     }
     let mut gy = rect.top() + (graph_ui.pan.y % step);
     while gy < rect.bottom() {
-        p.line_segment([Pos2::new(rect.left(), gy), Pos2::new(rect.right(), gy)], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(54, 58, 66, 60)));
+        p.line_segment(
+            [Pos2::new(rect.left(), gy), Pos2::new(rect.right(), gy)],
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(54, 58, 66, 60)),
+        );
         gy += step;
     }
 
@@ -479,7 +494,8 @@ fn draw_abp_node_canvas(
     // Keyboard shortcuts (Delete, Ctrl+D) when no popup text field is focused
     if graph_ui.action_menu.is_none() && !ui.ctx().wants_keyboard_input() {
         if let Some(sel) = graph_ui.selected_node {
-            if ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) {
+            if ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
+            {
                 delete_node(asset, graph_ui.sub_graph, sel);
                 graph_ui.selected_node = None;
             } else if ui.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::D)) {
@@ -493,13 +509,22 @@ fn draw_abp_node_canvas(
     let origin = rect.min + graph_ui.pan;
     let z = graph_ui.zoom;
     let out_pin_pos = |n: &AbpNode, idx: usize| -> Pos2 {
-        Pos2::new(origin.x + (n.pos[0] + n.size[0] - 9.0) * z, origin.y + (n.pos[1] + 34.0 + idx as f32 * 18.0) * z)
+        Pos2::new(
+            origin.x + (n.pos[0] + n.size[0] - 9.0) * z,
+            origin.y + (n.pos[1] + 34.0 + idx as f32 * 18.0) * z,
+        )
     };
     let in_pin_pos = |n: &AbpNode, idx: usize| -> Pos2 {
-        Pos2::new(origin.x + (n.pos[0] + 9.0) * z, origin.y + (n.pos[1] + 34.0 + idx as f32 * 18.0) * z)
+        Pos2::new(
+            origin.x + (n.pos[0] + 9.0) * z,
+            origin.y + (n.pos[1] + 34.0 + idx as f32 * 18.0) * z,
+        )
     };
     let node_rect = |n: &AbpNode| -> Rect {
-        Rect::from_min_size(Pos2::new(origin.x + n.pos[0] * z, origin.y + n.pos[1] * z), Vec2::new(n.size[0] * z, n.size[1] * z))
+        Rect::from_min_size(
+            Pos2::new(origin.x + n.pos[0] * z, origin.y + n.pos[1] * z),
+            Vec2::new(n.size[0] * z, n.size[1] * z),
+        )
     };
 
     // Unified pointer interaction (zero egui widget fighting!)
@@ -548,7 +573,11 @@ fn draw_abp_node_canvas(
     }
 
     // Left mouse press: Alt+Click pin disconnect | Pin wire start | Node drag start | Empty click
-    if primary_pressed && pointer_in_canvas && graph_ui.action_menu.is_none() && graph_ui.node_menu.is_none() {
+    if primary_pressed
+        && pointer_in_canvas
+        && graph_ui.action_menu.is_none()
+        && graph_ui.node_menu.is_none()
+    {
         if alt_down {
             if let Some((nid, pi, _)) = hit_out_pin {
                 links.retain(|l| !(l.from_node == nid && l.from_pin == pi));
@@ -563,7 +592,13 @@ fn draw_abp_node_canvas(
             if let Some((fn_id, fp_idx, kind)) = graph_ui.dragging_wire.take() {
                 if fn_id != nid {
                     links.retain(|l| !(l.to_node == nid && l.to_pin == pi));
-                    links.push(AbpLink { from_node: fn_id, from_pin: fp_idx, to_node: nid, to_pin: pi, kind });
+                    links.push(AbpLink {
+                        from_node: fn_id,
+                        from_pin: fp_idx,
+                        to_node: nid,
+                        to_pin: pi,
+                        kind,
+                    });
                 }
             }
         } else if let Some(nid) = hit_node {
@@ -596,7 +631,13 @@ fn draw_abp_node_canvas(
             if let Some((tn_id, tp_idx, _)) = hit_in_pin {
                 if fn_id != tn_id {
                     links.retain(|l| !(l.to_node == tn_id && l.to_pin == tp_idx));
-                    links.push(AbpLink { from_node: fn_id, from_pin: fp_idx, to_node: tn_id, to_pin: tp_idx, kind });
+                    links.push(AbpLink {
+                        from_node: fn_id,
+                        from_pin: fp_idx,
+                        to_node: tn_id,
+                        to_pin: tp_idx,
+                        kind,
+                    });
                 }
             } else if let Some(mp) = pointer {
                 if pointer_in_canvas && hit_out_pin.is_none() {
@@ -615,7 +656,9 @@ fn draw_abp_node_canvas(
         graph_ui.action_menu = None;
         graph_ui.node_menu = None;
     }
-    if canvas_resp.dragged_by(egui::PointerButton::Secondary) || canvas_resp.dragged_by(egui::PointerButton::Middle) {
+    if canvas_resp.dragged_by(egui::PointerButton::Secondary)
+        || canvas_resp.dragged_by(egui::PointerButton::Middle)
+    {
         graph_ui.pan += canvas_resp.drag_delta();
     }
     if secondary_released {
@@ -635,12 +678,20 @@ fn draw_abp_node_canvas(
 
     // 1. Draw Bezier Links
     for l in links.iter() {
-        let Some(from_n) = nodes.iter().find(|n| n.id == l.from_node) else { continue };
-        let Some(to_n) = nodes.iter().find(|n| n.id == l.to_node) else { continue };
+        let Some(from_n) = nodes.iter().find(|n| n.id == l.from_node) else {
+            continue;
+        };
+        let Some(to_n) = nodes.iter().find(|n| n.id == l.to_node) else {
+            continue;
+        };
         let a = out_pin_pos(from_n, l.from_pin);
         let b = in_pin_pos(to_n, l.to_pin);
         let dx = ((b.x - a.x).abs() * 0.48).max(36.0 * z);
-        let thick = if l.kind == AbpPinKind::Pose || l.kind == AbpPinKind::Exec { 3.0_f32 } else { 2.0_f32 };
+        let thick = if l.kind == AbpPinKind::Pose || l.kind == AbpPinKind::Exec {
+            3.0_f32
+        } else {
+            2.0_f32
+        };
         p.add(egui::epaint::CubicBezierShape::from_points_stroke(
             [a, Pos2::new(a.x + dx, a.y), Pos2::new(b.x - dx, b.y), b],
             false,
@@ -670,13 +721,33 @@ fn draw_abp_node_canvas(
         let nr = node_rect(n);
         let is_sel = graph_ui.selected_node == Some(n.id);
         let h_col = Color32::from_rgb(n.header_rgb[0], n.header_rgb[1], n.header_rgb[2]);
-        p.rect_filled(nr, Rounding::same(6.0 * z), Color32::from_rgba_unmultiplied(28, 31, 37, 240));
+        p.rect_filled(
+            nr,
+            Rounding::same(6.0 * z),
+            Color32::from_rgba_unmultiplied(28, 31, 37, 240),
+        );
         let hdr = Rect::from_min_size(nr.min, Vec2::new(nr.width(), 22.0 * z));
-        p.rect_filled(hdr, Rounding { nw: 6.0 * z, ne: 6.0 * z, sw: 0.0, se: 0.0 }, h_col);
+        p.rect_filled(
+            hdr,
+            Rounding {
+                nw: 6.0 * z,
+                ne: 6.0 * z,
+                sw: 0.0,
+                se: 0.0,
+            },
+            h_col,
+        );
         p.rect_stroke(
             nr,
             Rounding::same(6.0 * z),
-            Stroke::new(if is_sel { 2.2_f32 } else { 1.0_f32 }, if is_sel { Color32::from_rgb(245, 192, 64) } else { Color32::from_rgb(66, 72, 82) }),
+            Stroke::new(
+                if is_sel { 2.2_f32 } else { 1.0_f32 },
+                if is_sel {
+                    Color32::from_rgb(245, 192, 64)
+                } else {
+                    Color32::from_rgb(66, 72, 82)
+                },
+            ),
         );
         p.text(
             hdr.min + Vec2::new(7.0 * z, 11.0 * z),
@@ -688,7 +759,9 @@ fn draw_abp_node_canvas(
 
         for (pi, pin) in n.inputs.iter().enumerate() {
             let pp = in_pin_pos(n, pi);
-            let hovered = hit_in_pin.map(|(nid, idx, _)| nid == n.id && idx == pi).unwrap_or(false);
+            let hovered = hit_in_pin
+                .map(|(nid, idx, _)| nid == n.id && idx == pi)
+                .unwrap_or(false);
             p.circle_filled(pp, (if hovered { 6.2 } else { 4.6 }) * z, pin.kind.color());
             p.text(
                 pp + Vec2::new(8.0 * z, 0.0),
@@ -700,7 +773,9 @@ fn draw_abp_node_canvas(
         }
         for (pi, pin) in n.outputs.iter().enumerate() {
             let pp = out_pin_pos(n, pi);
-            let hovered = hit_out_pin.map(|(nid, idx, _)| nid == n.id && idx == pi).unwrap_or(false);
+            let hovered = hit_out_pin
+                .map(|(nid, idx, _)| nid == n.id && idx == pi)
+                .unwrap_or(false);
             p.circle_filled(pp, (if hovered { 6.2 } else { 4.6 }) * z, pin.kind.color());
             p.text(
                 pp - Vec2::new(8.0 * z, 0.0),
@@ -718,8 +793,14 @@ fn draw_abp_node_canvas(
         let mut close_menu = false;
         let screen = ui.ctx().screen_rect();
         let clamped_pos = Pos2::new(
-            screen_pos.x.min(screen.right() - 280.0).max(screen.left() + 8.0),
-            screen_pos.y.min(screen.bottom() - 340.0).max(screen.top() + 8.0),
+            screen_pos
+                .x
+                .min(screen.right() - 280.0)
+                .max(screen.left() + 8.0),
+            screen_pos
+                .y
+                .min(screen.bottom() - 340.0)
+                .max(screen.top() + 8.0),
         );
         egui::Area::new(egui::Id::new("ue5_abp_action_context_menu"))
             .order(egui::Order::Foreground)
@@ -737,11 +818,14 @@ fn draw_abp_node_canvas(
                                 AbpSubGraph::AnimGraph => "🏃 All Actions (AnimGraph)",
                                 AbpSubGraph::EventGraph => "⚡ All Actions (EventGraph)",
                             });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("✕").clicked() {
-                                    close_menu = true;
-                                }
-                            });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.small_button("✕").clicked() {
+                                        close_menu = true;
+                                    }
+                                },
+                            );
                         });
                         let te = ui.add(
                             egui::TextEdit::singleline(&mut graph_ui.action_search)
@@ -756,30 +840,36 @@ fn draw_abp_node_canvas(
 
                         let q = graph_ui.action_search.trim().to_lowercase();
                         let catalog = build_action_catalog(graph_ui.sub_graph, asset, sk);
-                        egui::ScrollArea::vertical().max_height(265.0).show(ui, |ui| {
-                            let mut last_cat = String::new();
-                            for item in &catalog {
-                                if !q.is_empty()
-                                    && !item.label.to_lowercase().contains(&q)
-                                    && !item.category.to_lowercase().contains(&q)
-                                {
-                                    continue;
-                                }
-                                if item.category != last_cat {
-                                    if !last_cat.is_empty() {
-                                        ui.add_space(3.0);
+                        egui::ScrollArea::vertical()
+                            .max_height(265.0)
+                            .show(ui, |ui| {
+                                let mut last_cat = String::new();
+                                for item in &catalog {
+                                    if !q.is_empty()
+                                        && !item.label.to_lowercase().contains(&q)
+                                        && !item.category.to_lowercase().contains(&q)
+                                    {
+                                        continue;
                                     }
-                                    ui.small(RichText::new(&item.category).strong().color(Color32::from_gray(155)));
-                                    last_cat = item.category.clone();
-                                }
-                                ui.horizontal(|ui| {
-                                    ui.colored_label(item.accent, "▪");
-                                    if ui.selectable_label(false, &item.label).clicked() {
-                                        chosen_key = Some(item.preset_key.clone());
+                                    if item.category != last_cat {
+                                        if !last_cat.is_empty() {
+                                            ui.add_space(3.0);
+                                        }
+                                        ui.small(
+                                            RichText::new(&item.category)
+                                                .strong()
+                                                .color(Color32::from_gray(155)),
+                                        );
+                                        last_cat = item.category.clone();
                                     }
-                                });
-                            }
-                        });
+                                    ui.horizontal(|ui| {
+                                        ui.colored_label(item.accent, "▪");
+                                        if ui.selectable_label(false, &item.label).clicked() {
+                                            chosen_key = Some(item.preset_key.clone());
+                                        }
+                                    });
+                                }
+                            });
                     });
             });
 
@@ -793,7 +883,12 @@ fn draw_abp_node_canvas(
                     AbpSubGraph::EventGraph => (&asset.event_nodes, &mut asset.event_links),
                 };
                 if let Some(new_n) = nodes_ref.iter().find(|n| n.id == new_id) {
-                    if let Some((tp_idx, _)) = new_n.inputs.iter().enumerate().find(|(_, p)| p.kind == kind) {
+                    if let Some((tp_idx, _)) = new_n
+                        .inputs
+                        .iter()
+                        .enumerate()
+                        .find(|(_, p)| p.kind == kind)
+                    {
                         links_ref.push(AbpLink {
                             from_node: fn_id,
                             from_pin: fp_idx,
@@ -825,20 +920,32 @@ fn draw_abp_node_canvas(
                     .show(ui, |ui| {
                         ui.set_width(170.0);
                         if ui.button("⧉ Duplicate Node (Ctrl+D)").clicked() {
-                            if let Some(new_id) = duplicate_selected_node(asset, graph_ui.sub_graph, nid) {
+                            if let Some(new_id) =
+                                duplicate_selected_node(asset, graph_ui.sub_graph, nid)
+                            {
                                 graph_ui.selected_node = Some(new_id);
                             }
                             close_nm = true;
                         }
                         if ui.button("✂ Disconnect All Wires").clicked() {
                             match graph_ui.sub_graph {
-                                AbpSubGraph::AnimGraph => asset.anim_links.retain(|l| l.from_node != nid && l.to_node != nid),
-                                AbpSubGraph::EventGraph => asset.event_links.retain(|l| l.from_node != nid && l.to_node != nid),
+                                AbpSubGraph::AnimGraph => asset
+                                    .anim_links
+                                    .retain(|l| l.from_node != nid && l.to_node != nid),
+                                AbpSubGraph::EventGraph => asset
+                                    .event_links
+                                    .retain(|l| l.from_node != nid && l.to_node != nid),
                             }
                             close_nm = true;
                         }
                         ui.separator();
-                        if ui.button(RichText::new("🗑 Delete Node").color(Color32::from_rgb(235, 92, 92))).clicked() {
+                        if ui
+                            .button(
+                                RichText::new("🗑 Delete Node")
+                                    .color(Color32::from_rgb(235, 92, 92)),
+                            )
+                            .clicked()
+                        {
                             delete_node(asset, graph_ui.sub_graph, nid);
                             if graph_ui.selected_node == Some(nid) {
                                 graph_ui.selected_node = None;

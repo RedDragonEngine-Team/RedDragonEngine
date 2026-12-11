@@ -128,7 +128,11 @@ impl RemakeItemKind {
     pub fn shows_quantity(self) -> bool {
         matches!(
             self,
-            Self::Handgun | Self::HandgunAmmo | Self::DefenseDagger | Self::FlashGrenade | Self::InkRibbon
+            Self::Handgun
+                | Self::HandgunAmmo
+                | Self::DefenseDagger
+                | Self::FlashGrenade
+                | Self::InkRibbon
         )
     }
 }
@@ -388,7 +392,10 @@ impl RemakeInventory {
 
     /// Returns true if the player currently carries at least one item of `kind`.
     pub fn has_kind(&self, kind: RemakeItemKind) -> bool {
-        self.slots.iter().flatten().any(|i| i.kind == kind && i.quantity > 0)
+        self.slots
+            .iter()
+            .flatten()
+            .any(|i| i.kind == kind && i.quantity > 0)
     }
 
     /// Consumes 1 unit of `kind` from inventory (removes slot when quantity reaches 0).
@@ -486,7 +493,10 @@ impl RemakeInventory {
             if self.equipped_weapon_slot == Some(slot_idx) {
                 self.equipped_weapon_slot = None;
                 self.set_typewriter("Riponi l'arma.");
-                return RemakeInventoryAction::WeaponEquipped { is_handgun: false, ammo: 0 };
+                return RemakeInventoryAction::WeaponEquipped {
+                    is_handgun: false,
+                    ammo: 0,
+                };
             }
             self.equipped_weapon_slot = Some(slot_idx);
             let is_handgun = item.kind == RemakeItemKind::Handgun;
@@ -503,7 +513,8 @@ impl RemakeInventory {
                 self.status_message = format!("Unequipped {}.", item.kind.display_name());
             } else {
                 self.equipped_defensive_slot = Some(slot_idx);
-                self.status_message = format!("Equipped {} as Defensive Item.", item.kind.display_name());
+                self.status_message =
+                    format!("Equipped {} as Defensive Item.", item.kind.display_name());
             }
             return RemakeInventoryAction::None;
         }
@@ -520,7 +531,11 @@ impl RemakeInventory {
                 RemakeItemKind::FirstAidSpray => (100.0, false, false),
                 _ => (0.0, false, false),
             };
-            if heal_amt > 0.0 && current_hp >= 99.5 && (!cure_poison || !self.poisoned) && !def_boost {
+            if heal_amt > 0.0
+                && current_hp >= 99.5
+                && (!cure_poison || !self.poisoned)
+                && !def_boost
+            {
                 self.status_message = "Vitality is already Fine — no need to use this now.".into();
                 return RemakeInventoryAction::None;
             }
@@ -536,7 +551,11 @@ impl RemakeInventory {
                 self.defense_boost_timer = 45.0;
             }
             self.slots[slot_idx] = None;
-            self.status_message = format!("Used {}. Vitality: {:.0}%.", item.kind.display_name(), new_hp);
+            self.status_message = format!(
+                "Used {}. Vitality: {:.0}%.",
+                item.kind.display_name(),
+                new_hp
+            );
             return RemakeInventoryAction::Healed {
                 new_hp,
                 cured_poison: cure_poison,
@@ -546,17 +565,20 @@ impl RemakeInventory {
 
         match item.kind {
             RemakeItemKind::RedHerb => {
-                self.status_message = "Cannot use Red Herb alone. Combine it with a Green Herb!".into();
+                self.status_message =
+                    "Cannot use Red Herb alone. Combine it with a Green Herb!".into();
             }
             RemakeItemKind::HandgunAmmo => {
                 self.status_message = "Combine Handgun Magazine with the Handgun to reload.".into();
             }
             RemakeItemKind::InkRibbon => {
-                self.status_message = "Use Ink Ribbon at the Hallway Typewriter to save progress.".into();
+                self.status_message =
+                    "Use Ink Ribbon at the Hallway Typewriter to save progress.".into();
                 return RemakeInventoryAction::SavedGame;
             }
             RemakeItemKind::MansionKey => {
-                self.status_message = "Use the Sword Key near a locked Spencer Mansion door.".into();
+                self.status_message =
+                    "Use the Sword Key near a locked Spencer Mansion door.".into();
             }
             _ => {}
         }
@@ -602,8 +624,14 @@ impl RemakeInventory {
             _ => None,
         };
         if let Some((gun_idx, ammo_idx)) = reload_pair {
-            let gun_qty = self.slots[gun_idx].as_ref().map(|g| g.quantity).unwrap_or(0);
-            let ammo_qty = self.slots[ammo_idx].as_ref().map(|m| m.quantity).unwrap_or(0);
+            let gun_qty = self.slots[gun_idx]
+                .as_ref()
+                .map(|g| g.quantity)
+                .unwrap_or(0);
+            let ammo_qty = self.slots[ammo_idx]
+                .as_ref()
+                .map(|m| m.quantity)
+                .unwrap_or(0);
             let needed = Self::HANDGUN_MAX_MAG.saturating_sub(gun_qty);
             if needed == 0 {
                 self.status_message = "Handgun magazine is already full (15/15).".into();
@@ -621,15 +649,24 @@ impl RemakeInventory {
                 m.quantity = rem_ammo;
             }
             self.selected_slot = gun_idx;
-            self.status_message = format!("Reloaded Handgun (+{} rounds -> {}/15).", loaded, new_gun_qty);
-            return RemakeInventoryAction::Reloaded { new_ammo: new_gun_qty };
+            self.status_message = format!(
+                "Reloaded Handgun (+{} rounds -> {}/15).",
+                loaded, new_gun_qty
+            );
+            return RemakeInventoryAction::Reloaded {
+                new_ammo: new_gun_qty,
+            };
         }
 
         // 3. Fallback: Swap slots cleanly (REmake inventory organization)
         self.slots.swap(src, dst);
         self.remap_equipped_after_swap(src, dst);
         self.selected_slot = dst;
-        self.status_message = format!("Swapped {} and {}.", a.kind.display_name(), b.kind.display_name());
+        self.status_message = format!(
+            "Swapped {} and {}.",
+            a.kind.display_name(),
+            b.kind.display_name()
+        );
         RemakeInventoryAction::None
     }
 
@@ -704,5 +741,4 @@ impl RemakeInventory {
             self.equipped_defensive_slot = Some(a);
         }
     }
-
 }

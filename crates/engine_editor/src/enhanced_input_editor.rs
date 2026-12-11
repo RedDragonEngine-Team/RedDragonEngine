@@ -18,7 +18,12 @@ use engine_core::enhanced_input::{
 use engine_core::EngineContext;
 use std::path::Path;
 
-fn save_json_asset<T: serde::Serialize>(content_dir: &Path, subfolder: &str, filename: &str, val: &T) -> bool {
+fn save_json_asset<T: serde::Serialize>(
+    content_dir: &Path,
+    subfolder: &str,
+    filename: &str,
+    val: &T,
+) -> bool {
     let dir = content_dir.join(subfolder);
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join(filename);
@@ -59,53 +64,75 @@ fn trigger_event_badge(ev: TriggerEvent) -> (&'static str, Color32) {
 
 fn draw_modifiers_list(ui: &mut egui::Ui, id_salt: &str, modifiers: &mut Vec<InputModifier>) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Modifiers (Pipeline Order)").strong().color(Color32::from_rgb(168, 206, 248)));
-        ui.menu_button(RichText::new("+ Add Modifier").color(Color32::WHITE).small(), |ui| {
-            if ui.button("Dead Zone (Axial / Radial)").clicked() {
-                modifiers.push(InputModifier::DeadZone {
-                    lower_threshold: 0.2,
-                    upper_threshold: 1.0,
-                    kind: DeadZoneType::Radial,
-                });
-                ui.close_menu();
-            }
-            if ui.button("Negate (Invert X / Y / Z)").clicked() {
-                modifiers.push(InputModifier::Negate { x: true, y: true, z: true });
-                ui.close_menu();
-            }
-            if ui.button("Swizzle Input Axis Values (YXZ)").clicked() {
-                modifiers.push(InputModifier::SwizzleAxis { order: SwizzleOrder::YXZ });
-                ui.close_menu();
-            }
-            if ui.button("Scalar (Scale Factor)").clicked() {
-                modifiers.push(InputModifier::Scalar { scale: [1.0, 1.0, 1.0] });
-                ui.close_menu();
-            }
-            if ui.button("Response Curve (Exponent)").clicked() {
-                modifiers.push(InputModifier::ResponseCurve { exponent: 2.0 });
-                ui.close_menu();
-            }
-            if ui.button("FOV Scaling").clicked() {
-                modifiers.push(InputModifier::FovScaling { fov_scale: 1.0 });
-                ui.close_menu();
-            }
-            if ui.button("To World Space (Camera Yaw)").clicked() {
-                modifiers.push(InputModifier::ToWorldSpace);
-                ui.close_menu();
-            }
-            if ui.button("Clamp (Min / Max)").clicked() {
-                modifiers.push(InputModifier::Clamp { min: -1.0, max: 1.0 });
-                ui.close_menu();
-            }
-            if ui.button("Smooth (Exponential Damp)").clicked() {
-                modifiers.push(InputModifier::Smooth { speed: 12.0 });
-                ui.close_menu();
-            }
-            if ui.button("Custom Rust Modifier...").clicked() {
-                modifiers.push(InputModifier::Custom { name: "MyCustomModifier".into() });
-                ui.close_menu();
-            }
-        });
+        ui.label(
+            RichText::new("Modifiers (Pipeline Order)")
+                .strong()
+                .color(Color32::from_rgb(168, 206, 248)),
+        );
+        ui.menu_button(
+            RichText::new("+ Add Modifier")
+                .color(Color32::WHITE)
+                .small(),
+            |ui| {
+                if ui.button("Dead Zone (Axial / Radial)").clicked() {
+                    modifiers.push(InputModifier::DeadZone {
+                        lower_threshold: 0.2,
+                        upper_threshold: 1.0,
+                        kind: DeadZoneType::Radial,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Negate (Invert X / Y / Z)").clicked() {
+                    modifiers.push(InputModifier::Negate {
+                        x: true,
+                        y: true,
+                        z: true,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Swizzle Input Axis Values (YXZ)").clicked() {
+                    modifiers.push(InputModifier::SwizzleAxis {
+                        order: SwizzleOrder::YXZ,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Scalar (Scale Factor)").clicked() {
+                    modifiers.push(InputModifier::Scalar {
+                        scale: [1.0, 1.0, 1.0],
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Response Curve (Exponent)").clicked() {
+                    modifiers.push(InputModifier::ResponseCurve { exponent: 2.0 });
+                    ui.close_menu();
+                }
+                if ui.button("FOV Scaling").clicked() {
+                    modifiers.push(InputModifier::FovScaling { fov_scale: 1.0 });
+                    ui.close_menu();
+                }
+                if ui.button("To World Space (Camera Yaw)").clicked() {
+                    modifiers.push(InputModifier::ToWorldSpace);
+                    ui.close_menu();
+                }
+                if ui.button("Clamp (Min / Max)").clicked() {
+                    modifiers.push(InputModifier::Clamp {
+                        min: -1.0,
+                        max: 1.0,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Smooth (Exponential Damp)").clicked() {
+                    modifiers.push(InputModifier::Smooth { speed: 12.0 });
+                    ui.close_menu();
+                }
+                if ui.button("Custom Rust Modifier...").clicked() {
+                    modifiers.push(InputModifier::Custom {
+                        name: "MyCustomModifier".into(),
+                    });
+                    ui.close_menu();
+                }
+            },
+        );
     });
 
     if modifiers.is_empty() {
@@ -126,7 +153,11 @@ fn draw_modifiers_list(ui: &mut egui::Ui, id_salt: &str, modifiers: &mut Vec<Inp
                 ui.horizontal(|ui| {
                     ui.small(RichText::new(format!("{}.", idx + 1)).color(Color32::from_gray(125)));
                     match m {
-                        InputModifier::DeadZone { lower_threshold, upper_threshold, kind } => {
+                        InputModifier::DeadZone {
+                            lower_threshold,
+                            upper_threshold,
+                            kind,
+                        } => {
                             ui.strong("DeadZone");
                             egui::ComboBox::from_id_salt((id_salt, "dz", idx))
                                 .width(78.0)
@@ -135,8 +166,18 @@ fn draw_modifiers_list(ui: &mut egui::Ui, id_salt: &str, modifiers: &mut Vec<Inp
                                     ui.selectable_value(kind, DeadZoneType::Radial, "Radial");
                                     ui.selectable_value(kind, DeadZoneType::Axial, "Axial");
                                 });
-                            ui.add(egui::DragValue::new(lower_threshold).speed(0.01).range(0.0..=0.95).prefix("Low:"));
-                            ui.add(egui::DragValue::new(upper_threshold).speed(0.01).range(0.05..=1.0).prefix("High:"));
+                            ui.add(
+                                egui::DragValue::new(lower_threshold)
+                                    .speed(0.01)
+                                    .range(0.0..=0.95)
+                                    .prefix("Low:"),
+                            );
+                            ui.add(
+                                egui::DragValue::new(upper_threshold)
+                                    .speed(0.01)
+                                    .range(0.05..=1.0)
+                                    .prefix("High:"),
+                            );
                         }
                         InputModifier::Negate { x, y, z } => {
                             ui.strong("Negate");
@@ -150,7 +191,13 @@ fn draw_modifiers_list(ui: &mut egui::Ui, id_salt: &str, modifiers: &mut Vec<Inp
                                 .width(72.0)
                                 .selected_text(format!("{:?}", order))
                                 .show_ui(ui, |ui| {
-                                    for o in [SwizzleOrder::YXZ, SwizzleOrder::ZXY, SwizzleOrder::ZYX, SwizzleOrder::XZY, SwizzleOrder::YZX] {
+                                    for o in [
+                                        SwizzleOrder::YXZ,
+                                        SwizzleOrder::ZXY,
+                                        SwizzleOrder::ZYX,
+                                        SwizzleOrder::XZY,
+                                        SwizzleOrder::YZX,
+                                    ] {
                                         ui.selectable_value(order, o, format!("{:?}", o));
                                     }
                                 });
@@ -163,11 +210,21 @@ fn draw_modifiers_list(ui: &mut egui::Ui, id_salt: &str, modifiers: &mut Vec<Inp
                         }
                         InputModifier::ResponseCurve { exponent } => {
                             ui.strong("ResponseCurve");
-                            ui.add(egui::DragValue::new(exponent).speed(0.05).range(0.1..=8.0).prefix("Exp:"));
+                            ui.add(
+                                egui::DragValue::new(exponent)
+                                    .speed(0.05)
+                                    .range(0.1..=8.0)
+                                    .prefix("Exp:"),
+                            );
                         }
                         InputModifier::FovScaling { fov_scale } => {
                             ui.strong("FOV Scaling");
-                            ui.add(egui::DragValue::new(fov_scale).speed(0.05).range(0.05..=4.0).prefix("Scale:"));
+                            ui.add(
+                                egui::DragValue::new(fov_scale)
+                                    .speed(0.05)
+                                    .range(0.05..=4.0)
+                                    .prefix("Scale:"),
+                            );
                         }
                         InputModifier::ToWorldSpace => {
                             ui.strong("ToWorldSpace (Camera Yaw)");
@@ -179,7 +236,12 @@ fn draw_modifiers_list(ui: &mut egui::Ui, id_salt: &str, modifiers: &mut Vec<Inp
                         }
                         InputModifier::Smooth { speed } => {
                             ui.strong("Smooth");
-                            ui.add(egui::DragValue::new(speed).speed(0.2).range(0.5..=60.0).prefix("Speed:"));
+                            ui.add(
+                                egui::DragValue::new(speed)
+                                    .speed(0.2)
+                                    .range(0.5..=60.0)
+                                    .prefix("Speed:"),
+                            );
                         }
                         InputModifier::Custom { name } => {
                             ui.strong("Custom:");
@@ -190,10 +252,20 @@ fn draw_modifiers_list(ui: &mut egui::Ui, id_salt: &str, modifiers: &mut Vec<Inp
                         if ui.small_button("✕").clicked() {
                             remove_idx = Some(idx);
                         }
-                        if idx + 1 < len && ui.small_button("↓").on_hover_text("Sposta giù nella pipeline").clicked() {
+                        if idx + 1 < len
+                            && ui
+                                .small_button("↓")
+                                .on_hover_text("Sposta giù nella pipeline")
+                                .clicked()
+                        {
                             swap_pair = Some((idx, idx + 1));
                         }
-                        if idx > 0 && ui.small_button("↑").on_hover_text("Sposta su nella pipeline").clicked() {
+                        if idx > 0
+                            && ui
+                                .small_button("↑")
+                                .on_hover_text("Sposta su nella pipeline")
+                                .clicked()
+                        {
                             swap_pair = Some((idx - 1, idx));
                         }
                     });
@@ -215,88 +287,134 @@ fn draw_triggers_list(
     all_actions: &[String],
 ) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Triggers").strong().color(Color32::from_rgb(246, 178, 92)));
-        ui.menu_button(RichText::new("+ Add Trigger").color(Color32::WHITE).small(), |ui| {
-            if ui.button("Down").clicked() {
-                triggers.push(InputTrigger::Down { actuation_threshold: 0.5 });
-                ui.close_menu();
-            }
-            if ui.button("Pressed").clicked() {
-                triggers.push(InputTrigger::Pressed { actuation_threshold: 0.5 });
-                ui.close_menu();
-            }
-            if ui.button("Released").clicked() {
-                triggers.push(InputTrigger::Released { actuation_threshold: 0.5 });
-                ui.close_menu();
-            }
-            if ui.button("Hold").clicked() {
-                triggers.push(InputTrigger::Hold {
-                    hold_time_threshold: 0.5,
-                    is_one_shot: false,
-                    actuation_threshold: 0.5,
-                });
-                ui.close_menu();
-            }
-            if ui.button("Hold And Release").clicked() {
-                triggers.push(InputTrigger::HoldAndRelease {
-                    hold_time_threshold: 0.5,
-                    actuation_threshold: 0.5,
-                });
-                ui.close_menu();
-            }
-            if ui.button("Tap").clicked() {
-                triggers.push(InputTrigger::Tap {
-                    tap_release_time_threshold: 0.2,
-                    actuation_threshold: 0.5,
-                });
-                ui.close_menu();
-            }
-            if ui.button("Double Tap (Dash / Sprint)").clicked() {
-                triggers.push(InputTrigger::DoubleTap {
-                    max_interval: 0.30,
-                    actuation_threshold: 0.5,
-                });
-                ui.close_menu();
-            }
-            if ui.button("Pulse (Auto-Repeat)").clicked() {
-                triggers.push(InputTrigger::Pulse {
-                    interval: 0.25,
-                    trigger_limit: 0,
-                    trigger_on_start: true,
-                    actuation_threshold: 0.5,
-                });
-                ui.close_menu();
-            }
-            if ui.button("Chorded Action (Richiede altra Action)").clicked() {
-                let first = all_actions.first().cloned().unwrap_or_else(|| "IA_Sprint".into());
-                triggers.push(InputTrigger::ChordAction { chord_action: first });
-                ui.close_menu();
-            }
-            if ui.button("Chord Blocker (Blocca se altra Action attiva)").clicked() {
-                let first = all_actions.first().cloned().unwrap_or_else(|| "IA_Aim".into());
-                triggers.push(InputTrigger::ChordBlocker { blocked_by_action: first });
-                ui.close_menu();
-            }
-            if ui.button("Combo (Sequenza Temporale)").clicked() {
-                let a0 = all_actions.first().cloned().unwrap_or_else(|| "IA_Jump".into());
-                let a1 = all_actions.get(1).cloned().unwrap_or_else(|| "IA_Fire".into());
-                triggers.push(InputTrigger::Combo {
-                    steps: vec![
-                        ComboStep { action_name: a0, time_to_press_next_key: 0.5 },
-                        ComboStep { action_name: a1, time_to_press_next_key: 0.5 },
-                    ],
-                });
-                ui.close_menu();
-            }
-            if ui.button("Custom Rust Trigger...").clicked() {
-                triggers.push(InputTrigger::Custom { name: "MyCustomTrigger".into() });
-                ui.close_menu();
-            }
-        });
+        ui.label(
+            RichText::new("Triggers")
+                .strong()
+                .color(Color32::from_rgb(246, 178, 92)),
+        );
+        ui.menu_button(
+            RichText::new("+ Add Trigger").color(Color32::WHITE).small(),
+            |ui| {
+                if ui.button("Down").clicked() {
+                    triggers.push(InputTrigger::Down {
+                        actuation_threshold: 0.5,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Pressed").clicked() {
+                    triggers.push(InputTrigger::Pressed {
+                        actuation_threshold: 0.5,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Released").clicked() {
+                    triggers.push(InputTrigger::Released {
+                        actuation_threshold: 0.5,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Hold").clicked() {
+                    triggers.push(InputTrigger::Hold {
+                        hold_time_threshold: 0.5,
+                        is_one_shot: false,
+                        actuation_threshold: 0.5,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Hold And Release").clicked() {
+                    triggers.push(InputTrigger::HoldAndRelease {
+                        hold_time_threshold: 0.5,
+                        actuation_threshold: 0.5,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Tap").clicked() {
+                    triggers.push(InputTrigger::Tap {
+                        tap_release_time_threshold: 0.2,
+                        actuation_threshold: 0.5,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Double Tap (Dash / Sprint)").clicked() {
+                    triggers.push(InputTrigger::DoubleTap {
+                        max_interval: 0.30,
+                        actuation_threshold: 0.5,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Pulse (Auto-Repeat)").clicked() {
+                    triggers.push(InputTrigger::Pulse {
+                        interval: 0.25,
+                        trigger_limit: 0,
+                        trigger_on_start: true,
+                        actuation_threshold: 0.5,
+                    });
+                    ui.close_menu();
+                }
+                if ui
+                    .button("Chorded Action (Richiede altra Action)")
+                    .clicked()
+                {
+                    let first = all_actions
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| "IA_Sprint".into());
+                    triggers.push(InputTrigger::ChordAction {
+                        chord_action: first,
+                    });
+                    ui.close_menu();
+                }
+                if ui
+                    .button("Chord Blocker (Blocca se altra Action attiva)")
+                    .clicked()
+                {
+                    let first = all_actions
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| "IA_Aim".into());
+                    triggers.push(InputTrigger::ChordBlocker {
+                        blocked_by_action: first,
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Combo (Sequenza Temporale)").clicked() {
+                    let a0 = all_actions
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| "IA_Jump".into());
+                    let a1 = all_actions
+                        .get(1)
+                        .cloned()
+                        .unwrap_or_else(|| "IA_Fire".into());
+                    triggers.push(InputTrigger::Combo {
+                        steps: vec![
+                            ComboStep {
+                                action_name: a0,
+                                time_to_press_next_key: 0.5,
+                            },
+                            ComboStep {
+                                action_name: a1,
+                                time_to_press_next_key: 0.5,
+                            },
+                        ],
+                    });
+                    ui.close_menu();
+                }
+                if ui.button("Custom Rust Trigger...").clicked() {
+                    triggers.push(InputTrigger::Custom {
+                        name: "MyCustomTrigger".into(),
+                    });
+                    ui.close_menu();
+                }
+            },
+        );
     });
 
     if triggers.is_empty() {
-        ui.small(RichText::new("  (Default: Down 0.5 — emette Started + Triggered alla pressione)").color(Color32::from_gray(120)));
+        ui.small(
+            RichText::new("  (Default: Down 0.5 — emette Started + Triggered alla pressione)")
+                .color(Color32::from_gray(120)),
+        );
         return;
     }
 
@@ -310,45 +428,144 @@ fn draw_triggers_list(
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     match tr {
-                        InputTrigger::Down { actuation_threshold } => {
+                        InputTrigger::Down {
+                            actuation_threshold,
+                        } => {
                             ui.strong("Down");
-                            ui.add(egui::DragValue::new(actuation_threshold).speed(0.02).range(0.01..=1.0).prefix("Thresh:"));
+                            ui.add(
+                                egui::DragValue::new(actuation_threshold)
+                                    .speed(0.02)
+                                    .range(0.01..=1.0)
+                                    .prefix("Thresh:"),
+                            );
                         }
-                        InputTrigger::Pressed { actuation_threshold } => {
+                        InputTrigger::Pressed {
+                            actuation_threshold,
+                        } => {
                             ui.strong("Pressed");
-                            ui.add(egui::DragValue::new(actuation_threshold).speed(0.02).range(0.01..=1.0).prefix("Thresh:"));
+                            ui.add(
+                                egui::DragValue::new(actuation_threshold)
+                                    .speed(0.02)
+                                    .range(0.01..=1.0)
+                                    .prefix("Thresh:"),
+                            );
                         }
-                        InputTrigger::Released { actuation_threshold } => {
+                        InputTrigger::Released {
+                            actuation_threshold,
+                        } => {
                             ui.strong("Released");
-                            ui.add(egui::DragValue::new(actuation_threshold).speed(0.02).range(0.01..=1.0).prefix("Thresh:"));
+                            ui.add(
+                                egui::DragValue::new(actuation_threshold)
+                                    .speed(0.02)
+                                    .range(0.01..=1.0)
+                                    .prefix("Thresh:"),
+                            );
                         }
-                        InputTrigger::Hold { hold_time_threshold, is_one_shot, actuation_threshold } => {
+                        InputTrigger::Hold {
+                            hold_time_threshold,
+                            is_one_shot,
+                            actuation_threshold,
+                        } => {
                             ui.strong("Hold");
-                            ui.add(egui::DragValue::new(hold_time_threshold).speed(0.02).range(0.05..=10.0).prefix("Time:").suffix("s"));
+                            ui.add(
+                                egui::DragValue::new(hold_time_threshold)
+                                    .speed(0.02)
+                                    .range(0.05..=10.0)
+                                    .prefix("Time:")
+                                    .suffix("s"),
+                            );
                             ui.checkbox(is_one_shot, "OneShot");
-                            ui.add(egui::DragValue::new(actuation_threshold).speed(0.02).range(0.01..=1.0).prefix("Thresh:"));
+                            ui.add(
+                                egui::DragValue::new(actuation_threshold)
+                                    .speed(0.02)
+                                    .range(0.01..=1.0)
+                                    .prefix("Thresh:"),
+                            );
                         }
-                        InputTrigger::HoldAndRelease { hold_time_threshold, actuation_threshold } => {
+                        InputTrigger::HoldAndRelease {
+                            hold_time_threshold,
+                            actuation_threshold,
+                        } => {
                             ui.strong("HoldAndRelease");
-                            ui.add(egui::DragValue::new(hold_time_threshold).speed(0.02).range(0.05..=10.0).prefix("Time:").suffix("s"));
-                            ui.add(egui::DragValue::new(actuation_threshold).speed(0.02).range(0.01..=1.0).prefix("Thresh:"));
+                            ui.add(
+                                egui::DragValue::new(hold_time_threshold)
+                                    .speed(0.02)
+                                    .range(0.05..=10.0)
+                                    .prefix("Time:")
+                                    .suffix("s"),
+                            );
+                            ui.add(
+                                egui::DragValue::new(actuation_threshold)
+                                    .speed(0.02)
+                                    .range(0.01..=1.0)
+                                    .prefix("Thresh:"),
+                            );
                         }
-                        InputTrigger::Tap { tap_release_time_threshold, actuation_threshold } => {
+                        InputTrigger::Tap {
+                            tap_release_time_threshold,
+                            actuation_threshold,
+                        } => {
                             ui.strong("Tap");
-                            ui.add(egui::DragValue::new(tap_release_time_threshold).speed(0.02).range(0.05..=2.0).prefix("Max:").suffix("s"));
-                            ui.add(egui::DragValue::new(actuation_threshold).speed(0.02).range(0.01..=1.0).prefix("Thresh:"));
+                            ui.add(
+                                egui::DragValue::new(tap_release_time_threshold)
+                                    .speed(0.02)
+                                    .range(0.05..=2.0)
+                                    .prefix("Max:")
+                                    .suffix("s"),
+                            );
+                            ui.add(
+                                egui::DragValue::new(actuation_threshold)
+                                    .speed(0.02)
+                                    .range(0.01..=1.0)
+                                    .prefix("Thresh:"),
+                            );
                         }
-                        InputTrigger::DoubleTap { max_interval, actuation_threshold } => {
+                        InputTrigger::DoubleTap {
+                            max_interval,
+                            actuation_threshold,
+                        } => {
                             ui.strong("DoubleTap");
-                            ui.add(egui::DragValue::new(max_interval).speed(0.02).range(0.05..=1.5).prefix("Window:").suffix("s"));
-                            ui.add(egui::DragValue::new(actuation_threshold).speed(0.02).range(0.01..=1.0).prefix("Thresh:"));
+                            ui.add(
+                                egui::DragValue::new(max_interval)
+                                    .speed(0.02)
+                                    .range(0.05..=1.5)
+                                    .prefix("Window:")
+                                    .suffix("s"),
+                            );
+                            ui.add(
+                                egui::DragValue::new(actuation_threshold)
+                                    .speed(0.02)
+                                    .range(0.01..=1.0)
+                                    .prefix("Thresh:"),
+                            );
                         }
-                        InputTrigger::Pulse { interval, trigger_limit, trigger_on_start, actuation_threshold } => {
+                        InputTrigger::Pulse {
+                            interval,
+                            trigger_limit,
+                            trigger_on_start,
+                            actuation_threshold,
+                        } => {
                             ui.strong("Pulse");
-                            ui.add(egui::DragValue::new(interval).speed(0.02).range(0.02..=10.0).prefix("Int:").suffix("s"));
-                            ui.add(egui::DragValue::new(trigger_limit).speed(1).range(0..=99).prefix("Lim:"));
+                            ui.add(
+                                egui::DragValue::new(interval)
+                                    .speed(0.02)
+                                    .range(0.02..=10.0)
+                                    .prefix("Int:")
+                                    .suffix("s"),
+                            );
+                            ui.add(
+                                egui::DragValue::new(trigger_limit)
+                                    .speed(1)
+                                    .range(0..=99)
+                                    .prefix("Lim:"),
+                            );
                             ui.checkbox(trigger_on_start, "OnStart");
-                            ui.add(egui::DragValue::new(actuation_threshold).speed(0.02).range(0.01..=1.0).prefix("Thresh:"));
+                            ui.add(
+                                egui::DragValue::new(actuation_threshold)
+                                    .speed(0.02)
+                                    .range(0.01..=1.0)
+                                    .prefix("Thresh:"),
+                            );
                         }
                         InputTrigger::ChordAction { chord_action } => {
                             ui.strong("ChordAction");
@@ -383,11 +600,22 @@ fn draw_triggers_list(
                                             ui.selectable_value(&mut st.action_name, a.clone(), a);
                                         }
                                     });
-                                ui.add(egui::DragValue::new(&mut st.time_to_press_next_key).speed(0.05).range(0.05..=5.0).suffix("s"));
+                                ui.add(
+                                    egui::DragValue::new(&mut st.time_to_press_next_key)
+                                        .speed(0.05)
+                                        .range(0.05..=5.0)
+                                        .suffix("s"),
+                                );
                             }
                             if ui.small_button("+ Step").clicked() {
-                                let a = all_actions.first().cloned().unwrap_or_else(|| "IA_Fire".into());
-                                steps.push(ComboStep { action_name: a, time_to_press_next_key: 0.5 });
+                                let a = all_actions
+                                    .first()
+                                    .cloned()
+                                    .unwrap_or_else(|| "IA_Fire".into());
+                                steps.push(ComboStep {
+                                    action_name: a,
+                                    time_to_press_next_key: 0.5,
+                                });
                             }
                         }
                         InputTrigger::Custom { name } => {
@@ -414,19 +642,46 @@ fn draw_2d_input_radar(ui: &mut egui::Ui, val: glam::Vec3, deadzone: f32) {
     let c = rect.center();
     let rad = size * 0.44;
     p.rect_filled(rect, Rounding::same(6.0), Color32::from_rgb(14, 16, 22));
-    p.rect_stroke(rect, Rounding::same(6.0), Stroke::new(1.0_f32, Color32::from_rgb(46, 52, 66)));
-    p.line_segment([Pos2::new(rect.left() + 6.0, c.y), Pos2::new(rect.right() - 6.0, c.y)], Stroke::new(1.0_f32, Color32::from_rgb(36, 42, 54)));
-    p.line_segment([Pos2::new(c.x, rect.top() + 6.0), Pos2::new(c.x, rect.bottom() - 6.0)], Stroke::new(1.0_f32, Color32::from_rgb(36, 42, 54)));
+    p.rect_stroke(
+        rect,
+        Rounding::same(6.0),
+        Stroke::new(1.0_f32, Color32::from_rgb(46, 52, 66)),
+    );
+    p.line_segment(
+        [
+            Pos2::new(rect.left() + 6.0, c.y),
+            Pos2::new(rect.right() - 6.0, c.y),
+        ],
+        Stroke::new(1.0_f32, Color32::from_rgb(36, 42, 54)),
+    );
+    p.line_segment(
+        [
+            Pos2::new(c.x, rect.top() + 6.0),
+            Pos2::new(c.x, rect.bottom() - 6.0),
+        ],
+        Stroke::new(1.0_f32, Color32::from_rgb(36, 42, 54)),
+    );
     p.circle_stroke(c, rad, Stroke::new(1.0_f32, Color32::from_rgb(64, 78, 102)));
     if deadzone > 0.01 {
-        p.circle_filled(c, rad * deadzone.clamp(0.0, 1.0), Color32::from_rgba_unmultiplied(212, 72, 72, 36));
-        p.circle_stroke(c, rad * deadzone.clamp(0.0, 1.0), Stroke::new(1.0_f32, Color32::from_rgb(186, 76, 76)));
+        p.circle_filled(
+            c,
+            rad * deadzone.clamp(0.0, 1.0),
+            Color32::from_rgba_unmultiplied(212, 72, 72, 36),
+        );
+        p.circle_stroke(
+            c,
+            rad * deadzone.clamp(0.0, 1.0),
+            Stroke::new(1.0_f32, Color32::from_rgb(186, 76, 76)),
+        );
     }
     let dot = Pos2::new(
         c.x + val.x.clamp(-1.0, 1.0) * rad,
         c.y - val.y.clamp(-1.0, 1.0) * rad,
     );
-    p.line_segment([c, dot], Stroke::new(1.5_f32, Color32::from_rgb(76, 198, 255)));
+    p.line_segment(
+        [c, dot],
+        Stroke::new(1.5_f32, Color32::from_rgb(76, 198, 255)),
+    );
     p.circle_filled(dot, 4.5, Color32::from_rgb(92, 232, 162));
 }
 
@@ -447,7 +702,10 @@ pub fn draw_input_action_editor(
     let mut ei = ctx.enhanced_input.write();
     let Some(action) = ei.actions.get_mut(action_name) else {
         ui.centered_and_justified(|ui| {
-            ui.label(format!("Input Action '{}' non trovata nel registro.", action_name));
+            ui.label(format!(
+                "Input Action '{}' non trovata nel registro.",
+                action_name
+            ));
         });
         return None;
     };
@@ -460,7 +718,10 @@ pub fn draw_input_action_editor(
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 if ui
-                    .add(egui::Button::new(RichText::new("💾 Save").color(Color32::WHITE).strong()).fill(theme::UE5_ACCENT))
+                    .add(
+                        egui::Button::new(RichText::new("💾 Save").color(Color32::WHITE).strong())
+                            .fill(theme::UE5_ACCENT),
+                    )
                     .clicked()
                 {
                     let fname = format!("{}.ia.json", action.name);
@@ -473,11 +734,17 @@ pub fn draw_input_action_editor(
                         save_json_asset(content_dir, "Input", &fname, &*action)
                     };
                     if ok {
-                        toast = Some(format!("💾 Salvata Input Action '{}' (.ia.json)", action.name));
+                        toast = Some(format!(
+                            "💾 Salvata Input Action '{}' (.ia.json)",
+                            action.name
+                        ));
                     }
                 }
                 if ui
-                    .add(egui::Button::new(RichText::new("🧪 Test Inject").color(Color32::WHITE)).fill(Color32::from_rgb(64, 118, 178)))
+                    .add(
+                        egui::Button::new(RichText::new("🧪 Test Inject").color(Color32::WHITE))
+                            .fill(Color32::from_rgb(64, 118, 178)),
+                    )
                     .on_hover_text("Inietta un impulso di test (1.0) in questa Input Action")
                     .clicked()
                 {
@@ -509,7 +776,9 @@ pub fn draw_input_action_editor(
         .modifiers
         .iter()
         .find_map(|m| match m {
-            InputModifier::DeadZone { lower_threshold, .. } => Some(*lower_threshold),
+            InputModifier::DeadZone {
+                lower_threshold, ..
+            } => Some(*lower_threshold),
             _ => None,
         })
         .unwrap_or(0.0);
@@ -523,37 +792,59 @@ pub fn draw_input_action_editor(
             .show(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("ACTION DETAILS").strong().size(11.0).color(Color32::from_rgb(140, 150, 168)));
+                        ui.label(
+                            RichText::new("ACTION DETAILS")
+                                .strong()
+                                .size(11.0)
+                                .color(Color32::from_rgb(140, 150, 168)),
+                        );
                         ui.separator();
-                        egui::Grid::new("ia_details_grid").num_columns(2).spacing([18.0, 8.0]).show(ui, |ui| {
-                            ui.label("Description:");
-                            ui.add_sized([340.0, 22.0], egui::TextEdit::singleline(&mut action.description).hint_text("Descrizione azione..."));
-                            ui.end_row();
+                        egui::Grid::new("ia_details_grid")
+                            .num_columns(2)
+                            .spacing([18.0, 8.0])
+                            .show(ui, |ui| {
+                                ui.label("Description:");
+                                ui.add_sized(
+                                    [340.0, 22.0],
+                                    egui::TextEdit::singleline(&mut action.description)
+                                        .hint_text("Descrizione azione..."),
+                                );
+                                ui.end_row();
 
-                            ui.label("Value Type:");
-                            egui::ComboBox::from_id_salt(("ia_vtype", &action.name))
-                                .width(200.0)
-                                .selected_text(action.value_type.display_name())
-                                .show_ui(ui, |ui| {
-                                    for vt in [
-                                        InputValueType::Bool,
-                                        InputValueType::Axis1D,
-                                        InputValueType::Axis2D,
-                                        InputValueType::Axis3D,
-                                    ] {
-                                        ui.selectable_value(&mut action.value_type, vt, vt.display_name());
-                                    }
-                                });
-                            ui.end_row();
+                                ui.label("Value Type:");
+                                egui::ComboBox::from_id_salt(("ia_vtype", &action.name))
+                                    .width(200.0)
+                                    .selected_text(action.value_type.display_name())
+                                    .show_ui(ui, |ui| {
+                                        for vt in [
+                                            InputValueType::Bool,
+                                            InputValueType::Axis1D,
+                                            InputValueType::Axis2D,
+                                            InputValueType::Axis3D,
+                                        ] {
+                                            ui.selectable_value(
+                                                &mut action.value_type,
+                                                vt,
+                                                vt.display_name(),
+                                            );
+                                        }
+                                    });
+                                ui.end_row();
 
-                            ui.label("Consume Input:");
-                            ui.checkbox(&mut action.consume_input, "Consuma il tasto sui contesti a priorità inferiore");
-                            ui.end_row();
+                                ui.label("Consume Input:");
+                                ui.checkbox(
+                                    &mut action.consume_input,
+                                    "Consuma il tasto sui contesti a priorità inferiore",
+                                );
+                                ui.end_row();
 
-                            ui.label("Trigger When Paused:");
-                            ui.checkbox(&mut action.trigger_when_paused, "Attiva anche mentre il gioco è in pausa");
-                            ui.end_row();
-                        });
+                                ui.label("Trigger When Paused:");
+                                ui.checkbox(
+                                    &mut action.trigger_when_paused,
+                                    "Attiva anche mentre il gioco è in pausa",
+                                );
+                                ui.end_row();
+                            });
                     });
 
                     ui.add_space(20.0);
@@ -565,24 +856,51 @@ pub fn draw_input_action_editor(
                         .inner_margin(egui::Margin::same(10.0))
                         .show(ui, |ui| {
                             ui.vertical_centered(|ui| {
-                                ui.small(RichText::new("LIVE MONITOR").strong().color(Color32::from_rgb(120, 186, 240)));
-                                let v = live_state.as_ref().map(|s| s.value.as_vec3()).unwrap_or(glam::Vec3::ZERO);
+                                ui.small(
+                                    RichText::new("LIVE MONITOR")
+                                        .strong()
+                                        .color(Color32::from_rgb(120, 186, 240)),
+                                );
+                                let v = live_state
+                                    .as_ref()
+                                    .map(|s| s.value.as_vec3())
+                                    .unwrap_or(glam::Vec3::ZERO);
                                 match action.value_type {
                                     InputValueType::Axis2D | InputValueType::Axis3D => {
                                         draw_2d_input_radar(ui, v, dz_preview);
                                     }
                                     InputValueType::Axis1D => {
-                                        ui.add(egui::ProgressBar::new((v.x * 0.5 + 0.5).clamp(0.0, 1.0)).desired_width(120.0).text(format!("{:+.2}", v.x)));
+                                        ui.add(
+                                            egui::ProgressBar::new(
+                                                (v.x * 0.5 + 0.5).clamp(0.0, 1.0),
+                                            )
+                                            .desired_width(120.0)
+                                            .text(format!("{:+.2}", v.x)),
+                                        );
                                     }
                                     InputValueType::Bool => {
                                         let on = v.length_squared() > 1e-4;
-                                        let (r, _) = ui.allocate_exact_size(Vec2::splat(36.0), egui::Sense::hover());
-                                        ui.painter().circle_filled(r.center(), 14.0, if on { Color32::from_rgb(72, 224, 128) } else { Color32::from_rgb(48, 52, 62) });
+                                        let (r, _) = ui.allocate_exact_size(
+                                            Vec2::splat(36.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        ui.painter().circle_filled(
+                                            r.center(),
+                                            14.0,
+                                            if on {
+                                                Color32::from_rgb(72, 224, 128)
+                                            } else {
+                                                Color32::from_rgb(48, 52, 62)
+                                            },
+                                        );
                                     }
                                 }
                                 if let Some(ref st) = live_state {
                                     ui.small(format!("X:{:.2} Y:{:.2} Z:{:.2}", v.x, v.y, v.z));
-                                    ui.small(format!("Elapsed: {:.2}s | Trig: {:.2}s", st.elapsed_seconds, st.triggered_seconds));
+                                    ui.small(format!(
+                                        "Elapsed: {:.2}s | Trig: {:.2}s",
+                                        st.elapsed_seconds, st.triggered_seconds
+                                    ));
                                 }
                             });
                         });
@@ -598,7 +916,10 @@ pub fn draw_input_action_editor(
     });
 
     if test_inject {
-        ei.inject_action_value(action_name.to_string(), InputActionValue::Axis3D(glam::Vec3::new(1.0, 1.0, 0.0)));
+        ei.inject_action_value(
+            action_name.to_string(),
+            InputActionValue::Axis3D(glam::Vec3::new(1.0, 1.0, 0.0)),
+        );
         toast = Some(format!("🧪 Iniettato segnale di test in '{}'", action_name));
     }
 
@@ -609,7 +930,11 @@ fn mapping_key_capture_id(content_dir: &Path, context_name: &str) -> egui::Id {
     egui::Id::new(("ue5_imc_key_capture", content_dir, context_name))
 }
 
-pub(crate) fn is_capturing_mapping_key(ui: &egui::Context, content_dir: &Path, context_name: &str) -> bool {
+pub(crate) fn is_capturing_mapping_key(
+    ui: &egui::Context,
+    content_dir: &Path,
+    context_name: &str,
+) -> bool {
     let id = mapping_key_capture_id(content_dir, context_name);
     ui.data(|data| data.get_temp::<Option<usize>>(id).flatten().is_some())
 }
@@ -632,7 +957,11 @@ pub fn draw_input_mapping_context_editor(
             .iter()
             .find(|(n, _)| n == context_name)
             .map(|(_, p)| *p);
-        (ei.action_names(), active_prio.is_some(), active_prio.unwrap_or(0))
+        (
+            ei.action_names(),
+            active_prio.is_some(),
+            active_prio.unwrap_or(0),
+        )
     };
 
     let mut toggle_active: Option<(bool, i32)> = None;
@@ -648,7 +977,10 @@ pub fn draw_input_mapping_context_editor(
 
     let Some(imc) = ei.contexts.get_mut(context_name) else {
         ui.centered_and_justified(|ui| {
-            ui.label(format!("Input Mapping Context '{}' non trovato nel registro.", context_name));
+            ui.label(format!(
+                "Input Mapping Context '{}' non trovato nel registro.",
+                context_name
+            ));
         });
         return None;
     };
@@ -660,7 +992,11 @@ pub fn draw_input_mapping_context_editor(
         } else if let Some(m) = imc.mappings.get_mut(c_idx) {
             m.key = key.clone();
             capturing_idx = None;
-            toast = Some(format!("🎹 Associato '{}' → {}", m.action_name, key.display_name()));
+            toast = Some(format!(
+                "🎹 Associato '{}' → {}",
+                m.action_name,
+                key.display_name()
+            ));
         }
     }
 
@@ -672,7 +1008,10 @@ pub fn draw_input_mapping_context_editor(
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add(egui::Button::new(RichText::new("💾 Save").color(Color32::WHITE).strong()).fill(theme::UE5_ACCENT))
+                    .add(
+                        egui::Button::new(RichText::new("💾 Save").color(Color32::WHITE).strong())
+                            .fill(theme::UE5_ACCENT),
+                    )
                     .clicked()
                 {
                     let fname = format!("{}.imc.json", imc.name);
@@ -685,48 +1024,102 @@ pub fn draw_input_mapping_context_editor(
                         save_json_asset(content_dir, "Input", &fname, &*imc)
                     };
                     if ok {
-                        toast = Some(format!("💾 Salvato Input Mapping Context '{}' (.imc.json)", imc.name));
+                        toast = Some(format!(
+                            "💾 Salvato Input Mapping Context '{}' (.imc.json)",
+                            imc.name
+                        ));
                     }
                 }
                 if ui
                     .add(
-                        egui::Button::new(RichText::new("+ Add Mapping").color(Color32::WHITE).strong())
-                            .fill(theme::UE5_ADD_GREEN),
+                        egui::Button::new(
+                            RichText::new("+ Add Mapping")
+                                .color(Color32::WHITE)
+                                .strong(),
+                        )
+                        .fill(theme::UE5_ADD_GREEN),
                     )
                     .clicked()
                 {
-                    let default_act = all_actions.first().cloned().unwrap_or_else(|| "IA_Interact".into());
+                    let default_act = all_actions
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| "IA_Interact".into());
                     imc.map(default_act, InputKey::KeyE);
                 }
-                ui.menu_button(RichText::new("⚡ Preset UE5").color(Color32::from_rgb(246, 206, 112)).strong(), |ui| {
-                    if ui.button("+ WASD 2D Movement (IA_Move)").clicked() {
-                        let act = all_actions.iter().find(|a| a.to_lowercase().contains("move")).cloned().unwrap_or_else(|| "IA_Move".into());
-                        imc.map(act.clone(), InputKey::KeyD);
-                        imc.map(act.clone(), InputKey::KeyA).modifiers.push(InputModifier::Negate { x: true, y: false, z: false });
-                        imc.map(act.clone(), InputKey::KeyW).modifiers.push(InputModifier::SwizzleAxis { order: SwizzleOrder::YXZ });
-                        let s_map = imc.map(act, InputKey::KeyS);
-                        s_map.modifiers.push(InputModifier::SwizzleAxis { order: SwizzleOrder::YXZ });
-                        s_map.modifiers.push(InputModifier::Negate { x: false, y: true, z: false });
-                        toast = Some("⚡ Aggiunti 4 mapping WASD 2D (Swizzle + Negate)".into());
-                        ui.close_menu();
-                    }
-                    if ui.button("+ Mouse 2D Look (IA_Look)").clicked() {
-                        let act = all_actions.iter().find(|a| a.to_lowercase().contains("look")).cloned().unwrap_or_else(|| "IA_Look".into());
-                        imc.map(act, InputKey::MouseAxis2D).modifiers.push(InputModifier::Negate { x: false, y: true, z: false });
-                        toast = Some("⚡ Aggiunto mapping Mouse 2D Look".into());
-                        ui.close_menu();
-                    }
-                    if ui.button("+ Gamepad Left Stick 2D (DeadZone 0.15)").clicked() {
-                        let act = all_actions.iter().find(|a| a.to_lowercase().contains("move")).cloned().unwrap_or_else(|| "IA_Move".into());
-                        imc.map(act, InputKey::GamepadLeftStick2D).modifiers.push(InputModifier::DeadZone {
-                            lower_threshold: 0.15,
-                            upper_threshold: 1.0,
-                            kind: DeadZoneType::Radial,
-                        });
-                        toast = Some("⚡ Aggiunto mapping Gamepad Left Stick 2D".into());
-                        ui.close_menu();
-                    }
-                });
+                ui.menu_button(
+                    RichText::new("⚡ Preset UE5")
+                        .color(Color32::from_rgb(246, 206, 112))
+                        .strong(),
+                    |ui| {
+                        if ui.button("+ WASD 2D Movement (IA_Move)").clicked() {
+                            let act = all_actions
+                                .iter()
+                                .find(|a| a.to_lowercase().contains("move"))
+                                .cloned()
+                                .unwrap_or_else(|| "IA_Move".into());
+                            imc.map(act.clone(), InputKey::KeyD);
+                            imc.map(act.clone(), InputKey::KeyA).modifiers.push(
+                                InputModifier::Negate {
+                                    x: true,
+                                    y: false,
+                                    z: false,
+                                },
+                            );
+                            imc.map(act.clone(), InputKey::KeyW).modifiers.push(
+                                InputModifier::SwizzleAxis {
+                                    order: SwizzleOrder::YXZ,
+                                },
+                            );
+                            let s_map = imc.map(act, InputKey::KeyS);
+                            s_map.modifiers.push(InputModifier::SwizzleAxis {
+                                order: SwizzleOrder::YXZ,
+                            });
+                            s_map.modifiers.push(InputModifier::Negate {
+                                x: false,
+                                y: true,
+                                z: false,
+                            });
+                            toast = Some("⚡ Aggiunti 4 mapping WASD 2D (Swizzle + Negate)".into());
+                            ui.close_menu();
+                        }
+                        if ui.button("+ Mouse 2D Look (IA_Look)").clicked() {
+                            let act = all_actions
+                                .iter()
+                                .find(|a| a.to_lowercase().contains("look"))
+                                .cloned()
+                                .unwrap_or_else(|| "IA_Look".into());
+                            imc.map(act, InputKey::MouseAxis2D).modifiers.push(
+                                InputModifier::Negate {
+                                    x: false,
+                                    y: true,
+                                    z: false,
+                                },
+                            );
+                            toast = Some("⚡ Aggiunto mapping Mouse 2D Look".into());
+                            ui.close_menu();
+                        }
+                        if ui
+                            .button("+ Gamepad Left Stick 2D (DeadZone 0.15)")
+                            .clicked()
+                        {
+                            let act = all_actions
+                                .iter()
+                                .find(|a| a.to_lowercase().contains("move"))
+                                .cloned()
+                                .unwrap_or_else(|| "IA_Move".into());
+                            imc.map(act, InputKey::GamepadLeftStick2D).modifiers.push(
+                                InputModifier::DeadZone {
+                                    lower_threshold: 0.15,
+                                    upper_threshold: 1.0,
+                                    kind: DeadZoneType::Radial,
+                                },
+                            );
+                            toast = Some("⚡ Aggiunto mapping Gamepad Left Stick 2D".into());
+                            ui.close_menu();
+                        }
+                    },
+                );
                 ui.separator();
                 ui.label(
                     RichText::new(format!("🗺 {}", imc.name))
@@ -740,7 +1133,12 @@ pub fn draw_input_mapping_context_editor(
                         toggle_active = Some((active_chk, prio_edit));
                     }
                     if ui
-                        .add(egui::DragValue::new(&mut prio_edit).speed(1).range(-1000..=1000).prefix("Priority:"))
+                        .add(
+                            egui::DragValue::new(&mut prio_edit)
+                                .speed(1)
+                                .range(-1000..=1000)
+                                .prefix("Priority:"),
+                        )
                         .changed()
                         && is_active_now
                     {
@@ -753,7 +1151,11 @@ pub fn draw_input_mapping_context_editor(
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.small("Description:");
-        ui.add_sized([420.0, 22.0], egui::TextEdit::singleline(&mut imc.description).hint_text("Descrizione del Mapping Context..."));
+        ui.add_sized(
+            [420.0, 22.0],
+            egui::TextEdit::singleline(&mut imc.description)
+                .hint_text("Descrizione del Mapping Context..."),
+        );
         ui.small(format!("({} mappings)", imc.mappings.len()));
     });
     ui.add_space(6.0);
@@ -871,7 +1273,8 @@ pub fn draw_input_mapping_context_editor(
     if capturing_idx.is_some() {
         ei.last_pressed_key = None;
     }
-    ui.ctx().data_mut(|d| d.insert_temp(capture_id, capturing_idx));
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(capture_id, capturing_idx));
 
     drop(ei);
     if let Some((active, prio)) = toggle_active {
@@ -908,7 +1311,11 @@ pub fn draw_enhanced_input_debugger_window(
 
             // 1. Active Context Stack
             ui.horizontal(|ui| {
-                ui.label(RichText::new("ACTIVE MAPPING CONTEXTS (Priority Descending)").strong().color(Color32::from_rgb(76, 212, 198)));
+                ui.label(
+                    RichText::new("ACTIVE MAPPING CONTEXTS (Priority Descending)")
+                        .strong()
+                        .color(Color32::from_rgb(76, 212, 198)),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("🧹 Clear All").clicked() {
                         ei.clear_all_mappings();
@@ -937,7 +1344,10 @@ pub fn draw_enhanced_input_debugger_window(
                             ui.horizontal(|ui| {
                                 ui.strong(cname);
                                 let mut p = *prio;
-                                if ui.add(egui::DragValue::new(&mut p).speed(1).prefix("P")).changed() {
+                                if ui
+                                    .add(egui::DragValue::new(&mut p).speed(1).prefix("P"))
+                                    .changed()
+                                {
                                     update_prio = Some((cname.clone(), p));
                                 }
                                 if ui.small_button("✕").clicked() {
@@ -957,59 +1367,81 @@ pub fn draw_enhanced_input_debugger_window(
             ui.separator();
 
             // 2. Live Actions Telemetry Table
-            ui.label(RichText::new("LIVE INPUT ACTIONS").strong().color(Color32::from_rgb(92, 186, 255)));
+            ui.label(
+                RichText::new("LIVE INPUT ACTIONS")
+                    .strong()
+                    .color(Color32::from_rgb(92, 186, 255)),
+            );
             let action_names = ei.action_names();
             let mut inject_action: Option<String> = None;
-            egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                egui::Grid::new("ei_dbg_grid").striped(true).num_columns(6).spacing([12.0, 4.0]).show(ui, |ui| {
-                    ui.strong("Action");
-                    ui.strong("Type");
-                    ui.strong("State");
-                    ui.strong("Value (X, Y, Z)");
-                    ui.strong("Elapsed / Trig");
-                    ui.strong("Test");
-                    ui.end_row();
+            egui::ScrollArea::vertical()
+                .max_height(240.0)
+                .show(ui, |ui| {
+                    egui::Grid::new("ei_dbg_grid")
+                        .striped(true)
+                        .num_columns(6)
+                        .spacing([12.0, 4.0])
+                        .show(ui, |ui| {
+                            ui.strong("Action");
+                            ui.strong("Type");
+                            ui.strong("State");
+                            ui.strong("Value (X, Y, Z)");
+                            ui.strong("Elapsed / Trig");
+                            ui.strong("Test");
+                            ui.end_row();
 
-                    for aname in &action_names {
-                        let vt = ei.actions.get(aname).map(|a| a.value_type).unwrap_or(InputValueType::Bool);
-                        let st = ei.action_states.get(aname);
-                        let ev = st.map(|s| s.event).unwrap_or(TriggerEvent::None);
-                        let v = st.map(|s| s.value.as_vec3()).unwrap_or(glam::Vec3::ZERO);
-                        let el = st.map(|s| s.elapsed_seconds).unwrap_or(0.0);
-                        let tr = st.map(|s| s.triggered_seconds).unwrap_or(0.0);
-                        let (lbl, col) = trigger_event_badge(ev);
+                            for aname in &action_names {
+                                let vt = ei
+                                    .actions
+                                    .get(aname)
+                                    .map(|a| a.value_type)
+                                    .unwrap_or(InputValueType::Bool);
+                                let st = ei.action_states.get(aname);
+                                let ev = st.map(|s| s.event).unwrap_or(TriggerEvent::None);
+                                let v = st.map(|s| s.value.as_vec3()).unwrap_or(glam::Vec3::ZERO);
+                                let el = st.map(|s| s.elapsed_seconds).unwrap_or(0.0);
+                                let tr = st.map(|s| s.triggered_seconds).unwrap_or(0.0);
+                                let (lbl, col) = trigger_event_badge(ev);
 
-                        ui.label(aname);
-                        ui.small(format!("{:?}", vt));
-                        ui.colored_label(col, RichText::new(lbl).strong().small());
-                        ui.monospace(format!("{:+.2}, {:+.2}, {:+.2}", v.x, v.y, v.z));
-                        ui.small(format!("{:.2}s / {:.2}s", el, tr));
-                        if ui.small_button("🧪").on_hover_text("Inietta 1.0").clicked() {
-                            inject_action = Some(aname.clone());
-                        }
-                        ui.end_row();
-                    }
+                                ui.label(aname);
+                                ui.small(format!("{:?}", vt));
+                                ui.colored_label(col, RichText::new(lbl).strong().small());
+                                ui.monospace(format!("{:+.2}, {:+.2}, {:+.2}", v.x, v.y, v.z));
+                                ui.small(format!("{:.2}s / {:.2}s", el, tr));
+                                if ui.small_button("🧪").on_hover_text("Inietta 1.0").clicked() {
+                                    inject_action = Some(aname.clone());
+                                }
+                                ui.end_row();
+                            }
+                        });
                 });
-            });
             if let Some(an) = inject_action {
-                ei.inject_action_value(an, InputActionValue::Axis3D(glam::Vec3::new(1.0, 1.0, 0.0)));
+                ei.inject_action_value(
+                    an,
+                    InputActionValue::Axis3D(glam::Vec3::new(1.0, 1.0, 0.0)),
+                );
             }
 
             ui.separator();
 
             // 3. Runtime Rebinding Persistence
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!(
-                    "RUNTIME REBINDINGS ({} key overrides, {} sens, {} deadzones)",
-                    ei.rebindings.key_overrides.len(),
-                    ei.rebindings.sensitivity_overrides.len(),
-                    ei.rebindings.deadzone_overrides.len(),
-                )).strong().color(Color32::from_rgb(246, 178, 92)));
+                ui.label(
+                    RichText::new(format!(
+                        "RUNTIME REBINDINGS ({} key overrides, {} sens, {} deadzones)",
+                        ei.rebindings.key_overrides.len(),
+                        ei.rebindings.sensitivity_overrides.len(),
+                        ei.rebindings.deadzone_overrides.len(),
+                    ))
+                    .strong()
+                    .color(Color32::from_rgb(246, 178, 92)),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("💾 Salva Rebindings").clicked() {
                         let p = saved_dir.join("input_rebindings.json");
                         if ei.rebindings.save_to_file(&p).is_ok() {
-                            toast = Some("💾 Salvati rebindings in Saved/input_rebindings.json".into());
+                            toast =
+                                Some("💾 Salvati rebindings in Saved/input_rebindings.json".into());
                         }
                     }
                     if ui.button("↺ Ripristina Default").clicked() {

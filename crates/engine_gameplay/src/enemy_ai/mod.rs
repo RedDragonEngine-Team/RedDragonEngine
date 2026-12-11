@@ -63,9 +63,24 @@ impl EnemyAIController {
             PerceptionTarget::new(id, position)
         });
         let targets = legacy_target.into_iter().collect::<Vec<_>>();
-        let rich_stimuli = stimuli.iter().copied().map(SenseStimulus::from).collect::<Vec<_>>();
-        self.tick_with_queries(dt, enemy_id, self_pos, self_fwd, hp_ratio, &targets, &rich_stimuli,
-            ally_positions, coordinator, |_, _, _| true, |_, _| 1.0)
+        let rich_stimuli = stimuli
+            .iter()
+            .copied()
+            .map(SenseStimulus::from)
+            .collect::<Vec<_>>();
+        self.tick_with_queries(
+            dt,
+            enemy_id,
+            self_pos,
+            self_fwd,
+            hp_ratio,
+            &targets,
+            &rich_stimuli,
+            ally_positions,
+            coordinator,
+            |_, _, _| true,
+            |_, _| 1.0,
+        )
     }
 
     /// Full AI tick with caller-provided physics visibility and material/audio transmission
@@ -89,30 +104,53 @@ impl EnemyAIController {
         LOS: FnMut(EntityId, Vec3, Vec3) -> bool,
         Acoustic: FnMut(Vec3, Vec3) -> f32,
     {
-        let p = self.perception.update_with_entity_queries(dt, self_pos, self_fwd, targets,
-            stimuli, &self.config, line_of_sight, acoustic_transmission);
+        let p = self.perception.update_with_entity_queries(
+            dt,
+            self_pos,
+            self_fwd,
+            targets,
+            stimuli,
+            &self.config,
+            line_of_sight,
+            acoustic_transmission,
+        );
 
-        self.blackboard.set_bool(bb_keys::HAS_LINE_OF_SIGHT, p.sees_target);
-        self.blackboard.set_float(bb_keys::THREAT_SCORE, p.threat_score);
+        self.blackboard
+            .set_bool(bb_keys::HAS_LINE_OF_SIGHT, p.sees_target);
+        self.blackboard
+            .set_float(bb_keys::THREAT_SCORE, p.threat_score);
 
         if let Some(target) = p.target {
-            self.blackboard.set_entity(bb_keys::TARGET_ACTOR, Some(target));
+            self.blackboard
+                .set_entity(bb_keys::TARGET_ACTOR, Some(target));
             if let Some(memory) = self.perception.memory(target) {
-                self.blackboard.set_vec3(bb_keys::TARGET_LOCATION, memory.last_known_location);
-                self.blackboard.set_vec3(bb_keys::LAST_KNOWN_LOCATION, memory.last_known_location);
+                self.blackboard
+                    .set_vec3(bb_keys::TARGET_LOCATION, memory.last_known_location);
+                self.blackboard
+                    .set_vec3(bb_keys::LAST_KNOWN_LOCATION, memory.last_known_location);
             }
         }
         if p.sees_target {
-            self.blackboard.set_float(bb_keys::INVESTIGATE_TIMER, self.config.investigate_duration);
+            self.blackboard
+                .set_float(bb_keys::INVESTIGATE_TIMER, self.config.investigate_duration);
         } else if p.heard_noise || p.perceived_impact || p.took_damage {
             if let Some(loc) = p.last_known_location {
                 self.blackboard.set_vec3(bb_keys::LAST_KNOWN_LOCATION, loc);
             }
-            self.blackboard.set_float(bb_keys::INVESTIGATE_TIMER, self.config.investigate_duration);
+            self.blackboard
+                .set_float(bb_keys::INVESTIGATE_TIMER, self.config.investigate_duration);
         }
 
-        self.behavior_tree.tick(dt, enemy_id, self_pos, hp_ratio, ally_positions, &self.config,
-            &mut self.blackboard, coordinator)
+        self.behavior_tree.tick(
+            dt,
+            enemy_id,
+            self_pos,
+            hp_ratio,
+            ally_positions,
+            &self.config,
+            &mut self.blackboard,
+            coordinator,
+        )
     }
 
     /// Convenience integration with the engine's Rapier physics world. The ray ends at the
@@ -136,20 +174,35 @@ impl EnemyAIController {
     where
         Acoustic: FnMut(Vec3, Vec3) -> f32,
     {
-        self.tick_with_queries(dt, enemy_id, self_pos, self_fwd, hp_ratio, targets, stimuli,
-            ally_positions, coordinator,
+        self.tick_with_queries(
+            dt,
+            enemy_id,
+            self_pos,
+            self_fwd,
+            hp_ratio,
+            targets,
+            stimuli,
+            ally_positions,
+            coordinator,
             |target_id, from, to| {
                 let delta = to - from;
                 let distance = delta.length();
-                if distance <= 1e-3 { return true; }
-                physics.raycast_closest(from, delta / distance, distance, Some(enemy_id))
+                if distance <= 1e-3 {
+                    return true;
+                }
+                physics
+                    .raycast_closest(from, delta / distance, distance, Some(enemy_id))
                     .is_none_or(|hit| hit.entity == Some(target_id))
-            }, acoustic_transmission)
+            },
+            acoustic_transmission,
+        )
     }
 
     pub fn on_death(&mut self, enemy_id: EntityId, coordinator: &mut CombatCoordinator) {
-        self.behavior_tree.on_abort(enemy_id, &mut self.blackboard, coordinator);
-        self.blackboard.set_state(bb_keys::AI_STATE, EnemyAIState::Idle);
+        self.behavior_tree
+            .on_abort(enemy_id, &mut self.blackboard, coordinator);
+        self.blackboard
+            .set_state(bb_keys::AI_STATE, EnemyAIState::Idle);
     }
 }
 
@@ -187,7 +240,10 @@ mod tests {
             &mut coord,
         );
         assert_eq!(cmd1.state, EnemyAIState::Investigate);
-        assert!(ai1.blackboard.get_vec3(bb_keys::LAST_KNOWN_LOCATION).is_some());
+        assert!(ai1
+            .blackboard
+            .get_vec3(bb_keys::LAST_KNOWN_LOCATION)
+            .is_some());
 
         // 2. Enemy 1 takes damage -> Observer Abort interrupts Investigate into Combat & acquires Token!
         let hit = [PerceptionStimulus {
@@ -206,7 +262,10 @@ mod tests {
             &hit,
             &mut coord,
         );
-        assert!(matches!(cmd1_combat.state, EnemyAIState::Combat | EnemyAIState::Attack));
+        assert!(matches!(
+            cmd1_combat.state,
+            EnemyAIState::Combat | EnemyAIState::Attack
+        ));
         assert!(coord.has_token(e1));
         assert!(ai1.behavior_tree.abort_count >= 1);
 
@@ -224,7 +283,10 @@ mod tests {
             &mut coord,
         );
         assert_eq!(cmd2.state, EnemyAIState::Combat);
-        assert!(!coord.has_token(e2), "CombatCoordinator must cap concurrent attack tokens at 1");
+        assert!(
+            !coord.has_token(e2),
+            "CombatCoordinator must cap concurrent attack tokens at 1"
+        );
         assert!(cmd2.move_target.is_some());
 
         // 4. Low HP triggers Retreat on Ranged archetype & releases state cleanly
@@ -249,31 +311,74 @@ mod tests {
         let target_id = EntityId::from_u128(501);
         let wall_id = EntityId::from_u128(502);
         let mut physics = PhysicsWorld::default();
-        physics.add_body(wall_id, Vec3::new(0.0, 1.2, 2.5), Quat::IDENTITY, &RigidBodyDesc {
-            kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [1.5, 0.8, 0.15] },
-            ..Default::default()
-        });
+        physics.add_body(
+            wall_id,
+            Vec3::new(0.0, 1.2, 2.5),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [1.5, 0.8, 0.15],
+                },
+                ..Default::default()
+            },
+        );
         let mut controller = EnemyAIController::new(EnemyAIConfig::melee_zombie());
         let target = PerceptionTarget::new(target_id, Vec3::new(0.0, 0.0, 5.0));
         let mut coordinator = CombatCoordinator::default();
-        controller.tick_with_physics(0.1, enemy_id, Vec3::ZERO, Vec3::Z, 1.0, &[target], &[], &[],
-            &mut coordinator, &mut physics, |_, _| 1.0);
+        controller.tick_with_physics(
+            0.1,
+            enemy_id,
+            Vec3::ZERO,
+            Vec3::Z,
+            1.0,
+            &[target],
+            &[],
+            &[],
+            &mut coordinator,
+            &mut physics,
+            |_, _| 1.0,
+        );
         assert!(!controller.blackboard.get_bool(bb_keys::HAS_LINE_OF_SIGHT));
-        assert!(controller.perception.memory(target_id).is_none(), "occluded target must not be remembered as visually observed");
+        assert!(
+            controller.perception.memory(target_id).is_none(),
+            "occluded target must not be remembered as visually observed"
+        );
 
         let mut clear_physics = PhysicsWorld::default();
-        clear_physics.add_body(target_id, Vec3::new(0.0, 0.9, 5.0), Quat::IDENTITY, &RigidBodyDesc {
-            kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] },
-            ..Default::default()
-        });
+        clear_physics.add_body(
+            target_id,
+            Vec3::new(0.0, 0.9, 5.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [0.5, 0.5, 0.5],
+                },
+                ..Default::default()
+            },
+        );
         let mut visible_controller = EnemyAIController::new(EnemyAIConfig::melee_zombie());
         let target = PerceptionTarget::new(target_id, Vec3::new(0.0, 0.0, 5.0));
-        visible_controller.tick_with_physics(0.1, enemy_id, Vec3::ZERO, Vec3::Z, 1.0, &[target], &[], &[],
-            &mut coordinator, &mut clear_physics, |_, _| 1.0);
-        assert!(visible_controller.blackboard.get_bool(bb_keys::HAS_LINE_OF_SIGHT), "the target's own collider must not count as an occluder");
+        visible_controller.tick_with_physics(
+            0.1,
+            enemy_id,
+            Vec3::ZERO,
+            Vec3::Z,
+            1.0,
+            &[target],
+            &[],
+            &[],
+            &mut coordinator,
+            &mut clear_physics,
+            |_, _| 1.0,
+        );
+        assert!(
+            visible_controller
+                .blackboard
+                .get_bool(bb_keys::HAS_LINE_OF_SIGHT),
+            "the target's own collider must not count as an occluder"
+        );
         assert!(visible_controller.perception.memory(target_id).is_some());
     }
 }
-

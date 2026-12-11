@@ -346,7 +346,11 @@ impl BiomeRenderProfile {
         let a = t.clamp(0.0, 1.0);
         let l = |x: f32, y: f32| x + (y - x) * a;
         Self {
-            name: if a < 0.5 { self.name.clone() } else { other.name.clone() },
+            name: if a < 0.5 {
+                self.name.clone()
+            } else {
+                other.name.clone()
+            },
             time_of_day_hours: l(self.time_of_day_hours, other.time_of_day_hours),
             cloud_coverage: l(self.cloud_coverage, other.cloud_coverage),
             volumetric_fog_density: l(self.volumetric_fog_density, other.volumetric_fog_density),
@@ -471,6 +475,9 @@ mod tests {
         director.apply_to_render_settings(&mut rs);
         assert_eq!(rs.gi_quality, GiQuality::High);
         assert!((rs.fog_density - 0.022).abs() < 1e-4);
-        assert!(rs.sun_color[2] > rs.sun_color[0], "Night moonlight should be cool blue");
+        assert!(
+            rs.sun_color[2] > rs.sun_color[0],
+            "Night moonlight should be cool blue"
+        );
     }
 }

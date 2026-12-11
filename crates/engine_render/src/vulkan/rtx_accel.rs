@@ -69,7 +69,9 @@ pub(crate) fn run_real_gpu_blas_tlas_build(
     // 2. Describe BLAS triangle geometry & query hardware build sizes
     let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
         .vertex_format(vk::Format::R32G32B32_SFLOAT)
-        .vertex_data(vk::DeviceOrHostAddressConstKHR { device_address: vbuf_addr })
+        .vertex_data(vk::DeviceOrHostAddressConstKHR {
+            device_address: vbuf_addr,
+        })
         .vertex_stride(std::mem::size_of::<[f32; 3]>() as u64)
         .max_vertex(tri_count * 3 - 1)
         .index_type(vk::IndexType::NONE_KHR);
@@ -127,11 +129,7 @@ pub(crate) fn run_real_gpu_blas_tlas_build(
         let tx = (i % 32) as f32 * 2.5;
         let tz = (i / 32) as f32 * 2.5;
         let xform = vk::TransformMatrixKHR {
-            matrix: [
-                1.0, 0.0, 0.0, tx,
-                0.0, 1.0, 0.0, 0.0,
-                0.0, 0.0, 1.0, tz,
-            ],
+            matrix: [1.0, 0.0, 0.0, tx, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, tz],
         };
         instances_raw.push(vk::AccelerationStructureInstanceKHR {
             transform: xform,
@@ -164,11 +162,15 @@ pub(crate) fn run_real_gpu_blas_tlas_build(
 
     let tlas_inst_data = vk::AccelerationStructureGeometryInstancesDataKHR::default()
         .array_of_pointers(false)
-        .data(vk::DeviceOrHostAddressConstKHR { device_address: ibuf_addr });
+        .data(vk::DeviceOrHostAddressConstKHR {
+            device_address: ibuf_addr,
+        });
     let tlas_geom = [vk::AccelerationStructureGeometryKHR::default()
         .geometry_type(vk::GeometryTypeKHR::INSTANCES)
         .flags(vk::GeometryFlagsKHR::OPAQUE)
-        .geometry(vk::AccelerationStructureGeometryDataKHR { instances: tlas_inst_data })];
+        .geometry(vk::AccelerationStructureGeometryDataKHR {
+            instances: tlas_inst_data,
+        })];
     let tlas_build_info_query = vk::AccelerationStructureBuildGeometryInfoKHR::default()
         .ty(vk::AccelerationStructureTypeKHR::TOP_LEVEL)
         .flags(vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE)
@@ -213,7 +215,10 @@ pub(crate) fn run_real_gpu_blas_tlas_build(
     };
 
     // Scratch buffer aligned to 256 bytes for both BLAS & TLAS
-    let scratch_size = blas_sizes.build_scratch_size.max(tlas_sizes.build_scratch_size) + 256;
+    let scratch_size = blas_sizes
+        .build_scratch_size
+        .max(tlas_sizes.build_scratch_size)
+        + 256;
     let scratch_zeros = vec![0u8; scratch_size.max(256) as usize];
     let scratch_buf = unsafe {
         mem.create_device_local_buffer(
@@ -222,8 +227,7 @@ pub(crate) fn run_real_gpu_blas_tlas_build(
             graphics_queue,
             "rtx_as_scratch",
             &scratch_zeros,
-            vk::BufferUsageFlags::STORAGE_BUFFER
-                | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
         )?
     };
     let scratch_raw = unsafe { buffer_device_address(device, scratch_buf.buffer) };
@@ -260,9 +264,11 @@ pub(crate) fn run_real_gpu_blas_tlas_build(
             .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
             .dst_acceleration_structure(blas_handle)
             .geometries(&blas_geom)
-            .scratch_data(vk::DeviceOrHostAddressKHR { device_address: scratch_addr })];
-        let blas_range = [vk::AccelerationStructureBuildRangeInfoKHR::default()
-            .primitive_count(tri_count)];
+            .scratch_data(vk::DeviceOrHostAddressKHR {
+                device_address: scratch_addr,
+            })];
+        let blas_range =
+            [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(tri_count)];
         as_loader.cmd_build_acceleration_structures(cmd, &blas_info, &[&blas_range]);
 
         // Synchronize BLAS writes before TLAS build reads BLAS address
@@ -288,9 +294,11 @@ pub(crate) fn run_real_gpu_blas_tlas_build(
             .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
             .dst_acceleration_structure(tlas_handle)
             .geometries(&tlas_geom)
-            .scratch_data(vk::DeviceOrHostAddressKHR { device_address: scratch_addr })];
-        let tlas_range = [vk::AccelerationStructureBuildRangeInfoKHR::default()
-            .primitive_count(inst_count)];
+            .scratch_data(vk::DeviceOrHostAddressKHR {
+                device_address: scratch_addr,
+            })];
+        let tlas_range =
+            [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(inst_count)];
         as_loader.cmd_build_acceleration_structures(cmd, &tlas_info, &[&tlas_range]);
 
         device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, qpool, 1);

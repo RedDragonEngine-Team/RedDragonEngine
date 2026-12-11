@@ -223,7 +223,9 @@ impl ReflectionSystemConfig {
     ) -> Vec3 {
         let mut fallback = sky_ibl_rgb * self.sky_ibl_intensity;
         if self.probe_fallback_enabled {
-            if let Some((probe_irr, _corr_r, weight)) = probes.sample_at(world_pos, normal, refl_dir) {
+            if let Some((probe_irr, _corr_r, weight)) =
+                probes.sample_at(world_pos, normal, refl_dir)
+            {
                 fallback = fallback.lerp(probe_irr, weight.clamp(0.0, 1.0));
             }
         }
@@ -378,7 +380,10 @@ mod tests {
         );
         // Energy conservation: F0 * scale + bias <= 1.0 for F0 = 1.0
         for &[s, b] in &lut.data {
-            assert!(s + b <= 1.05, "BRDF LUT must conserve energy: scale={s}, bias={b}");
+            assert!(
+                s + b <= 1.05,
+                "BRDF LUT must conserve energy: scale={s}, bias={b}"
+            );
         }
     }
 

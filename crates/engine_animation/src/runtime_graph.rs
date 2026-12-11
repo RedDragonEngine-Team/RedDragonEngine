@@ -10,8 +10,8 @@
 use crate::ik_blend::blend_poses_additive;
 use crate::lod_scheduler::AnimLodTier;
 use crate::root_motion::{
-    extract_clip_root_motion, lock_root_bone_in_place, MotionWarper, RootMotionDelta, RootMotionMode,
-    SyncGroup,
+    extract_clip_root_motion, lock_root_bone_in_place, MotionWarper, RootMotionDelta,
+    RootMotionMode, SyncGroup,
 };
 use crate::{
     blend_layered_pose, upper_body_bone_mask, AnimStateMachine, AnimationClip, BoneTransform,
@@ -67,7 +67,12 @@ pub struct AnimCurveRegistry {
 }
 
 impl AnimCurveRegistry {
-    pub fn insert_curve(&mut self, clip_name: impl Into<String>, curve_name: impl Into<String>, keys: Vec<(f32, f32)>) {
+    pub fn insert_curve(
+        &mut self,
+        clip_name: impl Into<String>,
+        curve_name: impl Into<String>,
+        keys: Vec<(f32, f32)>,
+    ) {
         self.curves
             .entry(clip_name.into())
             .or_default()
@@ -172,7 +177,13 @@ impl UnifiedAnimGraph {
         force_leg_bones: bool,
     ) {
         self.play_montage_with_root_motion(
-            clip_name, slot, duration_s, blend_in_s, blend_out_s, weight, force_leg_bones,
+            clip_name,
+            slot,
+            duration_s,
+            blend_in_s,
+            blend_out_s,
+            weight,
+            force_leg_bones,
             RootMotionMode::InPlace,
         );
     }
@@ -238,11 +249,26 @@ impl UnifiedAnimGraph {
         // 2. Sync-Grouped Continuous 1D/2D Locomotion Blend Tree when in grounded locomotion states!
         if grounded
             && self.use_2d_locomotion_blend
-            && matches!(sm.current_state.as_str(), "Idle" | "Walk" | "Run" | "Sprint" | "Strafe")
+            && matches!(
+                sm.current_state.as_str(),
+                "Idle" | "Walk" | "Run" | "Sprint" | "Strafe"
+            )
         {
-            let idle_key = sm.state_clips.get("Idle").cloned().unwrap_or_else(|| "Idle".into());
-            let walk_key = sm.state_clips.get("Walk").cloned().unwrap_or_else(|| "Walk".into());
-            let run_key = sm.state_clips.get("Run").cloned().unwrap_or_else(|| walk_key.clone());
+            let idle_key = sm
+                .state_clips
+                .get("Idle")
+                .cloned()
+                .unwrap_or_else(|| "Idle".into());
+            let walk_key = sm
+                .state_clips
+                .get("Walk")
+                .cloned()
+                .unwrap_or_else(|| "Walk".into());
+            let run_key = sm
+                .state_clips
+                .get("Run")
+                .cloned()
+                .unwrap_or_else(|| walk_key.clone());
 
             let (w_idle, w_walk, w_run) = if speed <= 0.15 {
                 (1.0_f32, 0.0_f32, 0.0_f32)
@@ -256,7 +282,9 @@ impl UnifiedAnimGraph {
 
             let d_walk = clips.get(&walk_key).map(|c| c.duration).unwrap_or(1.0);
             let d_run = clips.get(&run_key).map(|c| c.duration).unwrap_or(0.7);
-            let phase = self.sync_group.advance(&[(d_walk, w_walk), (d_run, w_run)], 1.0, dt);
+            let phase = self
+                .sync_group
+                .advance(&[(d_walk, w_walk), (d_run, w_run)], 1.0, dt);
 
             let mut acc = vec![
                 BoneTransform {
@@ -276,7 +304,9 @@ impl UnifiedAnimGraph {
                 if weight <= 0.005 {
                     continue;
                 }
-                let Some(clip) = clips.get(cname) else { continue };
+                let Some(clip) = clips.get(cname) else {
+                    continue;
+                };
                 self.debug.blend_weights.push((cname.to_string(), weight));
                 let t = if is_cyclic {
                     phase * clip.duration
@@ -310,7 +340,9 @@ impl UnifiedAnimGraph {
                 }
             }
         } else {
-            self.debug.blend_weights.push((sm.current_state.clone(), 1.0));
+            self.debug
+                .blend_weights
+                .push((sm.current_state.clone(), 1.0));
         }
 
         // 3. Active Montage Slot Evaluation (`UpperBody`, `FullBody`, or `Additive`) + Root Motion
@@ -371,7 +403,11 @@ impl UnifiedAnimGraph {
         if let Some((ref add_name, add_w)) = self.additive_clip {
             if add_w > 0.005 {
                 if let Some(ac) = clips.get(add_name) {
-                    let t = if ac.duration > 0.0 { sm.current_time % ac.duration } else { 0.0 };
+                    let t = if ac.duration > 0.0 {
+                        sm.current_time % ac.duration
+                    } else {
+                        0.0
+                    };
                     let delta_pose: Vec<BoneTransform> = skeleton
                         .bones
                         .iter()
@@ -386,7 +422,12 @@ impl UnifiedAnimGraph {
         // 5. Lock Root/Hips Drift so In-Place & Airborne Jump/Fall clips NEVER drop Hips against capsule physics!
         let lock_y = !grounded && self.lock_hips_vertical_in_air;
         if self.lock_hips_horizontal_in_place || lock_y {
-            lock_root_bone_in_place(skeleton, &mut poses, self.lock_hips_horizontal_in_place, lock_y);
+            lock_root_bone_in_place(
+                skeleton,
+                &mut poses,
+                self.lock_hips_horizontal_in_place,
+                lock_y,
+            );
         }
 
         // 6. Evaluate Named Float Curves for active state clip
@@ -394,7 +435,9 @@ impl UnifiedAnimGraph {
         if let Some(active_clip_key) = sm.state_clips.get(&sm.current_state) {
             if let Some(cmap) = self.curves.curves.get(active_clip_key) {
                 for cname in cmap.keys() {
-                    let val = self.curves.sample(active_clip_key, cname, sm.current_time, 0.0);
+                    let val = self
+                        .curves
+                        .sample(active_clip_key, cname, sm.current_time, 0.0);
                     self.debug.evaluated_curves.insert(cname.clone(), val);
                 }
             }
@@ -427,7 +470,11 @@ mod tests {
         let (_, skel, clips, mut sm) = create_demo_mannequin_rig();
         let mut graph = UnifiedAnimGraph::default();
         graph.bind_skeleton(&skel);
-        graph.curves.insert_curve("Walk", "FootLockL", vec![(0.0, 1.0), (0.35, 0.0), (0.70, 1.0)]);
+        graph.curves.insert_curve(
+            "Walk",
+            "FootLockL",
+            vec![(0.0, 1.0), (0.35, 0.0), (0.70, 1.0)],
+        );
 
         sm.set_param("Speed", 2.5);
         let (poses, _) = graph.evaluate(
@@ -446,7 +493,15 @@ mod tests {
         assert!(graph.debug.sync_group_phase > 0.0);
 
         // Trigger upper-body attack montage while airborne (`grounded: false`)
-        graph.play_montage("Attack_Slash", MontageLayerSlot::UpperBody, 0.45, 0.05, 0.08, 0.95, false);
+        graph.play_montage(
+            "Attack_Slash",
+            MontageLayerSlot::UpperBody,
+            0.45,
+            0.05,
+            0.08,
+            0.95,
+            false,
+        );
         let (poses_air, _) = graph.evaluate(
             &mut sm,
             &skel,
@@ -460,6 +515,8 @@ mod tests {
             None,
         );
         assert!(graph.debug.active_montage.is_some());
-        assert!((poses_air[0].translation.y - skel.bones[0].local_bind_pose.translation.y).abs() < 1e-5);
+        assert!(
+            (poses_air[0].translation.y - skel.bones[0].local_bind_pose.translation.y).abs() < 1e-5
+        );
     }
 }

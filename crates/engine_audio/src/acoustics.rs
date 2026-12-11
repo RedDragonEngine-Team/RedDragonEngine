@@ -35,19 +35,84 @@ pub struct ReverbParams {
 impl AcousticEnvironmentPreset {
     pub fn reverb_params(&self) -> ReverbParams {
         match self {
-            Self::Room => ReverbParams { rt60_s: 0.65, wet_gain: 0.28, early_reflection_gain: 0.40, low_pass_hz: 14_000.0 },
-            Self::Corridor => ReverbParams { rt60_s: 1.15, wet_gain: 0.42, early_reflection_gain: 0.55, low_pass_hz: 12_500.0 },
-            Self::Tunnel => ReverbParams { rt60_s: 2.80, wet_gain: 0.68, early_reflection_gain: 0.65, low_pass_hz: 9_500.0 },
-            Self::Gallery => ReverbParams { rt60_s: 2.10, wet_gain: 0.55, early_reflection_gain: 0.50, low_pass_hz: 13_000.0 },
-            Self::Cave => ReverbParams { rt60_s: 3.40, wet_gain: 0.72, early_reflection_gain: 0.60, low_pass_hz: 8_000.0 },
-            Self::Church => ReverbParams { rt60_s: 4.50, wet_gain: 0.78, early_reflection_gain: 0.45, low_pass_hz: 11_000.0 },
-            Self::Warehouse => ReverbParams { rt60_s: 2.40, wet_gain: 0.60, early_reflection_gain: 0.52, low_pass_hz: 12_000.0 },
-            Self::Street => ReverbParams { rt60_s: 0.85, wet_gain: 0.22, early_reflection_gain: 0.30, low_pass_hz: 16_000.0 },
-            Self::Plaza => ReverbParams { rt60_s: 1.10, wet_gain: 0.25, early_reflection_gain: 0.24, low_pass_hz: 16_500.0 },
-            Self::Forest => ReverbParams { rt60_s: 0.50, wet_gain: 0.16, early_reflection_gain: 0.18, low_pass_hz: 13_500.0 },
-            Self::VehicleCabin => ReverbParams { rt60_s: 0.22, wet_gain: 0.18, early_reflection_gain: 0.48, low_pass_hz: 11_500.0 },
-            Self::OpenAir => ReverbParams { rt60_s: 0.18, wet_gain: 0.06, early_reflection_gain: 0.08, low_pass_hz: 20_000.0 },
-            Self::Underwater => ReverbParams { rt60_s: 1.60, wet_gain: 0.70, early_reflection_gain: 0.30, low_pass_hz: 950.0 },
+            Self::Room => ReverbParams {
+                rt60_s: 0.65,
+                wet_gain: 0.28,
+                early_reflection_gain: 0.40,
+                low_pass_hz: 14_000.0,
+            },
+            Self::Corridor => ReverbParams {
+                rt60_s: 1.15,
+                wet_gain: 0.42,
+                early_reflection_gain: 0.55,
+                low_pass_hz: 12_500.0,
+            },
+            Self::Tunnel => ReverbParams {
+                rt60_s: 2.80,
+                wet_gain: 0.68,
+                early_reflection_gain: 0.65,
+                low_pass_hz: 9_500.0,
+            },
+            Self::Gallery => ReverbParams {
+                rt60_s: 2.10,
+                wet_gain: 0.55,
+                early_reflection_gain: 0.50,
+                low_pass_hz: 13_000.0,
+            },
+            Self::Cave => ReverbParams {
+                rt60_s: 3.40,
+                wet_gain: 0.72,
+                early_reflection_gain: 0.60,
+                low_pass_hz: 8_000.0,
+            },
+            Self::Church => ReverbParams {
+                rt60_s: 4.50,
+                wet_gain: 0.78,
+                early_reflection_gain: 0.45,
+                low_pass_hz: 11_000.0,
+            },
+            Self::Warehouse => ReverbParams {
+                rt60_s: 2.40,
+                wet_gain: 0.60,
+                early_reflection_gain: 0.52,
+                low_pass_hz: 12_000.0,
+            },
+            Self::Street => ReverbParams {
+                rt60_s: 0.85,
+                wet_gain: 0.22,
+                early_reflection_gain: 0.30,
+                low_pass_hz: 16_000.0,
+            },
+            Self::Plaza => ReverbParams {
+                rt60_s: 1.10,
+                wet_gain: 0.25,
+                early_reflection_gain: 0.24,
+                low_pass_hz: 16_500.0,
+            },
+            Self::Forest => ReverbParams {
+                rt60_s: 0.50,
+                wet_gain: 0.16,
+                early_reflection_gain: 0.18,
+                low_pass_hz: 13_500.0,
+            },
+            Self::VehicleCabin => ReverbParams {
+                rt60_s: 0.22,
+                wet_gain: 0.18,
+                early_reflection_gain: 0.48,
+                low_pass_hz: 11_500.0,
+            },
+            Self::OpenAir => ReverbParams {
+                rt60_s: 0.18,
+                wet_gain: 0.06,
+                early_reflection_gain: 0.08,
+                low_pass_hz: 20_000.0,
+            },
+            Self::Underwater => ReverbParams {
+                rt60_s: 1.60,
+                wet_gain: 0.70,
+                early_reflection_gain: 0.30,
+                low_pass_hz: 950.0,
+            },
         }
     }
 }
@@ -175,7 +240,9 @@ impl AcousticWorld {
                         .or(dst_room)
                         .map(|r| r.wall_material)
                         .unwrap_or(SurfaceKind::Concrete);
-                    let loss_db = UnifiedMaterialAsset::preset(mat_kind).acoustics.transmission_loss_db;
+                    let loss_db = UnifiedMaterialAsset::preset(mat_kind)
+                        .acoustics
+                        .transmission_loss_db;
                     (loss_db, (16_000.0 - loss_db * 260.0).clamp(450.0, 18_000.0))
                 }
             }
@@ -221,34 +288,37 @@ impl AcousticWorld {
                 return entry.result.clone();
             }
         }
-        let mut res = if tier == AcousticLodTier::DistanceOnly || tier == AcousticLodTier::Virtualized {
-            let dist_gain = if dist >= max_distance_m {
-                0.0
+        let mut res =
+            if tier == AcousticLodTier::DistanceOnly || tier == AcousticLodTier::Virtualized {
+                let dist_gain = if dist >= max_distance_m {
+                    0.0
+                } else {
+                    (1.0 / (1.0 + 0.18 * dist)) * (1.0 - (dist / max_distance_m).powi(2)).max(0.0)
+                };
+                AcousticPropagationResult {
+                    distance_m: dist.max(0.05),
+                    attenuation_gain: dist_gain,
+                    occlusion_db: 0.0,
+                    low_pass_hz: (16_000.0
+                        * (1.0 - (dist / max_distance_m.max(1.0)).clamp(0.0, 1.0) * 0.7))
+                        .max(500.0),
+                    doppler_pitch: 1.0,
+                    stereo_pan: (source_pos - listener_pos)
+                        .normalize_or_zero()
+                        .dot(listener_right.normalize_or_zero())
+                        .clamp(-1.0, 1.0),
+                    reverb: AcousticEnvironmentPreset::OpenAir.reverb_params(),
+                }
             } else {
-                (1.0 / (1.0 + 0.18 * dist)) * (1.0 - (dist / max_distance_m).powi(2)).max(0.0)
+                self.evaluate_propagation(
+                    source_pos,
+                    source_vel,
+                    listener_pos,
+                    listener_right,
+                    listener_vel,
+                    max_distance_m,
+                )
             };
-            AcousticPropagationResult {
-                distance_m: dist.max(0.05),
-                attenuation_gain: dist_gain,
-                occlusion_db: 0.0,
-                low_pass_hz: (16_000.0 * (1.0 - (dist / max_distance_m.max(1.0)).clamp(0.0, 1.0) * 0.7)).max(500.0),
-                doppler_pitch: 1.0,
-                stereo_pan: (source_pos - listener_pos)
-                    .normalize_or_zero()
-                    .dot(listener_right.normalize_or_zero())
-                    .clamp(-1.0, 1.0),
-                reverb: AcousticEnvironmentPreset::OpenAir.reverb_params(),
-            }
-        } else {
-            self.evaluate_propagation(
-                source_pos,
-                source_vel,
-                listener_pos,
-                listener_right,
-                listener_vel,
-                max_distance_m,
-            )
-        };
         if underwater {
             res.low_pass_hz = res.low_pass_hz.min(680.0);
             res.reverb = AcousticEnvironmentPreset::Underwater.reverb_params();
@@ -334,7 +404,12 @@ pub fn resolve_material_audio(
     let b = UnifiedMaterialAsset::preset(mat_b);
     let base_pitch = (a.acoustics.pitch_resonance + b.acoustics.pitch_resonance) * 0.5;
     // Deterministic +/- 6% pitch micro-variation to prevent machine-gun repetition.
-    let jitter = ((variation_seed.wrapping_mul(1664525).wrapping_add(1013904223) % 120) as f32 / 1000.0) - 0.06;
+    let jitter = ((variation_seed
+        .wrapping_mul(1664525)
+        .wrapping_add(1013904223)
+        % 120) as f32
+        / 1000.0)
+        - 0.06;
     let energy_gain = (energy_j.max(0.1).ln().max(0.0) / 8.5 + 0.25).clamp(0.1, 1.0);
     let snow_muffle = (surface_state.snow_depth_m / 0.1).clamp(0.0, 1.0);
     let wet_splash = surface_state
@@ -464,7 +539,10 @@ mod tests {
             SurfaceKind::Plastic,
             SurfaceKind::Asphalt,
             18.0,
-            &SurfaceDynamicState { wetness: 0.9, ..Default::default() },
+            &SurfaceDynamicState {
+                wetness: 0.9,
+                ..Default::default()
+            },
             7,
         );
         assert!(cue.cue_id.contains("Wet"));

@@ -122,7 +122,12 @@ impl Camera {
     }
 
     /// Project a 3D world point to 2D screen coordinates (in logical pixels) for 3D Gizmos & labels.
-    pub fn project_to_screen(&self, world_pos: Vec3, screen_w: f32, screen_h: f32) -> Option<[f32; 2]> {
+    pub fn project_to_screen(
+        &self,
+        world_pos: Vec3,
+        screen_w: f32,
+        screen_h: f32,
+    ) -> Option<[f32; 2]> {
         let aspect = screen_w / screen_h.max(1.0);
         let vp = self.projection_matrix_vulkan(aspect) * self.view_matrix();
         let clip = vp * world_pos.extend(1.0);

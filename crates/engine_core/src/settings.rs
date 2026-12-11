@@ -112,7 +112,11 @@ fn deserialize_engine_video_effects<'de, D: Deserializer<'de>>(
 ) -> Result<VideoEffects, D::Error> {
     let input = LegacyVideoEffectsInput::deserialize(deserializer)?;
     let fallback = if input.legacy_engine_effects {
-        VideoEffects { vertex_snap_grid: 160.0, color_levels: 32.0, crt_scanlines: 0.25 }
+        VideoEffects {
+            vertex_snap_grid: 160.0,
+            color_levels: 32.0,
+            crt_scanlines: 0.25,
+        }
     } else {
         VideoEffects::default()
     };
@@ -124,7 +128,11 @@ pub(crate) fn deserialize_project_video_effects<'de, D: Deserializer<'de>>(
 ) -> Result<VideoEffects, D::Error> {
     let input = LegacyVideoEffectsInput::deserialize(deserializer)?;
     let fallback = if input.legacy_project_effects {
-        VideoEffects { vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.32 }
+        VideoEffects {
+            vertex_snap_grid: 160.0,
+            color_levels: 24.0,
+            crt_scanlines: 0.32,
+        }
     } else {
         VideoEffects::default()
     };
@@ -191,7 +199,14 @@ pub struct RasterDetailSettings {
 }
 impl Default for RasterDetailSettings {
     fn default() -> Self {
-        Self {shadow_quality: None, draw_distance:0.0, lod_bias:0.0, texture_mip_bias:0.0, particles:true, reflections:true}
+        Self {
+            shadow_quality: None,
+            draw_distance: 0.0,
+            lod_bias: 0.0,
+            texture_mip_bias: 0.0,
+            particles: true,
+            reflections: true,
+        }
     }
 }
 
@@ -393,10 +408,16 @@ mod tests {
         let migrated: EngineSettings = serde_json::from_value(serde_json::json!({
             "retro_ps1_mode": true,
             "walk_speed": 5.5,
-        })).unwrap();
-        assert_eq!(migrated.video_effects, VideoEffects {
-            vertex_snap_grid: 160.0, color_levels: 32.0, crt_scanlines: 0.25,
-        });
+        }))
+        .unwrap();
+        assert_eq!(
+            migrated.video_effects,
+            VideoEffects {
+                vertex_snap_grid: 160.0,
+                color_levels: 32.0,
+                crt_scanlines: 0.25,
+            }
+        );
         assert_eq!(migrated.walk_speed, 5.5);
 
         let mut serialized = serde_json::to_value(migrated).unwrap();
@@ -405,8 +426,13 @@ mod tests {
         serialized["vertex_snap_grid"] = serde_json::json!(0.0);
         serialized["color_levels"] = serde_json::json!(10.0);
         let settings: EngineSettings = serde_json::from_value(serialized).unwrap();
-        assert_eq!(settings.video_effects, VideoEffects {
-            vertex_snap_grid: 0.0, color_levels: 10.0, crt_scanlines: 0.25,
-        });
+        assert_eq!(
+            settings.video_effects,
+            VideoEffects {
+                vertex_snap_grid: 0.0,
+                color_levels: 10.0,
+                crt_scanlines: 0.25,
+            }
+        );
     }
 }

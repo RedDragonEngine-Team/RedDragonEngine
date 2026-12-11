@@ -189,7 +189,9 @@ pub fn draw_blueprint_3d_viewport(
                                     let axes = [Vec3::X, Vec3::Y, Vec3::Z];
                                     let mut best_d = 12.0_f32;
                                     for (ai, axis) in axes.iter().enumerate() {
-                                        if let Some((p_tip, _)) = project(origin + *axis * gizmo_len) {
+                                        if let Some((p_tip, _)) =
+                                            project(origin + *axis * gizmo_len)
+                                        {
                                             let d = dist_to_segment(mpos, p_orig, p_tip);
                                             if d < best_d {
                                                 best_d = d;
@@ -337,7 +339,10 @@ pub fn draw_blueprint_3d_viewport(
 
     // UE5 Studio Gradient Background
     p.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(20, 23, 29));
-    let horizon = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + rect.height() * 0.55));
+    let horizon = Rect::from_min_max(
+        rect.min,
+        Pos2::new(rect.right(), rect.top() + rect.height() * 0.55),
+    );
     p.rect_filled(horizon, Rounding::ZERO, Color32::from_rgb(26, 31, 40));
 
     // 2. 3D Floor Grid + RGB Origin Axes
@@ -345,10 +350,16 @@ pub fn draw_blueprint_3d_viewport(
         let grid_col = Color32::from_rgba_unmultiplied(95, 108, 126, 75);
         for i in -5..=5 {
             let f = i as f32 * 0.5;
-            if let (Some((a, _)), Some((b, _))) = (project(Vec3::new(f, 0.0, -2.5)), project(Vec3::new(f, 0.0, 2.5))) {
+            if let (Some((a, _)), Some((b, _))) = (
+                project(Vec3::new(f, 0.0, -2.5)),
+                project(Vec3::new(f, 0.0, 2.5)),
+            ) {
                 p.line_segment([a, b], Stroke::new(1.0_f32, grid_col));
             }
-            if let (Some((a, _)), Some((b, _))) = (project(Vec3::new(-2.5, 0.0, f)), project(Vec3::new(2.5, 0.0, f))) {
+            if let (Some((a, _)), Some((b, _))) = (
+                project(Vec3::new(-2.5, 0.0, f)),
+                project(Vec3::new(2.5, 0.0, f)),
+            ) {
                 p.line_segment([a, b], Stroke::new(1.0_f32, grid_col));
             }
         }
@@ -449,7 +460,10 @@ pub fn draw_blueprint_3d_viewport(
         }
     }
 
-    let total_tris: usize = preview_meshes.iter().map(|(m, _)| m.indices.len() / 3).sum();
+    let total_tris: usize = preview_meshes
+        .iter()
+        .map(|(m, _)| m.indices.len() / 3)
+        .sum();
     if !preview_meshes.is_empty() {
         let mut min_b = Vec3::splat(f32::INFINITY);
         let mut max_b = Vec3::splat(f32::NEG_INFINITY);
@@ -459,15 +473,24 @@ pub fn draw_blueprint_3d_viewport(
             max_b = max_b.max(a.max);
         }
         let raw_h = (max_b.y - min_b.y).max(0.01);
-        let target_h = if is_third_person || is_zombie { 1.80 } else { 1.0 };
+        let target_h = if is_third_person || is_zombie {
+            1.80
+        } else {
+            1.0
+        };
         let norm_scale = target_h / raw_h;
-        let center_xz = Vec3::new((min_b.x + max_b.x) * 0.5, min_b.y, (min_b.z + max_b.z) * 0.5);
+        let center_xz = Vec3::new(
+            (min_b.x + max_b.x) * 0.5,
+            min_b.y,
+            (min_b.z + max_b.z) * 0.5,
+        );
 
         let light_dir = Vec3::new(0.55, 0.78, 0.48).normalize();
         let stride = if total_tris > 150_000 { 2 } else { 1 };
         let is_skinned_char = is_third_person || is_zombie;
         let max_edge_sq = if is_skinned_char { 0.35 * 0.35 } else { 100.0 };
-        let mut tris: Vec<(f32, [Pos2; 3], Color32)> = Vec::with_capacity((total_tris / (stride * 2)).max(256));
+        let mut tris: Vec<(f32, [Pos2; 3], Color32)> =
+            Vec::with_capacity((total_tris / (stride * 2)).max(256));
 
         for (m, base_col) in &preview_meshes {
             let tri_cnt = m.indices.len() / 3;
@@ -499,7 +522,9 @@ pub fn draw_blueprint_3d_viewport(
                 if !state.wireframe && n.dot(cam_pos - centroid) < -0.05 {
                     continue;
                 }
-                let (Some((p0, z0)), Some((p1, z1)), Some((p2, z2))) = (project(v0), project(v1), project(v2)) else {
+                let (Some((p0, z0)), Some((p1, z1)), Some((p2, z2))) =
+                    (project(v0), project(v1), project(v2))
+                else {
                     continue;
                 };
                 let avg_z = (z0 + z1 + z2) / 3.0;
@@ -541,7 +566,9 @@ pub fn draw_blueprint_3d_viewport(
                         color: col,
                     });
                 }
-                egui_mesh.indices.extend_from_slice(&[base, base + 1, base + 2]);
+                egui_mesh
+                    .indices
+                    .extend_from_slice(&[base, base + 1, base + 2]);
             }
             if !egui_mesh.indices.is_empty() {
                 p.add(Shape::mesh(egui_mesh));
@@ -553,19 +580,28 @@ pub fn draw_blueprint_3d_viewport(
     let draw_oriented_box = |center: Vec3, rot: Quat, half: Vec3, col: Color32, width: f32| {
         let local_c = [
             Vec3::new(-half.x, -half.y, -half.z),
-            Vec3::new( half.x, -half.y, -half.z),
-            Vec3::new( half.x,  half.y, -half.z),
-            Vec3::new(-half.x,  half.y, -half.z),
-            Vec3::new(-half.x, -half.y,  half.z),
-            Vec3::new( half.x, -half.y,  half.z),
-            Vec3::new( half.x,  half.y,  half.z),
-            Vec3::new(-half.x,  half.y,  half.z),
+            Vec3::new(half.x, -half.y, -half.z),
+            Vec3::new(half.x, half.y, -half.z),
+            Vec3::new(-half.x, half.y, -half.z),
+            Vec3::new(-half.x, -half.y, half.z),
+            Vec3::new(half.x, -half.y, half.z),
+            Vec3::new(half.x, half.y, half.z),
+            Vec3::new(-half.x, half.y, half.z),
         ];
         let c: [Vec3; 8] = local_c.map(|v| center + rot * v);
         for (a, b) in [
-            (0, 1), (1, 2), (2, 3), (3, 0),
-            (4, 5), (5, 6), (6, 7), (7, 4),
-            (0, 4), (1, 5), (2, 6), (3, 7),
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 0),
+            (4, 5),
+            (5, 6),
+            (6, 7),
+            (7, 4),
+            (0, 4),
+            (1, 5),
+            (2, 6),
+            (3, 7),
         ] {
             if let (Some((pa, _)), Some((pb, _))) = (project(c[a]), project(c[b])) {
                 p.line_segment([pa, pb], Stroke::new(width, col));
@@ -611,12 +647,33 @@ pub fn draw_blueprint_3d_viewport(
         match comp.kind {
             BlueprintComponentKind::SceneRoot => {
                 if let Some((cp, _)) = project(pos) {
-                    p.circle_stroke(cp, if is_sel { 7.0 } else { 4.5 }, Stroke::new(1.5_f32, if is_sel { hi_col } else { Color32::from_rgb(160, 172, 190) }));
+                    p.circle_stroke(
+                        cp,
+                        if is_sel { 7.0 } else { 4.5 },
+                        Stroke::new(
+                            1.5_f32,
+                            if is_sel {
+                                hi_col
+                            } else {
+                                Color32::from_rgb(160, 172, 190)
+                            },
+                        ),
+                    );
                 }
             }
             BlueprintComponentKind::Camera => {
-                let body_col = if is_sel { hi_col } else { Color32::from_rgb(225, 232, 245) };
-                draw_oriented_box(pos, rot, Vec3::new(0.13, 0.09, 0.17) * scl, body_col, stroke_w);
+                let body_col = if is_sel {
+                    hi_col
+                } else {
+                    Color32::from_rgb(225, 232, 245)
+                };
+                draw_oriented_box(
+                    pos,
+                    rot,
+                    Vec3::new(0.13, 0.09, 0.17) * scl,
+                    body_col,
+                    stroke_w,
+                );
                 let fov_rad = comp.fov_degrees.clamp(20.0, 120.0).to_radians();
                 let frust_len = 0.90;
                 let half_h = (fov_rad * 0.5).tan() * frust_len * 0.65;
@@ -642,24 +699,42 @@ pub fn draw_blueprint_3d_viewport(
                     }
                 }
                 for i in 0..4 {
-                    if let (Some((a, _)), Some((b, _))) = (project(far_pts[i]), project(far_pts[(i + 1) % 4])) {
+                    if let (Some((a, _)), Some((b, _))) =
+                        (project(far_pts[i]), project(far_pts[(i + 1) % 4]))
+                    {
                         p.line_segment([a, b], Stroke::new(1.3_f32, fcol));
                     }
                 }
             }
             BlueprintComponentKind::SpringArm => {
                 let end = pos - fwd * comp.arm_length;
-                let col = if is_sel { hi_col } else { Color32::from_rgb(235, 72, 72) };
+                let col = if is_sel {
+                    hi_col
+                } else {
+                    Color32::from_rgb(235, 72, 72)
+                };
                 if let (Some((a, _)), Some((b, _))) = (project(pos), project(end)) {
-                    p.line_segment([a, b], Stroke::new(if is_sel { 3.0_f32 } else { 2.2_f32 }, col));
+                    p.line_segment(
+                        [a, b],
+                        Stroke::new(if is_sel { 3.0_f32 } else { 2.2_f32 }, col),
+                    );
                     p.circle_filled(a, 4.0, col);
                     p.circle_stroke(b, 5.0, Stroke::new(1.5_f32, col));
                 }
             }
             BlueprintComponentKind::PointLight => {
-                let c_outer = if is_sel { hi_col } else { color32_from_rgb(comp.color, 165) };
+                let c_outer = if is_sel {
+                    hi_col
+                } else {
+                    color32_from_rgb(comp.color, 165)
+                };
                 let c_core = color32_from_rgb(comp.color, 255);
-                draw_sphere(pos, comp.radius * scl.max_element(), c_outer, if is_sel { 1.7 } else { 1.1 });
+                draw_sphere(
+                    pos,
+                    comp.radius * scl.max_element(),
+                    c_outer,
+                    if is_sel { 1.7 } else { 1.1 },
+                );
                 draw_sphere(pos, 0.22, c_core, 1.5);
                 if let Some((cp, _)) = project(pos) {
                     p.circle_filled(cp, 13.0, color32_from_rgb(comp.color, 80));
@@ -667,9 +742,17 @@ pub fn draw_blueprint_3d_viewport(
                 }
             }
             BlueprintComponentKind::SpotLight => {
-                let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 215) };
+                let col = if is_sel {
+                    hi_col
+                } else {
+                    color32_from_rgb(comp.color, 215)
+                };
                 let cone_len = comp.radius.clamp(0.6, 5.0);
-                let cone_r = (comp.fov_degrees.clamp(10.0, 110.0) * 0.5).to_radians().tan() * cone_len * 0.55;
+                let cone_r = (comp.fov_degrees.clamp(10.0, 110.0) * 0.5)
+                    .to_radians()
+                    .tan()
+                    * cone_len
+                    * 0.55;
                 let base_c = pos + fwd * cone_len;
                 let segs = 20;
                 let mut prev = None;
@@ -693,19 +776,37 @@ pub fn draw_blueprint_3d_viewport(
             }
             BlueprintComponentKind::BoxTrigger => {
                 if state.show_capsule || is_sel {
-                    let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 220) };
-                    draw_oriented_box(pos, rot, Vec3::from_array(comp.extents) * scl, col, stroke_w);
+                    let col = if is_sel {
+                        hi_col
+                    } else {
+                        color32_from_rgb(comp.color, 220)
+                    };
+                    draw_oriented_box(
+                        pos,
+                        rot,
+                        Vec3::from_array(comp.extents) * scl,
+                        col,
+                        stroke_w,
+                    );
                 }
             }
             BlueprintComponentKind::SphereTrigger => {
                 if state.show_capsule || is_sel {
-                    let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 210) };
+                    let col = if is_sel {
+                        hi_col
+                    } else {
+                        color32_from_rgb(comp.color, 210)
+                    };
                     draw_sphere(pos, comp.radius * scl.max_element(), col, stroke_w);
                 }
             }
             BlueprintComponentKind::CapsuleCollision => {
                 if state.show_capsule || is_sel {
-                    let col = if is_sel { hi_col } else { Color32::from_rgba_unmultiplied(72, 218, 255, 195) };
+                    let col = if is_sel {
+                        hi_col
+                    } else {
+                        Color32::from_rgba_unmultiplied(72, 218, 255, 195)
+                    };
                     let r = comp.radius * scl.x.max(scl.z);
                     let hh = (comp.arm_length * scl.y).max(0.2);
                     let segs = 20;
@@ -721,7 +822,12 @@ pub fn draw_blueprint_3d_viewport(
                             prev = cur;
                         }
                     }
-                    for a in [0.0_f32, std::f32::consts::FRAC_PI_2, std::f32::consts::PI, 3.0 * std::f32::consts::FRAC_PI_2] {
+                    for a in [
+                        0.0_f32,
+                        std::f32::consts::FRAC_PI_2,
+                        std::f32::consts::PI,
+                        3.0 * std::f32::consts::FRAC_PI_2,
+                    ] {
                         let b = pos + rot * Vec3::new(a.cos() * r, -hh * 0.7, a.sin() * r);
                         let t = pos + rot * Vec3::new(a.cos() * r, hh * 0.7, a.sin() * r);
                         if let (Some((pb, _)), Some((pt, _))) = (project(b), project(t)) {
@@ -732,11 +838,21 @@ pub fn draw_blueprint_3d_viewport(
             }
             BlueprintComponentKind::StaticMesh | BlueprintComponentKind::SkeletalMesh => {
                 if is_sel {
-                    draw_oriented_box(pos + Vec3::new(0.0, 0.5, 0.0), rot, Vec3::new(0.55, 0.55, 0.55) * scl, hi_col, 1.4);
+                    draw_oriented_box(
+                        pos + Vec3::new(0.0, 0.5, 0.0),
+                        rot,
+                        Vec3::new(0.55, 0.55, 0.55) * scl,
+                        hi_col,
+                        1.4,
+                    );
                 }
             }
             BlueprintComponentKind::Audio => {
-                let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 215) };
+                let col = if is_sel {
+                    hi_col
+                } else {
+                    color32_from_rgb(comp.color, 215)
+                };
                 draw_sphere(pos, (comp.radius * 0.45).clamp(0.35, 2.0), col, 1.1);
                 if let Some((cp, _)) = project(pos) {
                     p.circle_filled(cp, 6.0, col);
@@ -744,10 +860,17 @@ pub fn draw_blueprint_3d_viewport(
                 }
             }
             BlueprintComponentKind::Arrow => {
-                let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 240) };
+                let col = if is_sel {
+                    hi_col
+                } else {
+                    color32_from_rgb(comp.color, 240)
+                };
                 let tip = pos + fwd * comp.arm_length.max(0.3);
                 if let (Some((a, _)), Some((b, _))) = (project(pos), project(tip)) {
-                    p.line_segment([a, b], Stroke::new(if is_sel { 3.2_f32 } else { 2.4_f32 }, col));
+                    p.line_segment(
+                        [a, b],
+                        Stroke::new(if is_sel { 3.2_f32 } else { 2.4_f32 }, col),
+                    );
                     let head_l = tip - fwd * 0.18 + right * 0.10;
                     let head_r = tip - fwd * 0.18 - right * 0.10;
                     if let Some((hl, _)) = project(head_l) {
@@ -759,11 +882,25 @@ pub fn draw_blueprint_3d_viewport(
                 }
             }
             BlueprintComponentKind::PreRenderedPlate => {
-                let col = if is_sel { hi_col } else { Color32::from_rgb(82, 185, 255) };
-                draw_oriented_box(pos, rot, Vec3::from_array(comp.extents) * scl, col, stroke_w);
+                let col = if is_sel {
+                    hi_col
+                } else {
+                    Color32::from_rgb(82, 185, 255)
+                };
+                draw_oriented_box(
+                    pos,
+                    rot,
+                    Vec3::from_array(comp.extents) * scl,
+                    col,
+                    stroke_w,
+                );
             }
             BlueprintComponentKind::CustomBlueprintComponent => {
-                let col = if is_sel { hi_col } else { Color32::from_rgb(234, 152, 68) };
+                let col = if is_sel {
+                    hi_col
+                } else {
+                    Color32::from_rgb(234, 152, 68)
+                };
                 draw_oriented_box(pos, rot, Vec3::splat(0.28) * scl, col, stroke_w);
             }
         }
@@ -771,13 +908,25 @@ pub fn draw_blueprint_3d_viewport(
         // Draw component pick dot & floating name label
         if comp.kind != BlueprintComponentKind::SceneRoot {
             if let Some((cp, _)) = project(pos) {
-                p.circle_filled(cp, if is_sel { 5.0 } else { 3.2 }, if is_sel { hi_col } else { Color32::from_rgb(175, 210, 255) });
+                p.circle_filled(
+                    cp,
+                    if is_sel { 5.0 } else { 3.2 },
+                    if is_sel {
+                        hi_col
+                    } else {
+                        Color32::from_rgb(175, 210, 255)
+                    },
+                );
                 p.text(
                     cp + Vec2::new(0.0, -14.0),
                     Align2::CENTER_BOTTOM,
                     format!("{} {}", comp.kind.icon(), comp.name),
                     FontId::proportional(if is_sel { 11.5 } else { 10.0 }),
-                    if is_sel { hi_col } else { Color32::from_rgb(185, 205, 228) },
+                    if is_sel {
+                        hi_col
+                    } else {
+                        Color32::from_rgb(185, 205, 228)
+                    },
                 );
             }
         }
@@ -797,21 +946,36 @@ pub fn draw_blueprint_3d_viewport(
                     BpGizmoMode::Translate | BpGizmoMode::Scale => {
                         for ai in 0..3usize {
                             let is_hi = active_ax == Some(ai as u8);
-                            let col = if is_hi { Color32::from_rgb(255, 235, 85) } else { axis_cols[ai] };
+                            let col = if is_hi {
+                                Color32::from_rgb(255, 235, 85)
+                            } else {
+                                axis_cols[ai]
+                            };
                             if let Some((p_tip, _)) = project(origin + axis_vecs[ai] * gizmo_len) {
-                                p.line_segment([p_orig, p_tip], Stroke::new(if is_hi { 3.6_f32 } else { 2.6_f32 }, col));
+                                p.line_segment(
+                                    [p_orig, p_tip],
+                                    Stroke::new(if is_hi { 3.6_f32 } else { 2.6_f32 }, col),
+                                );
                                 if state.gizmo_mode == BpGizmoMode::Translate {
                                     // Arrowhead
                                     let dir = (p_tip - p_orig).normalized();
                                     let perp = Vec2::new(-dir.y, dir.x);
                                     p.add(Shape::convex_polygon(
-                                        vec![p_tip + dir * 4.0, p_tip - dir * 8.0 + perp * 4.5, p_tip - dir * 8.0 - perp * 4.5],
+                                        vec![
+                                            p_tip + dir * 4.0,
+                                            p_tip - dir * 8.0 + perp * 4.5,
+                                            p_tip - dir * 8.0 - perp * 4.5,
+                                        ],
                                         col,
                                         Stroke::NONE,
                                     ));
                                 } else {
                                     // Scale cube tip
-                                    p.rect_filled(Rect::from_center_size(p_tip, Vec2::splat(8.0)), Rounding::same(1.5), col);
+                                    p.rect_filled(
+                                        Rect::from_center_size(p_tip, Vec2::splat(8.0)),
+                                        Rounding::same(1.5),
+                                        col,
+                                    );
                                 }
                                 p.text(
                                     p_tip + Vec2::new(6.0, -6.0),
@@ -824,9 +988,16 @@ pub fn draw_blueprint_3d_viewport(
                         }
                         let c_hi = active_ax == Some(3);
                         p.rect_filled(
-                            Rect::from_center_size(p_orig, Vec2::splat(if c_hi { 11.0 } else { 8.5 })),
+                            Rect::from_center_size(
+                                p_orig,
+                                Vec2::splat(if c_hi { 11.0 } else { 8.5 }),
+                            ),
                             Rounding::same(2.0),
-                            if c_hi { Color32::from_rgb(255, 245, 130) } else { Color32::from_rgb(235, 200, 72) },
+                            if c_hi {
+                                Color32::from_rgb(255, 245, 130)
+                            } else {
+                                Color32::from_rgb(235, 200, 72)
+                            },
                         );
                     }
                     BpGizmoMode::Rotate => {
@@ -834,7 +1005,11 @@ pub fn draw_blueprint_3d_viewport(
                         let segs = 32;
                         for (ai, &axis_col) in axis_cols.iter().enumerate() {
                             let is_hi = active_ax == Some(ai as u8);
-                            let col = if is_hi { Color32::from_rgb(255, 235, 85) } else { axis_col };
+                            let col = if is_hi {
+                                Color32::from_rgb(255, 235, 85)
+                            } else {
+                                axis_col
+                            };
                             let mut prev: Option<Pos2> = None;
                             for s in 0..=segs {
                                 let a = (s as f32 / segs as f32) * std::f32::consts::TAU;
@@ -845,7 +1020,10 @@ pub fn draw_blueprint_3d_viewport(
                                 };
                                 let cur = project(origin + off).map(|(pt, _)| pt);
                                 if let (Some(p0), Some(p1)) = (prev, cur) {
-                                    p.line_segment([p0, p1], Stroke::new(if is_hi { 3.2_f32 } else { 2.0_f32 }, col));
+                                    p.line_segment(
+                                        [p0, p1],
+                                        Stroke::new(if is_hi { 3.2_f32 } else { 2.0_f32 }, col),
+                                    );
                                 }
                                 prev = cur;
                             }
@@ -883,5 +1061,9 @@ pub fn draw_blueprint_3d_viewport(
         FontId::monospace(10.5),
         Color32::from_rgb(155, 165, 180),
     );
-    p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, Color32::from_rgb(52, 58, 70)));
+    p.rect_stroke(
+        rect,
+        Rounding::same(4.0),
+        Stroke::new(1.0_f32, Color32::from_rgb(52, 58, 70)),
+    );
 }

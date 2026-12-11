@@ -23,15 +23,45 @@ use std::time::Instant;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum GeoNodeOp {
-    PrimitiveBox { size: [f32; 3], material: String },
-    PrimitiveCylinder { radius: f32, height: f32, segments: u32, material: String },
-    PrimitiveCone { radius: f32, height: f32, segments: u32, material: String },
-    PrimitiveTorus { major_r: f32, minor_r: f32, material: String },
-    PrimitivePyramid { base_w: f32, base_d: f32, height: f32, material: String },
-    ApplyModifier { input: u32, modifier: GeometryModifier },
-    Merge { inputs: Vec<u32> },
+    PrimitiveBox {
+        size: [f32; 3],
+        material: String,
+    },
+    PrimitiveCylinder {
+        radius: f32,
+        height: f32,
+        segments: u32,
+        material: String,
+    },
+    PrimitiveCone {
+        radius: f32,
+        height: f32,
+        segments: u32,
+        material: String,
+    },
+    PrimitiveTorus {
+        major_r: f32,
+        minor_r: f32,
+        material: String,
+    },
+    PrimitivePyramid {
+        base_w: f32,
+        base_d: f32,
+        height: f32,
+        material: String,
+    },
+    ApplyModifier {
+        input: u32,
+        modifier: GeometryModifier,
+    },
+    Merge {
+        inputs: Vec<u32>,
+    },
     /// Pure metadata/material override: reuses cached upstream geometry with ZERO vertex recomputation!
-    AssignMaterial { input: u32, material_name: String },
+    AssignMaterial {
+        input: u32,
+        material_name: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,12 +105,21 @@ impl GeometryGraph {
     }
 
     pub fn add_node(&mut self, id: u32, label: impl Into<String>, op: GeoNodeOp) {
-        self.nodes.insert(id, GeoGraphNode { id, label: label.into(), op });
+        self.nodes.insert(
+            id,
+            GeoGraphNode {
+                id,
+                label: label.into(),
+                op,
+            },
+        );
     }
 
     fn inputs_of(op: &GeoNodeOp) -> Vec<u32> {
         match op {
-            GeoNodeOp::ApplyModifier { input, .. } | GeoNodeOp::AssignMaterial { input, .. } => vec![*input],
+            GeoNodeOp::ApplyModifier { input, .. } | GeoNodeOp::AssignMaterial { input, .. } => {
+                vec![*input]
+            }
             GeoNodeOp::Merge { inputs } => inputs.clone(),
             _ => Vec::new(),
         }
@@ -89,7 +128,11 @@ impl GeometryGraph {
     /// Validates DAG acyclicity and missing input references.
     pub fn validate(&self) -> Result<Vec<u32>> {
         if !self.nodes.contains_key(&self.output_node) {
-            bail!("GeometryGraph '{}' missing output node {}", self.name, self.output_node);
+            bail!(
+                "GeometryGraph '{}' missing output node {}",
+                self.name,
+                self.output_node
+            );
         }
         let mut order = Vec::new();
         let mut state: HashMap<u32, u8> = HashMap::new(); // 0=unvisited, 1=visiting, 2=done
@@ -122,7 +165,10 @@ impl GeometryGraph {
     }
 
     /// Evaluates the Geometry Graph using per-node `blake3` caching so unchanged upstream nodes are NEVER recomputed!
-    pub fn evaluate(&self, cache: &mut GeometryGraphCache) -> Result<(MeshData, GeoGraphEvalStats)> {
+    pub fn evaluate(
+        &self,
+        cache: &mut GeometryGraphCache,
+    ) -> Result<(MeshData, GeoGraphEvalStats)> {
         let t0 = Instant::now();
         let order = self.validate()?;
         let mut node_hashes: HashMap<u32, String> = HashMap::new();
@@ -156,21 +202,37 @@ impl GeometryGraph {
 
             stats.nodes_computed += 1;
             let mesh = match &node.op {
-                GeoNodeOp::PrimitiveBox { size, material } => primitive_box(&node.label, *size, material),
-                GeoNodeOp::PrimitiveCylinder { radius, height, segments, material } => {
-                    primitive_cylinder(&node.label, *radius, *height, *segments, material)
+                GeoNodeOp::PrimitiveBox { size, material } => {
+                    primitive_box(&node.label, *size, material)
                 }
-                GeoNodeOp::PrimitiveCone { radius, height, segments, material } => {
-                    primitive_cone(&node.label, *radius, *height, *segments, material)
-                }
-                GeoNodeOp::PrimitiveTorus { major_r, minor_r, material } => {
-                    primitive_torus(&node.label, *major_r, *minor_r, 24, 12, material)
-                }
-                GeoNodeOp::PrimitivePyramid { base_w, base_d, height, material } => {
-                    primitive_pyramid(&node.label, *base_w, *base_d, *height, material)
-                }
+                GeoNodeOp::PrimitiveCylinder {
+                    radius,
+                    height,
+                    segments,
+                    material,
+                } => primitive_cylinder(&node.label, *radius, *height, *segments, material),
+                GeoNodeOp::PrimitiveCone {
+                    radius,
+                    height,
+                    segments,
+                    material,
+                } => primitive_cone(&node.label, *radius, *height, *segments, material),
+                GeoNodeOp::PrimitiveTorus {
+                    major_r,
+                    minor_r,
+                    material,
+                } => primitive_torus(&node.label, *major_r, *minor_r, 24, 12, material),
+                GeoNodeOp::PrimitivePyramid {
+                    base_w,
+                    base_d,
+                    height,
+                    material,
+                } => primitive_pyramid(&node.label, *base_w, *base_d, *height, material),
                 GeoNodeOp::ApplyModifier { input, modifier } => {
-                    let base = node_meshes.get(input).cloned().unwrap_or_else(|| MeshData::cube(1.0));
+                    let base = node_meshes
+                        .get(input)
+                        .cloned()
+                        .unwrap_or_else(|| MeshData::cube(1.0));
                     let mut stack = GeometryModifierStack::new(base);
                     stack.push_modifier(modifier.clone());
                     stack.evaluate()
@@ -182,8 +244,14 @@ impl GeometryGraph {
                         .collect();
                     merge_transformed_meshes(&node.label, &parts)
                 }
-                GeoNodeOp::AssignMaterial { input, material_name } => {
-                    let mut m = node_meshes.get(input).cloned().unwrap_or_else(|| MeshData::cube(1.0));
+                GeoNodeOp::AssignMaterial {
+                    input,
+                    material_name,
+                } => {
+                    let mut m = node_meshes
+                        .get(input)
+                        .cloned()
+                        .unwrap_or_else(|| MeshData::cube(1.0));
                     m.material_name = material_name.clone();
                     m
                 }

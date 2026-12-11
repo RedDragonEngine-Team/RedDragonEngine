@@ -48,9 +48,16 @@ impl LinearUnit {
 }
 
 /// Normalizes a `MeshData` from any external DCC coordinate system & linear unit into RedDragonEngine canonical RH Y-Up meters.
-pub fn normalize_mesh_coordinates(mesh: &mut MeshData, src_coords: CoordinateSystem, src_unit: LinearUnit) {
+pub fn normalize_mesh_coordinates(
+    mesh: &mut MeshData,
+    src_coords: CoordinateSystem,
+    src_unit: LinearUnit,
+) {
     let scale = src_unit.to_meters_factor();
-    let flip_winding = matches!(src_coords, CoordinateSystem::LeftHandedYUp | CoordinateSystem::LeftHandedZUp);
+    let flip_winding = matches!(
+        src_coords,
+        CoordinateSystem::LeftHandedYUp | CoordinateSystem::LeftHandedZUp
+    );
 
     let transform_vec = |v: [f32; 3], apply_scale: bool| -> [f32; 3] {
         let s = if apply_scale { scale } else { 1.0 };
@@ -66,7 +73,11 @@ pub fn normalize_mesh_coordinates(mesh: &mut MeshData, src_coords: CoordinateSys
     for v in &mut mesh.vertices {
         v.position = transform_vec(v.position, true);
         let n = Vec3::from_array(transform_vec(v.normal, false)).normalize_or_zero();
-        v.normal = if n.length_squared() > 1e-6 { n.to_array() } else { [0.0, 1.0, 0.0] };
+        v.normal = if n.length_squared() > 1e-6 {
+            n.to_array()
+        } else {
+            [0.0, 1.0, 0.0]
+        };
     }
 
     if flip_winding {
@@ -122,7 +133,10 @@ pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
 }
 
 /// When a skin binding is known, validate each active joint against its palette.
-pub fn analyze_mesh_with_bone_count(mesh: &MeshData, bone_count: Option<usize>) -> MeshValidationReport {
+pub fn analyze_mesh_with_bone_count(
+    mesh: &MeshData,
+    bone_count: Option<usize>,
+) -> MeshValidationReport {
     let vcount = mesh.vertices.len();
     let mut non_finite = 0usize;
     let mut zero_normals = 0usize;
@@ -196,22 +210,25 @@ pub fn analyze_mesh_with_bone_count(mesh: &MeshData, bone_count: Option<usize>) 
     let extent = max_p - min_p;
     let bounds = mesh.aabb();
     let bounds_tolerance = extent.max_element().max(1.0) * 1e-5;
-    let stale_bounds = vcount != 0 && (
-        !bounds.min.is_finite() || !bounds.max.is_finite()
+    let stale_bounds = vcount != 0
+        && (!bounds.min.is_finite()
+            || !bounds.max.is_finite()
             || (bounds.min - min_p).abs().max_element() > bounds_tolerance
-            || (bounds.max - max_p).abs().max_element() > bounds_tolerance
-    );
+            || (bounds.max - max_p).abs().max_element() > bounds_tolerance);
     let trailing_indices = mesh.indices.len() % 3;
     let mut invalid_skin_weights = 0;
-    let invalid_bone_influences = bone_count.map_or(0, |count| count_invalid_bone_influences(mesh, count));
+    let invalid_bone_influences =
+        bone_count.map_or(0, |count| count_invalid_bone_influences(mesh, count));
     for skin in &mesh.skin_weights {
         let sum: f32 = skin.weights.iter().sum();
-        if skin.weights.iter().any(|&weight| !weight.is_finite() || !(0.0..=1.0).contains(&weight))
+        if skin
+            .weights
+            .iter()
+            .any(|&weight| !weight.is_finite() || !(0.0..=1.0).contains(&weight))
             || (sum - 1.0).abs() > 0.01
         {
             invalid_skin_weights += 1;
         }
-
     }
 
     let mut errors = Vec::new();
@@ -220,80 +237,128 @@ pub fn analyze_mesh_with_bone_count(mesh: &MeshData, bone_count: Option<usize>) 
         errors.push("Mesh contains zero vertices or zero triangles".into());
     }
     if non_finite > 0 {
-        errors.push(format!("{} vertices contain NaN or Infinity coordinates/attributes", non_finite));
+        errors.push(format!(
+            "{} vertices contain NaN or Infinity coordinates/attributes",
+            non_finite
+        ));
     }
     if oob_indices > 0 {
-        errors.push(format!("{} triangles reference out-of-bounds vertex indices", oob_indices));
+        errors.push(format!(
+            "{} triangles reference out-of-bounds vertex indices",
+            oob_indices
+        ));
     }
     if degenerate_tris > 0 {
-        warnings.push(format!("{} degenerate / zero-area triangles detected", degenerate_tris));
+        warnings.push(format!(
+            "{} degenerate / zero-area triangles detected",
+            degenerate_tris
+        ));
     }
     if tri_count != 0 && oob_indices + degenerate_tris == tri_count {
         errors.push("No usable base triangles remain".into());
     }
     if zero_normals > 0 {
-        warnings.push(format!("{} vertices have zero-length normals (recompute recommended)", zero_normals));
+        warnings.push(format!(
+            "{} vertices have zero-length normals (recompute recommended)",
+            zero_normals
+        ));
     }
     if non_manifold_edges > 0 {
-        warnings.push(format!("{} non-manifold edges (>2 incident faces) detected", non_manifold_edges));
+        warnings.push(format!(
+            "{} non-manifold edges (>2 incident faces) detected",
+            non_manifold_edges
+        ));
     }
     if extent.max_element() > 500.0 {
-        warnings.push(format!("Mesh extent {:.1}m is unusually large — verify cm/mm unit scaling", extent.max_element()));
+        warnings.push(format!(
+            "Mesh extent {:.1}m is unusually large — verify cm/mm unit scaling",
+            extent.max_element()
+        ));
     }
     if uv_oob > 0 {
-        warnings.push(format!("{} vertices have UV coordinates outside [0, 1] (verify tiling/lightmap UVs)", uv_oob));
+        warnings.push(format!(
+            "{} vertices have UV coordinates outside [0, 1] (verify tiling/lightmap UVs)",
+            uv_oob
+        ));
     }
 
     if trailing_indices != 0 {
-        errors.push(format!("{trailing_indices} trailing indices do not form a triangle"));
+        errors.push(format!(
+            "{trailing_indices} trailing indices do not form a triangle"
+        ));
     }
     if stale_bounds {
-        warnings.push("Effective bounds differ from finite vertex positions; rebuild bounds before culling".into());
+        warnings.push(
+            "Effective bounds differ from finite vertex positions; rebuild bounds before culling"
+                .into(),
+        );
     }
     if non_unit_normals > 0 {
-        warnings.push(format!("{non_unit_normals} vertex normals are not unit length"));
+        warnings.push(format!(
+            "{non_unit_normals} vertex normals are not unit length"
+        ));
     }
     if degenerate_tangent_frames > 0 {
         warnings.push(format!("{degenerate_tangent_frames} triangles have collapsed UV frames; normal mapping needs a fallback"));
     }
     if !mesh.skin_weights.is_empty() && mesh.skin_weights.len() != vcount {
-        errors.push(format!("Skin weights have {} rows for {vcount} vertices", mesh.skin_weights.len()));
+        errors.push(format!(
+            "Skin weights have {} rows for {vcount} vertices",
+            mesh.skin_weights.len()
+        ));
     }
     if invalid_skin_weights > 0 {
-        errors.push(format!("{invalid_skin_weights} skin rows contain invalid weights or do not sum to one"));
+        errors.push(format!(
+            "{invalid_skin_weights} skin rows contain invalid weights or do not sum to one"
+        ));
     }
     if invalid_bone_influences > 0 {
-        errors.push(format!("{invalid_bone_influences} active influences reference joints outside the bound skin"));
+        errors.push(format!(
+            "{invalid_bone_influences} active influences reference joints outside the bound skin"
+        ));
     }
     let mut last_distance = 0.0;
     let mut last_triangles = tri_count;
     for (level, (distance, indices)) in mesh.lod_meshes.iter().enumerate() {
         let lod = level + 1;
         if !distance.is_finite() || *distance <= last_distance {
-            errors.push(format!("LOD {lod} must have a finite, positive threshold after the preceding threshold"));
+            errors.push(format!(
+                "LOD {lod} must have a finite, positive threshold after the preceding threshold"
+            ));
         }
         if distance.is_finite() {
             last_distance = *distance;
         }
         let count = indices.len() / 3;
         if indices.is_empty() || indices.len() % 3 != 0 {
-            errors.push(format!("LOD {lod} index list is empty or does not consist of complete triangles"));
+            errors.push(format!(
+                "LOD {lod} index list is empty or does not consist of complete triangles"
+            ));
         }
         if indices.iter().any(|&index| index as usize >= vcount) {
-            errors.push(format!("LOD {lod} references vertices outside the base vertex stream"));
+            errors.push(format!(
+                "LOD {lod} references vertices outside the base vertex stream"
+            ));
         }
-        let lod_degenerate = indices.chunks_exact(3).filter(|tri| {
-            let get = |index: u32| mesh.vertices.get(index as usize);
-            match (get(tri[0]), get(tri[1]), get(tri[2])) {
-                (Some(a), Some(b), Some(c)) => triangle_is_degenerate(a, b, c),
-                _ => false,
-            }
-        }).count();
+        let lod_degenerate = indices
+            .chunks_exact(3)
+            .filter(|tri| {
+                let get = |index: u32| mesh.vertices.get(index as usize);
+                match (get(tri[0]), get(tri[1]), get(tri[2])) {
+                    (Some(a), Some(b), Some(c)) => triangle_is_degenerate(a, b, c),
+                    _ => false,
+                }
+            })
+            .count();
         if lod_degenerate > 0 {
-            warnings.push(format!("LOD {lod} contains {lod_degenerate} degenerate triangles"));
+            warnings.push(format!(
+                "LOD {lod} contains {lod_degenerate} degenerate triangles"
+            ));
         }
         if count > last_triangles {
-            warnings.push(format!("LOD {lod} has more triangles than the preceding level"));
+            warnings.push(format!(
+                "LOD {lod} has more triangles than the preceding level"
+            ));
         }
         last_triangles = count;
     }
@@ -337,7 +402,8 @@ pub fn analyze_mesh_with_bone_count(mesh: &MeshData, bone_count: Option<usize>) 
 }
 
 pub(crate) fn count_invalid_bone_influences(mesh: &MeshData, bone_count: usize) -> usize {
-    mesh.skin_weights.iter()
+    mesh.skin_weights
+        .iter()
         .flat_map(|skin| skin.joints.into_iter().zip(skin.weights))
         .filter(|&(joint, weight)| weight > 0.0 && usize::from(joint) >= bone_count)
         .count()
@@ -360,9 +426,15 @@ pub fn validate_imported_bundle(
     project_root: Option<&Path>,
 ) -> ImportedAssetValidationReport {
     let meshes: Vec<_> = bundle.meshes.iter().map(analyze_mesh).collect();
-    let local_materials: std::collections::HashSet<_> = bundle.materials.iter().map(|m| m.name.as_str()).collect();
-    let unresolved_material_slots: Vec<_> = bundle.meshes.iter()
-        .filter(|mesh| mesh.material_name != "default" && !local_materials.contains(mesh.material_name.as_str()))
+    let local_materials: std::collections::HashSet<_> =
+        bundle.materials.iter().map(|m| m.name.as_str()).collect();
+    let unresolved_material_slots: Vec<_> = bundle
+        .meshes
+        .iter()
+        .filter(|mesh| {
+            mesh.material_name != "default"
+                && !local_materials.contains(mesh.material_name.as_str())
+        })
         .map(|mesh| format!("{}: {}", mesh.name, mesh.material_name))
         .collect();
     let mut unresolved_texture_dependencies = Vec::new();
@@ -374,18 +446,28 @@ pub fn validate_imported_bundle(
             ("emissive", &material.emissive_texture),
         ] {
             if let Some(path) = path {
-                if let Err(error) = crate::texture_path::resolve_material_texture_path(path, project_root) {
-                    unresolved_texture_dependencies.push(format!("{} ({semantic}): {error}", material.name));
+                if let Err(error) =
+                    crate::texture_path::resolve_material_texture_path(path, project_root)
+                {
+                    unresolved_texture_dependencies
+                        .push(format!("{} ({semantic}): {error}", material.name));
                 }
             }
         }
     }
-    let skeleton_warnings = bundle.skeletons.iter().flat_map(|skeleton| validate_skeleton(skeleton, 256)).collect();
+    let skeleton_warnings = bundle
+        .skeletons
+        .iter()
+        .flat_map(|skeleton| validate_skeleton(skeleton, 256))
+        .collect();
     let valid = !meshes.is_empty()
         && meshes.iter().all(MeshValidationReport::is_valid)
         && unresolved_material_slots.is_empty()
         && unresolved_texture_dependencies.is_empty()
-        && !bundle.warnings.iter().any(|message| message.contains("] ERROR: "));
+        && !bundle
+            .warnings
+            .iter()
+            .any(|message| message.contains("] ERROR: "));
     ImportedAssetValidationReport {
         source: bundle.source_path.clone(),
         meshes,
@@ -397,7 +479,11 @@ pub fn validate_imported_bundle(
     }
 }
 
-fn triangle_is_degenerate(a: &engine_core::mesh::Vertex, b: &engine_core::mesh::Vertex, c: &engine_core::mesh::Vertex) -> bool {
+fn triangle_is_degenerate(
+    a: &engine_core::mesh::Vertex,
+    b: &engine_core::mesh::Vertex,
+    c: &engine_core::mesh::Vertex,
+) -> bool {
     // Repeated indices are degenerate even if the vertex positions are invalid.
     if std::ptr::eq(a, b) || std::ptr::eq(b, c) || std::ptr::eq(c, a) {
         return true;
@@ -408,7 +494,10 @@ fn triangle_is_degenerate(a: &engine_core::mesh::Vertex, b: &engine_core::mesh::
     }
     let ab = b - a;
     let ac = c - a;
-    let edge_sq = ab.length_squared().max(ac.length_squared()).max((c - b).length_squared());
+    let edge_sq = ab
+        .length_squared()
+        .max(ac.length_squared())
+        .max((c - b).length_squared());
     ab.cross(ac).length_squared() <= edge_sq * edge_sq * 1e-16
 }
 
@@ -418,13 +507,19 @@ pub fn remove_degenerate_triangles(mesh: &mut MeshData) -> usize {
     if mesh.indices.len() % 3 != 0 {
         return 0;
     }
-    let indices: Vec<_> = mesh.indices.chunks_exact(3).filter(|tri| {
-        let get = |index: u32| mesh.vertices.get(index as usize);
-        match (get(tri[0]), get(tri[1]), get(tri[2])) {
-            (Some(a), Some(b), Some(c)) => !triangle_is_degenerate(a, b, c),
-            _ => true,
-        }
-    }).flatten().copied().collect();
+    let indices: Vec<_> = mesh
+        .indices
+        .chunks_exact(3)
+        .filter(|tri| {
+            let get = |index: u32| mesh.vertices.get(index as usize);
+            match (get(tri[0]), get(tri[1]), get(tri[2])) {
+                (Some(a), Some(b), Some(c)) => !triangle_is_degenerate(a, b, c),
+                _ => true,
+            }
+        })
+        .flatten()
+        .copied()
+        .collect();
     if indices.is_empty() {
         return 0;
     }
@@ -500,7 +595,11 @@ pub fn repair_mesh_with_report(mesh: &mut MeshData, dry_run: bool) -> MeshRepair
             report.removed_oob_triangles += 1;
             continue;
         }
-        if triangle_is_degenerate(&mesh.vertices[a as usize], &mesh.vertices[b as usize], &mesh.vertices[c as usize]) {
+        if triangle_is_degenerate(
+            &mesh.vertices[a as usize],
+            &mesh.vertices[b as usize],
+            &mesh.vertices[c as usize],
+        ) {
             report.removed_degenerate_triangles += 1;
             continue;
         }
@@ -542,9 +641,17 @@ pub struct TextureClassification {
 /// Classifies a texture filename by PBR naming convention and returns recommended color space & BCn target.
 pub fn classify_texture_semantic(filename: &str) -> TextureClassification {
     let lower = filename.to_lowercase();
-    let semantic = if lower.contains("_orm") || lower.contains("_arm") || lower.contains("occlusionroughnessmetallic") {
+    let semantic = if lower.contains("_orm")
+        || lower.contains("_arm")
+        || lower.contains("occlusionroughnessmetallic")
+    {
         TextureSemantic::PackedOrm
-    } else if lower.contains("normal") || lower.contains("_nrm") || lower.contains("_nor") || lower.ends_with("_n.png") || lower.ends_with("_n.tga") {
+    } else if lower.contains("normal")
+        || lower.contains("_nrm")
+        || lower.contains("_nor")
+        || lower.ends_with("_n.png")
+        || lower.ends_with("_n.tga")
+    {
         TextureSemantic::Normal
     } else if lower.contains("rough") || lower.contains("_rgh") {
         TextureSemantic::Roughness
@@ -558,16 +665,28 @@ pub fn classify_texture_semantic(filename: &str) -> TextureClassification {
         TextureSemantic::OpacityAlpha
     } else if lower.contains("emissive") || lower.contains("glow") {
         TextureSemantic::Emissive
-    } else if lower.contains("albedo") || lower.contains("basecolor") || lower.contains("base_color") || lower.contains("diffuse") || lower.contains("_col") || lower.contains("_bc") {
+    } else if lower.contains("albedo")
+        || lower.contains("basecolor")
+        || lower.contains("base_color")
+        || lower.contains("diffuse")
+        || lower.contains("_col")
+        || lower.contains("_bc")
+    {
         TextureSemantic::BaseColor
     } else {
         TextureSemantic::Unknown
     };
 
-    let is_srgb = matches!(semantic, TextureSemantic::BaseColor | TextureSemantic::Emissive);
+    let is_srgb = matches!(
+        semantic,
+        TextureSemantic::BaseColor | TextureSemantic::Emissive
+    );
     let recommended_bcn = match semantic {
         TextureSemantic::Normal => "BC5_UNORM",
-        TextureSemantic::Roughness | TextureSemantic::Metallic | TextureSemantic::AmbientOcclusion | TextureSemantic::HeightDisplacement => "BC4_UNORM",
+        TextureSemantic::Roughness
+        | TextureSemantic::Metallic
+        | TextureSemantic::AmbientOcclusion
+        | TextureSemantic::HeightDisplacement => "BC4_UNORM",
         TextureSemantic::OpacityAlpha => "BC3_UNORM",
         TextureSemantic::BaseColor | TextureSemantic::Emissive => "BC1_SRGB",
         TextureSemantic::PackedOrm | TextureSemantic::Unknown => "BC1_UNORM",
@@ -612,14 +731,23 @@ pub fn validate_safe_relative_path(raw_path: &str) -> Result<String> {
     }
     let normalized = raw_path.replace('\\', "/");
     if normalized.starts_with('/') || normalized.starts_with("//") {
-        bail!("Security violation: absolute or UNC path rejected: '{}'", raw_path);
+        bail!(
+            "Security violation: absolute or UNC path rejected: '{}'",
+            raw_path
+        );
     }
     if normalized.len() >= 2 && normalized.as_bytes()[1] == b':' {
-        bail!("Security violation: Windows drive prefix rejected: '{}'", raw_path);
+        bail!(
+            "Security violation: Windows drive prefix rejected: '{}'",
+            raw_path
+        );
     }
     for segment in normalized.split('/') {
         if segment == ".." {
-            bail!("Security violation: parent directory traversal ('..') rejected: '{}'", raw_path);
+            bail!(
+                "Security violation: parent directory traversal ('..') rejected: '{}'",
+                raw_path
+            );
         }
     }
     Ok(normalized)
@@ -635,9 +763,14 @@ pub fn validate_archive_entry_limits(
     let clean = validate_safe_relative_path(entry_path)?;
     if !policy.allow_executable_payloads {
         let lower = clean.to_lowercase();
-        for bad_ext in [".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".so", ".dylib"] {
+        for bad_ext in [
+            ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".so", ".dylib",
+        ] {
             if lower.ends_with(bad_ext) {
-                bail!("Security violation: executable payload '{}' blocked in content pack", clean);
+                bail!(
+                    "Security violation: executable payload '{}' blocked in content pack",
+                    clean
+                );
             }
         }
     }
@@ -702,12 +835,18 @@ pub fn validate_skeleton(skel: &engine_animation::Skeleton, max_bones: usize) ->
     }
     let root_count = skel.bones.iter().filter(|b| b.parent.is_none()).count();
     if root_count == 0 {
-        warnings.push(format!("Skeleton '{}' has no root bone (cyclic or detached hierarchy)", skel.name));
+        warnings.push(format!(
+            "Skeleton '{}' has no root bone (cyclic or detached hierarchy)",
+            skel.name
+        ));
     }
     for (idx, b) in skel.bones.iter().enumerate() {
         if let Some(p) = b.parent {
             if p >= skel.bones.len() || p == idx {
-                warnings.push(format!("Skeleton '{}' bone '{}' has invalid parent index {}", skel.name, b.name, p));
+                warnings.push(format!(
+                    "Skeleton '{}' bone '{}' has invalid parent index {}",
+                    skel.name, b.name, p
+                ));
             }
         }
     }
@@ -772,7 +911,11 @@ mod tests {
     #[test]
     fn test_coordinate_normalization_blender_zup_cm_to_rh_yup_m() {
         let mut mesh = MeshData::cube(100.0); // 100cm = 1m
-        normalize_mesh_coordinates(&mut mesh, CoordinateSystem::RightHandedZUp, LinearUnit::Centimeters);
+        normalize_mesh_coordinates(
+            &mut mesh,
+            CoordinateSystem::RightHandedZUp,
+            LinearUnit::Centimeters,
+        );
         let report = analyze_mesh(&mesh);
         assert!(report.is_valid());
         assert!((report.extent_meters[0] - 1.0).abs() < 1e-3);
@@ -798,7 +941,11 @@ mod tests {
         let dry = repair_mesh_with_report(&mut mesh, true);
         assert!(dry.dry_run);
         assert_eq!(dry.removed_oob_triangles, 1);
-        assert_eq!(analyze_mesh(&mesh).out_of_bounds_indices, 1, "dry-run must not mutate");
+        assert_eq!(
+            analyze_mesh(&mesh).out_of_bounds_indices,
+            1,
+            "dry-run must not mutate"
+        );
 
         let applied = repair_mesh_with_report(&mut mesh, false);
         assert_eq!(applied.sanitized_non_finite_vertices, 1);
@@ -806,23 +953,37 @@ mod tests {
         assert!(applied.recomputed_normals);
 
         let after = analyze_mesh(&mesh);
-        assert!(after.is_valid(), "Repaired mesh must pass validation: {:?}", after.errors);
+        assert!(
+            after.is_valid(),
+            "Repaired mesh must pass validation: {:?}",
+            after.errors
+        );
     }
 
     #[test]
     fn mesh_validation_reports_lod_skin_bounds_and_uv_issues_without_rewriting_streams() {
         use engine_core::mesh::{SkinWeight, Vertex};
         let vertex = |position| Vertex {
-            position, normal: [0.0, 0.0, 2.0], uv: [0.0, 0.0], color: [1.0; 4],
+            position,
+            normal: [0.0, 0.0, 2.0],
+            uv: [0.0, 0.0],
+            color: [1.0; 4],
         };
         let mut mesh = MeshData::new(
             "tiny",
-            vec![vertex([0.0; 3]), vertex([1e-5, 0.0, 0.0]), vertex([0.0, 1e-5, 0.0])],
+            vec![
+                vertex([0.0; 3]),
+                vertex([1e-5, 0.0, 0.0]),
+                vertex([0.0, 1e-5, 0.0]),
+            ],
             vec![0, 1, 2, 0, 0, 1],
         );
         // Make the old bounds observably stale without making the triangle degenerate.
         mesh.vertices[1].position[0] = 1e-4;
-        mesh.skin_weights = vec![SkinWeight { joints: [4, 500, 0, 0], weights: [0.5, 0.0, 0.0, 0.0] }];
+        mesh.skin_weights = vec![SkinWeight {
+            joints: [4, 500, 0, 0],
+            weights: [0.5, 0.0, 0.0, 0.0],
+        }];
         mesh.lod_meshes = vec![(5.0, vec![0, 1, 7]), (3.0, vec![0, 1])];
         let report = analyze_mesh_with_bone_count(&mesh, Some(4));
         assert_eq!(report.degenerate_triangles, 1);
@@ -831,8 +992,14 @@ mod tests {
         assert_eq!(report.invalid_bone_influences, 1);
         assert_eq!(report.non_unit_normals, 3);
         assert!(report.stale_bounds);
-        assert!(report.errors.iter().any(|message| message.starts_with("LOD 1 references")));
-        assert!(report.errors.iter().any(|message| message.starts_with("LOD 2 must")));
+        assert!(report
+            .errors
+            .iter()
+            .any(|message| message.starts_with("LOD 1 references")));
+        assert!(report
+            .errors
+            .iter()
+            .any(|message| message.starts_with("LOD 2 must")));
         let lods = mesh.lod_meshes.clone();
         assert_eq!(remove_degenerate_triangles(&mut mesh), 1);
         assert_eq!(mesh.indices, [0, 1, 2]);
@@ -866,11 +1033,21 @@ mod tests {
         assert!(validate_safe_relative_path("textures/wood_albedo.png").is_ok());
 
         // Decompression bomb: 1 KB compressed -> 200 MB uncompressed (200,000:1)
-        assert!(validate_archive_entry_limits("meshes/bomb.emesh", 1024, 200 * 1024 * 1024, &policy).is_err());
+        assert!(validate_archive_entry_limits(
+            "meshes/bomb.emesh",
+            1024,
+            200 * 1024 * 1024,
+            &policy
+        )
+        .is_err());
         // Executable payload inside Content Pack
-        assert!(validate_archive_entry_limits("scripts/installer.exe", 1024, 2048, &policy).is_err());
+        assert!(
+            validate_archive_entry_limits("scripts/installer.exe", 1024, 2048, &policy).is_err()
+        );
         // Clean asset
-        assert!(validate_archive_entry_limits("meshes/chair.emesh", 64_000, 128_000, &policy).is_ok());
+        assert!(
+            validate_archive_entry_limits("meshes/chair.emesh", 64_000, 128_000, &policy).is_ok()
+        );
     }
 
     #[test]

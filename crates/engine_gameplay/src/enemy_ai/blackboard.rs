@@ -6,8 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
 /// Equivalent of UE5 Enumeration `E_EnemyAIState`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum EnemyAIState {
     #[default]
     Idle,
@@ -17,7 +16,6 @@ pub enum EnemyAIState {
     Attack,
     Retreat,
 }
-
 
 /// Strongly typed Blackboard value (mirrors UE5 Blackboard Key Types).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -87,8 +85,16 @@ pub struct BlackboardKeyDef {
 pub enum BlackboardSchemaError {
     EmptyName,
     DuplicateName(String),
-    IdCollision { id: BlackboardKeyId, first: String, second: String },
-    DefaultTypeMismatch { name: String, expected: BlackboardType, actual: BlackboardType },
+    IdCollision {
+        id: BlackboardKeyId,
+        first: String,
+        second: String,
+    },
+    DefaultTypeMismatch {
+        name: String,
+        expected: BlackboardType,
+        actual: BlackboardType,
+    },
 }
 
 impl std::fmt::Display for BlackboardSchemaError {
@@ -96,8 +102,19 @@ impl std::fmt::Display for BlackboardSchemaError {
         match self {
             Self::EmptyName => write!(f, "blackboard key name cannot be empty"),
             Self::DuplicateName(name) => write!(f, "blackboard key '{name}' is already registered"),
-            Self::IdCollision { id, first, second } => write!(f, "blackboard key id {} collides for '{first}' and '{second}'", id.0),
-            Self::DefaultTypeMismatch { name, expected, actual } => write!(f, "blackboard key '{name}' default is {actual:?}, expected {expected:?}"),
+            Self::IdCollision { id, first, second } => write!(
+                f,
+                "blackboard key id {} collides for '{first}' and '{second}'",
+                id.0
+            ),
+            Self::DefaultTypeMismatch {
+                name,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "blackboard key '{name}' default is {actual:?}, expected {expected:?}"
+            ),
         }
     }
 }
@@ -144,14 +161,17 @@ impl BlackboardSchema {
             });
         }
         self.names.insert(name.clone(), id);
-        self.definitions.insert(id, BlackboardKeyDef {
+        self.definitions.insert(
             id,
-            name,
-            value_type,
-            default_value,
-            required,
-            persistent,
-        });
+            BlackboardKeyDef {
+                id,
+                name,
+                value_type,
+                default_value,
+                required,
+                persistent,
+            },
+        );
         Ok(id)
     }
 
@@ -171,14 +191,25 @@ impl BlackboardSchema {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BlackboardValueError {
     UnknownKey(BlackboardKeyId),
-    TypeMismatch { key: String, expected: BlackboardType, actual: BlackboardType },
+    TypeMismatch {
+        key: String,
+        expected: BlackboardType,
+        actual: BlackboardType,
+    },
 }
 
 impl std::fmt::Display for BlackboardValueError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::UnknownKey(id) => write!(f, "unknown blackboard key id {}", id.0),
-            Self::TypeMismatch { key, expected, actual } => write!(f, "blackboard key '{key}' requires {expected:?}, received {actual:?}"),
+            Self::TypeMismatch {
+                key,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "blackboard key '{key}' requires {expected:?}, received {actual:?}"
+            ),
         }
     }
 }
@@ -233,7 +264,8 @@ impl Blackboard {
     }
 
     pub fn set_bool(&mut self, key: &str, v: bool) {
-        self.values.insert(key.to_string(), BlackboardValue::Bool(v));
+        self.values
+            .insert(key.to_string(), BlackboardValue::Bool(v));
     }
     pub fn get_bool(&self, key: &str) -> bool {
         match self.values.get(key) {
@@ -243,7 +275,8 @@ impl Blackboard {
     }
 
     pub fn set_float(&mut self, key: &str, v: f32) {
-        self.values.insert(key.to_string(), BlackboardValue::Float(v));
+        self.values
+            .insert(key.to_string(), BlackboardValue::Float(v));
     }
     pub fn get_float(&self, key: &str) -> f32 {
         match self.values.get(key) {
@@ -253,7 +286,8 @@ impl Blackboard {
     }
 
     pub fn set_vec3(&mut self, key: &str, v: Vec3) {
-        self.values.insert(key.to_string(), BlackboardValue::Vector(v));
+        self.values
+            .insert(key.to_string(), BlackboardValue::Vector(v));
     }
     pub fn get_vec3(&self, key: &str) -> Option<Vec3> {
         match self.values.get(key) {
@@ -263,7 +297,8 @@ impl Blackboard {
     }
 
     pub fn set_entity(&mut self, key: &str, id: Option<EntityId>) {
-        self.values.insert(key.to_string(), BlackboardValue::Entity(id));
+        self.values
+            .insert(key.to_string(), BlackboardValue::Entity(id));
     }
     pub fn get_entity(&self, key: &str) -> Option<EntityId> {
         match self.values.get(key) {
@@ -273,7 +308,8 @@ impl Blackboard {
     }
 
     pub fn set_state(&mut self, key: &str, s: EnemyAIState) {
-        self.values.insert(key.to_string(), BlackboardValue::State(s));
+        self.values
+            .insert(key.to_string(), BlackboardValue::State(s));
     }
     pub fn get_state(&self, key: &str) -> EnemyAIState {
         match self.values.get(key) {
@@ -324,10 +360,12 @@ impl Blackboard {
                     key: def.name.clone(),
                     kind: BlackboardValidationKind::MissingRequired,
                 }),
-                Some(value) if value.value_type() != def.value_type => issues.push(BlackboardValidationIssue {
-                    key: def.name.clone(),
-                    kind: BlackboardValidationKind::WrongType,
-                }),
+                Some(value) if value.value_type() != def.value_type => {
+                    issues.push(BlackboardValidationIssue {
+                        key: def.name.clone(),
+                        kind: BlackboardValidationKind::WrongType,
+                    })
+                }
                 _ => {}
             }
         }
@@ -350,14 +388,25 @@ mod schema_tests {
     #[test]
     fn typed_schema_uses_stable_ids_and_rejects_bad_types() {
         let mut schema = BlackboardSchema::default();
-        let target = schema.register("Target", BlackboardType::Entity, None, true, true).unwrap();
+        let target = schema
+            .register("Target", BlackboardType::Entity, None, true, true)
+            .unwrap();
         assert_eq!(target, BlackboardKeyId::from_name("Target"));
-        assert_eq!(schema.register("Target", BlackboardType::Entity, None, false, false), Err(BlackboardSchemaError::DuplicateName("Target".into())));
+        assert_eq!(
+            schema.register("Target", BlackboardType::Entity, None, false, false),
+            Err(BlackboardSchemaError::DuplicateName("Target".into()))
+        );
 
         let mut bb = Blackboard::default();
-        assert!(bb.set_typed(&schema, target, BlackboardValue::Bool(true)).is_err());
-        assert_eq!(bb.validate_schema(&schema)[0].kind, BlackboardValidationKind::MissingRequired);
-        bb.set_typed(&schema, target, BlackboardValue::Entity(None)).unwrap();
+        assert!(bb
+            .set_typed(&schema, target, BlackboardValue::Bool(true))
+            .is_err());
+        assert_eq!(
+            bb.validate_schema(&schema)[0].kind,
+            BlackboardValidationKind::MissingRequired
+        );
+        bb.set_typed(&schema, target, BlackboardValue::Entity(None))
+            .unwrap();
         assert!(bb.validate_schema(&schema).is_empty());
     }
 }

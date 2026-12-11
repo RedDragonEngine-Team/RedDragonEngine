@@ -26,7 +26,13 @@ pub struct MotionDatabase {
 
 impl MotionDatabase {
     /// Finds the lowest-cost `(clip_index, time_s, cost)` matching current feet & desired trajectory.
-    pub fn query(&self, desired_vel: Vec3, desired_future_pos: Vec3, cur_l_foot: Vec3, cur_r_foot: Vec3) -> Option<(usize, f32, f32)> {
+    pub fn query(
+        &self,
+        desired_vel: Vec3,
+        desired_future_pos: Vec3,
+        cur_l_foot: Vec3,
+        cur_r_foot: Vec3,
+    ) -> Option<(usize, f32, f32)> {
         let mut best: Option<(usize, f32, f32)> = None;
         for f in &self.features {
             let cost = (f.root_vel - desired_vel).length_squared() * 2.0
@@ -118,7 +124,9 @@ impl FacialRigState {
     pub fn tick_procedural(&mut self, dt: f32, look_dir_local: Vec3) {
         self.blink_timer_s = (self.blink_timer_s + dt) % 4.2;
         let blink = if self.blink_timer_s > 4.05 {
-            ((self.blink_timer_s - 4.05) / 0.15 * std::f32::consts::PI).sin().clamp(0.0, 1.0)
+            ((self.blink_timer_s - 4.05) / 0.15 * std::f32::consts::PI)
+                .sin()
+                .clamp(0.0, 1.0)
         } else {
             0.0
         };
@@ -126,7 +134,9 @@ impl FacialRigState {
         self.blendshapes.insert("eyeBlinkRight".into(), blink);
         let d = look_dir_local.normalize_or_zero();
         self.eye_yaw_deg = d.x.atan2(d.z.max(0.1)).to_degrees().clamp(-30.0, 30.0);
-        self.eye_pitch_deg = (-d.y.clamp(-1.0, 1.0).asin()).to_degrees().clamp(-20.0, 20.0);
+        self.eye_pitch_deg = (-d.y.clamp(-1.0, 1.0).asin())
+            .to_degrees()
+            .clamp(-20.0, 20.0);
     }
 }
 
@@ -135,7 +145,12 @@ impl FacialRigState {
 // ============================================================================
 
 /// Generates a real validated `AnimationClip` from natural-language motion prompts (offline, zero cloud dependency).
-pub fn generate_clip_from_prompt(skel: &Skeleton, prompt: &str, duration_s: f32, fps: f32) -> AnimationClip {
+pub fn generate_clip_from_prompt(
+    skel: &Skeleton,
+    prompt: &str,
+    duration_s: f32,
+    fps: f32,
+) -> AnimationClip {
     let p = prompt.to_lowercase();
     let duration = duration_s.clamp(0.25, 30.0);
     let frames = ((duration * fps.clamp(15.0, 60.0)).ceil() as usize).max(4);
@@ -164,22 +179,43 @@ pub fn generate_clip_from_prompt(skel: &Skeleton, prompt: &str, duration_s: f32,
             } else if lower.contains("thigh") || lower.contains("upleg") {
                 let is_left = lower.contains("left") || lower.ends_with("_l");
                 let sign = if is_left { 1.0 } else { -1.0 };
-                let amp = if is_limp && is_left { swing * 0.45 } else { swing };
+                let amp = if is_limp && is_left {
+                    swing * 0.45
+                } else {
+                    swing
+                };
                 tr.rotation *= Quat::from_rotation_x(phase.sin() * amp * sign);
-            } else if is_wave && (lower.contains("right") || lower.ends_with("_r")) && lower.contains("arm") {
+            } else if is_wave
+                && (lower.contains("right") || lower.ends_with("_r"))
+                && lower.contains("arm")
+            {
                 tr.rotation *= Quat::from_rotation_z(1.2 + (phase * 2.0).sin() * 0.35);
             } else if lower.contains("arm") {
                 let is_left = lower.contains("left") || lower.ends_with("_l");
                 let sign = if is_left { -1.0 } else { 1.0 };
                 tr.rotation *= Quat::from_rotation_x(phase.sin() * (swing * 0.6) * sign);
             }
-            kfs.push(Keyframe { time, transform: tr });
+            kfs.push(Keyframe {
+                time,
+                transform: tr,
+            });
         }
         tracks.insert(bi, kfs);
     }
 
     AnimationClip {
-        name: format!("AI_Generated_{}", if is_wave { "Wave" } else if is_run { "Run" } else if is_limp { "Limp" } else { "Walk" }),
+        name: format!(
+            "AI_Generated_{}",
+            if is_wave {
+                "Wave"
+            } else if is_run {
+                "Run"
+            } else if is_limp {
+                "Limp"
+            } else {
+                "Walk"
+            }
+        ),
         duration,
         looping: true,
         tracks,

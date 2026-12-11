@@ -48,9 +48,21 @@ pub fn draw_metasound_editor(
 ) {
     let dt = ui.input(|i| i.unstable_dt).clamp(0.001, 0.05);
     ui.horizontal_wrapped(|ui| {
-        ui.selectable_value(&mut state.active_tab, MetaSoundTab::DspGraph, "🎛 MetaSound DSP Graph");
-        ui.selectable_value(&mut state.active_tab, MetaSoundTab::SoundWave, "🔊 Sound Wave Editor");
-        ui.selectable_value(&mut state.active_tab, MetaSoundTab::Attenuation, "📡 Sound Attenuation");
+        ui.selectable_value(
+            &mut state.active_tab,
+            MetaSoundTab::DspGraph,
+            "🎛 MetaSound DSP Graph",
+        );
+        ui.selectable_value(
+            &mut state.active_tab,
+            MetaSoundTab::SoundWave,
+            "🔊 Sound Wave Editor",
+        );
+        ui.selectable_value(
+            &mut state.active_tab,
+            MetaSoundTab::Attenuation,
+            "📡 Sound Attenuation",
+        );
         ui.selectable_value(
             &mut state.active_tab,
             MetaSoundTab::Middleware,

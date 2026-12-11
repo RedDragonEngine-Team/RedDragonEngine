@@ -201,10 +201,15 @@ impl UiViewEntry {
         let visibility = match self.state {
             UiLifecycleState::Closed => UiVisibility::Collapsed,
             UiLifecycleState::Opening | UiLifecycleState::Closing => UiVisibility::HitTestInvisible,
-            UiLifecycleState::Open | UiLifecycleState::Focused | UiLifecycleState::Disabled => UiVisibility::Visible,
+            UiLifecycleState::Open | UiLifecycleState::Focused | UiLifecycleState::Disabled => {
+                UiVisibility::Visible
+            }
         };
         UiRenderTransformState {
-            translation: [self.profile.slide_offset_px[0] * inv, self.profile.slide_offset_px[1] * inv],
+            translation: [
+                self.profile.slide_offset_px[0] * inv,
+                self.profile.slide_offset_px[1] * inv,
+            ],
             scale: [sc, sc],
             opacity: e,
             visibility,
@@ -220,7 +225,12 @@ pub struct UiViewStack {
 }
 
 impl UiViewStack {
-    pub fn register_view(&mut self, semantic_tag: impl Into<String>, layer: UiLayer, profile: UiAnimationProfile) {
+    pub fn register_view(
+        &mut self,
+        semantic_tag: impl Into<String>,
+        layer: UiLayer,
+        profile: UiAnimationProfile,
+    ) {
         let tag = semantic_tag.into();
         self.views.entry(tag.clone()).or_insert(UiViewEntry {
             semantic_tag: tag,
@@ -232,9 +242,16 @@ impl UiViewStack {
     }
 
     /// Idempotent `OpenView`: smoothly reverses if currently `Closing` (zero snapping!).
-    pub fn open_view(&mut self, tag: &str, ctx: Option<&EngineContext>) -> Option<UiLifecycleState> {
+    pub fn open_view(
+        &mut self,
+        tag: &str,
+        ctx: Option<&EngineContext>,
+    ) -> Option<UiLifecycleState> {
         let v = self.views.get_mut(tag)?;
-        if matches!(v.state, UiLifecycleState::Open | UiLifecycleState::Focused | UiLifecycleState::Opening) {
+        if matches!(
+            v.state,
+            UiLifecycleState::Open | UiLifecycleState::Focused | UiLifecycleState::Opening
+        ) {
             return Some(v.state);
         }
         v.state = UiLifecycleState::Opening;
@@ -243,9 +260,16 @@ impl UiViewStack {
     }
 
     /// Idempotent `CloseView`: smoothly reverses if currently `Opening` (zero snapping!).
-    pub fn close_view(&mut self, tag: &str, ctx: Option<&EngineContext>) -> Option<UiLifecycleState> {
+    pub fn close_view(
+        &mut self,
+        tag: &str,
+        ctx: Option<&EngineContext>,
+    ) -> Option<UiLifecycleState> {
         let v = self.views.get_mut(tag)?;
-        if matches!(v.state, UiLifecycleState::Closed | UiLifecycleState::Closing) {
+        if matches!(
+            v.state,
+            UiLifecycleState::Closed | UiLifecycleState::Closing
+        ) {
             return Some(v.state);
         }
         v.state = UiLifecycleState::Closing;
@@ -336,7 +360,12 @@ pub struct UiValidationReport {
 }
 
 /// Validates a `UiTree` at a given resolution/aspect ratio (detects clipping, zero-size, missing semantic tags, overlaps).
-pub fn lint_ui_layout(tree: &UiTree, screen_w: f32, screen_h: f32, aspect_label: &str) -> UiValidationReport {
+pub fn lint_ui_layout(
+    tree: &UiTree,
+    screen_w: f32,
+    screen_h: f32,
+    aspect_label: &str,
+) -> UiValidationReport {
     let mut issues = Vec::new();
     let mut rects: Vec<(WidgetId, String, i32, UiRect)> = Vec::new();
 
@@ -350,10 +379,17 @@ pub fn lint_ui_layout(tree: &UiTree, screen_w: f32, screen_h: f32, aspect_label:
                 code: "UI_ZERO_SIZE".into(),
                 widget_id: w.id,
                 widget_name: w.name.clone(),
-                message: format!("Widget '{}' has non-positive size ({}x{}).", w.name, w.rect.width, w.rect.height),
+                message: format!(
+                    "Widget '{}' has non-positive size ({}x{}).",
+                    w.name, w.rect.width, w.rect.height
+                ),
             });
         }
-        if w.rect.x < 0.0 || w.rect.y < 0.0 || w.rect.x + w.rect.width > screen_w + 1.0 || w.rect.y + w.rect.height > screen_h + 1.0 {
+        if w.rect.x < 0.0
+            || w.rect.y < 0.0
+            || w.rect.x + w.rect.width > screen_w + 1.0
+            || w.rect.y + w.rect.height > screen_h + 1.0
+        {
             issues.push(UiLintIssue {
                 severity: "warning".into(),
                 code: "UI_CLIPPING_OUT_OF_BOUNDS".into(),
@@ -361,17 +397,29 @@ pub fn lint_ui_layout(tree: &UiTree, screen_w: f32, screen_h: f32, aspect_label:
                 widget_name: w.name.clone(),
                 message: format!(
                     "Widget '{}' ({:.0},{:.0} {}x{}) exceeds viewport {:.0}x{:.0} ({}).",
-                    w.name, w.rect.x, w.rect.y, w.rect.width, w.rect.height, screen_w, screen_h, aspect_label
+                    w.name,
+                    w.rect.x,
+                    w.rect.y,
+                    w.rect.width,
+                    w.rect.height,
+                    screen_w,
+                    screen_h,
+                    aspect_label
                 ),
             });
         }
-        if matches!(w.kind, WidgetKind::Button { .. } | WidgetKind::Modal { .. }) && w.semantic_tag.is_none() {
+        if matches!(w.kind, WidgetKind::Button { .. } | WidgetKind::Modal { .. })
+            && w.semantic_tag.is_none()
+        {
             issues.push(UiLintIssue {
                 severity: "warning".into(),
                 code: "UI_MISSING_SEMANTIC_TAG".into(),
                 widget_id: w.id,
                 widget_name: w.name.clone(),
-                message: format!("Interactive widget '{}' has no semantic_tag (e.g. UI.Button.*).", w.name),
+                message: format!(
+                    "Interactive widget '{}' has no semantic_tag (e.g. UI.Button.*).",
+                    w.name
+                ),
             });
         }
         if matches!(w.kind, WidgetKind::Button { .. }) {
@@ -390,7 +438,10 @@ pub fn lint_ui_layout(tree: &UiTree, screen_w: f32, screen_h: f32, aspect_label:
                     code: "UI_OVERLAPPING_CONTROLS".into(),
                     widget_id: id_a,
                     widget_name: na.clone(),
-                    message: format!("Button '{}' overlaps sibling button '{}' on z={}.", na, nb, za),
+                    message: format!(
+                        "Button '{}' overlaps sibling button '{}' on z={}.",
+                        na, nb, za
+                    ),
                 });
             }
         }
@@ -415,7 +466,11 @@ fn rects_overlap(a: UiRect, b: UiRect) -> bool {
 
 fn emit_ui_hook(ctx: Option<&EngineContext>, hook: &str, tag: &str, state: &str) {
     if let Some(c) = ctx {
-        c.hooks.do_action(hook, "engine_ui", &json!({ "semantic_tag": tag, "state": state }));
+        c.hooks.do_action(
+            hook,
+            "engine_ui",
+            &json!({ "semantic_tag": tag, "state": state }),
+        );
     }
 }
 
@@ -435,14 +490,30 @@ mod tests {
         let mut tree = UiTree::new();
         let btn1 = Widget::new(
             "Btn_Start",
-            WidgetKind::Button { label: "Start".into(), on_click_hook: "ui.start".into() },
-            UiRect { x: 40.0, y: 40.0, width: 160.0, height: 42.0 },
+            WidgetKind::Button {
+                label: "Start".into(),
+                on_click_hook: "ui.start".into(),
+            },
+            UiRect {
+                x: 40.0,
+                y: 40.0,
+                width: 160.0,
+                height: 42.0,
+            },
         )
         .with_semantic_tag("UI.Button.Start");
         let btn2 = Widget::new(
             "Btn_Overlap",
-            WidgetKind::Button { label: "Overlap".into(), on_click_hook: "ui.ov".into() },
-            UiRect { x: 100.0, y: 50.0, width: 160.0, height: 42.0 },
+            WidgetKind::Button {
+                label: "Overlap".into(),
+                on_click_hook: "ui.ov".into(),
+            },
+            UiRect {
+                x: 100.0,
+                y: 50.0,
+                width: 160.0,
+                height: 42.0,
+            },
         );
         tree.add_root(btn1);
         tree.add_root(btn2);
@@ -450,12 +521,22 @@ mod tests {
 
         // 2. Layout Linter detects missing semantic_tag + overlapping buttons!
         let report = lint_ui_layout(&tree, 1280.0, 720.0, "16:9");
-        assert!(report.issues.iter().any(|i| i.code == "UI_MISSING_SEMANTIC_TAG"));
-        assert!(report.issues.iter().any(|i| i.code == "UI_OVERLAPPING_CONTROLS"));
+        assert!(report
+            .issues
+            .iter()
+            .any(|i| i.code == "UI_MISSING_SEMANTIC_TAG"));
+        assert!(report
+            .issues
+            .iter()
+            .any(|i| i.code == "UI_OVERLAPPING_CONTROLS"));
 
         // 3. Deterministic Lifecycle + safe mid-transition reversal (Opening -> Closing without snap!)
         let mut stack = UiViewStack::default();
-        stack.register_view("UI.Modal.Confirm", UiLayer::Modal, UiAnimationProfile::default());
+        stack.register_view(
+            "UI.Modal.Confirm",
+            UiLayer::Modal,
+            UiAnimationProfile::default(),
+        );
         stack.open_view("UI.Modal.Confirm", None);
         stack.step(0.11, None); // Halfway open (~0.5)
         let mid_p = stack.views["UI.Modal.Confirm"].anim_progress;
@@ -463,10 +544,21 @@ mod tests {
 
         // Interrupt mid-opening -> reverse smoothly to Closing!
         stack.close_view("UI.Modal.Confirm", None);
-        assert_eq!(stack.views["UI.Modal.Confirm"].state, UiLifecycleState::Closing);
+        assert_eq!(
+            stack.views["UI.Modal.Confirm"].state,
+            UiLifecycleState::Closing
+        );
         assert!((stack.views["UI.Modal.Confirm"].anim_progress - mid_p).abs() < 1e-4);
         stack.step(0.25, None);
-        assert_eq!(stack.views["UI.Modal.Confirm"].state, UiLifecycleState::Closed);
-        assert_eq!(stack.views["UI.Modal.Confirm"].render_transform().visibility, UiVisibility::Collapsed);
+        assert_eq!(
+            stack.views["UI.Modal.Confirm"].state,
+            UiLifecycleState::Closed
+        );
+        assert_eq!(
+            stack.views["UI.Modal.Confirm"]
+                .render_transform()
+                .visibility,
+            UiVisibility::Collapsed
+        );
     }
 }

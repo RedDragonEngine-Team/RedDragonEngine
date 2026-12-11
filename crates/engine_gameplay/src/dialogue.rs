@@ -80,7 +80,8 @@ impl DialogueRunner {
         );
 
         if let Some(hook) = &choice.on_select_hook {
-            ctx.hooks.do_action(hook, "engine_gameplay::dialogue", &choice.hook_payload);
+            ctx.hooks
+                .do_action(hook, "engine_gameplay::dialogue", &choice.hook_payload);
         }
 
         self.current_node_id = choice.next_node;

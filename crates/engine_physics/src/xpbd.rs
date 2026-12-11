@@ -20,13 +20,27 @@ pub struct XpbdParticle {
 
 impl XpbdParticle {
     pub fn new(pos: Vec3, mass_kg: f32) -> Self {
-        let inv_mass = if !mass_kg.is_finite() || mass_kg <= 0.0 { 0.0 } else { 1.0 / mass_kg };
+        let inv_mass = if !mass_kg.is_finite() || mass_kg <= 0.0 {
+            0.0
+        } else {
+            1.0 / mass_kg
+        };
         let pos = if pos.is_finite() { pos } else { Vec3::ZERO };
-        Self { pos, prev_pos: pos, vel: Vec3::ZERO, inv_mass }
+        Self {
+            pos,
+            prev_pos: pos,
+            vel: Vec3::ZERO,
+            inv_mass,
+        }
     }
 
     pub fn pinned(pos: Vec3) -> Self {
-        Self { pos, prev_pos: pos, vel: Vec3::ZERO, inv_mass: 0.0 }
+        Self {
+            pos,
+            prev_pos: pos,
+            vel: Vec3::ZERO,
+            inv_mass: 0.0,
+        }
     }
 }
 
@@ -79,8 +93,16 @@ impl XpbdSystem {
         if !dt.is_finite() || dt <= 0.0 || self.particles.is_empty() {
             return;
         }
-        let wind_velocity = if wind_velocity.is_finite() { wind_velocity } else { Vec3::ZERO };
-        let gravity = if self.gravity.is_finite() { self.gravity } else { Vec3::new(0.0, -STANDARD_GRAVITY_M_S2, 0.0) };
+        let wind_velocity = if wind_velocity.is_finite() {
+            wind_velocity
+        } else {
+            Vec3::ZERO
+        };
+        let gravity = if self.gravity.is_finite() {
+            self.gravity
+        } else {
+            Vec3::new(0.0, -STANDARD_GRAVITY_M_S2, 0.0)
+        };
         let substeps = self.substeps.max(1);
         let h = dt / substeps as f32;
         let h2 = h * h;
@@ -126,7 +148,11 @@ impl XpbdSystem {
                         c.rest_len = (c.rest_len * (1.0 + excess)).max(1e-4);
                     }
                 }
-                let safe_compliance = if c.compliance.is_finite() { c.compliance.max(0.0) } else { 0.0 };
+                let safe_compliance = if c.compliance.is_finite() {
+                    c.compliance.max(0.0)
+                } else {
+                    0.0
+                };
                 let alpha_tilde = safe_compliance / h2.max(1e-8);
                 let lambda = -err / (w_sum + alpha_tilde);
                 let corr = (delta / len) * lambda;
@@ -248,22 +274,58 @@ impl XpbdSystem {
             for c in 0..cols {
                 // Structural
                 if c + 1 < cols {
-                    sys.constraints.push(DistanceConstraint { a: idx(r, c), b: idx(r, c + 1), rest_len: spacing, compliance, plastic_yield_strain: 0.0 });
+                    sys.constraints.push(DistanceConstraint {
+                        a: idx(r, c),
+                        b: idx(r, c + 1),
+                        rest_len: spacing,
+                        compliance,
+                        plastic_yield_strain: 0.0,
+                    });
                 }
                 if r + 1 < rows {
-                    sys.constraints.push(DistanceConstraint { a: idx(r, c), b: idx(r + 1, c), rest_len: spacing, compliance, plastic_yield_strain: 0.0 });
+                    sys.constraints.push(DistanceConstraint {
+                        a: idx(r, c),
+                        b: idx(r + 1, c),
+                        rest_len: spacing,
+                        compliance,
+                        plastic_yield_strain: 0.0,
+                    });
                 }
                 // Shear
                 if r + 1 < rows && c + 1 < cols {
-                    sys.constraints.push(DistanceConstraint { a: idx(r, c), b: idx(r + 1, c + 1), rest_len: diag, compliance: compliance * 2.0, plastic_yield_strain: 0.0 });
-                    sys.constraints.push(DistanceConstraint { a: idx(r, c + 1), b: idx(r + 1, c), rest_len: diag, compliance: compliance * 2.0, plastic_yield_strain: 0.0 });
+                    sys.constraints.push(DistanceConstraint {
+                        a: idx(r, c),
+                        b: idx(r + 1, c + 1),
+                        rest_len: diag,
+                        compliance: compliance * 2.0,
+                        plastic_yield_strain: 0.0,
+                    });
+                    sys.constraints.push(DistanceConstraint {
+                        a: idx(r, c + 1),
+                        b: idx(r + 1, c),
+                        rest_len: diag,
+                        compliance: compliance * 2.0,
+                        plastic_yield_strain: 0.0,
+                    });
                 }
                 // Bending
                 if c + 2 < cols {
-                    sys.constraints.push(DistanceConstraint { a: idx(r, c), b: idx(r, c + 2), rest_len: spacing * 2.0, compliance: compliance * 8.0, plastic_yield_strain: 0.0 });
+                    sys.constraints.push(DistanceConstraint {
+                        a: idx(r, c),
+                        b: idx(r, c + 2),
+                        rest_len: spacing * 2.0,
+                        compliance: compliance * 8.0,
+                        plastic_yield_strain: 0.0,
+                    });
                 }
                 if r + 2 < rows {
-                    sys.constraints.push(DistanceConstraint { a: idx(r, c), b: idx(r + 2, c), rest_len: spacing * 2.0, compliance: compliance * 8.0, plastic_yield_strain: 0.0 });
+                    sys.constraints.push(DistanceConstraint {
+                        a: idx(r, c),
+                        b: idx(r + 2, c),
+                        rest_len: spacing * 2.0,
+                        compliance: compliance * 8.0,
+                        plastic_yield_strain: 0.0,
+                    });
                 }
             }
         }
@@ -334,17 +396,37 @@ mod tests {
             rope.step(1.0 / 60.0, Vec3::ZERO, &[]);
         }
         let mid = rope.particles[6].pos;
-        assert!(mid.is_finite() && mid.y < 5.0 && mid.y > 2.5, "Rope midpoint should sag realistically: {:?}", mid);
-        assert!(rope.chain_length() < 4.5, "Stiff rope should not explode or over-stretch: {}", rope.chain_length());
+        assert!(
+            mid.is_finite() && mid.y < 5.0 && mid.y > 2.5,
+            "Rope midpoint should sag realistically: {:?}",
+            mid
+        );
+        assert!(
+            rope.chain_length() < 4.5,
+            "Stiff rope should not explode or over-stretch: {}",
+            rope.chain_length()
+        );
 
-        let mut cloth = XpbdSystem::build_cloth_grid(Vec3::new(0.0, 4.0, 0.0), 6, 6, 0.25, 0.05, true, 1e-4);
-        let sphere = XpbdSphereCollider { center: Vec3::new(0.6, 3.2, 0.55), radius: 0.30 };
+        let mut cloth =
+            XpbdSystem::build_cloth_grid(Vec3::new(0.0, 4.0, 0.0), 6, 6, 0.25, 0.05, true, 1e-4);
+        let sphere = XpbdSphereCollider {
+            center: Vec3::new(0.6, 3.2, 0.55),
+            radius: 0.30,
+        };
         for _ in 0..90 {
             cloth.step(1.0 / 60.0, Vec3::new(0.0, 0.0, 8.5), &[sphere]);
         }
         // Wind pushes free bottom particles in +Z, and none penetrate the sphere
-        let max_z = cloth.particles.iter().map(|p| p.pos.z).fold(0.0f32, f32::max);
-        assert!(max_z > 0.1, "Wind should displace cloth in +Z, got max_z={}", max_z);
+        let max_z = cloth
+            .particles
+            .iter()
+            .map(|p| p.pos.z)
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_z > 0.1,
+            "Wind should displace cloth in +Z, got max_z={}",
+            max_z
+        );
         for p in &cloth.particles {
             assert!(p.pos.is_finite());
             if p.inv_mass > 0.0 {

@@ -462,7 +462,12 @@ pub(super) fn draw_simple_mode_body(ui: &mut egui::Ui, app: &mut EditorApp) {
 
 /// Draws the **9-Stage Visual Effect Graph Canvas** (`§4`) with stage columns, node search,
 /// typed pins & bezier wires, `+ Add Node` palette, and cached WGSL -> Vulkan 1.3 SPIR-V compilation!
-pub(super) fn draw_9_stage_vfx_graph(ui: &mut egui::Ui, app: &mut EditorApp, width: f32, height: f32) {
+pub(super) fn draw_9_stage_vfx_graph(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    width: f32,
+    height: f32,
+) {
     ui.horizontal(|ui| {
         ui.strong("🕸 9-Stage Visual Effect Graph");
         ui.add_sized(
@@ -474,18 +479,100 @@ pub(super) fn draw_9_stage_vfx_graph(ui: &mut egui::Ui, app: &mut EditorApp, wid
             .selected_text("+ Aggiungi Nodo")
             .show_ui(ui, |ui| {
                 let templates: [(&str, VfxNodeKind, VfxPortType); 12] = [
-                    ("Spawn Continuous (Rate)", VfxNodeKind::SpawnContinuous { rate: 65.0 }, VfxPortType::Float),
-                    ("Spawn Burst", VfxNodeKind::SpawnBurst { count: 48 }, VfxPortType::Float),
-                    ("Sphere Shape", VfxNodeKind::SpawnShape(EmissionShape::Sphere { radius: 0.6, surface_only: false }), VfxPortType::Vec3),
-                    ("Torus Shape", VfxNodeKind::SpawnShape(EmissionShape::Torus { major_radius: 1.0, minor_radius: 0.2 }), VfxPortType::Vec3),
-                    ("Curl Noise Turbulence", VfxNodeKind::ProceduralNoise { frequency: 1.6, strength: 2.4, octaves: 3, curl: true }, VfxPortType::Vec3),
-                    ("Thermal Buoyancy (Fire)", VfxNodeKind::ThermalBuoyancy { ambient_kelvin: 295.0, buoyancy_coeff: 2.2, cooling_rate: 280.0 }, VfxPortType::Vec3),
-                    ("Vortex Force", VfxNodeKind::Vortex { strength: 4.5, pull: 1.2 }, VfxPortType::Vec3),
-                    ("Wind Sensor", VfxNodeKind::WindForce { velocity: [2.0, 0.1, 0.4], drag: 0.8 }, VfxPortType::Vec3),
-                    ("SDF Sphere Collision", VfxNodeKind::SdfSphereCollision { center: [0.0, 0.5, 0.0], radius: 0.8, restitution: 0.55 }, VfxPortType::Vec3),
-                    ("Trigger Sub-Emitter", VfxNodeKind::TriggerSubEmitter { emitter_name: "Sparks".into(), max_depth: 2 }, VfxPortType::Event),
-                    ("Dynamic Point Light", VfxNodeKind::DynamicLight { color: [1.0, 0.55, 0.15], intensity: 3.2, radius: 6.0 }, VfxPortType::Color),
-                    ("Screen Distortion", VfxNodeKind::ScreenDistortion { refraction_strength: 0.08 }, VfxPortType::Float),
+                    (
+                        "Spawn Continuous (Rate)",
+                        VfxNodeKind::SpawnContinuous { rate: 65.0 },
+                        VfxPortType::Float,
+                    ),
+                    (
+                        "Spawn Burst",
+                        VfxNodeKind::SpawnBurst { count: 48 },
+                        VfxPortType::Float,
+                    ),
+                    (
+                        "Sphere Shape",
+                        VfxNodeKind::SpawnShape(EmissionShape::Sphere {
+                            radius: 0.6,
+                            surface_only: false,
+                        }),
+                        VfxPortType::Vec3,
+                    ),
+                    (
+                        "Torus Shape",
+                        VfxNodeKind::SpawnShape(EmissionShape::Torus {
+                            major_radius: 1.0,
+                            minor_radius: 0.2,
+                        }),
+                        VfxPortType::Vec3,
+                    ),
+                    (
+                        "Curl Noise Turbulence",
+                        VfxNodeKind::ProceduralNoise {
+                            frequency: 1.6,
+                            strength: 2.4,
+                            octaves: 3,
+                            curl: true,
+                        },
+                        VfxPortType::Vec3,
+                    ),
+                    (
+                        "Thermal Buoyancy (Fire)",
+                        VfxNodeKind::ThermalBuoyancy {
+                            ambient_kelvin: 295.0,
+                            buoyancy_coeff: 2.2,
+                            cooling_rate: 280.0,
+                        },
+                        VfxPortType::Vec3,
+                    ),
+                    (
+                        "Vortex Force",
+                        VfxNodeKind::Vortex {
+                            strength: 4.5,
+                            pull: 1.2,
+                        },
+                        VfxPortType::Vec3,
+                    ),
+                    (
+                        "Wind Sensor",
+                        VfxNodeKind::WindForce {
+                            velocity: [2.0, 0.1, 0.4],
+                            drag: 0.8,
+                        },
+                        VfxPortType::Vec3,
+                    ),
+                    (
+                        "SDF Sphere Collision",
+                        VfxNodeKind::SdfSphereCollision {
+                            center: [0.0, 0.5, 0.0],
+                            radius: 0.8,
+                            restitution: 0.55,
+                        },
+                        VfxPortType::Vec3,
+                    ),
+                    (
+                        "Trigger Sub-Emitter",
+                        VfxNodeKind::TriggerSubEmitter {
+                            emitter_name: "Sparks".into(),
+                            max_depth: 2,
+                        },
+                        VfxPortType::Event,
+                    ),
+                    (
+                        "Dynamic Point Light",
+                        VfxNodeKind::DynamicLight {
+                            color: [1.0, 0.55, 0.15],
+                            intensity: 3.2,
+                            radius: 6.0,
+                        },
+                        VfxPortType::Color,
+                    ),
+                    (
+                        "Screen Distortion",
+                        VfxNodeKind::ScreenDistortion {
+                            refraction_strength: 0.08,
+                        },
+                        VfxPortType::Float,
+                    ),
                 ];
                 for (label, kind, ptype) in templates {
                     if ui.button(label).clicked() {
@@ -548,13 +635,19 @@ pub(super) fn draw_9_stage_vfx_graph(ui: &mut egui::Ui, app: &mut EditorApp, wid
         });
     });
 
-    let (canvas_rect, resp) =
-        ui.allocate_exact_size(EguiVec2::new(width, (height - 26.0).max(180.0)), Sense::click_and_drag());
+    let (canvas_rect, resp) = ui.allocate_exact_size(
+        EguiVec2::new(width, (height - 26.0).max(180.0)),
+        Sense::click_and_drag(),
+    );
     if resp.dragged() {
         app.niagara_ui.graph_pan += resp.drag_delta();
     }
     let p = ui.painter_at(canvas_rect);
-    p.rect_filled(canvas_rect, Rounding::same(4.0), Color32::from_rgb(18, 20, 25));
+    p.rect_filled(
+        canvas_rect,
+        Rounding::same(4.0),
+        Color32::from_rgb(18, 20, 25),
+    );
 
     // Draw 9 Stage swimlanes horizontally so every stage of §4 is visually organized!
     let col_w = 175.0;
@@ -647,14 +740,25 @@ pub(super) fn draw_9_stage_vfx_graph(ui: &mut egui::Ui, app: &mut EditorApp, wid
             node_centers.get(&edge.from_node),
             node_centers.get(&edge.to_node),
         ) {
-            p.line_segment([out_pt, in_pt], Stroke::new(2.0_f32, port_color(edge.port_type)));
+            p.line_segment(
+                [out_pt, in_pt],
+                Stroke::new(2.0_f32, port_color(edge.port_type)),
+            );
         }
     }
-    p.rect_stroke(canvas_rect, Rounding::same(4.0), Stroke::new(1.0_f32, theme::UE5_BORDER));
+    p.rect_stroke(
+        canvas_rect,
+        Rounding::same(4.0),
+        Stroke::new(1.0_f32, theme::UE5_BORDER),
+    );
 }
 
 /// Draws the **Integrated VFX Profiler, 8 Diagnostic Views, Curve/Thermal Visualizer & Automated Optimization Advisor** (`§22`, `§26`).
-pub(super) fn draw_vfx_profiler_and_diagnostics(ui: &mut egui::Ui, app: &mut EditorApp, height: f32) {
+pub(super) fn draw_vfx_profiler_and_diagnostics(
+    ui: &mut egui::Ui,
+    app: &mut EditorApp,
+    height: f32,
+) {
     let snap = app.niagara.vfx.budget.telemetry.clone();
     let advices = app.niagara.vfx.budget.analyze_inefficiencies();
 

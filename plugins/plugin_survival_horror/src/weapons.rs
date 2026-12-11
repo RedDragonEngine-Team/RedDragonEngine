@@ -254,16 +254,48 @@ pub fn procedural_defense_dagger_mesh() -> MeshData {
     let fuller_col = [0.52, 0.55, 0.60, 1.0];
 
     // Pommel cap + ribbed combat grip (-Z)
-    push_box(Vec3::new(0.0, 0.0, -0.105), Vec3::new(0.014, 0.017, 0.010), guard_col);
-    push_box(Vec3::new(0.0, 0.0, -0.050), Vec3::new(0.011, 0.014, 0.046), grip_col);
+    push_box(
+        Vec3::new(0.0, 0.0, -0.105),
+        Vec3::new(0.014, 0.017, 0.010),
+        guard_col,
+    );
+    push_box(
+        Vec3::new(0.0, 0.0, -0.050),
+        Vec3::new(0.011, 0.014, 0.046),
+        grip_col,
+    );
     // Tactical crossguard (Z = 0.0)
-    push_box(Vec3::new(0.0, 0.0, 0.002), Vec3::new(0.013, 0.036, 0.006), guard_col);
+    push_box(
+        Vec3::new(0.0, 0.0, 0.002),
+        Vec3::new(0.013, 0.036, 0.006),
+        guard_col,
+    );
     // Double-edged steel blade + central blood fuller + tapered needle tip (+Z)
-    push_box(Vec3::new(0.0, 0.0, 0.088), Vec3::new(0.0032, 0.014, 0.080), blade_col);
-    push_box(Vec3::new(0.0, 0.0, 0.082), Vec3::new(0.0040, 0.0038, 0.062), fuller_col);
-    push_box(Vec3::new(0.0, 0.0, 0.195), Vec3::new(0.0026, 0.010, 0.030), blade_col);
-    push_box(Vec3::new(0.0, 0.0, 0.240), Vec3::new(0.0019, 0.006, 0.018), blade_col);
-    push_box(Vec3::new(0.0, 0.0, 0.266), Vec3::new(0.0012, 0.0028, 0.010), blade_col);
+    push_box(
+        Vec3::new(0.0, 0.0, 0.088),
+        Vec3::new(0.0032, 0.014, 0.080),
+        blade_col,
+    );
+    push_box(
+        Vec3::new(0.0, 0.0, 0.082),
+        Vec3::new(0.0040, 0.0038, 0.062),
+        fuller_col,
+    );
+    push_box(
+        Vec3::new(0.0, 0.0, 0.195),
+        Vec3::new(0.0026, 0.010, 0.030),
+        blade_col,
+    );
+    push_box(
+        Vec3::new(0.0, 0.0, 0.240),
+        Vec3::new(0.0019, 0.006, 0.018),
+        blade_col,
+    );
+    push_box(
+        Vec3::new(0.0, 0.0, 0.266),
+        Vec3::new(0.0012, 0.0028, 0.010),
+        blade_col,
+    );
 
     let mut mesh = MeshData::new("DefenseDagger", vertices, indices);
     mesh.material_name = "dagger_steel".into();

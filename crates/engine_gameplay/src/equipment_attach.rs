@@ -159,7 +159,12 @@ impl EquipmentAttachmentController {
         match stance {
             EquipmentStance::Holstered => {
                 if let Some(alt) = spec.alternate_poses.get("Holstered") {
-                    (alt.socket_bone.as_str(), alt.local_offset, alt.local_euler_rad, 0.0)
+                    (
+                        alt.socket_bone.as_str(),
+                        alt.local_offset,
+                        alt.local_euler_rad,
+                        0.0,
+                    )
                 } else {
                     (
                         spec.holstered_socket_bone.as_deref().unwrap_or("Spine2"),
@@ -171,34 +176,86 @@ impl EquipmentAttachmentController {
             }
             EquipmentStance::RestCarry => {
                 if let Some(alt) = spec.alternate_poses.get("Rest") {
-                    (alt.socket_bone.as_str(), alt.local_offset, alt.local_euler_rad, alt.off_hand_ik_weight)
+                    (
+                        alt.socket_bone.as_str(),
+                        alt.local_offset,
+                        alt.local_euler_rad,
+                        alt.off_hand_ik_weight,
+                    )
                 } else {
-                    let default_off_ik = if spec.grip_mode == EquipmentGripMode::TwoHanded { 0.85 } else { 0.0 };
-                    (spec.drawn_socket_bone.as_str(), spec.drawn_local_offset, spec.drawn_local_euler_rad, default_off_ik)
+                    let default_off_ik = if spec.grip_mode == EquipmentGripMode::TwoHanded {
+                        0.85
+                    } else {
+                        0.0
+                    };
+                    (
+                        spec.drawn_socket_bone.as_str(),
+                        spec.drawn_local_offset,
+                        spec.drawn_local_euler_rad,
+                        default_off_ik,
+                    )
                 }
             }
             EquipmentStance::CombatReady => {
                 if let Some(alt) = spec.alternate_poses.get("CombatReady") {
-                    (alt.socket_bone.as_str(), alt.local_offset, alt.local_euler_rad, alt.off_hand_ik_weight)
+                    (
+                        alt.socket_bone.as_str(),
+                        alt.local_offset,
+                        alt.local_euler_rad,
+                        alt.off_hand_ik_weight,
+                    )
                 } else {
-                    let default_off_ik = if spec.grip_mode == EquipmentGripMode::TwoHanded { 1.0 } else { 0.0 };
-                    (spec.drawn_socket_bone.as_str(), spec.drawn_local_offset, spec.drawn_local_euler_rad, default_off_ik)
+                    let default_off_ik = if spec.grip_mode == EquipmentGripMode::TwoHanded {
+                        1.0
+                    } else {
+                        0.0
+                    };
+                    (
+                        spec.drawn_socket_bone.as_str(),
+                        spec.drawn_local_offset,
+                        spec.drawn_local_euler_rad,
+                        default_off_ik,
+                    )
                 }
             }
             EquipmentStance::ActiveUse => {
                 if let Some(alt) = spec.alternate_poses.get("ActiveUse") {
-                    (alt.socket_bone.as_str(), alt.local_offset, alt.local_euler_rad, alt.off_hand_ik_weight)
+                    (
+                        alt.socket_bone.as_str(),
+                        alt.local_offset,
+                        alt.local_euler_rad,
+                        alt.off_hand_ik_weight,
+                    )
                 } else {
                     // During wide one-arm melee follow-throughs, release off-hand slightly unless overridden
-                    let swing_off_ik = if spec.grip_mode == EquipmentGripMode::TwoHanded { 0.55 } else { 0.0 };
-                    (spec.drawn_socket_bone.as_str(), spec.drawn_local_offset, spec.drawn_local_euler_rad, swing_off_ik)
+                    let swing_off_ik = if spec.grip_mode == EquipmentGripMode::TwoHanded {
+                        0.55
+                    } else {
+                        0.0
+                    };
+                    (
+                        spec.drawn_socket_bone.as_str(),
+                        spec.drawn_local_offset,
+                        spec.drawn_local_euler_rad,
+                        swing_off_ik,
+                    )
                 }
             }
             EquipmentStance::Alternate(key) => {
                 if let Some(alt) = spec.alternate_poses.get(key) {
-                    (alt.socket_bone.as_str(), alt.local_offset, alt.local_euler_rad, alt.off_hand_ik_weight)
+                    (
+                        alt.socket_bone.as_str(),
+                        alt.local_offset,
+                        alt.local_euler_rad,
+                        alt.off_hand_ik_weight,
+                    )
                 } else {
-                    (spec.drawn_socket_bone.as_str(), spec.drawn_local_offset, spec.drawn_local_euler_rad, 1.0)
+                    (
+                        spec.drawn_socket_bone.as_str(),
+                        spec.drawn_local_offset,
+                        spec.drawn_local_euler_rad,
+                        1.0,
+                    )
                 }
             }
         }
@@ -221,10 +278,12 @@ impl EquipmentAttachmentController {
     where
         F: FnMut(&str) -> Option<Mat4>,
     {
-        self.transition_elapsed_s = (self.transition_elapsed_s + dt.max(0.0)).min(self.transition_duration_s.max(0.04));
+        self.transition_elapsed_s =
+            (self.transition_elapsed_s + dt.max(0.0)).min(self.transition_duration_s.max(0.04));
         let alpha = self.transition_alpha();
 
-        let (cur_bone, cur_off, cur_eul, cur_ik_mult) = Self::resolve_stance_pose(spec, &self.current_stance);
+        let (cur_bone, cur_off, cur_eul, cur_ik_mult) =
+            Self::resolve_stance_pose(spec, &self.current_stance);
         let cur_mat = find_bone_model_mat(cur_bone);
         let (mut target_pos, mut target_rot) = compute_bone_socket_transform(
             character_pos,
@@ -237,7 +296,8 @@ impl EquipmentAttachmentController {
 
         let mut off_ik_mult = cur_ik_mult;
         if alpha < 0.999 {
-            let (prev_bone, prev_off, prev_eul, prev_ik_mult) = Self::resolve_stance_pose(spec, &self.previous_stance);
+            let (prev_bone, prev_off, prev_eul, prev_ik_mult) =
+                Self::resolve_stance_pose(spec, &self.previous_stance);
             let prev_mat = find_bone_model_mat(prev_bone);
             let (p_pos, p_rot) = compute_bone_socket_transform(
                 character_pos,
@@ -286,8 +346,10 @@ impl EquipmentAttachmentController {
             // Pull item slightly closer to chest & tilt upward when pressed against a wall
             let back = -(character_rot * Vec3::Z);
             target_pos += back * (0.28 * self.smoothed_wall_deflection);
-            target_rot = (Quat::from_axis_angle(character_rot * Vec3::X, -0.45 * self.smoothed_wall_deflection)
-                * target_rot)
+            target_rot = (Quat::from_axis_angle(
+                character_rot * Vec3::X,
+                -0.45 * self.smoothed_wall_deflection,
+            ) * target_rot)
                 .normalize();
         }
 
@@ -302,13 +364,16 @@ impl EquipmentAttachmentController {
             self.initialized = true;
         } else {
             self.smoothed_world_pos = self.smoothed_world_pos.lerp(target_pos, smooth_k);
-            self.smoothed_world_rot = self.smoothed_world_rot.slerp(target_rot, smooth_k).normalize();
+            self.smoothed_world_rot = self
+                .smoothed_world_rot
+                .slerp(target_rot, smooth_k)
+                .normalize();
         }
 
-        let collision_base_world =
-            self.smoothed_world_pos + self.smoothed_world_rot * Vec3::from_array(col_spec.local_base);
-        let collision_tip_world =
-            self.smoothed_world_pos + self.smoothed_world_rot * Vec3::from_array(col_spec.local_tip);
+        let collision_base_world = self.smoothed_world_pos
+            + self.smoothed_world_rot * Vec3::from_array(col_spec.local_base);
+        let collision_tip_world = self.smoothed_world_pos
+            + self.smoothed_world_rot * Vec3::from_array(col_spec.local_tip);
 
         // Compute secondary Off-Hand 3D world grip target when TwoHanded / configured!
         let off_hand_world_target = spec.off_hand_grip.as_ref().and_then(|grip| {
@@ -374,7 +439,9 @@ mod tests {
             None,
             0.25,
         );
-        let (grip_pos, _, _, ik_w) = frame.off_hand_world_target.expect("TwoHanded weapon must emit off-hand IK target");
+        let (grip_pos, _, _, ik_w) = frame
+            .off_hand_world_target
+            .expect("TwoHanded weapon must emit off-hand IK target");
         assert!(ik_w > 0.95);
         assert!((grip_pos.distance(frame.world_pos) - 0.4604).abs() < 0.01);
 

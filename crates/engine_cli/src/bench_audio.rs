@@ -6,9 +6,13 @@
 //! 3. `.eaudio` Cook/Decode Roundtrip, Resampling (48kHz -> 44.1kHz) & 64-Bin Waveform Analysis
 
 use anyhow::{ensure, Result};
-use engine_audio::acoustics::{AcousticBudgetCache, AcousticRoom, AcousticWorld, AcousticEnvironmentPreset};
+use engine_audio::acoustics::{
+    AcousticBudgetCache, AcousticEnvironmentPreset, AcousticRoom, AcousticWorld,
+};
 use engine_audio::metasound::{AudioBus, MetaSoundPatch, StereoBuffer};
-use engine_audio::streaming::{analyze_audio, cook_audio_to_bytes, load_cooked_audio_from_bytes, resample_stereo};
+use engine_audio::streaming::{
+    analyze_audio, cook_audio_to_bytes, load_cooked_audio_from_bytes, resample_stereo,
+};
 use engine_audio::LiveAudioMixer;
 use engine_core::surface_material::SurfaceKind;
 use glam::Vec3;
@@ -40,8 +44,12 @@ fn measure_mixer(mixer: &LiveAudioMixer) -> Result<Value> {
     }
     block_us.sort_by(f64::total_cmp);
     let avg = block_us.iter().sum::<f64>() / SAMPLES as f64;
-    let stddev = (block_us.iter().map(|sample| (sample - avg).powi(2))
-        .sum::<f64>() / SAMPLES as f64).sqrt();
+    let stddev = (block_us
+        .iter()
+        .map(|sample| (sample - avg).powi(2))
+        .sum::<f64>()
+        / SAMPLES as f64)
+        .sqrt();
     let budget = 512.0 * 1_000_000.0 / mixer.sample_rate as f64;
     Ok(json!({
         "sample_rate_hz": mixer.sample_rate,
@@ -70,7 +78,11 @@ pub fn run_audio_benchmarks(out_path: Option<&Path>) -> Result<Value> {
         mixer.push_voice_ex(
             buf.left.clone(),
             buf.right.clone(),
-            if i % 4 == 0 { AudioBus::Music } else { AudioBus::Sfx },
+            if i % 4 == 0 {
+                AudioBus::Music
+            } else {
+                AudioBus::Sfx
+            },
             0.4,
             0.4,
             1.0,
@@ -94,7 +106,11 @@ pub fn run_audio_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     let mut cache = AcousticBudgetCache::default();
     let t_cold = Instant::now();
     for i in 0..1_000u64 {
-        let pos = Vec3::new((i % 50) as f32 * 1.5 - 25.0, 1.5, (i / 50) as f32 * 2.0 - 15.0);
+        let pos = Vec3::new(
+            (i % 50) as f32 * 1.5 - 25.0,
+            1.5,
+            (i / 50) as f32 * 2.0 - 15.0,
+        );
         let _ = acoustic.evaluate_propagation_cached(
             i,
             pos,
@@ -112,7 +128,11 @@ pub fn run_audio_benchmarks(out_path: Option<&Path>) -> Result<Value> {
 
     let t_warm = Instant::now();
     for i in 0..1_000u64 {
-        let pos = Vec3::new((i % 50) as f32 * 1.5 - 25.0, 1.5, (i / 50) as f32 * 2.0 - 15.0);
+        let pos = Vec3::new(
+            (i % 50) as f32 * 1.5 - 25.0,
+            1.5,
+            (i / 50) as f32 * 2.0 - 15.0,
+        );
         let _ = acoustic.evaluate_propagation_cached(
             i,
             pos,

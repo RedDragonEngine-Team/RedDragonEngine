@@ -52,7 +52,9 @@ pub fn run_world_sim_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     let t_async = Instant::now();
     let handle = pkg.save_async(sandbox.join("bench_async.sav"), Arc::new(Mutex::new(())));
     let main_thread_snapshot_ms = t_async.elapsed().as_secs_f64() * 1000.0;
-    let _ = handle.join().map_err(|_| anyhow::anyhow!("Async save thread panicked"))??;
+    let _ = handle
+        .join()
+        .map_err(|_| anyhow::anyhow!("Async save thread panicked"))??;
 
     // 3. 1,000 Offscreen Persistent NPCs Catch-Up Routine Update
     let mut npcs: Vec<PersistentNpcRecord> = (0..1_000)
@@ -67,8 +69,16 @@ pub fn run_world_sim_benchmarks(out_path: Option<&Path>) -> Result<Value> {
             inventory: vec![],
             current_activity: "Idle".into(),
             routine: vec![
-                NpcRoutineSlot { start_hour: 8, activity: "Work".into(), destination: [10.0, 0.0, 5.0] },
-                NpcRoutineSlot { start_hour: 18, activity: "Home".into(), destination: [-10.0, 0.0, -5.0] },
+                NpcRoutineSlot {
+                    start_hour: 8,
+                    activity: "Work".into(),
+                    destination: [10.0, 0.0, 5.0],
+                },
+                NpcRoutineSlot {
+                    start_hour: 18,
+                    activity: "Home".into(),
+                    destination: [-10.0, 0.0, -5.0],
+                },
             ],
         })
         .collect();
@@ -120,7 +130,11 @@ fn run_scene_switch_matrix(sandbox: &Path) -> Result<Value> {
                 Entity::new(format!("Dynamic{n}"))
                     .with_tag("PhysicsDynamic")
                     .with_mesh(format!("scene_{i}_mesh"), "default")
-                    .with_transform(Transform::from_xyz((n % 6) as f32 * 2.0, 2.0 + n as f32 * 0.1, (n / 6) as f32 * 2.0)),
+                    .with_transform(Transform::from_xyz(
+                        (n % 6) as f32 * 2.0,
+                        2.0 + n as f32 * 0.1,
+                        (n / 6) as f32 * 2.0,
+                    )),
             );
         }
         world.save_to_file(path)?;
@@ -149,7 +163,10 @@ fn run_scene_switch_matrix(sandbox: &Path) -> Result<Value> {
             let count = blueprint.add_node(
                 "Count",
                 [0.0; 2],
-                BlueprintNodeKind::IncrementVar { name: "frames".into(), delta: 1.0 },
+                BlueprintNodeKind::IncrementVar {
+                    name: "frames".into(),
+                    delta: 1.0,
+                },
             );
             blueprint.connect(tick, "exec_out", count, "exec_in");
             let fracture_queue = Arc::new(Mutex::new(Vec::new()));
@@ -164,7 +181,8 @@ fn run_scene_switch_matrix(sandbox: &Path) -> Result<Value> {
             switch_times.push(switching.elapsed().as_secs_f32() * 1000.0);
             peak_bodies = peak_bodies.max(physics.body_count());
             ensure!(physics.body_count() == 25);
-            peak_registry_bytes = peak_registry_bytes.max(ctx.memory_inspector_snapshot(0).used_ram_bytes);
+            peak_registry_bytes =
+                peak_registry_bytes.max(ctx.memory_inspector_snapshot(0).used_ram_bytes);
             for _ in 0..FRAMES_PER_SCENE {
                 let frame = Instant::now();
                 physics.step(&ctx, DT);
@@ -172,7 +190,10 @@ fn run_scene_switch_matrix(sandbox: &Path) -> Result<Value> {
                 blueprint.execute_event("Tick", DT, &ctx);
                 frame_times.push(frame.elapsed().as_secs_f32() * 1000.0);
             }
-            ensure!(blueprint.variables.get("frames").and_then(Value::as_f64) == Some(FRAMES_PER_SCENE as f64));
+            ensure!(
+                blueprint.variables.get("frames").and_then(Value::as_f64)
+                    == Some(FRAMES_PER_SCENE as f64)
+            );
             let releasing = Instant::now();
             drop((session, physics, blueprint));
             ctx.clear_scene_and_release_assets();
@@ -180,7 +201,9 @@ fn run_scene_switch_matrix(sandbox: &Path) -> Result<Value> {
             let after = ctx.memory_inspector_snapshot(0);
             ensure!(ctx.world.read().entities.is_empty());
             ensure!(after.used_ram_bytes == pinned.used_ram_bytes && after.in_flight_requests == 0);
-            ensure!(ctx.contains_mesh("shared_floor") && !ctx.contains_mesh(&format!("scene_{i}_mesh")));
+            ensure!(
+                ctx.contains_mesh("shared_floor") && !ctx.contains_mesh(&format!("scene_{i}_mesh"))
+            );
         }
         let stats = |samples: &[f32]| {
             let summary = analyze_frame_pacing(samples);

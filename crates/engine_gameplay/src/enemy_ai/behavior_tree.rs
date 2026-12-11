@@ -67,7 +67,12 @@ impl EnemyBehaviorTree {
     }
 
     /// Equivalent of UE5 `Receive Abort AI`: cancels active timers and releases Combat Tokens.
-    pub fn on_abort(&mut self, enemy_id: EntityId, bb: &mut Blackboard, coord: &mut CombatCoordinator) {
+    pub fn on_abort(
+        &mut self,
+        enemy_id: EntityId,
+        bb: &mut Blackboard,
+        coord: &mut CombatCoordinator,
+    ) {
         coord.release_attack_token(enemy_id);
         bb.set_bool(bb_keys::HAS_ATTACK_TOKEN, false);
         self.abort_count += 1;
@@ -92,26 +97,46 @@ impl EnemyBehaviorTree {
         // Determine highest-priority valid branch (UE5 Decorator + ObserverAborts::Both)
         // The same deterministic priority arbitration is available to BT, StateTree,
         // State Machine and Utility agents; this tree contributes its branch conditions.
-        let visible_or_threatened = bb.get_bool(bb_keys::HAS_LINE_OF_SIGHT)
-            || bb.get_float(bb_keys::THREAT_SCORE) > 10.0;
+        let visible_or_threatened =
+            bb.get_bool(bb_keys::HAS_LINE_OF_SIGHT) || bb.get_float(bb_keys::THREAT_SCORE) > 10.0;
         let desired_state = DecisionRuntime::select_highest_priority([
             (
                 EnemyAIState::Retreat,
                 100,
-                if cfg.retreat_hp_ratio > 0.0 && hp_ratio <= cfg.retreat_hp_ratio && visible_or_threatened { 1.0 } else { f32::NAN },
+                if cfg.retreat_hp_ratio > 0.0
+                    && hp_ratio <= cfg.retreat_hp_ratio
+                    && visible_or_threatened
+                {
+                    1.0
+                } else {
+                    f32::NAN
+                },
             ),
             (
                 EnemyAIState::Combat,
                 80,
-                if bb.get_bool(bb_keys::HAS_LINE_OF_SIGHT) || bb.get_float(bb_keys::THREAT_SCORE) >= 45.0 { 1.0 } else { f32::NAN },
+                if bb.get_bool(bb_keys::HAS_LINE_OF_SIGHT)
+                    || bb.get_float(bb_keys::THREAT_SCORE) >= 45.0
+                {
+                    1.0
+                } else {
+                    f32::NAN
+                },
             ),
             (
                 EnemyAIState::Investigate,
                 40,
-                if bb.get_vec3(bb_keys::LAST_KNOWN_LOCATION).is_some() && bb.get_float(bb_keys::INVESTIGATE_TIMER) > 0.0 { 1.0 } else { f32::NAN },
+                if bb.get_vec3(bb_keys::LAST_KNOWN_LOCATION).is_some()
+                    && bb.get_float(bb_keys::INVESTIGATE_TIMER) > 0.0
+                {
+                    1.0
+                } else {
+                    f32::NAN
+                },
             ),
             (EnemyAIState::Idle, 0, 1.0),
-        ]).unwrap_or(EnemyAIState::Idle);
+        ])
+        .unwrap_or(EnemyAIState::Idle);
 
         // Observer Abort: if branch changed, cleanly abort previous branch!
         if self.active_branch != Some(desired_state) {
@@ -173,7 +198,12 @@ impl EnemyBehaviorTree {
                     } else {
                         cfg.preferred_attack_range + 2.2
                     };
-                    let goal = EqsQuery::find_tactical_position(self_pos, target_loc, desired_r, ally_positions);
+                    let goal = EqsQuery::find_tactical_position(
+                        self_pos,
+                        target_loc,
+                        desired_r,
+                        ally_positions,
+                    );
                     bb.set_vec3(bb_keys::TACTICAL_GOAL, goal);
                     EnemyAICommand {
                         state: EnemyAIState::Combat,

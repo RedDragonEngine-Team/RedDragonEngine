@@ -8,8 +8,12 @@ pub fn run(out_path: Option<&Path>) -> Result<Value> {
         .map_err(anyhow::Error::msg)?;
     report["project_integration"] = audit_discovered_projects()?;
     if let Some(path) = out_path {
-        if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent).with_context(|| format!("create report directory {}", parent.display()))?;
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("create report directory {}", parent.display()))?;
         }
         std::fs::write(path, serde_json::to_string_pretty(&report)?)
             .with_context(|| format!("write AI world validation report {}", path.display()))?;
@@ -53,9 +57,21 @@ fn audit_discovered_projects() -> Result<Value> {
             .values()
             .filter(|entity| entity.class_name == "RoadNetworkActor")
             .count();
-        ensure!(player_count > 0, "project '{}' scene has no player character", manifest.name);
-        ensure!(vehicle_count > 0, "project '{}' scene has no VehicleActor", manifest.name);
-        ensure!(road_network_count > 0, "project '{}' scene has no RoadNetworkActor", manifest.name);
+        ensure!(
+            player_count > 0,
+            "project '{}' scene has no player character",
+            manifest.name
+        );
+        ensure!(
+            vehicle_count > 0,
+            "project '{}' scene has no VehicleActor",
+            manifest.name
+        );
+        ensure!(
+            road_network_count > 0,
+            "project '{}' scene has no RoadNetworkActor",
+            manifest.name
+        );
 
         // Dynamically discover archetype JSON in Content/Data/ (any file with "archetypes" array)
         let mut archetype_ids = std::collections::HashSet::new();
@@ -90,7 +106,9 @@ fn audit_discovered_projects() -> Result<Value> {
             "project '{}' scene actors reference undefined enemy archetypes: {missing_archetypes:?}",
             manifest.name
         );
-        let has_behavior_tree = root.join("Saved/behavior_trees/BT_NPC_Default.bt.json").exists();
+        let has_behavior_tree = root
+            .join("Saved/behavior_trees/BT_NPC_Default.bt.json")
+            .exists();
         ensure!(
             has_behavior_tree,
             "project '{}' default NPC behavior tree asset is missing",
@@ -111,7 +129,10 @@ fn audit_discovered_projects() -> Result<Value> {
             "reason": "project scene and GIS data are passed through the engine's urban adapter in this CLI probe; this does not replace live PIE movement and combat validation"
         }));
     }
-    ensure!(!audited.is_empty(), "No AI-populated world projects found under projects/");
+    ensure!(
+        !audited.is_empty(),
+        "No AI-populated world projects found under projects/"
+    );
     Ok(json!({
         "target": "discovered_local_projects",
         "status": "pass",
@@ -136,25 +157,38 @@ fn audit_urban_scene(root: &Path, world: &World) -> Result<Value> {
         }));
     }
 
-    let navmesh: Value = serde_json::from_slice(&std::fs::read(&navmesh_path)
-        .with_context(|| format!("read {}", navmesh_path.display()))?)
-        .with_context(|| format!("parse {}", navmesh_path.display()))?;
+    let navmesh: Value = serde_json::from_slice(
+        &std::fs::read(&navmesh_path)
+            .with_context(|| format!("read {}", navmesh_path.display()))?,
+    )
+    .with_context(|| format!("parse {}", navmesh_path.display()))?;
     let road_graph: Vec<RoadGraphEdge> = serde_json::from_value(
-        navmesh.get("road_graph").cloned().unwrap_or_else(|| json!([])),
-    ).with_context(|| format!("decode road_graph in {}", navmesh_path.display()))?;
-    let pois: Vec<FusedUrbanPoi> = serde_json::from_slice(&std::fs::read(&pois_path)
-        .with_context(|| format!("read {}", pois_path.display()))?)
-        .with_context(|| format!("decode {}", pois_path.display()))?;
+        navmesh
+            .get("road_graph")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    )
+    .with_context(|| format!("decode road_graph in {}", navmesh_path.display()))?;
+    let pois: Vec<FusedUrbanPoi> = serde_json::from_slice(
+        &std::fs::read(&pois_path).with_context(|| format!("read {}", pois_path.display()))?,
+    )
+    .with_context(|| format!("decode {}", pois_path.display()))?;
 
     // The current GIS save pair has no canonical fused-building array. Keep that
     // input empty rather than inferring entrances from collider footprints.
     let buildings: Vec<FusedBuilding> = Vec::new();
-    let observer = world.entities.values()
+    let observer = world
+        .entities
+        .values()
         .find(|entity| entity.class_name == "BP_ThirdPersonCharacter")
         .map(|entity| entity.transform.position)
         .unwrap_or_default();
-    let config = ScenePopulationConfig { observer_position: observer, ..Default::default() };
-    let mut population = build_population_from_scene(world, &road_graph, &pois, &buildings, &config);
+    let config = ScenePopulationConfig {
+        observer_position: observer,
+        ..Default::default()
+    };
+    let mut population =
+        build_population_from_scene(world, &road_graph, &pois, &buildings, &config);
 
     // Run a short deterministic free-road IDM probe on mapped project vehicles.
     // The adapter does not provide route-following/lead-car observations here;
@@ -164,13 +198,22 @@ fn audit_urban_scene(root: &Path, world: &World) -> Result<Value> {
         for vehicle in &mut population.traffic_vehicles {
             vehicle.traffic.step_ai(None, false, 1.0 / 60.0);
         }
-        population.simulation.tick(1.0 / 60.0, observer, &[] as &[UrbanEvent]);
+        population
+            .simulation
+            .tick(1.0 / 60.0, observer, &[] as &[UrbanEvent]);
         completed_ticks += 1;
     }
-    ensure!(population.traffic_vehicles.iter().all(|vehicle|
-        vehicle.traffic.state.position.iter().all(|value| value.is_finite())
+    ensure!(
+        population.traffic_vehicles.iter().all(|vehicle| vehicle
+            .traffic
+            .state
+            .position
+            .iter()
+            .all(|value| value.is_finite())
             && vehicle.traffic.state.forward_speed.is_finite()),
-        "urban adapter produced a non-finite traffic state for project at {}", root.display());
+        "urban adapter produced a non-finite traffic state for project at {}",
+        root.display()
+    );
 
     let diagnostics = &population.diagnostics;
     Ok(json!({

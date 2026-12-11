@@ -12,8 +12,8 @@ mod tests {
     };
     use crate::parametric::validate_mesh;
     use crate::procedural_graph::{
-        GeoNodeOp, GeometryGraph, GeometryGraphCache, ProceduralBuildingSpec,
-        ProceduralObjectSpec, ProceduralVehicleSpec, RoofType,
+        GeoNodeOp, GeometryGraph, GeometryGraphCache, ProceduralBuildingSpec, ProceduralObjectSpec,
+        ProceduralVehicleSpec, RoofType,
     };
     use crate::world_generators::{
         build_road_logical_graph, generate_building, generate_parametric_object, generate_vehicle,
@@ -52,8 +52,13 @@ mod tests {
 
         // Modifier stack non-destructive Undo/Redo + CSG + primitives check
         let mut stack = GeometryModifierStack::new(primitive_box("Base", [1.0, 1.0, 1.0], "metal"));
-        stack.push_modifier(GeometryModifier::LinearArray { count: 3, offset: [2.0, 0.0, 0.0] });
-        stack.push_modifier(GeometryModifier::TwistY { angle_deg_per_meter: 15.0 });
+        stack.push_modifier(GeometryModifier::LinearArray {
+            count: 3,
+            offset: [2.0, 0.0, 0.0],
+        });
+        stack.push_modifier(GeometryModifier::TwistY {
+            angle_deg_per_meter: 15.0,
+        });
         let baked = stack.evaluate();
         assert_eq!(baked.triangle_count(), 36);
         assert!(stack.undo());
@@ -62,7 +67,10 @@ mod tests {
         assert!(primitive_cone("cn", 0.5, 1.0, 12, "metal").triangle_count() > 12);
         assert!(primitive_capsule("cp", 0.3, 1.0, 12, 4, "metal").triangle_count() > 40);
         assert!(primitive_torus("tr", 1.0, 0.25, 16, 10, "metal").triangle_count() > 100);
-        assert_eq!(primitive_pyramid("py", 1.0, 1.0, 1.5, "stone").triangle_count(), 6);
+        assert_eq!(
+            primitive_pyramid("py", 1.0, 1.0, 1.5, "stone").triangle_count(),
+            6
+        );
     }
 
     /// Test B (§37) — Complex Multi-Floor Building (+ Balconies, Roof, Interiors) & Geometry Nodes Cache.
@@ -97,9 +105,30 @@ mod tests {
 
         // Geometry Nodes per-node incremental cache (§7): changing ONLY material must hit upstream geometry cache!
         let mut graph = GeometryGraph::new("GeoNode_Tower", 77);
-        graph.add_node(1, "CoreBox", GeoNodeOp::PrimitiveBox { size: [10.0, 20.0, 10.0], material: "stone".into() });
-        graph.add_node(2, "Taper", GeoNodeOp::ApplyModifier { input: 1, modifier: GeometryModifier::TaperY { factor: -0.2 } });
-        graph.add_node(3, "FacadeMat", GeoNodeOp::AssignMaterial { input: 2, material_name: "limestone".into() });
+        graph.add_node(
+            1,
+            "CoreBox",
+            GeoNodeOp::PrimitiveBox {
+                size: [10.0, 20.0, 10.0],
+                material: "stone".into(),
+            },
+        );
+        graph.add_node(
+            2,
+            "Taper",
+            GeoNodeOp::ApplyModifier {
+                input: 1,
+                modifier: GeometryModifier::TaperY { factor: -0.2 },
+            },
+        );
+        graph.add_node(
+            3,
+            "FacadeMat",
+            GeoNodeOp::AssignMaterial {
+                input: 2,
+                material_name: "limestone".into(),
+            },
+        );
         graph.output_node = 3;
 
         let mut cache = GeometryGraphCache::default();
@@ -108,10 +137,20 @@ mod tests {
         assert_eq!(s1.nodes_cache_hit, 0);
 
         // Change ONLY material on node 3 -> nodes 1 & 2 MUST be cache hits!
-        graph.add_node(3, "FacadeMat", GeoNodeOp::AssignMaterial { input: 2, material_name: "brick_red".into() });
+        graph.add_node(
+            3,
+            "FacadeMat",
+            GeoNodeOp::AssignMaterial {
+                input: 2,
+                material_name: "brick_red".into(),
+            },
+        );
         let (m2, s2) = graph.evaluate(&mut cache).unwrap();
         assert_eq!(m2.material_name, "brick_red");
-        assert_eq!(s2.nodes_cache_hit, 2, "Changing facade material must NOT recompute geometry nodes 1 & 2");
+        assert_eq!(
+            s2.nodes_cache_hit, 2,
+            "Changing facade material must NOT recompute geometry nodes 1 & 2"
+        );
         assert_eq!(s2.nodes_computed, 1);
     }
 
@@ -146,11 +185,21 @@ mod tests {
                 let x = gx as f32 * 2.0;
                 let z = gz as f32 * 2.0;
                 let hill = ((x * 0.08).cos() * (z * 0.08).cos()) * 6.0;
-                cloud.insert(LidarPoint { position: [x, hill, z], color_rgb: [90, 120, 70], intensity: 1200, class: LidarClass::Ground });
+                cloud.insert(LidarPoint {
+                    position: [x, hill, z],
+                    color_rgb: [90, 120, 70],
+                    intensity: 1200,
+                    class: LidarClass::Ground,
+                });
             }
         }
         // Inject a huge vertical outlier spike (500m bird/noise) -> filter must remove it!
-        cloud.insert(LidarPoint { position: [0.0, 500.0, 0.0], color_rgb: [255, 255, 255], intensity: 100, class: LidarClass::Ground });
+        cloud.insert(LidarPoint {
+            position: [0.0, 500.0, 0.0],
+            color_rgb: [255, 255, 255],
+            intensity: 100,
+            class: LidarClass::Ground,
+        });
         let removed = cloud.filter_vertical_outliers(4.0);
         assert_eq!(removed, 1);
 
@@ -169,28 +218,78 @@ mod tests {
         assert_eq!(utm.zone, 33, "Palermo must project to UTM Zone 33N");
         assert!(utm.northern_hemisphere);
 
-        let quattro_canti = Wgs84Coord { lat_deg: 38.11569, lon_deg: 13.36149, alt_m: 14.0 };
+        let quattro_canti = Wgs84Coord {
+            lat_deg: 38.11569,
+            lon_deg: 13.36149,
+            alt_m: 14.0,
+        };
         let local = wgs84_to_engine_local(quattro_canti, origin);
         let dist_m = Vec3::new(local.x, 0.0, local.z).length();
-        assert!(dist_m > 550.0 && dist_m < 750.0, "Teatro Massimo -> Quattro Canti ~630m (got {:.1}m)", dist_m);
+        assert!(
+            dist_m > 550.0 && dist_m < 750.0,
+            "Teatro Massimo -> Quattro Canti ~630m (got {:.1}m)",
+            dist_m
+        );
 
         // Road network: ground crossroad produces 1 intersection; bridge over ground road produces ZERO false intersections!
         let roads = vec![
-            RoadSegmentSpec { id: "ViaMaqueda".into(), start: [0.0, 0.0, -50.0], end: [0.0, 0.0, 50.0], width_m: 10.0, lanes: 2, elevation_layer: 0 },
-            RoadSegmentSpec { id: "CorsoVittorio".into(), start: [-50.0, 0.0, 0.0], end: [50.0, 0.0, 0.0], width_m: 10.0, lanes: 2, elevation_layer: 0 },
-            RoadSegmentSpec { id: "Viadotto_Overpass".into(), start: [-40.0, 8.0, 20.0], end: [40.0, 8.0, 20.0], width_m: 12.0, lanes: 4, elevation_layer: 1 },
+            RoadSegmentSpec {
+                id: "ViaMaqueda".into(),
+                start: [0.0, 0.0, -50.0],
+                end: [0.0, 0.0, 50.0],
+                width_m: 10.0,
+                lanes: 2,
+                elevation_layer: 0,
+            },
+            RoadSegmentSpec {
+                id: "CorsoVittorio".into(),
+                start: [-50.0, 0.0, 0.0],
+                end: [50.0, 0.0, 0.0],
+                width_m: 10.0,
+                lanes: 2,
+                elevation_layer: 0,
+            },
+            RoadSegmentSpec {
+                id: "Viadotto_Overpass".into(),
+                start: [-40.0, 8.0, 20.0],
+                end: [40.0, 8.0, 20.0],
+                width_m: 12.0,
+                lanes: 4,
+                elevation_layer: 1,
+            },
         ];
         let intersections = build_road_logical_graph(&roads);
-        assert_eq!(intersections.len(), 1, "Overpass bridge must NOT create a false ground intersection");
+        assert_eq!(
+            intersections.len(),
+            1,
+            "Overpass bridge must NOT create a false ground intersection"
+        );
 
         // WorldBuilderProject (Editor-first, NO Play!) + Persistence + Manual Override preservation (Test I)
         let mut proj = WorldBuilderProject::new("Palermo_Centro");
         proj.apply_incremental_dataset_update(vec![
-            WorldFeatureRecord { stable_id: "osm_teatro_massimo".into(), layer: WorldLayerKind::Landmarks, position: [0.0; 3], material: "limestone".into(), floors: 4, dataset_version: 1, manually_edited: false },
-            WorldFeatureRecord { stable_id: "osm_palazzo_02".into(), layer: WorldLayerKind::Buildings, position: [30.0, 0.0, 10.0], material: "plaster".into(), floors: 3, dataset_version: 1, manually_edited: false },
+            WorldFeatureRecord {
+                stable_id: "osm_teatro_massimo".into(),
+                layer: WorldLayerKind::Landmarks,
+                position: [0.0; 3],
+                material: "limestone".into(),
+                floors: 4,
+                dataset_version: 1,
+                manually_edited: false,
+            },
+            WorldFeatureRecord {
+                stable_id: "osm_palazzo_02".into(),
+                layer: WorldLayerKind::Buildings,
+                position: [30.0, 0.0, 10.0],
+                material: "plaster".into(),
+                floors: 3,
+                dataset_version: 1,
+                manually_edited: false,
+            },
         ]);
         // Artist manually customizes Teatro Massimo
-        proj.apply_manual_override("osm_teatro_massimo", "hero_marble_teatro", 5).unwrap();
+        proj.apply_manual_override("osm_teatro_massimo", "hero_marble_teatro", 5)
+            .unwrap();
 
         // Save & reload persistence check (Test H)
         let saved_json = serde_json::to_string(&proj).unwrap();
@@ -198,12 +297,31 @@ mod tests {
 
         // Import Dataset v2 -> palazzo_02 updates to 4 floors, Teatro Massimo manual override is PRESERVED!
         let (updated, preserved) = reloaded.apply_incremental_dataset_update(vec![
-            WorldFeatureRecord { stable_id: "osm_teatro_massimo".into(), layer: WorldLayerKind::Landmarks, position: [0.0; 3], material: "generic_stone".into(), floors: 3, dataset_version: 2, manually_edited: false },
-            WorldFeatureRecord { stable_id: "osm_palazzo_02".into(), layer: WorldLayerKind::Buildings, position: [30.0, 0.0, 10.0], material: "plaster_v2".into(), floors: 4, dataset_version: 2, manually_edited: false },
+            WorldFeatureRecord {
+                stable_id: "osm_teatro_massimo".into(),
+                layer: WorldLayerKind::Landmarks,
+                position: [0.0; 3],
+                material: "generic_stone".into(),
+                floors: 3,
+                dataset_version: 2,
+                manually_edited: false,
+            },
+            WorldFeatureRecord {
+                stable_id: "osm_palazzo_02".into(),
+                layer: WorldLayerKind::Buildings,
+                position: [30.0, 0.0, 10.0],
+                material: "plaster_v2".into(),
+                floors: 4,
+                dataset_version: 2,
+                manually_edited: false,
+            },
         ]);
         assert_eq!(updated, 1);
         assert_eq!(preserved, 1);
-        assert_eq!(reloaded.features["osm_teatro_massimo"].material, "hero_marble_teatro");
+        assert_eq!(
+            reloaded.features["osm_teatro_massimo"].material,
+            "hero_marble_teatro"
+        );
         assert_eq!(reloaded.features["osm_palazzo_02"].floors, 4);
 
         // Spawn directly into Editor EngineContext without Play!
@@ -229,13 +347,21 @@ mod tests {
                 position: [x, y, z],
                 color_rgb: [120, 130, 110],
                 intensity: 800,
-                class: if i % 10 == 0 { LidarClass::Building } else { LidarClass::Ground },
+                class: if i % 10 == 0 {
+                    LidarClass::Building
+                } else {
+                    LidarClass::Ground
+                },
             });
         }
         let ingest_ms = t0.elapsed().as_millis();
         assert_eq!(cloud.total_points, 100_000);
         assert!(cloud.chunks.len() >= 50);
-        assert!(ingest_ms < 2_000, "100k LiDAR point ingestion took {} ms", ingest_ms);
+        assert!(
+            ingest_ms < 2_000,
+            "100k LiDAR point ingestion took {} ms",
+            ingest_ms
+        );
 
         let mut wp = PredictiveWorldPartition::new(100.0, 300.0, 500.0);
         let (l, _) = wp.update(Vec3::new(100.0, 0.0, 100.0), Vec3::new(30.0, 0.0, 0.0));

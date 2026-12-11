@@ -11,12 +11,19 @@ pub fn make_bp_rust_inventory_system() -> RustBlueprintUnit {
     RustBlueprintUnit {
         name: "BP_RustInventorySystem".into(),
         parent_class: "ActorComponent".into(),
-        components: vec!["InventoryStorageComponent".into(), "AudioFeedbackComponent".into()],
+        components: vec![
+            "InventoryStorageComponent".into(),
+            "AudioFeedbackComponent".into(),
+        ],
         implemented_interfaces: vec!["IInteractable".into()],
         member_vars: vec![
             ("player_hp".into(), RustType::F32, RustVal::F32(65.0)),
             ("ammo_reserve".into(), RustType::U32, RustVal::U64(12)),
-            ("items".into(), RustType::Vec(Box::new(RustType::Enum("ItemKind".into()))), RustVal::Vec(vec![])),
+            (
+                "items".into(),
+                RustType::Vec(Box::new(RustType::Enum("ItemKind".into()))),
+                RustVal::Vec(vec![]),
+            ),
         ],
         dispatchers: vec!["OnItemUsed".into(), "OnDoorUnlocked".into()],
         functions: vec![RustBlueprintFn {
@@ -52,7 +59,9 @@ pub fn make_bp_rust_inventory_system() -> RustBlueprintUnit {
                                     dispatcher_name: "OnItemUsed".into(),
                                     payload_var: None,
                                 },
-                                RustGraphOp::ReturnVar { var: "player_hp".into() },
+                                RustGraphOp::ReturnVar {
+                                    var: "player_hp".into(),
+                                },
                             ],
                         ),
                         (
@@ -79,7 +88,9 @@ pub fn make_bp_rust_inventory_system() -> RustBlueprintUnit {
                                     dispatcher_name: "OnItemUsed".into(),
                                     payload_var: None,
                                 },
-                                RustGraphOp::ReturnVar { var: "player_hp".into() },
+                                RustGraphOp::ReturnVar {
+                                    var: "player_hp".into(),
+                                },
                             ],
                         ),
                         (
@@ -89,7 +100,9 @@ pub fn make_bp_rust_inventory_system() -> RustBlueprintUnit {
                                     dispatcher_name: "OnDoorUnlocked".into(),
                                     payload_var: Some("door_id".into()),
                                 },
-                                RustGraphOp::ReturnVar { var: "player_hp".into() },
+                                RustGraphOp::ReturnVar {
+                                    var: "player_hp".into(),
+                                },
                             ],
                         ),
                     ],
@@ -181,7 +194,9 @@ pub fn make_bp_rust_damage_state_system() -> RustBlueprintUnit {
                     dispatcher_name: "OnDamaged".into(),
                     payload_var: Some("health".into()),
                 },
-                RustGraphOp::ReturnVar { var: "health".into() },
+                RustGraphOp::ReturnVar {
+                    var: "health".into(),
+                },
             ],
         }],
     }
@@ -200,7 +215,11 @@ pub fn make_bp_rust_universal_controller() -> RustBlueprintUnit {
         implemented_interfaces: vec!["IDamageable".into(), "IInteractable".into()],
         member_vars: vec![
             ("base_speed".into(), RustType::F32, RustVal::F32(5.0)),
-            ("speed_multipliers".into(), RustType::Vec(Box::new(RustType::F32)), RustVal::Vec(vec![RustVal::F32(1.2), RustVal::F32(1.1)])),
+            (
+                "speed_multipliers".into(),
+                RustType::Vec(Box::new(RustType::F32)),
+                RustVal::Vec(vec![RustVal::F32(1.2), RustVal::F32(1.1)]),
+            ),
         ],
         dispatchers: vec!["OnSpeedChanged".into()],
         functions: vec![RustBlueprintFn {
@@ -230,7 +249,9 @@ pub fn make_bp_rust_universal_controller() -> RustBlueprintUnit {
                     method: "set_max_walk_speed".into(),
                     arg_var: Some("eff_speed".into()),
                 },
-                RustGraphOp::ReturnVar { var: "eff_speed".into() },
+                RustGraphOp::ReturnVar {
+                    var: "eff_speed".into(),
+                },
             ],
         }],
     }

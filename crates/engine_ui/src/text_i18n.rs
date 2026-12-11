@@ -43,7 +43,13 @@ pub fn parse_rich_text(input: &str) -> Vec<RichTextSpan> {
     let mut size_scale = 1.0f32;
     let mut buf = String::new();
 
-    let flush = |buf: &mut String, out: &mut Vec<RichTextSpan>, bold: bool, italic: bool, underline: bool, color: Option<UiColor>, size_scale: f32| {
+    let flush = |buf: &mut String,
+                 out: &mut Vec<RichTextSpan>,
+                 bold: bool,
+                 italic: bool,
+                 underline: bool,
+                 color: Option<UiColor>,
+                 size_scale: f32| {
         if !buf.is_empty() {
             out.push(RichTextSpan::Text {
                 content: std::mem::take(buf),
@@ -64,31 +70,83 @@ pub fn parse_rich_text(input: &str) -> Vec<RichTextSpan> {
                 let tag = &input[i + 1..i + 1 + rel_end];
                 let mut handled = true;
                 match tag {
-                    "b" => { flush(&mut buf, &mut out, bold, italic, underline, color, size_scale); bold = true; }
-                    "/b" => { flush(&mut buf, &mut out, bold, italic, underline, color, size_scale); bold = false; }
-                    "i" => { flush(&mut buf, &mut out, bold, italic, underline, color, size_scale); italic = true; }
-                    "/i" => { flush(&mut buf, &mut out, bold, italic, underline, color, size_scale); italic = false; }
-                    "u" => { flush(&mut buf, &mut out, bold, italic, underline, color, size_scale); underline = true; }
-                    "/u" => { flush(&mut buf, &mut out, bold, italic, underline, color, size_scale); underline = false; }
-                    "/color" => { flush(&mut buf, &mut out, bold, italic, underline, color, size_scale); color = None; }
-                    "/size" => { flush(&mut buf, &mut out, bold, italic, underline, color, size_scale); size_scale = 1.0; }
+                    "b" => {
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        bold = true;
+                    }
+                    "/b" => {
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        bold = false;
+                    }
+                    "i" => {
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        italic = true;
+                    }
+                    "/i" => {
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        italic = false;
+                    }
+                    "u" => {
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        underline = true;
+                    }
+                    "/u" => {
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        underline = false;
+                    }
+                    "/color" => {
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        color = None;
+                    }
+                    "/size" => {
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        size_scale = 1.0;
+                    }
                     _ if tag.starts_with("color=") => {
-                        flush(&mut buf, &mut out, bold, italic, underline, color, size_scale);
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
                         color = UiColor::from_hex(&tag[6..]);
                     }
                     _ if tag.starts_with("size=") => {
-                        flush(&mut buf, &mut out, bold, italic, underline, color, size_scale);
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
                         if let Ok(v) = tag[5..].parse::<f32>() {
                             size_scale = v.clamp(0.4, 4.0);
                         }
                     }
                     _ if tag.starts_with("icon:") => {
-                        flush(&mut buf, &mut out, bold, italic, underline, color, size_scale);
-                        out.push(RichTextSpan::InlineIcon { icon_id: tag[5..].trim().to_string() });
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        out.push(RichTextSpan::InlineIcon {
+                            icon_id: tag[5..].trim().to_string(),
+                        });
                     }
                     _ if tag.starts_with("action:") => {
-                        flush(&mut buf, &mut out, bold, italic, underline, color, size_scale);
-                        out.push(RichTextSpan::ActionGlyph { action_id: tag[7..].trim().to_string() });
+                        flush(
+                            &mut buf, &mut out, bold, italic, underline, color, size_scale,
+                        );
+                        out.push(RichTextSpan::ActionGlyph {
+                            action_id: tag[7..].trim().to_string(),
+                        });
                     }
                     _ => {
                         handled = false;
@@ -104,7 +162,9 @@ pub fn parse_rich_text(input: &str) -> Vec<RichTextSpan> {
         buf.push(ch);
         i += ch.len_utf8();
     }
-    flush(&mut buf, &mut out, bold, italic, underline, color, size_scale);
+    flush(
+        &mut buf, &mut out, bold, italic, underline, color, size_scale,
+    );
     out
 }
 
@@ -117,7 +177,14 @@ pub fn reveal_rich_text(spans: &[RichTextSpan], visible_chars: usize) -> Vec<Ric
             break;
         }
         match sp {
-            RichTextSpan::Text { content, bold, italic, underline, color, size_scale } => {
+            RichTextSpan::Text {
+                content,
+                bold,
+                italic,
+                underline,
+                color,
+                size_scale,
+            } => {
                 let count = content.chars().count();
                 if count <= rem {
                     out.push(sp.clone());
@@ -178,7 +245,11 @@ impl Default for LocalizationTable {
     fn default() -> Self {
         let mut bundles = BTreeMap::new();
         bundles.insert("en".into(), LocaleBundle::new("en", false));
-        Self { active_locale: "en".into(), fallback_locale: "en".into(), bundles }
+        Self {
+            active_locale: "en".into(),
+            fallback_locale: "en".into(),
+            bundles,
+        }
     }
 }
 
@@ -197,14 +268,21 @@ impl LocalizationTable {
     }
 
     pub fn is_rtl(&self) -> bool {
-        self.bundles.get(&self.active_locale).map(|b| b.rtl).unwrap_or(false)
+        self.bundles
+            .get(&self.active_locale)
+            .map(|b| b.rtl)
+            .unwrap_or(false)
     }
 
     pub fn tr(&self, key: &str) -> String {
         self.bundles
             .get(&self.active_locale)
             .and_then(|b| b.strings.get(key))
-            .or_else(|| self.bundles.get(&self.fallback_locale).and_then(|b| b.strings.get(key)))
+            .or_else(|| {
+                self.bundles
+                    .get(&self.fallback_locale)
+                    .and_then(|b| b.strings.get(key))
+            })
             .cloned()
             .unwrap_or_else(|| key.to_string())
     }
@@ -222,7 +300,11 @@ impl LocalizationTable {
             .bundles
             .get(&self.active_locale)
             .and_then(|b| b.plurals.get(key))
-            .or_else(|| self.bundles.get(&self.fallback_locale).and_then(|b| b.plurals.get(key)));
+            .or_else(|| {
+                self.bundles
+                    .get(&self.fallback_locale)
+                    .and_then(|b| b.plurals.get(key))
+            });
         match pair {
             Some((s, p)) => (if count == 1 { s } else { p }).replace("{count}", &count.to_string()),
             None => format!("{} ({})", key, count),

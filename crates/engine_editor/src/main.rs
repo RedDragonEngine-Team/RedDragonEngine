@@ -20,8 +20,8 @@ mod class_picker;
 mod combat_editor;
 mod docking;
 mod dragon_graphics_studio;
-mod export_dialog;
 mod enhanced_input_editor;
+mod export_dialog;
 mod gizmo;
 mod import_dialog;
 mod landscape_tools;
@@ -30,11 +30,11 @@ mod metasound;
 mod packager;
 mod pro_editor_tools;
 mod profiler_panel;
-mod ui_design_system;
 mod project_browser;
 mod templates;
 mod theme;
 mod ue5_panels;
+mod ui_design_system;
 mod ui_designer;
 mod unified_graph;
 mod urban_world_editor;
@@ -42,9 +42,7 @@ mod vehicle_editor;
 mod viewport_helpers;
 
 use engine_ai::{McpServer, MultiAgentCoordinator};
-use engine_animation::{
-    AnimStateMachine, AnimationClip, Skeleton,
-};
+use engine_animation::{AnimStateMachine, AnimationClip, Skeleton};
 use engine_audio::LiveAudioMixer;
 use engine_core::hooks::core_hooks;
 use engine_core::material::PhysicalSurfaceType;
@@ -56,20 +54,20 @@ use engine_gameplay::camera::{Camera, CameraKeyframe, CutsceneTimeline};
 use engine_gameplay::dialogue::{DialogueChoice, DialogueNode, DialogueRunner, DialogueTree};
 use engine_gameplay::player_controller::PlayerController;
 use engine_gameplay::quest::{Quest, QuestManager, QuestObjective, QuestStatus};
-use engine_ui::{UiRect, UiTree, Widget, WidgetKind};
-use gizmo::{GizmoHandle, GizmoTool};
-use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use engine_physics::impact::ImpactReport;
 use engine_physics::materials::MaterialKind;
+use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use engine_render::particles::{NiagaraSystem, ParticleEmitterConfig};
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary, BlueprintNodeKind};
+use engine_ui::{UiRect, UiTree, Widget, WidgetKind};
 use engine_world::blockout::blockout_stairs;
 use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
 use engine_world::navmesh::{NavAgent, NavGrid};
-use engine_world::tiled_navmesh::{NavTileCoord, TiledNavMesh, TiledNavMeshConfig};
 use engine_world::optimization::ChunkStreamer;
 use engine_world::terrain::{Terrain, TerrainBrush};
+use engine_world::tiled_navmesh::{NavTileCoord, TiledNavMesh, TiledNavMeshConfig};
+use gizmo::{GizmoHandle, GizmoTool};
 use glam::{Quat, Vec3};
 #[cfg(feature = "plugin_prerendered_bg")]
 use plugin_prerendered_bg::PreRenderedBgPlugin;
@@ -187,7 +185,10 @@ impl PlaceActorKind {
             Self::Cube => (ActorIconKind::Cube, Color32::from_rgb(205, 210, 220)),
             Self::Sphere => (ActorIconKind::Sphere, theme::UE5_ASSET_MESH),
             Self::Stairs => (ActorIconKind::Stairs, Color32::from_rgb(170, 178, 192)),
-            Self::DirectionalLight => (ActorIconKind::DirectionalLight, Color32::from_rgb(245, 205, 72)),
+            Self::DirectionalLight => (
+                ActorIconKind::DirectionalLight,
+                Color32::from_rgb(245, 205, 72),
+            ),
             Self::PointLight => (ActorIconKind::PointLight, Color32::from_rgb(248, 192, 68)),
             Self::SpotLight => (ActorIconKind::SpotLight, Color32::from_rgb(245, 175, 80)),
             Self::RectLight => (ActorIconKind::RectLight, Color32::from_rgb(138, 198, 245)),
@@ -201,11 +202,21 @@ impl PlaceActorKind {
 
     pub(crate) fn spawn_y_offset(self) -> f32 {
         match self {
-            Self::CameraActor | Self::PointLight | Self::SpotLight | Self::RectLight | Self::AmbientSound => 1.8,
+            Self::CameraActor
+            | Self::PointLight
+            | Self::SpotLight
+            | Self::RectLight
+            | Self::AmbientSound => 1.8,
             Self::DirectionalLight | Self::SkyLight => 5.5,
-            Self::TriggerVolume | Self::CutsceneActor | Self::NiagaraEmitter | Self::EmptyActor => 1.0,
+            Self::TriggerVolume | Self::CutsceneActor | Self::NiagaraEmitter | Self::EmptyActor => {
+                1.0
+            }
             Self::Cube | Self::Sphere => 0.5,
-            Self::PlayerStart | Self::HorrorSurvivor | Self::ZombieEnemy | Self::Stairs | Self::PalermoGeoJson => 0.0,
+            Self::PlayerStart
+            | Self::HorrorSurvivor
+            | Self::ZombieEnemy
+            | Self::Stairs
+            | Self::PalermoGeoJson => 0.0,
         }
     }
 }
@@ -494,117 +505,181 @@ pub(crate) struct EditorApp {
 impl EditorApp {
     fn new(args: &[String], start_live_bridge: bool) -> Self {
         let ctx = EngineContext::new();
-        ctx.logger.info("Engine", "Initializing AI-Native Rust + Vulkan 1.3 Engine (UE5 Interface)");
+        ctx.logger.info(
+            "Engine",
+            "Initializing AI-Native Rust + Vulkan 1.3 Engine (UE5 Interface)",
+        );
 
         let audio_mixer = LiveAudioMixer::start();
         let fracture_queue = Arc::new(Mutex::new(Vec::new()));
         let fracture_queue_hook = Arc::clone(&fracture_queue);
-        ctx.hooks.add_action("physics.fracture", 20, "runtime_fracture_queue", move |_, payload| {
-            if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
-                if let Ok(mut queue) = fracture_queue_hook.lock() {
-                    queue.push(report);
-                }
-            }
-        });
-        let impact_vfx_queue = Arc::new(Mutex::new(Vec::new()));
-        let impact_vfx_queue_hook = Arc::clone(&impact_vfx_queue);
-        ctx.hooks.add_action("physics.impact_report", 20, "niagara_physics_impact", move |_, payload| {
-            if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
-                if let Ok(mut queue) = impact_vfx_queue_hook.lock() {
-                    if queue.len() < 128 {
+        ctx.hooks.add_action(
+            "physics.fracture",
+            20,
+            "runtime_fracture_queue",
+            move |_, payload| {
+                if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
+                    if let Ok(mut queue) = fracture_queue_hook.lock() {
                         queue.push(report);
                     }
                 }
-            }
-        });
+            },
+        );
+        let impact_vfx_queue = Arc::new(Mutex::new(Vec::new()));
+        let impact_vfx_queue_hook = Arc::clone(&impact_vfx_queue);
+        ctx.hooks.add_action(
+            "physics.impact_report",
+            20,
+            "niagara_physics_impact",
+            move |_, payload| {
+                if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
+                    if let Ok(mut queue) = impact_vfx_queue_hook.lock() {
+                        if queue.len() < 128 {
+                            queue.push(report);
+                        }
+                    }
+                }
+            },
+        );
         let mixer_hook = Arc::clone(&audio_mixer);
-        ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 10, "metasound_impact", move |_, payload| {
-            let surface_a = payload.get("surface_a").and_then(|value| value.as_str());
-            let surface_b = payload.get("surface_b").and_then(|value| value.as_str());
-            let mass_a = payload.get("mass_a_kg").and_then(|value| value.as_f64()).unwrap_or(0.0);
-            let mass_b = payload.get("mass_b_kg").and_then(|value| value.as_f64()).unwrap_or(0.0);
-            let dynamic_surface = if mass_a > mass_b { surface_a } else { surface_b };
-            let surface_name = dynamic_surface.or(surface_a).or(surface_b).unwrap_or("Wood");
-            let surface = PhysicalSurfaceType::from_name(surface_name).unwrap_or(PhysicalSurfaceType::Custom);
-            let speed = payload
-                .get("relative_speed_m_s")
-                .and_then(|value| value.as_f64())
-                .unwrap_or(0.0) as f32;
-            mixer_hook.play_surface_impact_scaled(surface, speed / 18.0);
-        });
+        ctx.hooks.add_action(
+            core_hooks::PHYSICS_IMPACT,
+            10,
+            "metasound_impact",
+            move |_, payload| {
+                let surface_a = payload.get("surface_a").and_then(|value| value.as_str());
+                let surface_b = payload.get("surface_b").and_then(|value| value.as_str());
+                let mass_a = payload
+                    .get("mass_a_kg")
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or(0.0);
+                let mass_b = payload
+                    .get("mass_b_kg")
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or(0.0);
+                let dynamic_surface = if mass_a > mass_b {
+                    surface_a
+                } else {
+                    surface_b
+                };
+                let surface_name = dynamic_surface
+                    .or(surface_a)
+                    .or(surface_b)
+                    .unwrap_or("Wood");
+                let surface = PhysicalSurfaceType::from_name(surface_name)
+                    .unwrap_or(PhysicalSurfaceType::Custom);
+                let speed = payload
+                    .get("relative_speed_m_s")
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or(0.0) as f32;
+                mixer_hook.play_surface_impact_scaled(surface, speed / 18.0);
+            },
+        );
         let mixer_bp = Arc::clone(&audio_mixer);
-        ctx.hooks.add_action("blueprint.play_sound", 10, "metasound_blueprint", move |_, payload| {
-            let st = payload
-                .get("surface")
-                .and_then(|value| value.as_str())
-                .and_then(PhysicalSurfaceType::from_name)
-                .unwrap_or(PhysicalSurfaceType::Wood);
-            mixer_bp.play_surface_impact(st);
-        });
+        ctx.hooks.add_action(
+            "blueprint.play_sound",
+            10,
+            "metasound_blueprint",
+            move |_, payload| {
+                let st = payload
+                    .get("surface")
+                    .and_then(|value| value.as_str())
+                    .and_then(PhysicalSurfaceType::from_name)
+                    .unwrap_or(PhysicalSurfaceType::Wood);
+                mixer_bp.play_surface_impact(st);
+            },
+        );
         let mixer_3d = Arc::clone(&audio_mixer);
-        ctx.hooks.add_action("audio.play_3d", 10, "spatial_blueprint", move |_, payload| {
-            let preset_name = payload
-                .get("sound")
-                .and_then(|v| v.as_str())
-                .unwrap_or("MS_Impact_Metal");
-            let patch = engine_audio::MetaSoundPatch::preset_by_name(preset_name)
-                .unwrap_or_else(|| engine_audio::MetaSoundPatch::preset_surface_impact(PhysicalSurfaceType::Metal));
-            let pos = Vec3::new(
-                payload.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
-                payload.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
-                payload.get("z").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
-            );
-            let spatial = engine_audio::SpatialAudioEngine::default();
-            let params = engine_audio::SpatialParams {
-                position: pos,
-                max_distance: payload.get("max_distance").and_then(|v| v.as_f64()).unwrap_or(35.0) as f32,
-                ..Default::default()
-            };
-            let _ = mixer_3d.play_patch_spatial(&patch, &std::collections::HashMap::new(), &spatial, &params);
-        });
+        ctx.hooks.add_action(
+            "audio.play_3d",
+            10,
+            "spatial_blueprint",
+            move |_, payload| {
+                let preset_name = payload
+                    .get("sound")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("MS_Impact_Metal");
+                let patch = engine_audio::MetaSoundPatch::preset_by_name(preset_name)
+                    .unwrap_or_else(|| {
+                        engine_audio::MetaSoundPatch::preset_surface_impact(
+                            PhysicalSurfaceType::Metal,
+                        )
+                    });
+                let pos = Vec3::new(
+                    payload.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
+                    payload.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
+                    payload.get("z").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
+                );
+                let spatial = engine_audio::SpatialAudioEngine::default();
+                let params = engine_audio::SpatialParams {
+                    position: pos,
+                    max_distance: payload
+                        .get("max_distance")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(35.0) as f32,
+                    ..Default::default()
+                };
+                let _ = mixer_3d.play_patch_spatial(
+                    &patch,
+                    &std::collections::HashMap::new(),
+                    &spatial,
+                    &params,
+                );
+            },
+        );
         let ctx_portal = ctx.clone();
-        ctx.hooks.add_action("audio.set_portal", 10, "portal_blueprint", move |_, payload| {
-            let portal_name = payload
-                .get("portal")
-                .and_then(|v| v.as_str())
-                .unwrap_or("MainDoor")
-                .to_string();
-            let openness = payload.get("openness").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
-            ctx_portal.audio_commands.push(engine_core::audio_types::AudioCommand::SetPortalOpenness {
-                portal_name,
-                openness,
-            });
-        });
+        ctx.hooks.add_action(
+            "audio.set_portal",
+            10,
+            "portal_blueprint",
+            move |_, payload| {
+                let portal_name = payload
+                    .get("portal")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("MainDoor")
+                    .to_string();
+                let openness = payload
+                    .get("openness")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0) as f32;
+                ctx_portal.audio_commands.push(
+                    engine_core::audio_types::AudioCommand::SetPortalOpenness {
+                        portal_name,
+                        openness,
+                    },
+                );
+            },
+        );
 
         #[allow(unused_mut)]
         let mut plugins = PluginManager::new();
         #[cfg(feature = "plugin_prerendered_bg")]
         {
             let _ = plugins.register(Box::new(PreRenderedBgPlugin::new()), &ctx);
-            ctx.editor_extensions.write().register(
-                engine_core::plugin_sdk::RegisteredExtension {
+            ctx.editor_extensions
+                .write()
+                .register(engine_core::plugin_sdk::RegisteredExtension {
                     plugin_id: "plugin_prerendered_bg".into(),
                     extension_id: "prerendered_bg.inspector".into(),
                     kind: engine_core::plugin_sdk::EditorExtensionKind::Inspector,
                     title: "Pre-Rendered Background Inspector".into(),
                     menu_path: Some("Window/Pre-Rendered Background".into()),
                     icon: Some("CAM".into()),
-                },
-            );
+                });
         }
         #[cfg(feature = "plugin_survival_horror")]
         {
             let _ = plugins.register(Box::new(SurvivalHorrorPlugin::default()), &ctx);
-            ctx.editor_extensions.write().register(
-                engine_core::plugin_sdk::RegisteredExtension {
+            ctx.editor_extensions
+                .write()
+                .register(engine_core::plugin_sdk::RegisteredExtension {
                     plugin_id: "plugin_survival_horror".into(),
                     extension_id: "survival_horror.inventory_overlay".into(),
                     kind: engine_core::plugin_sdk::EditorExtensionKind::Panel,
                     title: "Survival Horror Inventory & Menu".into(),
                     menu_path: Some("Window/Survival Horror".into()),
                     icon: Some("SH".into()),
-                },
-            );
+                });
         }
 
         let mut physics = PhysicsWorld::default();
@@ -630,7 +705,9 @@ impl EditorApp {
                 Quat::IDENTITY,
                 &RigidBodyDesc {
                     kind: BodyKind::Static,
-                    shape: ColliderShapeDesc::Box { half_extents: [30.0, 0.5, 30.0] },
+                    shape: ColliderShapeDesc::Box {
+                        half_extents: [30.0, 0.5, 30.0],
+                    },
                     ..Default::default()
                 },
             );
@@ -687,11 +764,17 @@ impl EditorApp {
         });
 
         let mut blueprint = BlueprintGraph::new("BP_MinimalDefault");
-        let n_begin = blueprint.add_node("Event BeginPlay", [18.0, 14.0], BlueprintNodeKind::EventBeginPlay);
+        let n_begin = blueprint.add_node(
+            "Event BeginPlay",
+            [18.0, 14.0],
+            BlueprintNodeKind::EventBeginPlay,
+        );
         let n_log = blueprint.add_node(
             "Print Log (Level Ready)",
             [250.0, 14.0],
-            BlueprintNodeKind::PrintLog { message: "UE5 Blueprint BeginPlay executed!".into() },
+            BlueprintNodeKind::PrintLog {
+                message: "UE5 Blueprint BeginPlay executed!".into(),
+            },
         );
         blueprint.connect(n_begin, "exec_out", n_log, "exec_in");
         let n_tick = blueprint.add_node("Event Tick", [18.0, 82.0], BlueprintNodeKind::EventTick);
@@ -704,12 +787,23 @@ impl EditorApp {
             },
         );
         blueprint.connect(n_tick, "exec_out", n_rot, "exec_in");
-        blueprint.add_variable(engine_scripting::BlueprintVariable::new("RotationSpeed", engine_scripting::PinType::Float));
-        blueprint.add_variable(engine_scripting::BlueprintVariable::new("bIsActive", engine_scripting::PinType::Bool));
+        blueprint.add_variable(engine_scripting::BlueprintVariable::new(
+            "RotationSpeed",
+            engine_scripting::PinType::Float,
+        ));
+        blueprint.add_variable(engine_scripting::BlueprintVariable::new(
+            "bIsActive",
+            engine_scripting::PinType::Bool,
+        ));
         blueprint.add_function("PulseObelisk");
         blueprint.add_macro("LogAndShake");
         blueprint.add_dispatcher("OnLevelStarted");
-        blueprint.add_comment("Level Startup & Tick Loop", [4.0, -14.0], [450.0, 175.0], [38, 92, 165]);
+        blueprint.add_comment(
+            "Level Startup & Tick Loop",
+            [4.0, -14.0],
+            [450.0, 175.0],
+            [38, 92, 165],
+        );
         blueprint.compile();
 
         let blueprints = BlueprintLibrary::new();
@@ -717,75 +811,132 @@ impl EditorApp {
         let screen_debug_logs: Arc<parking_lot::Mutex<Vec<(String, [u8; 3], f32)>>> =
             Arc::new(parking_lot::Mutex::new(Vec::new()));
         let screen_logs_hook = Arc::clone(&screen_debug_logs);
-        ctx.hooks.add_action("blueprint.print_screen", 10, "ue5_print_screen", move |_, payload| {
-            let bp = payload.get("blueprint").and_then(|v| v.as_str()).unwrap_or("Blueprint");
-            let text = payload.get("text").and_then(|v| v.as_str()).unwrap_or("");
-            let dur = payload.get("duration").and_then(|v| v.as_f64()).unwrap_or(3.5) as f32;
-            let col = payload
-                .get("color")
-                .and_then(|v| v.as_array())
-                .map(|a| [
-                    a.first().and_then(|x| x.as_u64()).unwrap_or(0) as u8,
-                    a.get(1).and_then(|x| x.as_u64()).unwrap_or(186) as u8,
-                    a.get(2).and_then(|x| x.as_u64()).unwrap_or(255) as u8,
-                ])
-                .unwrap_or([0, 186, 255]);
-            let mut logs = screen_logs_hook.lock();
-            logs.insert(0, (format!("{}: {}", bp, text), col, dur.clamp(0.5, 30.0)));
-            if logs.len() > 24 {
-                logs.truncate(24);
-            }
-        });
+        ctx.hooks.add_action(
+            "blueprint.print_screen",
+            10,
+            "ue5_print_screen",
+            move |_, payload| {
+                let bp = payload
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Blueprint");
+                let text = payload.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                let dur = payload
+                    .get("duration")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(3.5) as f32;
+                let col = payload
+                    .get("color")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        [
+                            a.first().and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+                            a.get(1).and_then(|x| x.as_u64()).unwrap_or(186) as u8,
+                            a.get(2).and_then(|x| x.as_u64()).unwrap_or(255) as u8,
+                        ]
+                    })
+                    .unwrap_or([0, 186, 255]);
+                let mut logs = screen_logs_hook.lock();
+                logs.insert(0, (format!("{}: {}", bp, text), col, dur.clamp(0.5, 30.0)));
+                if logs.len() > 24 {
+                    logs.truncate(24);
+                }
+            },
+        );
         let pending_cutscene_triggers: Arc<parking_lot::Mutex<Vec<String>>> =
             Arc::new(parking_lot::Mutex::new(Vec::new()));
         let cs_hook_q = Arc::clone(&pending_cutscene_triggers);
-        ctx.hooks.add_action("cutscene.play", 10, "ue5_level_bp_cutscene", move |_, payload| {
-            let actor = payload
-                .get("cutscene_actor")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            if !actor.is_empty() {
-                cs_hook_q.lock().push(actor);
-            }
-        });
+        ctx.hooks.add_action(
+            "cutscene.play",
+            10,
+            "ue5_level_bp_cutscene",
+            move |_, payload| {
+                let actor = payload
+                    .get("cutscene_actor")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if !actor.is_empty() {
+                    cs_hook_q.lock().push(actor);
+                }
+            },
+        );
         let pending_ui_bp_commands: Arc<parking_lot::Mutex<Vec<(String, String, bool)>>> =
             Arc::new(parking_lot::Mutex::new(Vec::new()));
         let ui_add_q = Arc::clone(&pending_ui_bp_commands);
-        ctx.hooks.add_action("ui.add_to_viewport", 10, "ue5_umg_bp", move |_, payload| {
-            let wc = payload.get("widget_class").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            if !wc.is_empty() {
-                ui_add_q.lock().push(("add".into(), wc, true));
-            }
-        });
+        ctx.hooks
+            .add_action("ui.add_to_viewport", 10, "ue5_umg_bp", move |_, payload| {
+                let wc = payload
+                    .get("widget_class")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if !wc.is_empty() {
+                    ui_add_q.lock().push(("add".into(), wc, true));
+                }
+            });
         let ui_rem_q = Arc::clone(&pending_ui_bp_commands);
-        ctx.hooks.add_action("ui.remove_from_parent", 10, "ue5_umg_bp", move |_, payload| {
-            let wc = payload.get("widget_class").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            if !wc.is_empty() {
-                ui_rem_q.lock().push(("remove".into(), wc, false));
-            }
-        });
+        ctx.hooks.add_action(
+            "ui.remove_from_parent",
+            10,
+            "ue5_umg_bp",
+            move |_, payload| {
+                let wc = payload
+                    .get("widget_class")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if !wc.is_empty() {
+                    ui_rem_q.lock().push(("remove".into(), wc, false));
+                }
+            },
+        );
         let ui_cur_q = Arc::clone(&pending_ui_bp_commands);
-        ctx.hooks.add_action("ui.set_show_mouse_cursor", 10, "ue5_umg_bp", move |_, payload| {
-            let show = payload.get("show").and_then(|v| v.as_bool()).unwrap_or(true);
-            ui_cur_q.lock().push(("cursor".into(), String::new(), show));
-        });
+        ctx.hooks.add_action(
+            "ui.set_show_mouse_cursor",
+            10,
+            "ue5_umg_bp",
+            move |_, payload| {
+                let show = payload
+                    .get("show")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                ui_cur_q.lock().push(("cursor".into(), String::new(), show));
+            },
+        );
         blueprints.write().insert(blueprint);
 
         // Preload a second Blueprint demonstrating WordPress-style Hook -> CameraShake + MetaSound!
         let mut bp_impact = BlueprintGraph::new("BP_ImpactFX");
-        let h_node = bp_impact.add_node("On physics.impact", [18.0, 24.0], BlueprintNodeKind::EventOnHook { hook_name: "physics.impact".into() });
-        let shake = bp_impact.add_node("Camera Shake (0.15)", [255.0, 24.0], BlueprintNodeKind::CameraShake { intensity: 0.15 });
+        let h_node = bp_impact.add_node(
+            "On physics.impact",
+            [18.0, 24.0],
+            BlueprintNodeKind::EventOnHook {
+                hook_name: "physics.impact".into(),
+            },
+        );
+        let shake = bp_impact.add_node(
+            "Camera Shake (0.15)",
+            [255.0, 24.0],
+            BlueprintNodeKind::CameraShake { intensity: 0.15 },
+        );
         bp_impact.connect(h_node, "exec_out", shake, "exec_in");
         blueprints.write().insert(bp_impact);
 
         // Auto-bridge WordPress `physics.impact` hook to every Blueprint listening on `EventOnHook`!
         let bp_for_hook = Arc::clone(&blueprints);
         let ctx_for_hook = ctx.clone();
-        ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 20, "bp_hook_bridge", move |_, _| {
-            bp_for_hook.write().dispatch_hook(core_hooks::PHYSICS_IMPACT, &ctx_for_hook);
-        });
+        ctx.hooks.add_action(
+            core_hooks::PHYSICS_IMPACT,
+            20,
+            "bp_hook_bridge",
+            move |_, _| {
+                bp_for_hook
+                    .write()
+                    .dispatch_hook(core_hooks::PHYSICS_IMPACT, &ctx_for_hook);
+            },
+        );
         let bp_for_vehicle_impact = Arc::clone(&blueprints);
         let ctx_for_vehicle_impact = ctx.clone();
         ctx.hooks.add_action(
@@ -818,40 +969,73 @@ impl EditorApp {
         let mut main_hud = UiTree::new();
         main_hud.create_default_hud();
         ui_widgets.insert("WBP_MainHUD".into(), main_hud);
-        widget_graphs.insert("WBP_MainHUD".into(), Self::make_default_widget_graph("WBP_MainHUD"));
+        widget_graphs.insert(
+            "WBP_MainHUD".into(),
+            Self::make_default_widget_graph("WBP_MainHUD"),
+        );
 
         let mut inv_widget = UiTree::new();
         inv_widget.create_inventory_modal();
         ui_widgets.insert("WBP_Inventory".into(), inv_widget);
         let mut inv_graph = Self::make_default_widget_graph("WBP_Inventory");
-        let ev_use = inv_graph.add_node("OnClicked (Btn_UseItem)", [24.0, 140.0], BlueprintNodeKind::EventOnHook { hook_name: "ui.inventory_use".into() });
-        let snd = inv_graph.add_node("Play MetaSound (glass)", [260.0, 140.0], BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() });
+        let ev_use = inv_graph.add_node(
+            "OnClicked (Btn_UseItem)",
+            [24.0, 140.0],
+            BlueprintNodeKind::EventOnHook {
+                hook_name: "ui.inventory_use".into(),
+            },
+        );
+        let snd = inv_graph.add_node(
+            "Play MetaSound (glass)",
+            [260.0, 140.0],
+            BlueprintNodeKind::PlaySoundSurface {
+                surface: "glass".into(),
+            },
+        );
         inv_graph.connect(ev_use, "exec_out", snd, "exec_in");
         inv_graph.compile();
         widget_graphs.insert("WBP_Inventory".into(), inv_graph);
 
         let ai_coord = Arc::new(MultiAgentCoordinator::new());
-        let mcp = Arc::new(McpServer::with_blueprints(ctx.clone(), Arc::clone(&ai_coord), Arc::clone(&blueprints)));
+        let mcp = Arc::new(McpServer::with_blueprints(
+            ctx.clone(),
+            Arc::clone(&ai_coord),
+            Arc::clone(&blueprints),
+        ));
         if start_live_bridge {
             if let Err(e) = mcp.spawn_live_tcp_bridge("127.0.0.1:7777") {
-                ctx.logger.warn("AI-MCP", format!("Could not bind 127.0.0.1:7777: {}", e));
+                ctx.logger
+                    .warn("AI-MCP", format!("Could not bind 127.0.0.1:7777: {}", e));
             }
         }
 
         // Bridge `blueprint.camera_shake` & `blueprint.quest_event` hooks into the live Editor!
         let coord_shake = Arc::clone(&ai_coord);
-        ctx.hooks.add_action("blueprint.camera_shake", 10, "editor_cam_shake", move |_, payload| {
-            let intensity = payload.get("intensity").and_then(|v| v.as_f64()).unwrap_or(0.2);
-            coord_shake.pending_editor_actions.write().push_back(json!({
-                "action": "camera_shake", "intensity": intensity
-            }));
-        });
+        ctx.hooks.add_action(
+            "blueprint.camera_shake",
+            10,
+            "editor_cam_shake",
+            move |_, payload| {
+                let intensity = payload
+                    .get("intensity")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.2);
+                coord_shake.pending_editor_actions.write().push_back(json!({
+                    "action": "camera_shake", "intensity": intensity
+                }));
+            },
+        );
         let coord_quest = Arc::clone(&ai_coord);
-        ctx.hooks.add_action("blueprint.quest_event", 10, "editor_quest_event", move |_, payload| {
-            let mut p = payload.clone();
-            p["action"] = json!("quest_event");
-            coord_quest.pending_editor_actions.write().push_back(p);
-        });
+        ctx.hooks.add_action(
+            "blueprint.quest_event",
+            10,
+            "editor_quest_event",
+            move |_, payload| {
+                let mut p = payload.clone();
+                p["action"] = json!("quest_event");
+                coord_quest.pending_editor_actions.write().push_back(p);
+            },
+        );
         for (hook_name, act_name) in [
             ("blueprint.physics_impulse", "bp_physics_impulse"),
             ("blueprint.play_animation", "bp_play_animation"),
@@ -865,19 +1049,35 @@ impl EditorApp {
         .chain(engine_render::niagara::commands::HOOK_ACTIONS)
         {
             let coord_h = Arc::clone(&ai_coord);
-            ctx.hooks.add_action(hook_name, 10, act_name, move |_, payload| {
-                let mut p = payload.clone();
-                p["action"] = json!(act_name);
-                coord_h.pending_editor_actions.write().push_back(p);
-            });
+            ctx.hooks
+                .add_action(hook_name, 10, act_name, move |_, payload| {
+                    let mut p = payload.clone();
+                    p["action"] = json!(act_name);
+                    coord_h.pending_editor_actions.write().push_back(p);
+                });
         }
 
         let mut sequencer = CutsceneTimeline::new("Intro_CameraFlythrough", 6.0);
         sequencer.looping = true;
         sequencer.camera_track = vec![
-            CameraKeyframe { time: 0.0, position: Vec3::new(7.5, 4.5, 8.5), target: Vec3::new(0.0, 1.2, 0.0), fov_degrees: 60.0 },
-            CameraKeyframe { time: 3.0, position: Vec3::new(-6.5, 3.2, 7.0), target: Vec3::new(0.0, 1.4, -1.0), fov_degrees: 50.0 },
-            CameraKeyframe { time: 6.0, position: Vec3::new(7.5, 4.5, 8.5), target: Vec3::new(0.0, 1.2, 0.0), fov_degrees: 60.0 },
+            CameraKeyframe {
+                time: 0.0,
+                position: Vec3::new(7.5, 4.5, 8.5),
+                target: Vec3::new(0.0, 1.2, 0.0),
+                fov_degrees: 60.0,
+            },
+            CameraKeyframe {
+                time: 3.0,
+                position: Vec3::new(-6.5, 3.2, 7.0),
+                target: Vec3::new(0.0, 1.4, -1.0),
+                fov_degrees: 50.0,
+            },
+            CameraKeyframe {
+                time: 6.0,
+                position: Vec3::new(7.5, 4.5, 8.5),
+                target: Vec3::new(0.0, 1.2, 0.0),
+                fov_degrees: 60.0,
+            },
         ];
 
         let mut quests = QuestManager::default();
@@ -954,29 +1154,51 @@ impl EditorApp {
             },
         );
         dialogue.start(
-            DialogueTree { id: "intro_palermo".into(), start_node: "start".into(), nodes: d_nodes },
+            DialogueTree {
+                id: "intro_palermo".into(),
+                start_node: "start".into(),
+                nodes: d_nodes,
+            },
             &ctx,
         );
 
         let mixer_dlg = Arc::clone(&audio_mixer);
-        ctx.hooks.add_action("dialogue.play_glass", 10, "dialogue_audio", move |_, _| {
-            mixer_dlg.play_surface_impact(PhysicalSurfaceType::Glass);
-        });
+        ctx.hooks
+            .add_action("dialogue.play_glass", 10, "dialogue_audio", move |_, _| {
+                mixer_dlg.play_surface_impact(PhysicalSurfaceType::Glass);
+            });
         let ctx_dlg = ctx.clone();
-        ctx.hooks.add_action("dialogue.spawn_palermo", 10, "dialogue_palermo", move |_, _| {
-            let _ = import_geojson_city(&sample_palermo_geojson(), GeoOrigin::palermo(), 0.35, &ctx_dlg);
-        });
+        ctx.hooks.add_action(
+            "dialogue.spawn_palermo",
+            10,
+            "dialogue_palermo",
+            move |_, _| {
+                let _ = import_geojson_city(
+                    &sample_palermo_geojson(),
+                    GeoOrigin::palermo(),
+                    0.35,
+                    &ctx_dlg,
+                );
+            },
+        );
 
         let mixer_anim = Arc::clone(&audio_mixer);
-        ctx.hooks.add_action("anim.footstep", 10, "metasound_footstep", move |_, _| {
-            mixer_anim.play_surface_impact(PhysicalSurfaceType::Dirt);
-        });
+        ctx.hooks
+            .add_action("anim.footstep", 10, "metasound_footstep", move |_, _| {
+                mixer_anim.play_surface_impact(PhysicalSurfaceType::Dirt);
+            });
         let (player_rig_parts, player_rig_scale, mannequin_skel, mannequin_clips, mannequin_sm) =
             Self::load_remy_or_fallback_rig(&ctx);
-        let (mannequin_upper_body_mask, mannequin_full_body_mask) = Self::build_mannequin_masks(&mannequin_skel);
+        let (mannequin_upper_body_mask, mannequin_full_body_mask) =
+            Self::build_mannequin_masks(&mannequin_skel);
         let mannequin_bone_roles = Self::build_mannequin_bone_roles(&mannequin_skel);
 
-        Self::spawn_player_character_into_world(&ctx, &player_rig_parts, player_rig_scale, Vec3::new(0.0, 0.0, 2.5));
+        Self::spawn_player_character_into_world(
+            &ctx,
+            &player_rig_parts,
+            player_rig_scale,
+            Vec3::new(0.0, 0.0, 2.5),
+        );
         ctx.world.write().spawn(
             Entity::new("NPC_Guard_01")
                 .with_class("Character")
@@ -1000,7 +1222,12 @@ impl EditorApp {
             let world = ctx.world.read();
             let meshes = ctx.asset_registry.read();
             tiled_nav_mesh.rebuild_region_from_geometry(
-                &world, &meshes, tiled_region_min, tiled_region_max, 0, 45.0,
+                &world,
+                &meshes,
+                tiled_region_min,
+                tiled_region_max,
+                0,
+                45.0,
             );
         }
         let tiled_nav_selected = tiled_nav_mesh.tiles.keys().next().copied();
@@ -1025,7 +1252,10 @@ impl EditorApp {
             prev_mouse_logical: egui::Pos2::ZERO,
             last_mouse: None,
             keys_held: HashSet::new(),
-            viewport_rect_logical: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 500.0)),
+            viewport_rect_logical: egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 500.0),
+            ),
             viewport_bar_rect: egui::Rect::NOTHING,
             pointer_in_3d_viewport: false,
             ctx,
@@ -1051,7 +1281,8 @@ impl EditorApp {
             #[cfg(feature = "plugin_survival_horror")]
             remake_inventory: plugin_survival_horror::RemakeInventory::default_mansion_loadout(),
             horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState::default(),
-            horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
+            horror_intro_cutscene:
+                crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
             screen_debug_logs,
             pending_cutscene_triggers,
             pending_ui_bp_commands,
@@ -1186,7 +1417,8 @@ impl EditorApp {
                 0.0,
             ),
             sm_editor: app::panels::static_mesh_editor::StaticMeshEditorState::default(),
-            atmosphere_director: engine_render::nextgen_pipeline::AtmosphereAndLightingDirector::default(),
+            atmosphere_director:
+                engine_render::nextgen_pipeline::AtmosphereAndLightingDirector::default(),
             preview_biome_fog: false,
             engine_settings: engine_core::settings::EngineSettings::default(),
             settings_tab: app::panels::engine_settings_window::SettingsCategory::Gameplay,
@@ -1238,7 +1470,8 @@ impl EditorApp {
                 let res = if direct.is_file() {
                     ProjectManifest::load_from_manifest_file(direct)
                 } else {
-                    let dir = std::path::Path::new(engine_core::project::PROJECTS_ROOT).join(proj_name);
+                    let dir =
+                        std::path::Path::new(engine_core::project::PROJECTS_ROOT).join(proj_name);
                     ProjectManifest::load_from_dir(&dir)
                 };
                 if let Ok(manifest) = res {
@@ -1306,14 +1539,23 @@ impl EditorApp {
 
     fn make_default_widget_graph(widget_name: &str) -> BlueprintGraph {
         let mut g = BlueprintGraph::new(widget_name);
-        let c = g.add_node("Event Construct", [24.0, 32.0], BlueprintNodeKind::EventBeginPlay);
+        let c = g.add_node(
+            "Event Construct",
+            [24.0, 32.0],
+            BlueprintNodeKind::EventBeginPlay,
+        );
         let l = g.add_node(
             "Print Log",
             [250.0, 32.0],
-            BlueprintNodeKind::PrintLog { message: format!("Widget '{}' Constructed!", widget_name) },
+            BlueprintNodeKind::PrintLog {
+                message: format!("Widget '{}' Constructed!", widget_name),
+            },
         );
         g.connect(c, "exec_out", l, "exec_in");
-        g.add_variable(engine_scripting::BlueprintVariable::new("bIsVisible", engine_scripting::PinType::Bool));
+        g.add_variable(engine_scripting::BlueprintVariable::new(
+            "bIsVisible",
+            engine_scripting::PinType::Bool,
+        ));
         g.add_function("UpdateWidget");
         g.compile();
         g
@@ -1329,11 +1571,19 @@ impl EditorApp {
                 .entry(wname.clone())
                 .or_insert_with(|| Self::make_default_widget_graph(&wname));
             let y = 130.0 + (g.nodes.len() as f32 * 26.0) % 180.0;
-            let ev_id = g.add_node(ev_title.clone(), [28.0, y], BlueprintNodeKind::EventOnHook { hook_name: hook_name.clone() });
+            let ev_id = g.add_node(
+                ev_title.clone(),
+                [28.0, y],
+                BlueprintNodeKind::EventOnHook {
+                    hook_name: hook_name.clone(),
+                },
+            );
             let log_id = g.add_node(
                 "Print Log",
                 [265.0, y],
-                BlueprintNodeKind::PrintLog { message: format!("{} triggered ({})", ev_title, hook_name) },
+                BlueprintNodeKind::PrintLog {
+                    message: format!("{} triggered ({})", ev_title, hook_name),
+                },
             );
             g.connect(ev_id, "exec_out", log_id, "exec_in");
             g.compile();
@@ -1355,12 +1605,18 @@ impl EditorApp {
             Widget::new(
                 format!("{}_Canvas", name),
                 WidgetKind::Canvas,
-                UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 },
+                UiRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1280.0,
+                    height: 720.0,
+                },
             )
             .with_anchor(engine_ui::Anchor::Stretch),
         );
         self.ui_widgets.insert(name.clone(), tree);
-        self.widget_graphs.insert(name.clone(), Self::make_default_widget_graph(&name));
+        self.widget_graphs
+            .insert(name.clone(), Self::make_default_widget_graph(&name));
         self.active_widget_name = name.clone();
         self.ui_designer_state.selected_widget = None;
         self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Designer;
@@ -1368,7 +1624,10 @@ impl EditorApp {
         self.content_folders = self.current_project.list_content_folders();
         self.selected_folder = "UI".into();
         self.show_ui_designer_window = true;
-        self.ctx.logger.info("UI", format!("Created & opened new Widget Blueprint '{}'", name));
+        self.ctx.logger.info(
+            "UI",
+            format!("Created & opened new Widget Blueprint '{}'", name),
+        );
         name
     }
 
@@ -1414,7 +1673,11 @@ impl EditorApp {
             {
                 continue;
             }
-            let Some(m) = ent.mesh.as_deref().and_then(|n| meshes.peek_mesh_by_name(n)) else {
+            let Some(m) = ent
+                .mesh
+                .as_deref()
+                .and_then(|n| meshes.peek_mesh_by_name(n))
+            else {
                 continue;
             };
             let mut aabb = m.aabb();
@@ -1463,7 +1726,8 @@ impl EditorApp {
             if hit && tmax >= 0.0 {
                 let hit_w = mat.transform_point3(lo + ld * tmin);
                 let dist = (hit_w - origin).length();
-                if dist > 0.25 && dist < 120.0 && best_hit.map(|(bd, _)| dist < bd).unwrap_or(true) {
+                if dist > 0.25 && dist < 120.0 && best_hit.map(|(bd, _)| dist < bd).unwrap_or(true)
+                {
                     best_hit = Some((dist, hit_w));
                 }
             }
@@ -1512,14 +1776,20 @@ impl EditorApp {
             return rel.to_path_buf();
         }
         if let Ok(exe) = std::env::current_exe() {
-            if let Some(root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+            if let Some(root) = exe
+                .parent()
+                .and_then(|p| p.parent())
+                .and_then(|p| p.parent())
+            {
                 let candidate = root.join(rel_dir);
                 if candidate.join(probe_file).exists() {
                     return candidate;
                 }
             }
         }
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel_dir)
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(rel_dir)
     }
 
     fn resolve_remy_dir() -> std::path::PathBuf {
@@ -1535,22 +1805,25 @@ impl EditorApp {
         self.ctx.logger.info("Project", &m);
         self.status_toast = Some((m, Instant::now()));
     }
-
 }
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|s| s == "--export-project") {
-        anyhow::ensure!(args.len() == 4, "Usage: engine-editor --export-project MANIFEST OUTPUT_PARENT");
+        anyhow::ensure!(
+            args.len() == 4,
+            "Usage: engine-editor --export-project MANIFEST OUTPUT_PARENT"
+        );
         let project = ProjectManifest::load_from_manifest_file(std::path::Path::new(&args[2]))?;
         let mut app = EditorApp::new(&[], false);
         app.load_project(project);
-        let mut settings = packager::ExportSettings::load_preset_from(&app.current_project.project_dir())
-            .unwrap_or_else(|| packager::ExportSettings {
-                game_name: app.current_project.name.clone(),
-                frame_pacing: app.engine_settings.frame_pacing.clone(),
-                ..Default::default()
-            });
+        let mut settings =
+            packager::ExportSettings::load_preset_from(&app.current_project.project_dir())
+                .unwrap_or_else(|| packager::ExportSettings {
+                    game_name: app.current_project.name.clone(),
+                    frame_pacing: app.engine_settings.frame_pacing.clone(),
+                    ..Default::default()
+                });
         settings.output_parent_dir = args[3].clone();
         settings.clean_output_dir = false;
         settings.open_folder_after_export = false;

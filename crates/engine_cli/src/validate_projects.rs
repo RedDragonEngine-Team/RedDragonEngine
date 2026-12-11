@@ -37,7 +37,9 @@ use engine_render::niagara::graph::{
 };
 use engine_render::niagara::VfxImpactEvent;
 use engine_render::particles::NiagaraSystem;
-use engine_scripting::{BlueprintGraph, BlueprintLibrary, BlueprintLink, BlueprintNode, BlueprintNodeKind};
+use engine_scripting::{
+    BlueprintGraph, BlueprintLibrary, BlueprintLink, BlueprintNode, BlueprintNodeKind,
+};
 use engine_ui::{UiColor, UiRect, UiTree, Widget, WidgetKind};
 use engine_world::geo_lidar::{import_geojson_city, GeoOrigin};
 use engine_world::streaming::{StreamingSource, WorldPartitionStreamer};
@@ -53,7 +55,8 @@ use uuid::Uuid;
 
 pub fn run_independent_projects_validation(out_path: Option<&Path>) -> Result<Value> {
     let t_total = Instant::now();
-    let sandbox_root = std::env::temp_dir().join(format!("rde_independent_projects_{}", Uuid::new_v4()));
+    let sandbox_root =
+        std::env::temp_dir().join(format!("rde_independent_projects_{}", Uuid::new_v4()));
     std::fs::create_dir_all(&sandbox_root)?;
 
     let mut results = Vec::new();
@@ -79,7 +82,11 @@ pub fn run_independent_projects_validation(out_path: Option<&Path>) -> Result<Va
     // Dynamically discover & verify any real on-disk ActionRPG/vertical-slice projects under `projects/` (zero hardcoding!)
     let mut user_projects_verified = Vec::new();
     for existing in ProjectManifest::list_existing_projects() {
-        if existing.project_dir().join("Content/Data/abilities.json").exists() {
+        if existing
+            .project_dir()
+            .join("Content/Data/abilities.json")
+            .exists()
+        {
             crate::project_scaffold::verify_project_vertical_slice(&existing.name)?;
             user_projects_verified.push(existing.name);
         }
@@ -105,7 +112,12 @@ pub fn run_independent_projects_validation(out_path: Option<&Path>) -> Result<Va
     Ok(report)
 }
 
-fn init_isolated_project(root: &Path, name: &str, template: &str, plugins: Vec<String>) -> Result<ProjectManifest> {
+fn init_isolated_project(
+    root: &Path,
+    name: &str,
+    template: &str,
+    plugins: Vec<String>,
+) -> Result<ProjectManifest> {
     let dir = root.join(name);
     let mut m = ProjectManifest::new(name, template).with_enabled_plugins(plugins);
     m.custom_root_dir = Some(dir);
@@ -138,7 +150,10 @@ fn validate_third_person_action(root: &Path) -> Result<Value> {
     let mut combat = CombatController::new(1);
     let combo = ComboGraphAsset::preset_unarmed_brawler();
     let started = combat.request_attack(ComboInputKind::LightAttack, &combo);
-    ensure!(started.is_some(), "Third-person combo must start first light attack");
+    ensure!(
+        started.is_some(),
+        "Third-person combo must start first light attack"
+    );
 
     let mut bp_lib = BlueprintLibrary::default();
     let mut bp = BlueprintGraph::new("BP_ActionHero");
@@ -199,7 +214,9 @@ fn validate_third_person_action(root: &Path) -> Result<Value> {
     ctx.world.read().save_to_file(&manifest.scene_path())?;
     let reloaded = World::load_from_file(&manifest.scene_path())?;
     ensure!(reloaded.find_by_name("Hero_Pawn").is_some());
-    let bp_frames = bp_lib.graphs["BP_ActionHero"].variables["Frames"].as_f64().unwrap_or(0.0);
+    let bp_frames = bp_lib.graphs["BP_ActionHero"].variables["Frames"]
+        .as_f64()
+        .unwrap_or(0.0);
     ensure!((bp_frames - 60.0).abs() < 1e-3);
 
     Ok(json!({
@@ -234,14 +251,19 @@ fn validate_first_person_arena(root: &Path) -> Result<Value> {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.6, 0.6, 0.2] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [0.6, 0.6, 0.2],
+            },
             ..Default::default()
         },
     );
 
     // First-person eye-height raycast hitscan verification
     let hit = phys.raycast(Vec3::new(0.0, 1.6, 0.0), Vec3::new(0.0, 0.0, -1.0), 25.0);
-    ensure!(hit.is_some(), "First-person raycast must hit target plate at -8m");
+    ensure!(
+        hit.is_some(),
+        "First-person raycast must hit target plate at -8m"
+    );
     let hit_info = hit.unwrap();
     ensure!(hit_info.entity == Some(target));
 
@@ -284,7 +306,10 @@ fn validate_driving_simulator(root: &Path) -> Result<Value> {
     ctx.logger.set_stdout(false);
 
     let mut prefab = HighFidelityVehiclePrefab::build_reference_automobile();
-    ensure!(prefab.cameras.len() >= 3, "Driving simulator vehicle must include exterior & cockpit cameras");
+    ensure!(
+        prefab.cameras.len() >= 3,
+        "Driving simulator vehicle must include exterior & cockpit cameras"
+    );
     let spec = prefab.base.spec.clone();
     let mut vstate = VehicleState {
         occupied: true,
@@ -301,7 +326,9 @@ fn validate_driving_simulator(root: &Path) -> Result<Value> {
     let vid = ctx.world.write().spawn(veh_ent);
     let mut door_ent = Entity::new("Sim_DoorFL");
     door_ent.parent = Some(vid);
-    door_ent.components.insert("VehiclePartId".into(), json!("door_front_left"));
+    door_ent
+        .components
+        .insert("VehiclePartId".into(), json!("door_front_left"));
     ctx.world.write().spawn(door_ent);
 
     // Toggle driver door open, then drive 180 frames at full throttle
@@ -320,8 +347,14 @@ fn validate_driving_simulator(root: &Path) -> Result<Value> {
     }
     prefab.sync_cockpit_telemetry(vstate.speed_kmh(), 4200.0, 3, 1.0, 0.0, 0.08, false, 88.0);
     let pos = Vec3::from_array(vstate.position);
-    let _ = ctx.world.write().set_transform(vid, Transform::from_xyz(pos.x, pos.y, pos.z));
-    ensure!(vstate.speed_kmh() > 25.0, "Vehicle must accelerate cleanly above 25 km/h");
+    let _ = ctx
+        .world
+        .write()
+        .set_transform(vid, Transform::from_xyz(pos.x, pos.y, pos.z));
+    ensure!(
+        vstate.speed_kmh() > 25.0,
+        "Vehicle must accelerate cleanly above 25 km/h"
+    );
     ctx.world.read().save_to_file(&manifest.scene_path())?;
 
     Ok(json!({
@@ -342,17 +375,19 @@ fn validate_physics_sandbox(root: &Path) -> Result<Value> {
 
     let mut phys = PhysicsWorld::default();
     phys.water_level = Some(-2.0);
-    let floor_id = ctx.world.write().spawn(
-        Entity::new("Sandbox_ConcreteFloor")
-            .with_mesh("plane", "concrete"),
-    );
+    let floor_id = ctx
+        .world
+        .write()
+        .spawn(Entity::new("Sandbox_ConcreteFloor").with_mesh("plane", "concrete"));
     phys.add_body(
         floor_id,
         Vec3::new(0.0, -0.5, 0.0),
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [40.0, 0.5, 40.0] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [40.0, 0.5, 40.0],
+            },
             ..Default::default()
         },
     );
@@ -375,7 +410,9 @@ fn validate_physics_sandbox(root: &Path) -> Result<Value> {
         &RigidBodyDesc::from_material(
             &glass_mat,
             BodyKind::Dynamic,
-            ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] },
+            ColliderShapeDesc::Box {
+                half_extents: [0.5, 0.5, 0.5],
+            },
         ),
     );
 
@@ -389,7 +426,10 @@ fn validate_physics_sandbox(root: &Path) -> Result<Value> {
     let dmg_cues = ctx.events.drain_typed::<DamageImpactCue>().len();
     let anim_cues = ctx.events.drain_typed::<AnimReactionCue>().len();
     let frac_cues = ctx.events.drain_typed::<FractureDestructionCue>().len();
-    ensure!(vfx_cues >= 1 && audio_cues >= 1, "Physics impact must emit typed VFX & spatial audio cues");
+    ensure!(
+        vfx_cues >= 1 && audio_cues >= 1,
+        "Physics impact must emit typed VFX & spatial audio cues"
+    );
 
     ctx.world.read().save_to_file(&manifest.scene_path())?;
     Ok(json!({
@@ -445,7 +485,10 @@ fn validate_urban_scene(root: &Path) -> Result<Value> {
         lon: 12.4922,
     };
     let spawned = import_geojson_city(&neutral_geojson.to_string(), origin, 0.25, &ctx)?;
-    ensure!(!spawned.is_empty(), "Urban scene must generate 3D entities from neutral GeoJSON");
+    ensure!(
+        !spawned.is_empty(),
+        "Urban scene must generate 3D entities from neutral GeoJSON"
+    );
 
     let mut streamer = WorldPartitionStreamer::default();
     let cmds = streamer.tick(&[StreamingSource {
@@ -481,9 +524,10 @@ fn validate_vfx_scene(root: &Path) -> Result<Value> {
         "Campfire",
         None,
     );
-    let _ = niagara
-        .vfx
-        .spawn_composition("COMP_CinematicEnergyBlast", Vec3::new(3.0, 1.0, 0.0), 1.2);
+    let _ =
+        niagara
+            .vfx
+            .spawn_composition("COMP_CinematicEnergyBlast", Vec3::new(3.0, 1.0, 0.0), 1.2);
     let _ = niagara.vfx.trigger_surface_impact(&VfxImpactEvent {
         surface: PhysicalSurfaceType::Metal,
         location: Vec3::new(-2.0, 1.0, 0.0),
@@ -494,27 +538,52 @@ fn validate_vfx_scene(root: &Path) -> Result<Value> {
     for _ in 0..60 {
         niagara.update_with_camera(1.0 / 60.0, Vec3::new(0.0, 3.0, 8.0));
     }
-    ensure!(niagara.total_particles() > 0, "VFX scene must simulate active particles");
+    ensure!(
+        niagara.total_particles() > 0,
+        "VFX scene must simulate active particles"
+    );
 
     let vfx_graph = VfxGraph {
         name: "VFX_ValidationFire".into(),
         nodes: vec![
-            VfxNode::new(1, "Gravity", VfxNodeKind::Gravity { accel: [0.0, 2.5, 0.0] }, VfxPortType::Vec3),
-            VfxNode::new(2, "Drag", VfxNodeKind::Drag { coefficient: 0.3 }, VfxPortType::Vec3),
+            VfxNode::new(
+                1,
+                "Gravity",
+                VfxNodeKind::Gravity {
+                    accel: [0.0, 2.5, 0.0],
+                },
+                VfxPortType::Vec3,
+            ),
+            VfxNode::new(
+                2,
+                "Drag",
+                VfxNodeKind::Drag { coefficient: 0.3 },
+                VfxPortType::Vec3,
+            ),
             VfxNode::new(3, "Out", VfxNodeKind::OutputUpdate, VfxPortType::Vec3),
         ],
         edges: vec![
-            VfxEdge { from_node: 1, to_node: 2, port_type: VfxPortType::Vec3 },
-            VfxEdge { from_node: 2, to_node: 3, port_type: VfxPortType::Vec3 },
+            VfxEdge {
+                from_node: 1,
+                to_node: 2,
+                port_type: VfxPortType::Vec3,
+            },
+            VfxEdge {
+                from_node: 2,
+                to_node: 3,
+                port_type: VfxPortType::Vec3,
+            },
         ],
     };
     let compiler = VfxCompilerCache::default();
     let compiled = compiler.compile_shader_cached(&vfx_graph)?;
-    ensure!(compiled.spirv_words.len() > 32, "VFX graph must compile valid SPIR-V compute words");
+    ensure!(
+        compiled.spirv_words.len() > 32,
+        "VFX graph must compile valid SPIR-V compute words"
+    );
 
     ctx.world.write().spawn(
-        Entity::new("VFX_StageLight")
-            .with_light(LightComponent::point([1.0, 0.6, 0.2], 4.0, 15.0)),
+        Entity::new("VFX_StageLight").with_light(LightComponent::point([1.0, 0.6, 0.2], 4.0, 15.0)),
     );
     ctx.world.read().save_to_file(&manifest.scene_path())?;
 
@@ -530,7 +599,10 @@ fn validate_vfx_scene(root: &Path) -> Result<Value> {
 fn validate_minimal_zero_plugin_and_export(root: &Path) -> Result<Value> {
     let t0 = Instant::now();
     let manifest = init_isolated_project(root, "Val_MinimalZeroPlugin", "Blank", vec![])?;
-    ensure!(manifest.manifest_path().exists(), "Minimal project .eproj.json must exist on disk");
+    ensure!(
+        manifest.manifest_path().exists(),
+        "Minimal project .eproj.json must exist on disk"
+    );
 
     let reopened = ProjectManifest::load_from_dir(&manifest.project_dir())?;
     ensure!(reopened.enabled_plugins == Some(Vec::<String>::new()));
@@ -545,8 +617,14 @@ fn validate_minimal_zero_plugin_and_export(root: &Path) -> Result<Value> {
     plugins.apply_project_plugin_filter(reopened.enabled_plugins.as_deref(), &ctx);
     ctx.reflection.write().sync_from_plugin_manager(&plugins);
 
-    ensure!(plugins.active_count() == 0, "Minimal project must have 0 active optional plugins");
-    ensure!(ctx.hooks.list_actions().is_empty(), "Minimal project must have 0 leaked plugin hook listeners");
+    ensure!(
+        plugins.active_count() == 0,
+        "Minimal project must have 0 active optional plugins"
+    );
+    ensure!(
+        ctx.hooks.list_actions().is_empty(),
+        "Minimal project must have 0 leaked plugin hook listeners"
+    );
     ensure!(
         ctx.reflection.read().active_plugin_bp_nodes.is_empty(),
         "Minimal project reflection must expose 0 disabled plugin Blueprint nodes"
@@ -585,7 +663,9 @@ fn validate_minimal_zero_plugin_and_export(root: &Path) -> Result<Value> {
     // Standalone Export Bundle Verification (zero dependency on any external game project!)
     let export_dir = root.join("Exports/Val_MinimalZeroPlugin");
     std::fs::create_dir_all(&export_dir)?;
-    ctx.world.read().save_to_file(&export_dir.join("game.scene.json"))?;
+    ctx.world
+        .read()
+        .save_to_file(&export_dir.join("game.scene.json"))?;
     let runtime_cfg = json!({
         "game_title": "Val_MinimalZeroPlugin",
         "version": "1.0.0",
@@ -600,12 +680,17 @@ fn validate_minimal_zero_plugin_and_export(root: &Path) -> Result<Value> {
     )?;
     std::fs::write(
         export_dir.join("game.materials.json"),
-        serde_json::to_string_pretty(&vec![Material::preset("plastic", PhysicalSurfaceType::Plastic)])?,
+        serde_json::to_string_pretty(&vec![Material::preset(
+            "plastic",
+            PhysicalSurfaceType::Plastic,
+        )])?,
     )?;
     std::fs::write(export_dir.join("game.blueprints.json"), "[]")?;
 
     let exported_world = World::load_from_file(&export_dir.join("game.scene.json"))?;
-    ensure!(exported_world.find_by_name("Minimal_SpinningCube").is_some());
+    ensure!(exported_world
+        .find_by_name("Minimal_SpinningCube")
+        .is_some());
 
     Ok(json!({
         "project": "Val_MinimalZeroPlugin",

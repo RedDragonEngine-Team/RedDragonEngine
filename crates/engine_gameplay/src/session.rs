@@ -134,8 +134,10 @@ impl GameSession {
         // A render frame can carry an input edge without running a simulation step.
         self.pending_input = SessionInputState {
             jump_pressed: self.pending_input.jump_pressed || input.jump_pressed,
-            light_attack_pressed: self.pending_input.light_attack_pressed || input.light_attack_pressed,
-            heavy_attack_pressed: self.pending_input.heavy_attack_pressed || input.heavy_attack_pressed,
+            light_attack_pressed: self.pending_input.light_attack_pressed
+                || input.light_attack_pressed,
+            heavy_attack_pressed: self.pending_input.heavy_attack_pressed
+                || input.heavy_attack_pressed,
             kick_pressed: self.pending_input.kick_pressed || input.kick_pressed,
             interact_pressed: self.pending_input.interact_pressed || input.interact_pressed,
             ..*input
@@ -173,9 +175,14 @@ impl GameSession {
                 jump: input.jump_pressed,
             };
             self.player.controller.yaw = input.camera_yaw;
-            self.player.controller.update(p_in, dt, &mut self.player.camera);
-            let col = CharacterCollider::default().resolve(self.player.controller.position, obstacles);
-            self.player.controller.apply_collision_result(col.position, col.grounded);
+            self.player
+                .controller
+                .update(p_in, dt, &mut self.player.camera);
+            let col =
+                CharacterCollider::default().resolve(self.player.controller.position, obstacles);
+            self.player
+                .controller
+                .apply_collision_result(col.position, col.grounded);
 
             let atk_input = if input.light_attack_pressed {
                 Some(ComboInputKind::LightAttack)
@@ -195,7 +202,10 @@ impl GameSession {
                     self.player.last_attack_node = Some(node);
                 }
             }
-            self.player.combatant.melee.tick(dt, &self.player.combo_graph);
+            self.player
+                .combatant
+                .melee
+                .tick(dt, &self.player.combo_graph);
         }
         self.tick_scheduler(ctx, dt)
     }
@@ -389,7 +399,11 @@ mod tests {
                 let rep = session.tick_scheduler(&ctx, 1.0 / 60.0);
                 total_fixed += rep.fixed_steps_executed;
             }
-            (total_fixed, ticks.load(Ordering::Relaxed), session.frame_count)
+            (
+                total_fixed,
+                ticks.load(Ordering::Relaxed),
+                session.frame_count,
+            )
         };
 
         let pie = run_scenario(SessionMode::PlayInEditor);
@@ -427,10 +441,27 @@ mod tests {
                 max: Vec3::new(5.0, 3.0, 7.0),
             }];
             let sequence = [
-                SessionInputState { forward: 1.0, sprint: true, ..Default::default() },
-                SessionInputState { forward: 1.0, sprint: true, jump_pressed: true, ..Default::default() },
-                SessionInputState { forward: 1.0, light_attack_pressed: true, ..Default::default() },
-                SessionInputState { right: 0.5, kick_pressed: true, ..Default::default() },
+                SessionInputState {
+                    forward: 1.0,
+                    sprint: true,
+                    ..Default::default()
+                },
+                SessionInputState {
+                    forward: 1.0,
+                    sprint: true,
+                    jump_pressed: true,
+                    ..Default::default()
+                },
+                SessionInputState {
+                    forward: 1.0,
+                    light_attack_pressed: true,
+                    ..Default::default()
+                },
+                SessionInputState {
+                    right: 0.5,
+                    kick_pressed: true,
+                    ..Default::default()
+                },
             ];
             for (step, inp) in sequence.iter().cycle().take(60).enumerate() {
                 let mut cur = *inp;
@@ -497,11 +528,7 @@ mod tests {
                 res.0,
                 ref_60.0
             );
-            assert_eq!(
-                res.2, ref_60.2,
-                "Grounded state diverged at {} FPS",
-                fps
-            );
+            assert_eq!(res.2, ref_60.2, "Grounded state diverged at {} FPS", fps);
             assert!(
                 (res.3 as i64 - ref_60.3 as i64).abs() <= 2,
                 "Fixed step count diverged at {} FPS: {} vs {}",
@@ -543,9 +570,15 @@ mod tests {
         assert!(session.scheduler.set_system_enabled("disabled", false));
 
         let first = session.tick_scheduler(&ctx, 0.0);
-        assert_eq!((first.fixed_steps_executed, first.scheduled_systems_run), (0, 0));
+        assert_eq!(
+            (first.fixed_steps_executed, first.scheduled_systems_run),
+            (0, 0)
+        );
         let second = session.tick_scheduler(&ctx, 1.0 / 30.0);
-        assert_eq!((second.fixed_steps_executed, second.scheduled_systems_run), (2, 3));
+        assert_eq!(
+            (second.fixed_steps_executed, second.scheduled_systems_run),
+            (2, 3)
+        );
     }
 
     #[test]
@@ -553,10 +586,19 @@ mod tests {
         let ctx = EngineContext::new();
         let mut session = GameSession::new(SessionMode::Standalone);
         let dt = 1.0 / 120.0;
-        let pressed = SessionInputState { light_attack_pressed: true, ..Default::default() };
-        assert_eq!(session.step_player_gameplay_fixed(&ctx, &pressed, &[], dt), 0);
+        let pressed = SessionInputState {
+            light_attack_pressed: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            session.step_player_gameplay_fixed(&ctx, &pressed, &[], dt),
+            0
+        );
         assert!(session.player.last_attack_node.is_none());
-        assert_eq!(session.step_player_gameplay_fixed(&ctx, &SessionInputState::default(), &[], dt), 1);
+        assert_eq!(
+            session.step_player_gameplay_fixed(&ctx, &SessionInputState::default(), &[], dt),
+            1
+        );
         assert!(session.player.last_attack_node.is_some());
         assert!(!session.pending_input.light_attack_pressed);
     }

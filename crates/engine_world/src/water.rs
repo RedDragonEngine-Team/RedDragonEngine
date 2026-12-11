@@ -173,15 +173,33 @@ impl WaterBody {
             bounds_xz: None,
             current_velocity: Vec3::new(0.4, 0.0, 0.15),
             waves: vec![
-                GerstnerWave { direction: Vec2::new(1.0, 0.25).normalize(), amplitude_m: 0.45, wavelength_m: 28.0, steepness: 0.35, speed_m_s: 5.5 },
-                GerstnerWave { direction: Vec2::new(0.6, 0.8).normalize(), amplitude_m: 0.22, wavelength_m: 14.0, steepness: 0.25, speed_m_s: 3.8 },
+                GerstnerWave {
+                    direction: Vec2::new(1.0, 0.25).normalize(),
+                    amplitude_m: 0.45,
+                    wavelength_m: 28.0,
+                    steepness: 0.35,
+                    speed_m_s: 5.5,
+                },
+                GerstnerWave {
+                    direction: Vec2::new(0.6, 0.8).normalize(),
+                    amplitude_m: 0.22,
+                    wavelength_m: 14.0,
+                    steepness: 0.25,
+                    speed_m_s: 3.8,
+                },
             ],
             ripples: Vec::new(),
             river_spline: None,
         }
     }
 
-    pub fn lake(id: u64, name: impl Into<String>, center_xz: Vec2, half_extents: Vec2, height_m: f32) -> Self {
+    pub fn lake(
+        id: u64,
+        name: impl Into<String>,
+        center_xz: Vec2,
+        half_extents: Vec2,
+        height_m: f32,
+    ) -> Self {
         Self {
             id,
             name: name.into(),
@@ -198,9 +216,13 @@ impl WaterBody {
                 center_xz.y + half_extents.y,
             ]),
             current_velocity: Vec3::ZERO,
-            waves: vec![
-                GerstnerWave { direction: Vec2::new(0.8, 0.6), amplitude_m: 0.06, wavelength_m: 6.0, steepness: 0.15, speed_m_s: 1.8 },
-            ],
+            waves: vec![GerstnerWave {
+                direction: Vec2::new(0.8, 0.6),
+                amplitude_m: 0.06,
+                wavelength_m: 6.0,
+                steepness: 0.15,
+                speed_m_s: 1.8,
+            }],
             ripples: Vec::new(),
             river_spline: None,
         }
@@ -219,9 +241,13 @@ impl WaterBody {
             tide_period_s: 1.0,
             bounds_xz: None,
             current_velocity: Vec3::new(flow_speed_m_s, 0.0, 0.0),
-            waves: vec![
-                GerstnerWave { direction: Vec2::new(1.0, 0.0), amplitude_m: 0.04, wavelength_m: 3.5, steepness: 0.18, speed_m_s: flow_speed_m_s.max(1.0) },
-            ],
+            waves: vec![GerstnerWave {
+                direction: Vec2::new(1.0, 0.0),
+                amplitude_m: 0.04,
+                wavelength_m: 3.5,
+                steepness: 0.18,
+                speed_m_s: flow_speed_m_s.max(1.0),
+            }],
             ripples: Vec::new(),
             river_spline: Some(spline),
         }
@@ -277,7 +303,8 @@ impl WaterBody {
         }
 
         if self.tide_amplitude_m > 0.0 && self.tide_period_s > 0.0 {
-            base_h += ((time_s / self.tide_period_s) * std::f32::consts::TAU).sin() * self.tide_amplitude_m;
+            base_h += ((time_s / self.tide_period_s) * std::f32::consts::TAU).sin()
+                * self.tide_amplitude_m;
         }
 
         let mut dy = 0.0f32;
@@ -349,7 +376,11 @@ impl HydrologyGraph {
     }
 
     pub fn connect(&mut self, from: u64, to: u64, length_m: f32) {
-        self.edges.push(HydrologyEdge { from, to, length_m: length_m.max(1.0) });
+        self.edges.push(HydrologyEdge {
+            from,
+            to,
+            length_m: length_m.max(1.0),
+        });
     }
 
     /// Validates that water never flows uphill and that there are no impossible cycles (§14.2).
@@ -380,16 +411,31 @@ impl HydrologyGraph {
                 break;
             }
         }
-        if errors.is_empty() { Ok(()) } else { Err(errors) }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
     }
 
-    fn has_cycle(u: u64, adj: &HashMap<u64, Vec<u64>>, vis: &mut HashSet<u64>, st: &mut HashSet<u64>) -> bool {
-        if st.contains(&u) { return true; }
-        if !vis.insert(u) { return false; }
+    fn has_cycle(
+        u: u64,
+        adj: &HashMap<u64, Vec<u64>>,
+        vis: &mut HashSet<u64>,
+        st: &mut HashSet<u64>,
+    ) -> bool {
+        if st.contains(&u) {
+            return true;
+        }
+        if !vis.insert(u) {
+            return false;
+        }
         st.insert(u);
         if let Some(nbs) = adj.get(&u) {
             for &v in nbs {
-                if Self::has_cycle(v, adj, vis, st) { return true; }
+                if Self::has_cycle(v, adj, vis, st) {
+                    return true;
+                }
             }
         }
         st.remove(&u);
@@ -399,11 +445,24 @@ impl HydrologyGraph {
     /// Propagates flow accumulation (`m^3/s`) downstream from sources to outlets (§14.2).
     pub fn compute_flow_rates(&self) -> HashMap<u64, f32> {
         let mut ordered: Vec<&HydrologyNode> = self.nodes.values().collect();
-        ordered.sort_by(|a, b| b.elevation_m.partial_cmp(&a.elevation_m).unwrap_or(std::cmp::Ordering::Equal));
-        let mut flow: HashMap<u64, f32> = self.nodes.values().map(|n| (n.id, n.base_inflow_m3_s)).collect();
+        ordered.sort_by(|a, b| {
+            b.elevation_m
+                .partial_cmp(&a.elevation_m)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut flow: HashMap<u64, f32> = self
+            .nodes
+            .values()
+            .map(|n| (n.id, n.base_inflow_m3_s))
+            .collect();
         for node in ordered {
             let out = *flow.get(&node.id).unwrap_or(&0.0);
-            let outs: Vec<u64> = self.edges.iter().filter(|e| e.from == node.id).map(|e| e.to).collect();
+            let outs: Vec<u64> = self
+                .edges
+                .iter()
+                .filter(|e| e.from == node.id)
+                .map(|e| e.to)
+                .collect();
             if !outs.is_empty() {
                 let split = out / outs.len() as f32;
                 for dst in outs {
@@ -416,11 +475,20 @@ impl HydrologyGraph {
 }
 
 /// Topographic D8 Flow Accumulation extractor (§14.3): finds river channels & lake basins from a heightfield.
-pub fn extract_hydrology_from_heightfield(heights: &[f32], w: usize, h: usize, river_threshold: u32) -> (Vec<u32>, Vec<(usize, usize)>) {
+pub fn extract_hydrology_from_heightfield(
+    heights: &[f32],
+    w: usize,
+    h: usize,
+    river_threshold: u32,
+) -> (Vec<u32>, Vec<(usize, usize)>) {
     let n = w * h;
     let mut accum = vec![1u32; n];
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| heights[b].partial_cmp(&heights[a]).unwrap_or(std::cmp::Ordering::Equal));
+    order.sort_by(|&a, &b| {
+        heights[b]
+            .partial_cmp(&heights[a])
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     for idx in order {
         let x = idx % w;
@@ -430,7 +498,9 @@ pub fn extract_hydrology_from_heightfield(heights: &[f32], w: usize, h: usize, r
         let mut lowest_h = cur_h;
         for dz in -1isize..=1 {
             for dx in -1isize..=1 {
-                if dx == 0 && dz == 0 { continue; }
+                if dx == 0 && dz == 0 {
+                    continue;
+                }
                 let nx = x as isize + dx;
                 let nz = z as isize + dz;
                 if nx >= 0 && nx < w as isize && nz >= 0 && nz < h as isize {
@@ -498,7 +568,11 @@ pub struct WaterEngine {
 
 impl WaterEngine {
     pub fn new() -> Self {
-        Self { bodies: Vec::new(), hydrology: HydrologyGraph::default(), next_id: 1 }
+        Self {
+            bodies: Vec::new(),
+            hydrology: HydrologyGraph::default(),
+            next_id: 1,
+        }
     }
 
     pub fn add_ocean(&mut self, name: impl Into<String>, sea_level_m: f32) -> u64 {
@@ -508,10 +582,17 @@ impl WaterEngine {
         id
     }
 
-    pub fn add_lake(&mut self, name: impl Into<String>, center_xz: Vec2, half_extents: Vec2, height_m: f32) -> u64 {
+    pub fn add_lake(
+        &mut self,
+        name: impl Into<String>,
+        center_xz: Vec2,
+        half_extents: Vec2,
+        height_m: f32,
+    ) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
-        self.bodies.push(WaterBody::lake(id, name, center_xz, half_extents, height_m));
+        self.bodies
+            .push(WaterBody::lake(id, name, center_xz, half_extents, height_m));
         id
     }
 
@@ -528,7 +609,8 @@ impl WaterEngine {
         }
         let id = self.next_id;
         self.next_id += 1;
-        self.bodies.push(WaterBody::river(id, name, spline, flow_speed_m_s));
+        self.bodies
+            .push(WaterBody::river(id, name, spline, flow_speed_m_s));
         id
     }
 
@@ -553,7 +635,11 @@ impl WaterEngine {
                 temperature_c: b.fluid.temperature_c,
                 is_underwater: is_under,
             };
-            if best.as_ref().map(|cur| cand.surface_height_m > cur.surface_height_m).unwrap_or(true) {
+            if best
+                .as_ref()
+                .map(|cur| cand.surface_height_m > cur.surface_height_m)
+                .unwrap_or(true)
+            {
                 best = Some(cand);
             }
         }
@@ -565,7 +651,9 @@ impl WaterEngine {
         if let Some(q) = self.query_water_at(camera_pos, time_s) {
             if q.is_underwater {
                 let body = self.bodies.iter().find(|b| b.id == q.body_id);
-                let abs = body.map(|b| b.fluid.absorption_rgb).unwrap_or([0.42, 0.14, 0.06]);
+                let abs = body
+                    .map(|b| b.fluid.absorption_rgb)
+                    .unwrap_or([0.42, 0.14, 0.06]);
                 let turb = body.map(|b| b.fluid.turbidity).unwrap_or(0.2);
                 return UnderwaterState {
                     is_underwater: true,
@@ -598,14 +686,20 @@ impl WaterEngine {
         time_s: f32,
     ) -> BuoyancyForce {
         let Some(q) = self.query_water_at(pos, time_s) else {
-            return BuoyancyForce { total_force: Vec3::ZERO, submerged_ratio: 0.0 };
+            return BuoyancyForce {
+                total_force: Vec3::ZERO,
+                submerged_ratio: 0.0,
+            };
         };
         let half_h = (object_height_m * 0.5).max(0.05);
         let bottom = pos.y - half_h;
         let submerged_h = (q.surface_height_m - bottom).clamp(0.0, object_height_m);
         let ratio = (submerged_h / object_height_m.max(0.05)).clamp(0.0, 1.0);
         if ratio <= 0.0 {
-            return BuoyancyForce { total_force: Vec3::ZERO, submerged_ratio: 0.0 };
+            return BuoyancyForce {
+                total_force: Vec3::ZERO,
+                submerged_ratio: 0.0,
+            };
         }
         let g = 9.81;
         let upward = q.density_kg_m3 * (volume_m3 * ratio) * g;
@@ -618,7 +712,12 @@ impl WaterEngine {
     }
 
     /// Updates terrain shoreline wetness & coastal sand/mud transitions where water meets terrain (§15).
-    pub fn apply_shoreline_wetness(&self, landscape: &mut LandscapeEngine, time_s: f32, wet_band_m: f32) -> usize {
+    pub fn apply_shoreline_wetness(
+        &self,
+        landscape: &mut LandscapeEngine,
+        time_s: f32,
+        wet_band_m: f32,
+    ) -> usize {
         let mut updated = 0usize;
         for tile in landscape.tiles.values_mut() {
             let v = tile.verts_per_side;
@@ -637,7 +736,9 @@ impl WaterEngine {
                             tile.wetness[idx] = tile.wetness[idx].max(wet);
                             if diff < -0.5 {
                                 tile.material_ids[idx] = LandscapeMaterialId::Seabed;
-                            } else if diff < 1.2 && tile.material_ids[idx] == LandscapeMaterialId::Grass {
+                            } else if diff < 1.2
+                                && tile.material_ids[idx] == LandscapeMaterialId::Grass
+                            {
                                 tile.material_ids[idx] = LandscapeMaterialId::Sand;
                             }
                             updated += 1;
@@ -653,7 +754,13 @@ impl WaterEngine {
     }
 
     /// Generates a distance-adaptive concentric Ocean Clipmap mesh centered on `camera_pos` (§15).
-    pub fn build_adaptive_ocean_clipmap(&self, body: &WaterBody, camera_pos: Vec3, time_s: f32, rings: usize) -> MeshData {
+    pub fn build_adaptive_ocean_clipmap(
+        &self,
+        body: &WaterBody,
+        camera_pos: Vec3,
+        time_s: f32,
+        rings: usize,
+    ) -> MeshData {
         let mut verts = Vec::new();
         let mut indices = Vec::new();
         let segs = 16usize;
@@ -662,7 +769,12 @@ impl WaterEngine {
 
         // Center vertex
         let (ch, cn, _) = body.evaluate_surface(camera_pos.x, camera_pos.z, time_s);
-        verts.push(Vertex { position: [camera_pos.x, ch, camera_pos.z], normal: cn.to_array(), uv: [0.5, 0.5], color: body.fluid.surface_color });
+        verts.push(Vertex {
+            position: [camera_pos.x, ch, camera_pos.z],
+            normal: cn.to_array(),
+            uv: [0.5, 0.5],
+            color: body.fluid.surface_color,
+        });
 
         for r in 0..rings {
             let base = verts.len() as u32;
@@ -671,7 +783,12 @@ impl WaterEngine {
                 let wx = camera_pos.x + ang.cos() * ring_radius;
                 let wz = camera_pos.z + ang.sin() * ring_radius;
                 let (h, n, _) = body.evaluate_surface(wx, wz, time_s);
-                verts.push(Vertex { position: [wx, h, wz], normal: n.to_array(), uv: [wx * 0.02, wz * 0.02], color: body.fluid.surface_color });
+                verts.push(Vertex {
+                    position: [wx, h, wz],
+                    normal: n.to_array(),
+                    uv: [wx * 0.02, wz * 0.02],
+                    color: body.fluid.surface_color,
+                });
             }
             if r == 0 {
                 for s in 0..segs {

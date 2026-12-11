@@ -3,7 +3,9 @@
 
 use anyhow::Result;
 use engine_assets::cooked::{cook_mesh_to_bytes, load_cooked_mesh_from_bytes, DerivedDataCache};
-use engine_assets::mesh_opt::{evaluate_quantization_quality, generate_qem_lods, optimize_mesh_topology};
+use engine_assets::mesh_opt::{
+    evaluate_quantization_quality, generate_qem_lods, optimize_mesh_topology,
+};
 use engine_assets::texture_bcn::{
     cook_rgba_to_bcn, load_cooked_bcn_file, save_cooked_bcn_file, TextureProfile,
 };
@@ -109,11 +111,12 @@ pub fn run_all_benchmarks() -> Result<()> {
                     return None;
                 }
                 let lower = p.file_name()?.to_string_lossy().to_lowercase();
-                let profile = if lower.contains("ddn") || lower.contains("bump") || lower.contains("norm") {
-                    TextureProfile::NormalMap
-                } else {
-                    TextureProfile::AlbedoSrgb
-                };
+                let profile =
+                    if lower.contains("ddn") || lower.contains("bump") || lower.contains("norm") {
+                        TextureProfile::NormalMap
+                    } else {
+                        TextureProfile::AlbedoSrgb
+                    };
                 // RGBA8 + full mipmap chain = w*h*4 * 4/3
                 let rgba_vram = ((w as u64 * h as u64 * 4) * 4) / 3;
                 let cooked = cook_rgba_to_bcn(img.as_raw(), w, h, profile).ok()?;
@@ -162,7 +165,9 @@ pub fn run_all_benchmarks() -> Result<()> {
     let mut scaling = Vec::new();
     for &count in &[0usize, 100, 1_000, 10_000] {
         let mut world = World::default();
-        let mats = ["metal", "stone", "wood", "concrete", "glass", "brick", "dirt", "gold"];
+        let mats = [
+            "metal", "stone", "wood", "concrete", "glass", "brick", "dirt", "gold",
+        ];
         let meshes = ["cube", "sphere", "plane", "stairs"];
         let t_spawn = Instant::now();
         for i in 0..count {
@@ -239,7 +244,9 @@ pub fn run_all_benchmarks() -> Result<()> {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [100.0, 0.5, 100.0] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [100.0, 0.5, 100.0],
+            },
             ..Default::default()
         },
     );
@@ -247,7 +254,11 @@ pub fn run_all_benchmarks() -> Result<()> {
         let id = ctx.world.write().spawn(Entity::new(format!("Dyn_{}", i)));
         phys.add_body(
             id,
-            Vec3::new((i % 20) as f32 * 1.5, 2.0 + (i / 20) as f32 * 1.2, (i / 20) as f32 * 1.5),
+            Vec3::new(
+                (i % 20) as f32 * 1.5,
+                2.0 + (i / 20) as f32 * 1.2,
+                (i / 20) as f32 * 1.5,
+            ),
             Quat::IDENTITY,
             &RigidBodyDesc::default(),
         );
@@ -262,7 +273,10 @@ pub fn run_all_benchmarks() -> Result<()> {
     let mut sweep_hits = 0usize;
     for i in 0..100 {
         let origin = Vec3::new((i % 10) as f32, 3.0, (i / 10) as f32);
-        if phys.shape_cast_capsule(origin, Vec3::NEG_Y, 10.0, 0.5, 0.35, None).is_some() {
+        if phys
+            .shape_cast_capsule(origin, Vec3::NEG_Y, 10.0, 0.5, 0.35, None)
+            .is_some()
+        {
             sweep_hits += 1;
         }
     }
@@ -312,7 +326,10 @@ pub fn run_all_benchmarks() -> Result<()> {
         }),
     );
 
-    println!("{}", serde_json::to_string_pretty(&serde_json::Value::Object(report))?);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::Value::Object(report))?
+    );
     Ok(())
 }
 

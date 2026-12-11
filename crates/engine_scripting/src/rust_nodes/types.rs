@@ -43,10 +43,7 @@ pub enum RustType {
     Struct(String),
     Enum(String),
     TraitObject(String),
-    GenericParam {
-        name: String,
-        bounds: Vec<String>,
-    },
+    GenericParam { name: String, bounds: Vec<String> },
 }
 
 impl RustType {
@@ -108,8 +105,12 @@ impl RustType {
             Self::StrRef => "&str".into(),
             Self::Vec(t) => format!("Vec<{}>", t.to_rust_syntax()),
             Self::Option(t) => format!("Option<{}>", t.to_rust_syntax()),
-            Self::Result(ok, err) => format!("Result<{}, {}>", ok.to_rust_syntax(), err.to_rust_syntax()),
-            Self::HashMap(k, v) => format!("HashMap<{}, {}>", k.to_rust_syntax(), v.to_rust_syntax()),
+            Self::Result(ok, err) => {
+                format!("Result<{}, {}>", ok.to_rust_syntax(), err.to_rust_syntax())
+            }
+            Self::HashMap(k, v) => {
+                format!("HashMap<{}, {}>", k.to_rust_syntax(), v.to_rust_syntax())
+            }
             Self::Tuple(ts) => {
                 let inner: Vec<String> = ts.iter().map(Self::to_rust_syntax).collect();
                 format!("({})", inner.join(", "))
@@ -132,8 +133,18 @@ impl RustType {
         match self {
             Self::Unit => [255, 255, 255],
             Self::Bool => [180, 26, 26],
-            Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::I128 | Self::Isize
-            | Self::U8 | Self::U16 | Self::U32 | Self::U64 | Self::U128 | Self::Usize => [32, 212, 166],
+            Self::I8
+            | Self::I16
+            | Self::I32
+            | Self::I64
+            | Self::I128
+            | Self::Isize
+            | Self::U8
+            | Self::U16
+            | Self::U32
+            | Self::U64
+            | Self::U128
+            | Self::Usize => [32, 212, 166],
             Self::F32 | Self::F64 => [138, 224, 52],
             Self::Char | Self::String | Self::StrRef => [236, 78, 178],
             Self::Vec2 | Self::Vec3 | Self::Vec4 | Self::Quat => [248, 198, 36],
@@ -191,13 +202,28 @@ pub struct RustPinSpec {
 
 impl RustPinSpec {
     pub fn owned(name: impl Into<String>, ty: RustType) -> Self {
-        Self { name: name.into(), ty, ownership: OwnershipMode::Owned, tooltip: String::new() }
+        Self {
+            name: name.into(),
+            ty,
+            ownership: OwnershipMode::Owned,
+            tooltip: String::new(),
+        }
     }
     pub fn shared(name: impl Into<String>, ty: RustType) -> Self {
-        Self { name: name.into(), ty, ownership: OwnershipMode::SharedRef, tooltip: String::new() }
+        Self {
+            name: name.into(),
+            ty,
+            ownership: OwnershipMode::SharedRef,
+            tooltip: String::new(),
+        }
     }
     pub fn mut_ref(name: impl Into<String>, ty: RustType) -> Self {
-        Self { name: name.into(), ty, ownership: OwnershipMode::MutRef, tooltip: String::new() }
+        Self {
+            name: name.into(),
+            ty,
+            ownership: OwnershipMode::MutRef,
+            tooltip: String::new(),
+        }
     }
 }
 
@@ -279,9 +305,21 @@ impl RustNodeRegistry {
         reg.register_enum(RustEnumDef {
             name: "DamageType".into(),
             variants: vec![
-                RustEnumVariant { name: "Physical".into(), fields: vec![("amount".into(), RustType::F32)] },
-                RustEnumVariant { name: "Fire".into(), fields: vec![("dps".into(), RustType::F32), ("duration".into(), RustType::F32)] },
-                RustEnumVariant { name: "Poison".into(), fields: vec![("stacks".into(), RustType::U32)] },
+                RustEnumVariant {
+                    name: "Physical".into(),
+                    fields: vec![("amount".into(), RustType::F32)],
+                },
+                RustEnumVariant {
+                    name: "Fire".into(),
+                    fields: vec![
+                        ("dps".into(), RustType::F32),
+                        ("duration".into(), RustType::F32),
+                    ],
+                },
+                RustEnumVariant {
+                    name: "Poison".into(),
+                    fields: vec![("stacks".into(), RustType::U32)],
+                },
             ],
             generic_params: vec![],
             doc: "Typed damage payload enum for exhaustive Match dispatch.".into(),
@@ -290,9 +328,18 @@ impl RustNodeRegistry {
         reg.register_enum(RustEnumDef {
             name: "ItemKind".into(),
             variants: vec![
-                RustEnumVariant { name: "Weapon".into(), fields: vec![("ammo".into(), RustType::U32)] },
-                RustEnumVariant { name: "Herb".into(), fields: vec![("heal".into(), RustType::F32)] },
-                RustEnumVariant { name: "Key".into(), fields: vec![("door_id".into(), RustType::String)] },
+                RustEnumVariant {
+                    name: "Weapon".into(),
+                    fields: vec![("ammo".into(), RustType::U32)],
+                },
+                RustEnumVariant {
+                    name: "Herb".into(),
+                    fields: vec![("heal".into(), RustType::F32)],
+                },
+                RustEnumVariant {
+                    name: "Key".into(),
+                    fields: vec![("door_id".into(), RustType::String)],
+                },
             ],
             generic_params: vec![],
             doc: "Typed inventory item enum with per-variant payloads.".into(),
@@ -305,10 +352,14 @@ impl RustNodeRegistry {
                 name: "apply_damage".into(),
                 self_mode: OwnershipMode::MutRef,
                 is_pure: false,
-                inputs: vec![RustPinSpec::owned("damage", RustType::Enum("DamageType".into()))],
+                inputs: vec![RustPinSpec::owned(
+                    "damage",
+                    RustType::Enum("DamageType".into()),
+                )],
                 outputs: vec![RustPinSpec::owned("remaining_hp", RustType::F32)],
             }],
-            doc: "Decoupled combat interface implemented by players, enemies, and destructibles.".into(),
+            doc: "Decoupled combat interface implemented by players, enemies, and destructibles."
+                .into(),
         });
 
         reg.register_trait(RustTraitDef {
@@ -318,7 +369,10 @@ impl RustNodeRegistry {
                 self_mode: OwnershipMode::MutRef,
                 is_pure: false,
                 inputs: vec![RustPinSpec::owned("instigator", RustType::EntityId)],
-                outputs: vec![RustPinSpec::owned("result", RustType::Result(Box::new(RustType::String), Box::new(RustType::String)))],
+                outputs: vec![RustPinSpec::owned(
+                    "result",
+                    RustType::Result(Box::new(RustType::String), Box::new(RustType::String)),
+                )],
             }],
             doc: "Universal interaction interface for doors, pickups, NPCs, and vehicles.".into(),
         });
@@ -331,8 +385,20 @@ impl RustNodeRegistry {
                 category: "Rust | Control Flow".into(),
                 is_pure: false,
                 generic_params: vec![("T".into(), vec![])],
-                inputs: vec![RustPinSpec::owned("input", RustType::Option(Box::new(RustType::GenericParam { name: "T".into(), bounds: vec![] })))],
-                outputs: vec![RustPinSpec::owned("value", RustType::GenericParam { name: "T".into(), bounds: vec![] })],
+                inputs: vec![RustPinSpec::owned(
+                    "input",
+                    RustType::Option(Box::new(RustType::GenericParam {
+                        name: "T".into(),
+                        bounds: vec![],
+                    })),
+                )],
+                outputs: vec![RustPinSpec::owned(
+                    "value",
+                    RustType::GenericParam {
+                        name: "T".into(),
+                        bounds: vec![],
+                    },
+                )],
                 doc: "Propagates None/Err cleanly without panicking.".into(),
             },
             RustNodeSignature {
@@ -342,8 +408,20 @@ impl RustNodeRegistry {
                 is_pure: false,
                 generic_params: vec![("T".into(), vec![])],
                 inputs: vec![
-                    RustPinSpec::mut_ref("vec", RustType::Vec(Box::new(RustType::GenericParam { name: "T".into(), bounds: vec![] }))),
-                    RustPinSpec::owned("item", RustType::GenericParam { name: "T".into(), bounds: vec![] }),
+                    RustPinSpec::mut_ref(
+                        "vec",
+                        RustType::Vec(Box::new(RustType::GenericParam {
+                            name: "T".into(),
+                            bounds: vec![],
+                        })),
+                    ),
+                    RustPinSpec::owned(
+                        "item",
+                        RustType::GenericParam {
+                            name: "T".into(),
+                            bounds: vec![],
+                        },
+                    ),
                 ],
                 outputs: vec![],
                 doc: "Appends an owned element to a mutable Vec borrow.".into(),
@@ -372,7 +450,10 @@ impl RustNodeRegistry {
                     RustPinSpec::owned("direction", RustType::Vec3),
                     RustPinSpec::owned("max_dist", RustType::F32),
                 ],
-                outputs: vec![RustPinSpec::owned("hit", RustType::Option(Box::new(RustType::Vec3)))],
+                outputs: vec![RustPinSpec::owned(
+                    "hit",
+                    RustType::Option(Box::new(RustType::Vec3)),
+                )],
                 doc: "Casts a ray through Rapier3D BVH and returns Option<Vec3> hit point.".into(),
             },
             RustNodeSignature {
@@ -450,7 +531,11 @@ impl RustNodeRegistry {
         self.functions.insert(sig.id.clone(), sig);
     }
 
-    pub fn register_trait_impl(&mut self, type_name: impl Into<String>, trait_name: impl Into<String>) {
+    pub fn register_trait_impl(
+        &mut self,
+        type_name: impl Into<String>,
+        trait_name: impl Into<String>,
+    ) {
         self.trait_impls
             .entry(type_name.into())
             .or_default()

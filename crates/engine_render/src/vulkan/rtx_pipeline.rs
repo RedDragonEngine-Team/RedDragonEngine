@@ -18,9 +18,9 @@ use anyhow::{Context, Result};
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
 use engine_core::camera::Camera;
-use engine_core::EngineContext;
 use engine_core::mesh::MeshData;
 use engine_core::world::LightKind;
+use engine_core::EngineContext;
 use glam::{Mat3, Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -58,37 +58,41 @@ pub const RT_FLAG_SHADOWS: u32 = 1 << 2;
 pub const RT_FLAG_CONTACT_AO: u32 = 1 << 3;
 pub const RT_FLAG_DENOISE: u32 = 1 << 4;
 pub const RT_FLAG_IBL: u32 = 1 << 5;
-pub const RT_FLAGS_ALL: u32 =
-    RT_FLAG_GI | RT_FLAG_REFLECTIONS | RT_FLAG_SHADOWS | RT_FLAG_CONTACT_AO | RT_FLAG_DENOISE | RT_FLAG_IBL;
+pub const RT_FLAGS_ALL: u32 = RT_FLAG_GI
+    | RT_FLAG_REFLECTIONS
+    | RT_FLAG_SHADOWS
+    | RT_FLAG_CONTACT_AO
+    | RT_FLAG_DENOISE
+    | RT_FLAG_IBL;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct RtTriGpu {
-    n0: [f32; 4],            // xyz = normal0, w = uv_scale
-    n1: [f32; 4],            // xyz = normal1, w = 0
-    n2: [f32; 4],            // xyz = normal2, w = 0
-    albedo_met: [f32; 4],    // xyz = linear albedo, w = metallic
-    emissive_rough: [f32; 4],// xyz = linear emissive, w = roughness
-    inst_flags: [u32; 4],    // x = entity_id, y = shading_model, z = checker_flag, w = 0
+    n0: [f32; 4],             // xyz = normal0, w = uv_scale
+    n1: [f32; 4],             // xyz = normal1, w = 0
+    n2: [f32; 4],             // xyz = normal2, w = 0
+    albedo_met: [f32; 4],     // xyz = linear albedo, w = metallic
+    emissive_rough: [f32; 4], // xyz = linear emissive, w = roughness
+    inst_flags: [u32; 4],     // x = entity_id, y = shading_model, z = checker_flag, w = 0
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct RtFrameParamsGpu {
-    cam_pos: [f32; 4],       // xyz = pos, w = tan_half_fov
-    cam_right: [f32; 4],     // xyz = right, w = aspect
-    cam_up: [f32; 4],        // xyz = up, w = exposure
-    cam_fwd: [f32; 4],       // xyz = forward, w = bloom_intensity
-    sun_dir_int: [f32; 4],   // xyz = normalized sun dir, w = sun intensity
-    sun_col_rad: [f32; 4],   // xyz = linear sun color, w = sun angular radius
-    sky_col_gi: [f32; 4],    // xyz = linear sky color, w = gi intensity
-    ground_col_ao: [f32; 4], // xyz = linear ground color, w = ao strength
-    area_pos_rad: [f32; 4],  // xyz = area light pos, w = area light range
-    area_col_int: [f32; 4],  // xyz = linear area light color, w = intensity
-    area_size_on: [f32; 4],  // x = half_w, y = half_h, z = 0, w = enabled (>0.5)
-    point_pos_rad: [f32; 4], // xyz = secondary point light pos, w = range
-    point_col_int: [f32; 4], // xyz = linear secondary point light color, w = intensity
-    grading_wb_con: [f32; 4],// xyz = wb rgb, w = contrast
+    cam_pos: [f32; 4],          // xyz = pos, w = tan_half_fov
+    cam_right: [f32; 4],        // xyz = right, w = aspect
+    cam_up: [f32; 4],           // xyz = up, w = exposure
+    cam_fwd: [f32; 4],          // xyz = forward, w = bloom_intensity
+    sun_dir_int: [f32; 4],      // xyz = normalized sun dir, w = sun intensity
+    sun_col_rad: [f32; 4],      // xyz = linear sun color, w = sun angular radius
+    sky_col_gi: [f32; 4],       // xyz = linear sky color, w = gi intensity
+    ground_col_ao: [f32; 4],    // xyz = linear ground color, w = ao strength
+    area_pos_rad: [f32; 4],     // xyz = area light pos, w = area light range
+    area_col_int: [f32; 4],     // xyz = linear area light color, w = intensity
+    area_size_on: [f32; 4],     // x = half_w, y = half_h, z = 0, w = enabled (>0.5)
+    point_pos_rad: [f32; 4],    // xyz = secondary point light pos, w = range
+    point_col_int: [f32; 4],    // xyz = linear secondary point light color, w = intensity
+    grading_wb_con: [f32; 4],   // xyz = wb rgb, w = contrast
     grading_lift_vib: [f32; 4], // xyz = lift, w = vibrance
     grading_gam_vig: [f32; 4],  // xyz = gamma, w = vignette
     grading_gain_tm: [f32; 4],  // xyz = gain, w = tonemap_id as f32
@@ -119,7 +123,8 @@ pub struct RtxRenderStats {
     pub hw_ray_query_executed: bool,
 }
 
-const RT_HARDWARE_RAYQUERY_WGSL: &str = concat!(r#"
+const RT_HARDWARE_RAYQUERY_WGSL: &str = concat!(
+    r#"
 enable wgpu_ray_query;
 
 struct RtTri {
@@ -557,7 +562,9 @@ fn cs_rt_hardware(@builtin(global_invocation_id) gid: vec3<u32>) {
     let final_hdr = direct + indirect_diff + indirect_spec + emissive;
     hdr_out[idx] = vec4<f32>(max(final_hdr, vec3<f32>(0.0)), 1.0);
 }
-"#, include_str!("../material_brdf.wgsl"));
+"#,
+    include_str!("../material_brdf.wgsl")
+);
 
 const RT_BILATERAL_DENOISE_WGSL: &str = r#"
 struct RtParams {
@@ -764,7 +771,11 @@ unsafe fn buffer_device_address(device: &ash::Device, buffer: vk::Buffer) -> u64
 #[inline]
 fn srgb_to_lin(c: f32) -> f32 {
     let x = c.clamp(0.0, 1.0);
-    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+    if x <= 0.04045 {
+        x / 12.92
+    } else {
+        ((x + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 fn extract_world_triangles_for_rt(ctx: &EngineContext) -> (Vec<[f32; 3]>, Vec<RtTriGpu>, u32) {
@@ -795,11 +806,21 @@ fn extract_world_triangles_for_rt(ctx: &EngineContext) -> (Vec<[f32; 3]>, Vec<Rt
 
         let mat = ent.material.as_deref().and_then(|id| mats.get(id));
         let (alb_srgb, met, rough, emiss_srgb, emiss_str) = if let Some(m) = mat {
-            (m.base_color, m.metallic, m.roughness, m.emissive, m.emissive_strength)
+            (
+                m.base_color,
+                m.metallic,
+                m.roughness,
+                m.emissive,
+                m.emissive_strength,
+            )
         } else {
             ([0.75, 0.75, 0.75, 1.0], 0.0, 0.5, [0.0, 0.0, 0.0], 0.0)
         };
-        let alb_lin = [srgb_to_lin(alb_srgb[0]), srgb_to_lin(alb_srgb[1]), srgb_to_lin(alb_srgb[2])];
+        let alb_lin = [
+            srgb_to_lin(alb_srgb[0]),
+            srgb_to_lin(alb_srgb[1]),
+            srgb_to_lin(alb_srgb[2]),
+        ];
         let em_lin = [
             srgb_to_lin(emiss_srgb[0]) * emiss_str,
             srgb_to_lin(emiss_srgb[1]) * emiss_str,
@@ -887,24 +908,53 @@ pub(crate) fn render_scene_hardware_rtx(
     {
         let w = ctx.world.read();
         for ent in w.entities.values() {
-            if !ent.active { continue; }
+            if !ent.active {
+                continue;
+            }
             let Some(ref l) = ent.light else { continue };
-            let lc = [srgb_to_lin(l.color[0]), srgb_to_lin(l.color[1]), srgb_to_lin(l.color[2])];
+            let lc = [
+                srgb_to_lin(l.color[0]),
+                srgb_to_lin(l.color[1]),
+                srgb_to_lin(l.color[2]),
+            ];
             match l.kind {
                 LightKind::Rect => {
-                    area_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(8.0)];
+                    area_pos_rad = [
+                        ent.transform.position.x,
+                        ent.transform.position.y,
+                        ent.transform.position.z,
+                        l.radius.max(8.0),
+                    ];
                     area_col_int = [lc[0], lc[1], lc[2], l.intensity];
-                    area_size_on = [l.rect_width.max(0.8) * 0.5, l.rect_height.max(0.8) * 0.5, 0.0, 1.0];
+                    area_size_on = [
+                        l.rect_width.max(0.8) * 0.5,
+                        l.rect_height.max(0.8) * 0.5,
+                        0.0,
+                        1.0,
+                    ];
                 }
                 LightKind::Point => {
-                    if ent.name.contains("Ceiling") || ent.name.contains("Softbox") || ent.name.contains("Key") {
+                    if ent.name.contains("Ceiling")
+                        || ent.name.contains("Softbox")
+                        || ent.name.contains("Key")
+                    {
                         if area_size_on[3] < 0.5 {
-                            area_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(10.0)];
+                            area_pos_rad = [
+                                ent.transform.position.x,
+                                ent.transform.position.y,
+                                ent.transform.position.z,
+                                l.radius.max(10.0),
+                            ];
                             area_col_int = [lc[0], lc[1], lc[2], l.intensity];
                             area_size_on = [0.95, 0.95, 0.0, 1.0];
                         }
                     } else if point_col_int[3] <= 0.01 && !ent.name.contains("SkyFill") {
-                        point_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(10.0)];
+                        point_pos_rad = [
+                            ent.transform.position.x,
+                            ent.transform.position.y,
+                            ent.transform.position.z,
+                            l.radius.max(10.0),
+                        ];
                         point_col_int = [lc[0], lc[1], lc[2], l.intensity];
                     }
                 }
@@ -915,7 +965,11 @@ pub(crate) fn render_scene_hardware_rtx(
 
     // 2. Build camera basis
     let fwd = (camera.target - camera.position).normalize_or_zero();
-    let fwd = if fwd.length_squared() < 1e-4 { Vec3::NEG_Z } else { fwd };
+    let fwd = if fwd.length_squared() < 1e-4 {
+        Vec3::NEG_Z
+    } else {
+        fwd
+    };
     let right = fwd.cross(Vec3::Y).normalize_or_zero();
     let up = right.cross(fwd).normalize_or_zero();
     let tan_half_fov = (camera.fov_degrees.to_radians() * 0.5).tan();
@@ -923,7 +977,12 @@ pub(crate) fn render_scene_hardware_rtx(
     let wb = settings.color_grading.white_balance_rgb();
     let sun_dir = settings.sun_direction.normalize_or_zero();
     let params = RtFrameParamsGpu {
-        cam_pos: [camera.position.x, camera.position.y, camera.position.z, tan_half_fov],
+        cam_pos: [
+            camera.position.x,
+            camera.position.y,
+            camera.position.z,
+            tan_half_fov,
+        ],
         cam_right: [right.x, right.y, right.z, aspect],
         cam_up: [up.x, up.y, up.z, settings.effective_exposure()],
         cam_fwd: [fwd.x, fwd.y, fwd.z, settings.bloom_intensity],
@@ -992,14 +1051,18 @@ pub(crate) fn render_scene_hardware_rtx(
 
     let triangles_geom = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
         .vertex_format(vk::Format::R32G32B32_SFLOAT)
-        .vertex_data(vk::DeviceOrHostAddressConstKHR { device_address: vbuf_addr })
+        .vertex_data(vk::DeviceOrHostAddressConstKHR {
+            device_address: vbuf_addr,
+        })
         .vertex_stride(std::mem::size_of::<[f32; 3]>() as u64)
         .max_vertex(tri_count * 3 - 1)
         .index_type(vk::IndexType::NONE_KHR);
     let blas_geom = [vk::AccelerationStructureGeometryKHR::default()
         .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
         .flags(vk::GeometryFlagsKHR::OPAQUE)
-        .geometry(vk::AccelerationStructureGeometryDataKHR { triangles: triangles_geom })];
+        .geometry(vk::AccelerationStructureGeometryDataKHR {
+            triangles: triangles_geom,
+        })];
     let blas_query = vk::AccelerationStructureBuildGeometryInfoKHR::default()
         .ty(vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL)
         .flags(vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE)
@@ -1022,7 +1085,8 @@ pub(crate) fn render_scene_hardware_rtx(
             graphics_queue,
             "rtx_scene_blas",
             &blas_zeros,
-            vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+            vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR
+                | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
         )?
     };
     let blas = unsafe {
@@ -1050,7 +1114,8 @@ pub(crate) fn render_scene_hardware_rtx(
             vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
         )?
     };
-    let blas_scratch_addr = (unsafe { buffer_device_address(device, blas_scratch.buffer) } + 255) & !255;
+    let blas_scratch_addr =
+        (unsafe { buffer_device_address(device, blas_scratch.buffer) } + 255) & !255;
 
     let instance_data = vk::AccelerationStructureInstanceKHR {
         transform: vk::TransformMatrixKHR {
@@ -1061,7 +1126,9 @@ pub(crate) fn render_scene_hardware_rtx(
             0,
             vk::GeometryInstanceFlagsKHR::TRIANGLE_FACING_CULL_DISABLE.as_raw() as u8,
         ),
-        acceleration_structure_reference: vk::AccelerationStructureReferenceKHR { device_handle: blas_addr },
+        acceleration_structure_reference: vk::AccelerationStructureReferenceKHR {
+            device_handle: blas_addr,
+        },
     };
     let inst_bytes = unsafe {
         std::slice::from_raw_parts(
@@ -1086,7 +1153,9 @@ pub(crate) fn render_scene_hardware_rtx(
         .geometry(vk::AccelerationStructureGeometryDataKHR {
             instances: vk::AccelerationStructureGeometryInstancesDataKHR::default()
                 .array_of_pointers(false)
-                .data(vk::DeviceOrHostAddressConstKHR { device_address: inst_addr }),
+                .data(vk::DeviceOrHostAddressConstKHR {
+                    device_address: inst_addr,
+                }),
         })];
     let tlas_query = vk::AccelerationStructureBuildGeometryInfoKHR::default()
         .ty(vk::AccelerationStructureTypeKHR::TOP_LEVEL)
@@ -1110,7 +1179,8 @@ pub(crate) fn render_scene_hardware_rtx(
             graphics_queue,
             "rtx_scene_tlas",
             &tlas_zeros,
-            vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+            vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR
+                | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
         )?
     };
     let tlas = unsafe {
@@ -1133,21 +1203,42 @@ pub(crate) fn render_scene_hardware_rtx(
             vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
         )?
     };
-    let tlas_scratch_addr = (unsafe { buffer_device_address(device, tlas_scratch.buffer) } + 255) & !255;
+    let tlas_scratch_addr =
+        (unsafe { buffer_device_address(device, tlas_scratch.buffer) } + 255) & !255;
 
     // Scene storage buffers
     let params_buf = unsafe {
-        mem.create_host_buffer(device, "rtx_params", bytemuck::bytes_of(&params), vk::BufferUsageFlags::STORAGE_BUFFER)?
+        mem.create_host_buffer(
+            device,
+            "rtx_params",
+            bytemuck::bytes_of(&params),
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+        )?
     };
     let tris_buf = unsafe {
-        mem.create_host_buffer(device, "rtx_tris", bytemuck::cast_slice(&tris), vk::BufferUsageFlags::STORAGE_BUFFER)?
+        mem.create_host_buffer(
+            device,
+            "rtx_tris",
+            bytemuck::cast_slice(&tris),
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+        )?
     };
     let zero_hdr = vec![0u8; hdr_bytes as usize];
     let hdr_buf = unsafe {
-        mem.create_host_buffer(device, "rtx_hdr_f32", &zero_hdr, vk::BufferUsageFlags::STORAGE_BUFFER)?
+        mem.create_host_buffer(
+            device,
+            "rtx_hdr_f32",
+            &zero_hdr,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+        )?
     };
     let gbuf = unsafe {
-        mem.create_host_buffer(device, "rtx_gbuf_f32", &zero_hdr, vk::BufferUsageFlags::STORAGE_BUFFER)?
+        mem.create_host_buffer(
+            device,
+            "rtx_gbuf_f32",
+            &zero_hdr,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+        )?
     };
     let hdr_den_buf = unsafe {
         mem.create_device_local_buffer(
@@ -1161,15 +1252,40 @@ pub(crate) fn render_scene_hardware_rtx(
     };
     let zero_rgba = vec![0u8; out_bytes as usize];
     let rgba_buf = unsafe {
-        mem.create_host_buffer(device, "rtx_rgba8_out", &zero_rgba, vk::BufferUsageFlags::STORAGE_BUFFER)?
+        mem.create_host_buffer(
+            device,
+            "rtx_rgba8_out",
+            &zero_rgba,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+        )?
     };
 
     // 4. Compile SPIR-V 1.4 Ray Query + Denoise + HDR Resolve shaders
-    let rt_spv = compile_wgsl_to_spirv_rtx(RT_HARDWARE_RAYQUERY_WGSL, "cs_rt_hardware", naga::ShaderStage::Compute)?;
-    let den_spv = compile_wgsl_to_spirv(RT_BILATERAL_DENOISE_WGSL, "cs_denoise", naga::ShaderStage::Compute)?;
-    let res_spv = compile_wgsl_to_spirv(HDR_BLOOM_AGX_RESOLVE_WGSL, "cs_resolve", naga::ShaderStage::Compute)?;
+    let rt_spv = compile_wgsl_to_spirv_rtx(
+        RT_HARDWARE_RAYQUERY_WGSL,
+        "cs_rt_hardware",
+        naga::ShaderStage::Compute,
+    )?;
+    let den_spv = compile_wgsl_to_spirv(
+        RT_BILATERAL_DENOISE_WGSL,
+        "cs_denoise",
+        naga::ShaderStage::Compute,
+    )?;
+    let res_spv = compile_wgsl_to_spirv(
+        HDR_BLOOM_AGX_RESOLVE_WGSL,
+        "cs_resolve",
+        naga::ShaderStage::Compute,
+    )?;
 
-    let create_cs = |spv: &[u32], entry: &std::ffi::CStr, bindings: &[vk::DescriptorSetLayoutBinding]| -> Result<(vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule)> {
+    let create_cs = |spv: &[u32],
+                     entry: &std::ffi::CStr,
+                     bindings: &[vk::DescriptorSetLayoutBinding]|
+     -> Result<(
+        vk::DescriptorSetLayout,
+        vk::PipelineLayout,
+        vk::Pipeline,
+        vk::ShaderModule,
+    )> {
         unsafe {
             let dsl = device.create_descriptor_set_layout(
                 &vk::DescriptorSetLayoutCreateInfo::default().bindings(bindings),
@@ -1179,7 +1295,8 @@ pub(crate) fn render_scene_hardware_rtx(
                 &vk::PipelineLayoutCreateInfo::default().set_layouts(&[dsl]),
                 None,
             )?;
-            let sm = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(spv), None)?;
+            let sm = device
+                .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(spv), None)?;
             let stage = vk::PipelineShaderStageCreateInfo::default()
                 .stage(vk::ShaderStageFlags::COMPUTE)
                 .module(sm)
@@ -1187,7 +1304,9 @@ pub(crate) fn render_scene_hardware_rtx(
             let pipe = device
                 .create_compute_pipelines(
                     vk::PipelineCache::null(),
-                    &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(pl)],
+                    &[vk::ComputePipelineCreateInfo::default()
+                        .stage(stage)
+                        .layout(pl)],
                     None,
                 )
                 .map_err(|(_, e)| anyhow::anyhow!("compute pipeline error: {e:?}"))?[0];
@@ -1196,22 +1315,70 @@ pub(crate) fn render_scene_hardware_rtx(
     };
 
     let rt_bindings = [
-        vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(0)
+            .descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(1)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(2)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(3)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(4)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
     ];
     let den_bindings = [
-        vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(0)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(1)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(2)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(3)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
     ];
     let res_bindings = [
-        vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-        vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(0)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(1)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(2)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(1)
+            .stage_flags(vk::ShaderStageFlags::COMPUTE),
     ];
 
     let (rt_dsl, rt_pl, rt_pipe, rt_sm) = create_cs(&rt_spv, c"cs_rt_hardware", &rt_bindings)?;
@@ -1220,12 +1387,20 @@ pub(crate) fn render_scene_hardware_rtx(
 
     // Descriptor pool + 3 sets
     let pool_sizes = [
-        vk::DescriptorPoolSize { ty: vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, descriptor_count: 1 },
-        vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 16 },
+        vk::DescriptorPoolSize {
+            ty: vk::DescriptorType::ACCELERATION_STRUCTURE_KHR,
+            descriptor_count: 1,
+        },
+        vk::DescriptorPoolSize {
+            ty: vk::DescriptorType::STORAGE_BUFFER,
+            descriptor_count: 16,
+        },
     ];
     let dpool = unsafe {
         device.create_descriptor_pool(
-            &vk::DescriptorPoolCreateInfo::default().max_sets(3).pool_sizes(&pool_sizes),
+            &vk::DescriptorPoolCreateInfo::default()
+                .max_sets(3)
+                .pool_sizes(&pool_sizes),
             None,
         )?
     };
@@ -1239,13 +1414,26 @@ pub(crate) fn render_scene_hardware_rtx(
 
     // Update descriptors
     let tlas_arr = [tlas];
-    let mut as_write = vk::WriteDescriptorSetAccelerationStructureKHR::default().acceleration_structures(&tlas_arr);
-    let bi_params = [vk::DescriptorBufferInfo::default().buffer(params_buf.buffer).range(vk::WHOLE_SIZE)];
-    let bi_tris = [vk::DescriptorBufferInfo::default().buffer(tris_buf.buffer).range(vk::WHOLE_SIZE)];
-    let bi_hdr = [vk::DescriptorBufferInfo::default().buffer(hdr_buf.buffer).range(vk::WHOLE_SIZE)];
-    let bi_gbuf = [vk::DescriptorBufferInfo::default().buffer(gbuf.buffer).range(vk::WHOLE_SIZE)];
-    let bi_den = [vk::DescriptorBufferInfo::default().buffer(hdr_den_buf.buffer).range(vk::WHOLE_SIZE)];
-    let bi_rgba = [vk::DescriptorBufferInfo::default().buffer(rgba_buf.buffer).range(vk::WHOLE_SIZE)];
+    let mut as_write = vk::WriteDescriptorSetAccelerationStructureKHR::default()
+        .acceleration_structures(&tlas_arr);
+    let bi_params = [vk::DescriptorBufferInfo::default()
+        .buffer(params_buf.buffer)
+        .range(vk::WHOLE_SIZE)];
+    let bi_tris = [vk::DescriptorBufferInfo::default()
+        .buffer(tris_buf.buffer)
+        .range(vk::WHOLE_SIZE)];
+    let bi_hdr = [vk::DescriptorBufferInfo::default()
+        .buffer(hdr_buf.buffer)
+        .range(vk::WHOLE_SIZE)];
+    let bi_gbuf = [vk::DescriptorBufferInfo::default()
+        .buffer(gbuf.buffer)
+        .range(vk::WHOLE_SIZE)];
+    let bi_den = [vk::DescriptorBufferInfo::default()
+        .buffer(hdr_den_buf.buffer)
+        .range(vk::WHOLE_SIZE)];
+    let bi_rgba = [vk::DescriptorBufferInfo::default()
+        .buffer(rgba_buf.buffer)
+        .range(vk::WHOLE_SIZE)];
 
     let mut w0 = vk::WriteDescriptorSet::default()
         .dst_set(dsets[0])
@@ -1255,24 +1443,70 @@ pub(crate) fn render_scene_hardware_rtx(
     w0.p_next = &mut as_write as *mut _ as *const std::ffi::c_void;
     let writes = [
         w0,
-        vk::WriteDescriptorSet::default().dst_set(dsets[0]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_params),
-        vk::WriteDescriptorSet::default().dst_set(dsets[0]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_tris),
-        vk::WriteDescriptorSet::default().dst_set(dsets[0]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
-        vk::WriteDescriptorSet::default().dst_set(dsets[0]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gbuf),
-        vk::WriteDescriptorSet::default().dst_set(dsets[1]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_params),
-        vk::WriteDescriptorSet::default().dst_set(dsets[1]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
-        vk::WriteDescriptorSet::default().dst_set(dsets[1]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gbuf),
-        vk::WriteDescriptorSet::default().dst_set(dsets[1]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
-        vk::WriteDescriptorSet::default().dst_set(dsets[2]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_params),
-        vk::WriteDescriptorSet::default().dst_set(dsets[2]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
-        vk::WriteDescriptorSet::default().dst_set(dsets[2]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_rgba),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[0])
+            .dst_binding(1)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_params),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[0])
+            .dst_binding(2)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_tris),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[0])
+            .dst_binding(3)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_hdr),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[0])
+            .dst_binding(4)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_gbuf),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[1])
+            .dst_binding(0)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_params),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[1])
+            .dst_binding(1)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_hdr),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[1])
+            .dst_binding(2)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_gbuf),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[1])
+            .dst_binding(3)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_den),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[2])
+            .dst_binding(0)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_params),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[2])
+            .dst_binding(1)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_den),
+        vk::WriteDescriptorSet::default()
+            .dst_set(dsets[2])
+            .dst_binding(2)
+            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+            .buffer_info(&bi_rgba),
     ];
     unsafe { device.update_descriptor_sets(&writes, &[]) };
 
     // 5. Record command buffer with 5 GPU timestamps (BLAS/TLAS, RT RayQuery, Denoise, HDR Resolve)
     let qpool = unsafe {
         device.create_query_pool(
-            &vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(5),
+            &vk::QueryPoolCreateInfo::default()
+                .query_type(vk::QueryType::TIMESTAMP)
+                .query_count(5),
             None,
         )?
     };
@@ -1291,7 +1525,8 @@ pub(crate) fn render_scene_hardware_rtx(
     unsafe {
         device.begin_command_buffer(
             cmd,
-            &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
         )?;
         device.cmd_reset_query_pool(cmd, qpool, 0, 5);
         device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, qpool, 0);
@@ -1303,13 +1538,19 @@ pub(crate) fn render_scene_hardware_rtx(
             .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
             .dst_acceleration_structure(blas)
             .geometries(&blas_geom)
-            .scratch_data(vk::DeviceOrHostAddressKHR { device_address: blas_scratch_addr })];
-        let blas_range = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(tri_count)];
+            .scratch_data(vk::DeviceOrHostAddressKHR {
+                device_address: blas_scratch_addr,
+            })];
+        let blas_range =
+            [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(tri_count)];
         as_loader.cmd_build_acceleration_structures(cmd, &blas_info, &[&blas_range]);
 
         let as_barrier = [vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR)
-            .dst_access_mask(vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR | vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR)];
+            .dst_access_mask(
+                vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR
+                    | vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR,
+            )];
         device.cmd_pipeline_barrier(
             cmd,
             vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
@@ -1327,13 +1568,17 @@ pub(crate) fn render_scene_hardware_rtx(
             .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
             .dst_acceleration_structure(tlas)
             .geometries(&tlas_geom)
-            .scratch_data(vk::DeviceOrHostAddressKHR { device_address: tlas_scratch_addr })];
+            .scratch_data(vk::DeviceOrHostAddressKHR {
+                device_address: tlas_scratch_addr,
+            })];
         let tlas_range = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(1)];
         as_loader.cmd_build_acceleration_structures(cmd, &tlas_info, &[&tlas_range]);
 
         let to_cs_barrier = [vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR)
-            .dst_access_mask(vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR | vk::AccessFlags::SHADER_READ)];
+            .dst_access_mask(
+                vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR | vk::AccessFlags::SHADER_READ,
+            )];
         device.cmd_pipeline_barrier(
             cmd,
             vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
@@ -1347,7 +1592,14 @@ pub(crate) fn render_scene_hardware_rtx(
 
         // Dispatch Pass 1: Hardware VK_KHR_ray_query
         device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, rt_pipe);
-        device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, rt_pl, 0, &[dsets[0]], &[]);
+        device.cmd_bind_descriptor_sets(
+            cmd,
+            vk::PipelineBindPoint::COMPUTE,
+            rt_pl,
+            0,
+            &[dsets[0]],
+            &[],
+        );
         device.cmd_dispatch(cmd, gx, gy, 1);
 
         let cs_barrier = [vk::MemoryBarrier::default()
@@ -1366,7 +1618,14 @@ pub(crate) fn render_scene_hardware_rtx(
 
         // Dispatch Pass 2: Bilateral Edge-Aware Denoiser
         device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, den_pipe);
-        device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, den_pl, 0, &[dsets[1]], &[]);
+        device.cmd_bind_descriptor_sets(
+            cmd,
+            vk::PipelineBindPoint::COMPUTE,
+            den_pl,
+            0,
+            &[dsets[1]],
+            &[],
+        );
         device.cmd_dispatch(cmd, gx, gy, 1);
 
         device.cmd_pipeline_barrier(
@@ -1382,7 +1641,14 @@ pub(crate) fn render_scene_hardware_rtx(
 
         // Dispatch Pass 3: Real HDR Bloom + Complete AgX Resolve
         device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, res_pipe);
-        device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, res_pl, 0, &[dsets[2]], &[]);
+        device.cmd_bind_descriptor_sets(
+            cmd,
+            vk::PipelineBindPoint::COMPUTE,
+            res_pl,
+            0,
+            &[dsets[2]],
+            &[],
+        );
         device.cmd_dispatch(cmd, gx, gy, 1);
 
         device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, qpool, 4);
@@ -1401,9 +1667,15 @@ pub(crate) fn render_scene_hardware_rtx(
     // 6. Read GPU timestamps + HDR pixel proof + RT hit ratio + save PNG
     let mut ts = [0u64; 5];
     unsafe {
-        device.get_query_pool_results(qpool, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)?;
+        device.get_query_pool_results(
+            qpool,
+            0,
+            &mut ts,
+            vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+        )?;
     }
-    let to_ms = |a: u64, b: u64| b.saturating_sub(a) as f64 * (timestamp_period_ns as f64) / 1_000_000.0;
+    let to_ms =
+        |a: u64, b: u64| b.saturating_sub(a) as f64 * (timestamp_period_ns as f64) / 1_000_000.0;
     let build_ms = to_ms(ts[0], ts[1]);
     let rt_ms = to_ms(ts[1], ts[2]);
     let den_ms = to_ms(ts[2], ts[3]);
@@ -1418,15 +1690,21 @@ pub(crate) fn render_scene_hardware_rtx(
         for p in px {
             let l = p[0] * 0.2126 + p[1] * 0.7152 + p[2] * 0.0722;
             if l.is_finite() {
-                if l > max_hdr_luma { max_hdr_luma = l; }
-                if l > 1.0 { hdr_above_1 += 1; }
+                if l > max_hdr_luma {
+                    max_hdr_luma = l;
+                }
+                if l > 1.0 {
+                    hdr_above_1 += 1;
+                }
             }
         }
     }
     if let Some(gb_slice) = gbuf.allocation.as_ref().and_then(|a| a.mapped_slice()) {
         let gpx: &[[f32; 4]] = bytemuck::cast_slice(gb_slice);
         for g in gpx {
-            if g[3] > 0.0 { hit_count += 1; }
+            if g[3] > 0.0 {
+                hit_count += 1;
+            }
         }
     }
 
@@ -1435,9 +1713,14 @@ pub(crate) fn render_scene_hardware_rtx(
             if let Some(parent) = out_path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let img = image::RgbaImage::from_raw(width, height, rgba_slice[..out_bytes as usize].to_vec())
-                .context("build RT RGBA8 image")?;
-            img.save(out_path).with_context(|| format!("save RT PNG {}", out_path.display()))?;
+            let img = image::RgbaImage::from_raw(
+                width,
+                height,
+                rgba_slice[..out_bytes as usize].to_vec(),
+            )
+            .context("build RT RGBA8 image")?;
+            img.save(out_path)
+                .with_context(|| format!("save RT PNG {}", out_path.display()))?;
         }
     }
 
@@ -1459,8 +1742,18 @@ pub(crate) fn render_scene_hardware_rtx(
         as_loader.destroy_acceleration_structure(tlas, None);
         as_loader.destroy_acceleration_structure(blas, None);
         for b in [
-            rgba_buf, hdr_den_buf, gbuf, hdr_buf, tris_buf, params_buf, tlas_scratch, tlas_buf,
-            inst_buf, blas_scratch, blas_buf, vbuf,
+            rgba_buf,
+            hdr_den_buf,
+            gbuf,
+            hdr_buf,
+            tris_buf,
+            params_buf,
+            tlas_scratch,
+            tlas_buf,
+            inst_buf,
+            blas_scratch,
+            blas_buf,
+            vbuf,
         ] {
             mem.free_buffer_immediate(device, b);
         }
@@ -1496,12 +1789,24 @@ mod tests {
 
     #[test]
     fn test_all_hardware_rtx_compute_shaders_compile_spirv() {
-        let rt = compile_wgsl_to_spirv_rtx(RT_HARDWARE_RAYQUERY_WGSL, "cs_rt_hardware", naga::ShaderStage::Compute)
-            .expect("RT_HARDWARE_RAYQUERY_WGSL must compile to SPIR-V 1.4");
-        let den = compile_wgsl_to_spirv(RT_BILATERAL_DENOISE_WGSL, "cs_denoise", naga::ShaderStage::Compute)
-            .expect("RT_BILATERAL_DENOISE_WGSL must compile to SPIR-V");
-        let res = compile_wgsl_to_spirv(HDR_BLOOM_AGX_RESOLVE_WGSL, "cs_resolve", naga::ShaderStage::Compute)
-            .expect("HDR_BLOOM_AGX_RESOLVE_WGSL must compile to SPIR-V");
+        let rt = compile_wgsl_to_spirv_rtx(
+            RT_HARDWARE_RAYQUERY_WGSL,
+            "cs_rt_hardware",
+            naga::ShaderStage::Compute,
+        )
+        .expect("RT_HARDWARE_RAYQUERY_WGSL must compile to SPIR-V 1.4");
+        let den = compile_wgsl_to_spirv(
+            RT_BILATERAL_DENOISE_WGSL,
+            "cs_denoise",
+            naga::ShaderStage::Compute,
+        )
+        .expect("RT_BILATERAL_DENOISE_WGSL must compile to SPIR-V");
+        let res = compile_wgsl_to_spirv(
+            HDR_BLOOM_AGX_RESOLVE_WGSL,
+            "cs_resolve",
+            naga::ShaderStage::Compute,
+        )
+        .expect("HDR_BLOOM_AGX_RESOLVE_WGSL must compile to SPIR-V");
         assert!(rt.len() > 200 && den.len() > 64 && res.len() > 100);
     }
 }

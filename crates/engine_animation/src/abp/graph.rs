@@ -196,7 +196,11 @@ impl AnimationBlueprint {
 
     /// Plays an `AnimMontage` on its configured Slot (`UpperBodySlot`, `AdditiveSlot`, or `FullBodySlot`).
     pub fn play_montage(&mut self, montage: AnimMontage, clips: &HashMap<String, AnimationClip>) {
-        let dur = clips.get(&montage.clip_name).map(|c| c.duration).unwrap_or(0.6).max(0.05);
+        let dur = clips
+            .get(&montage.clip_name)
+            .map(|c| c.duration)
+            .unwrap_or(0.6)
+            .max(0.05);
         let active = ActiveMontage {
             active_windows: vec![false; montage.notify_states.len()],
             montage,
@@ -232,7 +236,9 @@ impl AnimationBlueprint {
         };
 
         // 1. Thread-Safe Fast-Path Variable Update
-        self.prev_yaw = self.vars.update_from_locomotion(data, self.prev_yaw, eff_dt);
+        self.prev_yaw = self
+            .vars
+            .update_from_locomotion(data, self.prev_yaw, eff_dt);
 
         // 2. Fast-Path Locomotion State Machine transitions
         self.step_locomotion_state_machine(eff_dt);
@@ -247,13 +253,17 @@ impl AnimationBlueprint {
         let mut pose = sample_clip_or_bind(skeleton, clips, resolved_clip, self.state_time);
 
         // 4. UpperBodySlot Montage + Layered Blend Per Bone (e.g. `Spine` / `spine_01` upward)
-        if let Some((m_pose, w)) = step_slot_montage(&mut self.upper_montage, skeleton, clips, eff_dt, ctx) {
+        if let Some((m_pose, w)) =
+            step_slot_montage(&mut self.upper_montage, skeleton, clips, eff_dt, ctx)
+        {
             let mask = build_branch_mask(skeleton, &self.upper_body_root_bone);
             pose = blend_layered_pose(&pose, &m_pose, &mask, w);
         }
 
         // 5. FullBodySlot Montage override
-        if let Some((full_pose, w)) = step_slot_montage(&mut self.full_montage, skeleton, clips, eff_dt, ctx) {
+        if let Some((full_pose, w)) =
+            step_slot_montage(&mut self.full_montage, skeleton, clips, eff_dt, ctx)
+        {
             pose = blend_full_pose(&pose, &full_pose, w);
         }
 
@@ -261,7 +271,8 @@ impl AnimationBlueprint {
         if self.vars.lean_angle.abs() > 0.2 {
             if let Some(spine_idx) = skeleton.find_bone(&self.upper_body_root_bone) {
                 if let Some(bt) = pose.get_mut(spine_idx) {
-                    bt.rotation *= Quat::from_rotation_z((self.vars.lean_angle * 0.25).to_radians());
+                    bt.rotation *=
+                        Quat::from_rotation_z((self.vars.lean_angle * 0.25).to_radians());
                 }
             }
         }
@@ -338,10 +349,18 @@ impl AnimationBlueprint {
                 }
             }
             LocomotionState::JumpStart => {
-                if self.state_time >= 0.15 { LocomotionState::FallLoop } else { LocomotionState::JumpStart }
+                if self.state_time >= 0.15 {
+                    LocomotionState::FallLoop
+                } else {
+                    LocomotionState::JumpStart
+                }
             }
             LocomotionState::FallLoop => {
-                if !self.vars.is_falling { LocomotionState::Land } else { LocomotionState::FallLoop }
+                if !self.vars.is_falling {
+                    LocomotionState::Land
+                } else {
+                    LocomotionState::FallLoop
+                }
             }
             LocomotionState::Land => {
                 if self.vars.should_move {
@@ -382,7 +401,12 @@ impl AnimationBlueprint {
         }
     }
 
-    fn apply_control_rig_ik(&self, skeleton: &Skeleton, data: &LocomotionData, pose: &mut [BoneTransform]) {
+    fn apply_control_rig_ik(
+        &self,
+        skeleton: &Skeleton,
+        data: &LocomotionData,
+        pose: &mut [BoneTransform],
+    ) {
         // Foot IK Pelvis Offset on uneven terrain
         if self.control_rig.enable_foot_ik {
             if let (Some(ly), Some(ry)) = (data.left_foot_floor_y, data.right_foot_floor_y) {
@@ -459,7 +483,11 @@ fn sample_clip_or_bind(
     time: f32,
 ) -> Vec<BoneTransform> {
     if let Some(clip) = clips.get(clip_name) {
-        let norm = if clip.duration > 1e-4 { (time / clip.duration).fract() } else { 0.0 };
+        let norm = if clip.duration > 1e-4 {
+            (time / clip.duration).fract()
+        } else {
+            0.0
+        };
         sample_clip_normalized(Some(clip), norm, skeleton)
     } else {
         skeleton.bones.iter().map(|b| b.local_bind_pose).collect()

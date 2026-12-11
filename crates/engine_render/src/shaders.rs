@@ -11,10 +11,19 @@ use std::sync::{Mutex, OnceLock};
 
 static SPIRV_MEM_CACHE: OnceLock<Mutex<HashMap<String, Vec<u32>>>> = OnceLock::new();
 
-pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::ShaderStage) -> Result<Vec<u32>> {
+pub fn compile_wgsl_to_spirv(
+    wgsl_src: &str,
+    entry_point: &str,
+    stage: naga::ShaderStage,
+) -> Result<Vec<u32>> {
     // Include the code generator and target in the key. Older cached modules contain
     // SPIR-V atomic operands rejected by Vulkan's relaxed-memory validation.
-    let key = format!("naga28-spv13_{}_{:?}_{}", blake3_hex(wgsl_src.as_bytes()), stage, entry_point);
+    let key = format!(
+        "naga28-spv13_{}_{:?}_{}",
+        blake3_hex(wgsl_src.as_bytes()),
+        stage,
+        entry_point
+    );
     let mem_cache = SPIRV_MEM_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = mem_cache.lock() {
         if let Some(cached) = guard.get(&key) {
@@ -41,7 +50,8 @@ pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::Sha
         .map_err(|e| anyhow::anyhow!("WGSL parse error: {}", e.emit_to_string(wgsl_src)))?;
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::IMMEDIATES | naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32,
+        naga::valid::Capabilities::IMMEDIATES
+            | naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32,
     )
     .validate(&module)
     .map_err(|e| anyhow::anyhow!("WGSL validation error: {:?}", e))?;
@@ -79,7 +89,12 @@ pub fn compile_wgsl_to_spirv_rtx(
     entry_point: &str,
     stage: naga::ShaderStage,
 ) -> Result<Vec<u32>> {
-    let key = format!("naga28-spv14-rtx_{}_{:?}_{}", blake3_hex(wgsl_src.as_bytes()), stage, entry_point);
+    let key = format!(
+        "naga28-spv14-rtx_{}_{:?}_{}",
+        blake3_hex(wgsl_src.as_bytes()),
+        stage,
+        entry_point
+    );
     let mem_cache = SPIRV_MEM_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = mem_cache.lock() {
         if let Some(cached) = guard.get(&key) {
@@ -118,7 +133,8 @@ pub fn compile_wgsl_to_spirv_rtx(
 
 /// Unified Vulkan 3D PBR + Dynamic GI + viewport modes and configurable video effects.
 /// Uses a per-frame Uniform Buffer (@group(0) @binding(0)) + 96-byte PushConstants (100% Vulkan 1.3 spec compliant).
-pub const SCENE_WGSL: &str = concat!(r#"
+pub const SCENE_WGSL: &str = concat!(
+    r#"
 struct SceneUniforms {
     view_proj: mat4x4<f32>,
     light_view_proj: mat4x4<f32>,
@@ -600,6 +616,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
     let albedo = material_albedo(obj_base_color.rgb, in.color.rgb, tex_sample.rgb, linear_factors);
 
     // 1 = Unlit viewport mode OR Material Unlit shading model
+    let tm_id = u32(floor(max(scene.sun_color_sh.w, 0.0) / 10.0));
     let shading_model = u32(obj_emissive_flags.w + 0.5);
     if (shading_model == VFX_SHADING_MODEL) {
         // Advanced Multi-Mode Procedural VFX Shader (§7 Fire, §8 Anime/SDF/Ribbons/Beams, §15 Soft Fade & Decals)
@@ -693,8 +710,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         if (p_alpha < 0.015) {
             discard;
         }
-        let exposed = hdr_rgb * scene.cam_pos_exp.w;
-        return vec4<f32>(linear_to_srgb(aces_tonemap(exposed)), p_alpha);
+        let exposed = hdr_rgb * pc_exp_or_default(scene.cam_pos_exp.w);
+        return vec4<f32>(linear_to_srgb(apply_tonemap(exposed, tm_id)), p_alpha);
     }
     if (shading_model == 5u) {
         // Procedural Atmospheric Sky Dome (Night Starfield + Luminous Moon + Drifting Clouds + Horizon Glow!)
@@ -758,12 +775,12 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         let cel_col = mix(vec3<f32>(1.0, 0.92, 0.72), vec3<f32>(0.92, 0.95, 1.0), is_night);
         sky = sky + cel_col * (halo * 0.80 + disc * 2.6);
 
-        return vec4<f32>(linear_to_srgb(aces_tonemap(sky)), 1.0);
+        return vec4<f32>(linear_to_srgb(apply_tonemap(sky * pc_exp_or_default(scene.cam_pos_exp.w), tm_id)), 1.0);
     }
     if (mode == 1u || shading_model == 1u) {
         let unlit_emissive = select(vec3<f32>(1.0), emissive_sample, linear_factors);
-        let unlit_col = albedo + material_emissive(obj_emissive_flags.xyz, unlit_emissive, obj_pbr_params.z, linear_factors);
-        return vec4<f32>(linear_to_srgb(aces_tonemap(unlit_col)), alpha);
+        let unlit_col = (albedo + material_emissive(obj_emissive_flags.xyz, unlit_emissive, obj_pbr_params.z, linear_factors)) * pc_exp_or_default(scene.cam_pos_exp.w);
+        return vec4<f32>(linear_to_srgb(apply_tonemap(unlit_col, tm_id)), alpha);
     }
     // 2 = Wireframe
     if (mode == 2u) {
@@ -901,7 +918,6 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         diff_sun = kd_sun * (base_albedo * wrap_leaf * 0.75 + leaf_tint * trans_lobe * 0.55) * (1.0 / PI);
     }
 
-    let tm_id = u32(floor(max(scene.sun_color_sh.w, 0.0) / 10.0));
     let sun_casts_sh = (scene.sun_color_sh.w - f32(tm_id) * 10.0) > 0.5;
     let sh_res = sample_shadow_pcf(in.world_pos, n_geom, l, in.clip_pos.xy);
     let shadow_vis = select(1.0, sh_res.x, sun_casts_sh);
@@ -1272,7 +1288,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         direct + legacy_amb,
         is_ab_legacy_left,
     );
-    var color = combined_lin * pc_exp_or_default(scene.cam_pos_exp.w) + emissive;
+    var color = (combined_lin + emissive) * pc_exp_or_default(scene.cam_pos_exp.w);
 
     // Mandato 22.01 Final Fase I (§43–§46): Physical Beer-Lambert Transmittance + Dual-Lobe Henyey-Greenstein Volumetric Scattering!
     let fog_d = scene.gi_nx.w;
@@ -1376,10 +1392,19 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
 
     return vec4<f32>(color, alpha);
 }
-"#, include_str!("material_brdf.wgsl"), include_str!("material_alpha.wgsl"), include_str!("material_normal.wgsl"), include_str!("atmosphere_fog.wgsl"), include_str!("sky_environment.wgsl"), include_str!("tonemap.wgsl"), include_str!("hdri_env.wgsl"));
+"#,
+    include_str!("material_brdf.wgsl"),
+    include_str!("material_alpha.wgsl"),
+    include_str!("material_normal.wgsl"),
+    include_str!("atmosphere_fog.wgsl"),
+    include_str!("sky_environment.wgsl"),
+    include_str!("tonemap.wgsl"),
+    include_str!("hdri_env.wgsl")
+);
 
 /// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
-pub const SKY_WGSL: &str = concat!(r#"
+pub const SKY_WGSL: &str = concat!(
+    r#"
 struct SceneUniforms {
     view_proj: mat4x4<f32>,
     light_view_proj: mat4x4<f32>,
@@ -1547,7 +1572,11 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     }
     return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
-"#, include_str!("sky_environment.wgsl"), include_str!("tonemap.wgsl"), include_str!("hdri_env.wgsl"));
+"#,
+    include_str!("sky_environment.wgsl"),
+    include_str!("tonemap.wgsl"),
+    include_str!("hdri_env.wgsl")
+);
 
 /// Pre-rendered background and depth-mask occlusion shader.
 /// Renders a 2D pre-rendered room plate AND writes its matching depth-mask value to `frag_depth`,
@@ -1593,7 +1622,8 @@ fn fs_prerendered(in: PreOut) -> FragOut {
 "#;
 
 /// Vulkan depth shaders for opaque and alpha masked shadow casters.
-pub const SHADOW_WGSL: &str = concat!(r#"
+pub const SHADOW_WGSL: &str = concat!(
+    r#"
 struct ShadowPush {
     light_mvp: mat4x4<f32>,
     alpha_params: vec4<f32>, // x=opacity, y=cutoff, z=sample albedo
@@ -1634,7 +1664,9 @@ fn fs_shadow_masked(in: MaskedShadowVertex) {
         discard;
     }
 }
-"#, include_str!("material_alpha.wgsl"));
+"#,
+    include_str!("material_alpha.wgsl")
+);
 
 /// Native Vulkan egui UI overlay shader (renders the Unreal-style Editor UI directly on Vulkan).
 pub const EGUI_WGSL: &str = r#"
@@ -1690,17 +1722,32 @@ mod tests {
         let ufs = compile_wgsl_to_spirv(EGUI_WGSL, "fs_ui", naga::ShaderStage::Fragment).unwrap();
         assert!(!uvs.is_empty() && !ufs.is_empty());
 
-        let svs = compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow", naga::ShaderStage::Vertex).unwrap();
-        let masked_vs = compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow_masked", naga::ShaderStage::Vertex).unwrap();
-        let masked_fs = compile_wgsl_to_spirv(SHADOW_WGSL, "fs_shadow_masked", naga::ShaderStage::Fragment).unwrap();
+        let svs =
+            compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow", naga::ShaderStage::Vertex).unwrap();
+        let masked_vs =
+            compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow_masked", naga::ShaderStage::Vertex)
+                .unwrap();
+        let masked_fs =
+            compile_wgsl_to_spirv(SHADOW_WGSL, "fs_shadow_masked", naga::ShaderStage::Fragment)
+                .unwrap();
         assert!(!svs.is_empty() && !masked_vs.is_empty() && !masked_fs.is_empty());
 
         let sky_v = compile_wgsl_to_spirv(SKY_WGSL, "vs_sky", naga::ShaderStage::Vertex).unwrap();
         let sky_f = compile_wgsl_to_spirv(SKY_WGSL, "fs_sky", naga::ShaderStage::Fragment).unwrap();
         assert!(!sky_v.is_empty() && !sky_f.is_empty());
 
-        let pre_v = compile_wgsl_to_spirv(PRERENDERED_WGSL, "vs_prerendered", naga::ShaderStage::Vertex).unwrap();
-        let pre_f = compile_wgsl_to_spirv(PRERENDERED_WGSL, "fs_prerendered", naga::ShaderStage::Fragment).unwrap();
+        let pre_v = compile_wgsl_to_spirv(
+            PRERENDERED_WGSL,
+            "vs_prerendered",
+            naga::ShaderStage::Vertex,
+        )
+        .unwrap();
+        let pre_f = compile_wgsl_to_spirv(
+            PRERENDERED_WGSL,
+            "fs_prerendered",
+            naga::ShaderStage::Fragment,
+        )
+        .unwrap();
         assert!(!pre_v.is_empty() && !pre_f.is_empty());
 
         let cull_cs = compile_wgsl_to_spirv(
@@ -1731,8 +1778,12 @@ fn cs_rt_probe(@builtin(global_invocation_id) gid: vec3<u32>) {
     out_hits[idx] = vec4<f32>(hit.t, f32(hit.kind), f32(hit.instance_custom_data), f32(hit.primitive_index));
 }
 "#;
-        let spv = compile_wgsl_to_spirv_rtx(RT_PROBE_WGSL, "cs_rt_probe", naga::ShaderStage::Compute)
-            .expect("Naga 28 must compile wgpu_ray_query to SPIR-V 1.4");
-        assert!(spv.len() > 64, "SPIR-V 1.4 ray query module must be non-empty");
+        let spv =
+            compile_wgsl_to_spirv_rtx(RT_PROBE_WGSL, "cs_rt_probe", naga::ShaderStage::Compute)
+                .expect("Naga 28 must compile wgpu_ray_query to SPIR-V 1.4");
+        assert!(
+            spv.len() > 64,
+            "SPIR-V 1.4 ray query module must be non-empty"
+        );
     }
 }

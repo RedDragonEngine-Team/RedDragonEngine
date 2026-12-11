@@ -151,7 +151,12 @@ impl ProfilerPanelState {
                 if let Some(par) = path.parent() {
                     let _ = std::fs::create_dir_all(par);
                 }
-                if std::fs::write(path, serde_json::to_string_pretty(&payload).unwrap_or_default()).is_ok() {
+                if std::fs::write(
+                    path,
+                    serde_json::to_string_pretty(&payload).unwrap_or_default(),
+                )
+                .is_ok()
+                {
                     self.export_status = "✓ Esportato Saved/profiler_capture.json".into();
                 }
             }
@@ -168,7 +173,8 @@ impl ProfilerPanelState {
         }
 
         // 180-frame Timeline Graph
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 72.0), egui::Sense::hover());
+        let (rect, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 72.0), egui::Sense::hover());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 4.0, Color32::from_rgb(14, 16, 22));
         let max_ms = 33.3_f32.max(p99 * 1.25);
@@ -190,7 +196,10 @@ impl ProfilerPanelState {
                 })
                 .collect();
             for w in pts.windows(2) {
-                painter.line_segment([w[0], w[1]], Stroke::new(1.6_f32, Color32::from_rgb(76, 198, 255)));
+                painter.line_segment(
+                    [w[0], w[1]],
+                    Stroke::new(1.6_f32, Color32::from_rgb(76, 198, 255)),
+                );
             }
         }
         ui.separator();
@@ -201,22 +210,37 @@ impl ProfilerPanelState {
                     "Entities: {} | Draw Calls: {} | Triangles: {} | Physics Bodies: {} | Particles: {} | NPCs: {} | Blueprints: {}",
                     m.entity_count, m.draw_calls, m.triangles, physics_bodies, particle_count, npc_count, bp_count
                 ));
-                if let Some(hot) = m.scopes.iter().max_by(|a, b| a.duration_ms.partial_cmp(&b.duration_ms).unwrap_or(std::cmp::Ordering::Equal)) {
+                if let Some(hot) = m.scopes.iter().max_by(|a, b| {
+                    a.duration_ms
+                        .partial_cmp(&b.duration_ms)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                }) {
                     ui.colored_label(
                         Color32::from_rgb(255, 198, 72),
-                        format!("Bottleneck principale: '{}' [{}] — {:.2} ms", hot.name, hot.category, hot.duration_ms),
+                        format!(
+                            "Bottleneck principale: '{}' [{}] — {:.2} ms",
+                            hot.name, hot.category, hot.duration_ms
+                        ),
                     );
                 }
             }
             ProfilerTab::CpuScopes => {
-                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                    for s in &m.scopes {
-                        ui.label(format!("[{}] {:26} {:6.2} ms ({} calls)", s.category, s.name, s.duration_ms, s.calls));
-                    }
-                });
+                egui::ScrollArea::vertical()
+                    .max_height(220.0)
+                    .show(ui, |ui| {
+                        for s in &m.scopes {
+                            ui.label(format!(
+                                "[{}] {:26} {:6.2} ms ({} calls)",
+                                s.category, s.name, s.duration_ms, s.calls
+                            ));
+                        }
+                    });
             }
             ProfilerTab::GpuAndRender => {
-                ui.label(format!("Draw Calls: {} | Triangles: {} | Dynamic Pipeline Timing: {:.2} ms", m.draw_calls, m.triangles, m.total_frame_ms));
+                ui.label(format!(
+                    "Draw Calls: {} | Triangles: {} | Dynamic Pipeline Timing: {:.2} ms",
+                    m.draw_calls, m.triangles, m.total_frame_ms
+                ));
                 let upload = m.ui_geometry_upload;
                 ui.label(format!(
                     "UI geometry: {} vertex bytes, {} index bytes, {} bytes reused, {} copies, {} buffer allocations",
@@ -231,13 +255,22 @@ impl ProfilerPanelState {
                 ui.label(format!("AssetCatalog Records: {} | AssetRegistry Meshes: {} | Loaded Meshes: {} | Materials: {}", cat_count, reg_count, mesh_count, mat_count));
             }
             ProfilerTab::EcsAndPhysics => {
-                ui.label(format!("ECS Entities: {} | Active Physics RigidBodies/Colliders: {}", m.entity_count, physics_bodies));
+                ui.label(format!(
+                    "ECS Entities: {} | Active Physics RigidBodies/Colliders: {}",
+                    m.entity_count, physics_bodies
+                ));
             }
             ProfilerTab::AnimAudioVfx => {
-                ui.label(format!("Active Niagara Particles: {} | Character Crowd Rigs: {}", particle_count, npc_count));
+                ui.label(format!(
+                    "Active Niagara Particles: {} | Character Crowd Rigs: {}",
+                    particle_count, npc_count
+                ));
             }
             ProfilerTab::AiAndBlueprint => {
-                ui.label(format!("Compiled Blueprints: {} | Active AI Agents: {}", bp_count, npc_count));
+                ui.label(format!(
+                    "Compiled Blueprints: {} | Active AI Agents: {}",
+                    bp_count, npc_count
+                ));
             }
         }
     }

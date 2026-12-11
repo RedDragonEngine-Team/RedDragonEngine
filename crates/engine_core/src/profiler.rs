@@ -198,8 +198,10 @@ impl Profiler {
 
     /// Enable or disable the configurable Flight Recorder ring buffer (Mandato 11 P3).
     pub fn configure_flight_recorder(&self, enabled: bool, max_frames: usize) {
-        self.flight_recorder_max.store(max_frames.max(60), Ordering::Relaxed);
-        self.flight_recorder_enabled.store(enabled, Ordering::Relaxed);
+        self.flight_recorder_max
+            .store(max_frames.max(60), Ordering::Relaxed);
+        self.flight_recorder_enabled
+            .store(enabled, Ordering::Relaxed);
         if !enabled {
             self.flight_recorder.write().clear();
         }
@@ -249,17 +251,23 @@ impl Profiler {
         self.state_binds.store(0, Ordering::Relaxed);
         self.culled_entities.store(0, Ordering::Relaxed);
         self.triangles.store(0, Ordering::Relaxed);
-        self.sim_dt_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
-        self.fence_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
-        self.acquire_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
-        self.present_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
-        self.upload_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.sim_dt_ms_bits
+            .store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.fence_wait_ms_bits
+            .store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.acquire_wait_ms_bits
+            .store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.present_wait_ms_bits
+            .store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.upload_wait_ms_bits
+            .store(0.0f64.to_bits(), Ordering::Relaxed);
         self.ui_vertex_bytes.store(0, Ordering::Relaxed);
         self.ui_index_bytes.store(0, Ordering::Relaxed);
         self.ui_bytes_avoided.store(0, Ordering::Relaxed);
         self.ui_copies.store(0, Ordering::Relaxed);
         self.ui_allocations.store(0, Ordering::Relaxed);
-        self.frame_limiter_sleep_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.frame_limiter_sleep_ms_bits
+            .store(0.0f64.to_bits(), Ordering::Relaxed);
     }
 
     pub fn add_upload_wait_ms(&self, ms: f64) {
@@ -267,21 +275,31 @@ impl Profiler {
             return;
         }
         let prev = f64::from_bits(self.upload_wait_ms_bits.load(Ordering::Relaxed));
-        self.upload_wait_ms_bits.store((prev + ms).to_bits(), Ordering::Relaxed);
+        self.upload_wait_ms_bits
+            .store((prev + ms).to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_sim_dt_ms(&self, ms: f64) {
         self.sim_dt_ms_bits.store(ms.to_bits(), Ordering::Relaxed);
     }
 
-    pub fn set_vulkan_wait_timings(&self, fence_wait_ms: f64, acquire_wait_ms: f64, present_wait_ms: f64) {
-        self.fence_wait_ms_bits.store(fence_wait_ms.to_bits(), Ordering::Relaxed);
-        self.acquire_wait_ms_bits.store(acquire_wait_ms.to_bits(), Ordering::Relaxed);
-        self.present_wait_ms_bits.store(present_wait_ms.to_bits(), Ordering::Relaxed);
+    pub fn set_vulkan_wait_timings(
+        &self,
+        fence_wait_ms: f64,
+        acquire_wait_ms: f64,
+        present_wait_ms: f64,
+    ) {
+        self.fence_wait_ms_bits
+            .store(fence_wait_ms.to_bits(), Ordering::Relaxed);
+        self.acquire_wait_ms_bits
+            .store(acquire_wait_ms.to_bits(), Ordering::Relaxed);
+        self.present_wait_ms_bits
+            .store(present_wait_ms.to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_frame_limiter_sleep_ms(&self, ms: f64) {
-        self.frame_limiter_sleep_ms_bits.store(ms.to_bits(), Ordering::Relaxed);
+        self.frame_limiter_sleep_ms_bits
+            .store(ms.to_bits(), Ordering::Relaxed);
     }
 
     /// Records a scope sample with zero `String` heap allocation once a scope name has been seen once!
@@ -333,10 +351,16 @@ impl Profiler {
         self.draw_calls.store(draw_calls, Ordering::Relaxed);
         self.triangles.store(triangles, Ordering::Relaxed);
         self.state_binds.store(state_binds, Ordering::Relaxed);
-        self.culled_entities.store(culled_entities, Ordering::Relaxed);
+        self.culled_entities
+            .store(culled_entities, Ordering::Relaxed);
     }
 
-    pub fn set_gpu_stats(&self, gpu_frame_ms: f64, vram_allocated_bytes: u64, vram_device_local_bytes: u64) {
+    pub fn set_gpu_stats(
+        &self,
+        gpu_frame_ms: f64,
+        vram_allocated_bytes: u64,
+        vram_device_local_bytes: u64,
+    ) {
         self.gpu_frame_ms_bits
             .store(gpu_frame_ms.to_bits(), Ordering::Relaxed);
         self.vram_allocated_mb_bits.store(
@@ -365,22 +389,38 @@ impl Profiler {
     }
 
     pub fn record_ui_geometry_upload(&self, upload: UiGeometryUpload) {
-        self.ui_vertex_bytes.fetch_add(upload.vertex_bytes, Ordering::Relaxed);
-        self.ui_index_bytes.fetch_add(upload.index_bytes, Ordering::Relaxed);
-        self.ui_bytes_avoided.fetch_add(upload.bytes_avoided, Ordering::Relaxed);
+        self.ui_vertex_bytes
+            .fetch_add(upload.vertex_bytes, Ordering::Relaxed);
+        self.ui_index_bytes
+            .fetch_add(upload.index_bytes, Ordering::Relaxed);
+        self.ui_bytes_avoided
+            .fetch_add(upload.bytes_avoided, Ordering::Relaxed);
         self.ui_copies.fetch_add(upload.copies, Ordering::Relaxed);
-        self.ui_allocations.fetch_add(upload.allocations, Ordering::Relaxed);
+        self.ui_allocations
+            .fetch_add(upload.allocations, Ordering::Relaxed);
     }
 
-    pub fn set_world_stats(&self, entity_count: usize, physics_bodies: usize, active_particles: usize) {
+    pub fn set_world_stats(
+        &self,
+        entity_count: usize,
+        physics_bodies: usize,
+        active_particles: usize,
+    ) {
         self.entity_count.store(entity_count, Ordering::Relaxed);
         self.physics_bodies.store(physics_bodies, Ordering::Relaxed);
-        self.active_particles.store(active_particles, Ordering::Relaxed);
+        self.active_particles
+            .store(active_particles, Ordering::Relaxed);
     }
 
     pub fn end_frame(&self) -> FrameMetrics {
         let frame_index = self.frame_index.fetch_add(1, Ordering::Relaxed) + 1;
-        let (total_ms, mut scopes, raster_pass_ms, raster_resolve_ms, (shadow_triangles, shadow_draw_calls)) = {
+        let (
+            total_ms,
+            mut scopes,
+            raster_pass_ms,
+            raster_resolve_ms,
+            (shadow_triangles, shadow_draw_calls),
+        ) = {
             let active = self.active.lock();
             let elapsed = active.frame_start.elapsed().as_secs_f64() * 1000.0;
             let active_scopes: Vec<ScopeSample> = active
@@ -394,7 +434,13 @@ impl Profiler {
                     calls: s.calls,
                 })
                 .collect();
-            (elapsed, active_scopes, active.raster_pass_ms, active.raster_resolve_ms, active.shadow_work)
+            (
+                elapsed,
+                active_scopes,
+                active.raster_pass_ms,
+                active.raster_resolve_ms,
+                active.shadow_work,
+            )
         };
 
         scopes.sort_by(|a, b| {
@@ -454,7 +500,11 @@ impl Profiler {
                 copies: self.ui_copies.load(Ordering::Relaxed),
                 allocations: self.ui_allocations.load(Ordering::Relaxed),
             },
-            fps: if total_ms > 0.0001 { 1000.0 / total_ms } else { 0.0 },
+            fps: if total_ms > 0.0001 {
+                1000.0 / total_ms
+            } else {
+                0.0
+            },
             draw_calls,
             state_binds: self.state_binds.load(Ordering::Relaxed),
             culled_entities: self.culled_entities.load(Ordering::Relaxed),

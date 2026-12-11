@@ -145,7 +145,8 @@ impl StandaloneGame {
             return;
         }
         let sfx = engine_audio::MetaSoundPatch::preset_ui_click();
-        self.audio.play_patch_pitched(&sfx, &HashMap::new(), vol, vol, 1.0);
+        self.audio
+            .play_patch_pitched(&sfx, &HashMap::new(), vol, vol, 1.0);
     }
 
     /// Plays a soft footstep sound scaled by `master_volume`.
@@ -156,7 +157,8 @@ impl StandaloneGame {
         }
         let sfx = engine_audio::MetaSoundPatch::preset_ui_click();
         let pitch = if sprinting { 0.52 } else { 0.42 };
-        self.audio.play_patch_pitched(&sfx, &HashMap::new(), vol, vol, pitch);
+        self.audio
+            .play_patch_pitched(&sfx, &HashMap::new(), vol, vol, pitch);
     }
 
     /// Fires the equipped sidearm with gunshot audio, muzzle flash, recoil shake,
@@ -166,7 +168,9 @@ impl StandaloneGame {
             return;
         }
         if !self.horror_pistol_equipped {
-            self.show_toast("Nessuna arma equipaggiata! Premi [Tab / I] per equipaggiare la Pistola.");
+            self.show_toast(
+                "Nessuna arma equipaggiata! Premi [Tab / I] per equipaggiare la Pistola.",
+            );
             self.play_ui_click_sfx();
             return;
         }
@@ -194,14 +198,16 @@ impl StandaloneGame {
         // Gunshot audio scaled by master_volume + recoil camera shake
         let vol = (self.config.master_volume * 0.78).clamp(0.05, 0.95);
         let sfx = engine_audio::MetaSoundPatch::preset_explosion();
-        self.audio.play_patch_pitched(&sfx, &HashMap::new(), vol, vol, 2.35);
+        self.audio
+            .play_patch_pitched(&sfx, &HashMap::new(), vol, vol, 2.35);
         self.camera.shake_intensity = 0.14;
 
         // Muzzle flash PointLight + 3D forward raycast
-        let player_fwd = (Quat::from_rotation_y(self.player_ctrl.yaw) * Vec3::Z).normalize_or_zero();
-        let muzzle_pos = self
-            .pistol_muzzle_pos
-            .unwrap_or_else(|| self.player_ctrl.position + Vec3::new(0.0, 1.38, 0.0) + player_fwd * 0.75);
+        let player_fwd =
+            (Quat::from_rotation_y(self.player_ctrl.yaw) * Vec3::Z).normalize_or_zero();
+        let muzzle_pos = self.pistol_muzzle_pos.unwrap_or_else(|| {
+            self.player_ctrl.position + Vec3::new(0.0, 1.38, 0.0) + player_fwd * 0.75
+        });
         let fwd = player_fwd;
 
         {
@@ -214,7 +220,11 @@ impl StandaloneGame {
             } else {
                 let flash = Entity::new("MuzzleFlash_FX")
                     .with_class("PointLight")
-                    .with_transform(Transform::from_xyz(muzzle_pos.x, muzzle_pos.y, muzzle_pos.z))
+                    .with_transform(Transform::from_xyz(
+                        muzzle_pos.x,
+                        muzzle_pos.y,
+                        muzzle_pos.z,
+                    ))
                     .with_light(LightComponent::point([1.0, 0.78, 0.35], 9.0, 7.5));
                 w.spawn(flash);
             }
@@ -229,7 +239,10 @@ impl StandaloneGame {
                 if !z.alive {
                     continue;
                 }
-                let zpos = w.get(z.entity_id).map(|e| e.transform.position).unwrap_or(Vec3::ZERO);
+                let zpos = w
+                    .get(z.entity_id)
+                    .map(|e| e.transform.position)
+                    .unwrap_or(Vec3::ZERO);
                 let z_center = zpos + Vec3::new(0.0, 1.05, 0.0);
                 let to_z = z_center - muzzle_pos;
                 let proj = to_z.dot(fwd);
@@ -268,7 +281,10 @@ impl StandaloneGame {
                 ));
             }
         } else {
-            self.show_toast(format!("BANG! | Colpi: {}/15 ([R] Ricarica)", self.horror_ammo));
+            self.show_toast(format!(
+                "BANG! | Colpi: {}/15 ([R] Ricarica)",
+                self.horror_ammo
+            ));
         }
     }
 

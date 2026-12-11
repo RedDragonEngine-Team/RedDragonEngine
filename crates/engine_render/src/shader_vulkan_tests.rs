@@ -26,10 +26,38 @@ fn shared_material_normal_on_vulkan() -> Result<()> {
     const RGB: [f32; 4] = [0.68, 0.74, 0.90, 0.0];
     const BC5: [f32; 4] = [0.68, 0.74, 0.0, 0.0];
     let cases = [
-        ("triangle + RGB", X, Y, [1.0, 0.0, 0.0, 1.0], RGB, [0.36, 0.48, 0.80]),
-        ("screen Y-down + BC5", X, NEG_Y, [1.0, 0.0, 0.0, -1.0], BC5, [0.36, 0.48, 0.80]),
-        ("mirrored U", X, NEG_Y, [-1.0, 0.0, 0.0, -1.0], RGB, [-0.36, 0.48, 0.80]),
-        ("mirrored V", X, Y, [1.0, 0.0, 0.0, -1.0], RGB, [0.36, -0.48, 0.80]),
+        (
+            "triangle + RGB",
+            X,
+            Y,
+            [1.0, 0.0, 0.0, 1.0],
+            RGB,
+            [0.36, 0.48, 0.80],
+        ),
+        (
+            "screen Y-down + BC5",
+            X,
+            NEG_Y,
+            [1.0, 0.0, 0.0, -1.0],
+            BC5,
+            [0.36, 0.48, 0.80],
+        ),
+        (
+            "mirrored U",
+            X,
+            NEG_Y,
+            [-1.0, 0.0, 0.0, -1.0],
+            RGB,
+            [-0.36, 0.48, 0.80],
+        ),
+        (
+            "mirrored V",
+            X,
+            Y,
+            [1.0, 0.0, 0.0, -1.0],
+            RGB,
+            [0.36, -0.48, 0.80],
+        ),
         (
             "stretched and skewed UV",
             [2.0, 0.0, 0.0, 0.0],
@@ -38,8 +66,22 @@ fn shared_material_normal_on_vulkan() -> Result<()> {
             RGB,
             [0.36, 0.48, 0.80],
         ),
-        ("degenerate UV", X, Y, [1.0, 0.0, 0.5, 0.0], RGB, [0.0, 0.0, 1.0]),
-        ("degenerate geometry", X, X, [1.0, 0.0, 0.0, 1.0], RGB, [0.0, 0.0, 1.0]),
+        (
+            "degenerate UV",
+            X,
+            Y,
+            [1.0, 0.0, 0.5, 0.0],
+            RGB,
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "degenerate geometry",
+            X,
+            X,
+            [1.0, 0.0, 0.0, 1.0],
+            RGB,
+            [0.0, 0.0, 1.0],
+        ),
     ];
     let mut samples = cases.map(|(_, dp1, dp2, uv_edges, texel, _)| Sample {
         dp1,
@@ -78,7 +120,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     for (sample, (name, _, _, _, _, expected)) in samples.iter().zip(cases) {
         println!("{name}: {:?} (expected {expected:?})", &sample.result[..3]);
         for (&value, expected) in sample.result.iter().zip(expected) {
-            assert!((value - expected).abs() <= 1e-5, "{name}: {value} vs {expected}");
+            assert!(
+                (value - expected).abs() <= 1e-5,
+                "{name}: {value} vs {expected}"
+            );
         }
     }
     Ok(())
@@ -91,9 +136,12 @@ fn shared_d_ggx_on_vulkan() -> Result<()> {
     const INTEGRAL_ROUGHNESSES: [f32; 3] = [0.0, 0.25, 1.0];
     const STEPS: usize = 4096;
     const CLAMP_INPUTS: [[f32; 3]; 6] = [
-        [1.001, 0.08, f32::NAN], [1.0, 0.08, f32::NAN],
-        [-0.1, 0.5, f32::NAN], [0.0, 0.5, f32::NAN],
-        [0.5, 1.2, f32::NAN], [0.5, 1.0, f32::NAN],
+        [1.001, 0.08, f32::NAN],
+        [1.0, 0.08, f32::NAN],
+        [-0.1, 0.5, f32::NAN],
+        [0.0, 0.5, f32::NAN],
+        [0.5, 1.2, f32::NAN],
+        [0.5, 1.0, f32::NAN],
     ];
 
     let mut samples: Vec<[f32; 3]> = PEAK_ROUGHNESSES
@@ -125,7 +173,10 @@ fn shared_d_ggx_on_vulkan() -> Result<()> {
     let (integrals, clamp_pairs) = remaining.split_at(STEPS * INTEGRAL_ROUGHNESSES.len());
     for pair in clamp_pairs.chunks_exact(2) {
         assert!(pair[0][2].is_finite());
-        assert_eq!(pair[0][2], pair[1][2], "GGX inputs must be clamped: {pair:?}");
+        assert_eq!(
+            pair[0][2], pair[1][2],
+            "GGX inputs must be clamped: {pair:?}"
+        );
     }
     for &[_, roughness, measured] in peaks {
         let alpha = f64::from(roughness).powi(2).max(0.002025);
@@ -193,7 +244,11 @@ pub(crate) fn run_storage_compute<T: bytemuck::Pod>(source: &str, samples: &mut 
     }
 }
 
-unsafe fn dispatch<T: bytemuck::Pod>(instance: &ash::Instance, spv: &[u32], samples: &mut [T]) -> Result<()> {
+unsafe fn dispatch<T: bytemuck::Pod>(
+    instance: &ash::Instance,
+    spv: &[u32],
+    samples: &mut [T],
+) -> Result<()> {
     let (pd, props, family) = instance
         .enumerate_physical_devices()?
         .into_iter()
@@ -355,11 +410,7 @@ unsafe fn dispatch<T: bytemuck::Pod>(instance: &ash::Instance, spv: &[u32], samp
         device.queue_wait_idle(queue)?;
 
         let mapped = device.map_memory(storage.memory, 0, size, vk::MemoryMapFlags::empty())?;
-        std::ptr::copy_nonoverlapping(
-            mapped.cast::<T>(),
-            samples.as_mut_ptr(),
-            samples.len(),
-        );
+        std::ptr::copy_nonoverlapping(mapped.cast::<T>(), samples.as_mut_ptr(), samples.len());
         device.unmap_memory(storage.memory);
         Ok(())
     })();
@@ -391,11 +442,20 @@ fn mandato26b_hiz_occlusion_cull_on_vulkan() -> Result<()> {
 
     let mut cases = [
         // Occluded static building behind closer wall (obj_min_z 0.92 > hiz_max_z 0.80 + 0.002)
-        HiZCase { sphere_ndc_z_radius: [0.92, 0.80, 0.002, 0.0], out_visible: [0; 4] },
+        HiZCase {
+            sphere_ndc_z_radius: [0.92, 0.80, 0.002, 0.0],
+            out_visible: [0; 4],
+        },
         // Foreground visible object in front of wall (obj_min_z 0.58 < hiz_max_z 0.80)
-        HiZCase { sphere_ndc_z_radius: [0.58, 0.80, 0.002, 0.0], out_visible: [0; 4] },
+        HiZCase {
+            sphere_ndc_z_radius: [0.58, 0.80, 0.002, 0.0],
+            out_visible: [0; 4],
+        },
         // Dynamic skinned object behind wall -> bypassed conservatively for zero pop-in
-        HiZCase { sphere_ndc_z_radius: [0.92, 0.80, 0.002, 1.0], out_visible: [0; 4] },
+        HiZCase {
+            sphere_ndc_z_radius: [0.92, 0.80, 0.002, 1.0],
+            out_visible: [0; 4],
+        },
     ];
 
     let wgsl = r#"
@@ -418,10 +478,19 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 "#;
     run_storage_compute(wgsl, &mut cases)?;
-    assert_eq!(cases[0].out_visible[0], 0, "static occluded building must be culled on GPU");
+    assert_eq!(
+        cases[0].out_visible[0], 0,
+        "static occluded building must be culled on GPU"
+    );
     assert_eq!(cases[0].out_visible[1], 1);
-    assert_eq!(cases[1].out_visible[0], 1, "foreground object must remain visible on GPU");
-    assert_eq!(cases[2].out_visible[0], 1, "dynamic/skinned object must bypass occlusion conservatively");
+    assert_eq!(
+        cases[1].out_visible[0], 1,
+        "foreground object must remain visible on GPU"
+    );
+    assert_eq!(
+        cases[2].out_visible[0], 1,
+        "dynamic/skinned object must bypass occlusion conservatively"
+    );
     println!("Mandato 26-B Hi-Z GPU readback PASS: occluded=0, visible=1, dynamic=1");
     Ok(())
 }
@@ -437,11 +506,11 @@ fn mandato26b_character_shading_on_vulkan() -> Result<()> {
     #[repr(C)]
     #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
     struct CharCase {
-        normal_wrap: [f32; 4],    // xyz = normal, w = skin_wrap_sss
-        light_bands: [f32; 4],    // xyz = light_dir, w = ramp_bands
-        shadow_soft: [f32; 4],    // rgb = shadow_tint, w = ramp_softness
-        rim_params: [f32; 4],     // rgb = rim_color, w = rim_strength
-        albedo_rimpow: [f32; 4],  // rgb = albedo, w = rim_power
+        normal_wrap: [f32; 4],   // xyz = normal, w = skin_wrap_sss
+        light_bands: [f32; 4],   // xyz = light_dir, w = ramp_bands
+        shadow_soft: [f32; 4],   // rgb = shadow_tint, w = ramp_softness
+        rim_params: [f32; 4],    // rgb = rim_color, w = rim_strength
+        albedo_rimpow: [f32; 4], // rgb = albedo, w = rim_power
         out_rgb: [f32; 4],
     }
 
@@ -463,8 +532,18 @@ fn mandato26b_character_shading_on_vulkan() -> Result<()> {
             CharCase {
                 normal_wrap: [n.x, n.y, n.z, p.skin_wrap_sss],
                 light_bands: [l.x, l.y, l.z, p.ramp_bands as f32],
-                shadow_soft: [p.shadow_tint_rgb[0], p.shadow_tint_rgb[1], p.shadow_tint_rgb[2], p.ramp_softness],
-                rim_params: [p.rim_color_rgb[0], p.rim_color_rgb[1], p.rim_color_rgb[2], p.rim_strength],
+                shadow_soft: [
+                    p.shadow_tint_rgb[0],
+                    p.shadow_tint_rgb[1],
+                    p.shadow_tint_rgb[2],
+                    p.ramp_softness,
+                ],
+                rim_params: [
+                    p.rim_color_rgb[0],
+                    p.rim_color_rgb[1],
+                    p.rim_color_rgb[2],
+                    p.rim_strength,
+                ],
                 albedo_rimpow: [albedo.x, albedo.y, albedo.z, p.rim_power],
                 out_rgb: [f32::NAN; 4],
             }
@@ -513,7 +592,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let expected = p.evaluate_direct(albedo, n, Vec3::X, v, l, Vec3::ONE);
         let gpu = Vec3::new(c.out_rgb[0], c.out_rgb[1], c.out_rgb[2]);
         let err = (gpu - expected).length();
-        println!("CharacterShading GPU {:?}: gpu={gpu:?}, cpu={expected:?}, err={err:.2e}", m);
+        println!(
+            "CharacterShading GPU {:?}: gpu={gpu:?}, cpu={expected:?}, err={err:.2e}",
+            m
+        );
         assert!(err < 1e-4, "{m:?}: GPU vs CPU mismatch {err}");
     }
     Ok(())
@@ -530,11 +612,11 @@ fn mandato26b_hybrid_compose_contributions_on_vulkan() -> Result<()> {
     #[repr(C)]
     #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
     struct HybridCase {
-        direct_sh: [f32; 4],    // rgb = raster_direct, w = rt_shadow_vis
-        indirect_ao: [f32; 4],  // rgb = raster_indirect, w = rt_ao
-        refl_conf: [f32; 4],    // rgb = rt_refl, w = confidence
-        gi_rough: [f32; 4],     // rgb = rt_gi, w = roughness
-        flags_w: [f32; 4],      // x = flags_f32, y = max_rough, z = gi_blend, w = ao_strength
+        direct_sh: [f32; 4],   // rgb = raster_direct, w = rt_shadow_vis
+        indirect_ao: [f32; 4], // rgb = raster_indirect, w = rt_ao
+        refl_conf: [f32; 4],   // rgb = rt_refl, w = confidence
+        gi_rough: [f32; 4],    // rgb = rt_gi, w = roughness
+        flags_w: [f32; 4],     // x = flags_f32, y = max_rough, z = gi_blend, w = ao_strength
         out_hdr: [f32; 4],
     }
 
@@ -550,10 +632,18 @@ fn mandato26b_hybrid_compose_contributions_on_vulkan() -> Result<()> {
         .iter()
         .map(|&(sh, rf, gi, ao)| {
             let mut f = 0u32;
-            if sh { f |= 1; }
-            if rf { f |= 2; }
-            if gi { f |= 4; }
-            if ao { f |= 8; }
+            if sh {
+                f |= 1;
+            }
+            if rf {
+                f |= 2;
+            }
+            if gi {
+                f |= 4;
+            }
+            if ao {
+                f |= 8;
+            }
             HybridCase {
                 direct_sh: [2.0, 1.8, 1.5, 0.25],
                 indirect_ao: [0.4, 0.4, 0.45, 0.5],
@@ -675,9 +765,16 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 "#;
     run_storage_compute(wgsl, &mut cases)?;
-    assert!(cases[0].out_col[1] > 0.999 && cases[0].out_col[0] < 0.001, "sharp edge bled: {:?}", cases[0].out_col);
+    assert!(
+        cases[0].out_col[1] > 0.999 && cases[0].out_col[0] < 0.001,
+        "sharp edge bled: {:?}",
+        cases[0].out_col
+    );
     assert!((cases[1].out_col[0] - 0.5).abs() < 1e-4 && (cases[1].out_col[1] - 0.5).abs() < 1e-4);
-    println!("Mandato 26-B Half-Res Bilateral Upsample GPU readback PASS: edge={:?}, smooth={:?}", cases[0].out_col, cases[1].out_col);
+    println!(
+        "Mandato 26-B Half-Res Bilateral Upsample GPU readback PASS: edge={:?}, smooth={:?}",
+        cases[0].out_col, cases[1].out_col
+    );
     Ok(())
 }
 
@@ -721,9 +818,17 @@ fn mandato27_dragon_water_on_vulkan() -> Result<()> {
     let wgsl = crate::water::DRAGON_WATER_WGSL.replace("fn dragon_water_main", "fn main");
     run_storage_compute(&wgsl, &mut samples)?;
     // Shoreline foam brighter than deep top-down
-    assert!(samples[0].out_rgb_y[0] > samples[2].out_rgb_y[0] + 0.5, "shoreline foam missing: {:?}", samples[0].out_rgb_y);
+    assert!(
+        samples[0].out_rgb_y[0] > samples[2].out_rgb_y[0] + 0.5,
+        "shoreline foam missing: {:?}",
+        samples[0].out_rgb_y
+    );
     // Grazing Fresnel reflection brighter than top-down deep water
-    assert!(samples[1].out_rgb_y[2] > samples[2].out_rgb_y[2] + 0.3, "grazing Fresnel missing: {:?}", samples[1].out_rgb_y);
+    assert!(
+        samples[1].out_rgb_y[2] > samples[2].out_rgb_y[2] + 0.3,
+        "grazing Fresnel missing: {:?}",
+        samples[1].out_rgb_y
+    );
     // Non-zero Gerstner wave height
     assert!(samples[0].out_rgb_y[3].is_finite() && samples[0].out_rgb_y[3].abs() > 0.01);
     println!(
@@ -769,13 +874,17 @@ fn mandato29_clustered_restir_on_vulkan() -> Result<()> {
             out_res: [f32::NAN; 4],
         },
     ];
-    let wgsl = crate::clustered_lighting::CLUSTERED_RESTIR_WGSL.replace("fn clustered_restir_main", "fn main");
+    let wgsl = crate::clustered_lighting::CLUSTERED_RESTIR_WGSL
+        .replace("fn clustered_restir_main", "fn main");
     run_storage_compute(&wgsl, &mut samples)?;
     assert_eq!(samples[0].out_res[0], 0.0);
     assert_eq!(samples[1].out_res[0], 1.0);
     // Unbiased expectation W * target_pdf must be identical regardless of selected light!
     assert!((samples[0].out_res[3] - samples[1].out_res[3]).abs() < 1e-4);
-    println!("Mandato 29 Clustered ReSTIR-Lite GPU readback PASS: E[L]={:.5}", samples[0].out_res[3]);
+    println!(
+        "Mandato 29 Clustered ReSTIR-Lite GPU readback PASS: E[L]={:.5}",
+        samples[0].out_res[3]
+    );
     Ok(())
 }
 
@@ -815,7 +924,11 @@ fn mandato29_wboit_order_independent_on_vulkan() -> Result<()> {
     for c in 0..3 {
         assert!((cases[0].out_rgb[c] - cases[1].out_rgb[c]).abs() < 1e-5);
     }
-    println!("Mandato 29 WBOIT GPU readback PASS: AB={:?} == BA={:?}", &cases[0].out_rgb[..3], &cases[1].out_rgb[..3]);
+    println!(
+        "Mandato 29 WBOIT GPU readback PASS: AB={:?} == BA={:?}",
+        &cases[0].out_rgb[..3],
+        &cases[1].out_rgb[..3]
+    );
     Ok(())
 }
 
@@ -868,7 +981,8 @@ fn mandato30_meshlet_cluster_cull_on_vulkan() -> Result<()> {
             out_selected_tris: [99; 4],
         },
     ];
-    let wgsl = crate::meshlets::MESHLET_CLUSTER_CULL_WGSL.replace("fn meshlet_cluster_cull_main", "fn main");
+    let wgsl = crate::meshlets::MESHLET_CLUSTER_CULL_WGSL
+        .replace("fn meshlet_cluster_cull_main", "fn main");
     run_storage_compute(&wgsl, &mut cases)?;
     assert_eq!(cases[0].out_selected_tris[0], 1);
     assert_eq!(cases[0].out_selected_tris[1], 128);
@@ -906,13 +1020,17 @@ fn mandato30_vsm_atlas_translate_on_vulkan() -> Result<()> {
             out_atlas_uv_fault: [f32::NAN; 4],
         },
     ];
-    let wgsl = crate::shadow_cache::VSM_ATLAS_SAMPLE_WGSL.replace("fn vsm_atlas_translate_main", "fn main");
+    let wgsl = crate::shadow_cache::VSM_ATLAS_SAMPLE_WGSL
+        .replace("fn vsm_atlas_translate_main", "fn main");
     run_storage_compute(&wgsl, &mut lookups)?;
     assert_eq!(lookups[0].out_atlas_uv_fault[2], 0.0); // no fault
     assert!(lookups[0].out_atlas_uv_fault[0] >= 0.25 && lookups[0].out_atlas_uv_fault[0] <= 0.375);
     assert!(lookups[0].out_atlas_uv_fault[3] > 0.01); // positive PCSS penumbra
     assert_eq!(lookups[1].out_atlas_uv_fault[2], 1.0); // fault flagged!
-    println!("Mandato 30 VSM Atlas Translate & Feedback GPU readback PASS: {:?}", lookups[0].out_atlas_uv_fault);
+    println!(
+        "Mandato 30 VSM Atlas Translate & Feedback GPU readback PASS: {:?}",
+        lookups[0].out_atlas_uv_fault
+    );
     Ok(())
 }
 
@@ -946,11 +1064,19 @@ fn mandato30_volumetric_clouds_on_vulkan() -> Result<()> {
             out_rgb_trans: [f32::NAN; 4],
         },
     ];
-    let wgsl = crate::volumetric::VOLUMETRIC_CLOUDS_WGSL.replace("fn volumetric_clouds_main", "fn main");
+    let wgsl =
+        crate::volumetric::VOLUMETRIC_CLOUDS_WGSL.replace("fn volumetric_clouds_main", "fn main");
     run_storage_compute(&wgsl, &mut rays)?;
-    assert!(rays[0].out_rgb_trans[0] > 0.05 && rays[0].out_rgb_trans[3] < 0.95, "cloud scatter missing: {:?}", rays[0].out_rgb_trans);
+    assert!(
+        rays[0].out_rgb_trans[0] > 0.05 && rays[0].out_rgb_trans[3] < 0.95,
+        "cloud scatter missing: {:?}",
+        rays[0].out_rgb_trans
+    );
     assert!((rays[1].out_rgb_trans[3] - 1.0).abs() < 1e-5 && rays[1].out_rgb_trans[0] < 1e-5);
-    println!("Mandato 30 Volumetric Clouds GPU readback PASS: cloudy={:?}", rays[0].out_rgb_trans);
+    println!(
+        "Mandato 30 Volumetric Clouds GPU readback PASS: cloudy={:?}",
+        rays[0].out_rgb_trans
+    );
     Ok(())
 }
 
@@ -987,11 +1113,15 @@ fn mandato30_anime_outline_sdf_on_vulkan() -> Result<()> {
             out_rgba: [f32::NAN; 4],
         },
     ];
-    let wgsl = crate::stylized_anime::ANIME_OUTLINE_HALFTONE_WGSL.replace("fn anime_outline_sdf_main", "fn main");
+    let wgsl = crate::stylized_anime::ANIME_OUTLINE_HALFTONE_WGSL
+        .replace("fn anime_outline_sdf_main", "fn main");
     run_storage_compute(&wgsl, &mut pixels)?;
     assert!(pixels[0].out_rgba[3] > 0.95 && pixels[0].out_rgba[0] < 0.12);
     assert!(pixels[1].out_rgba[3] < 0.01 && pixels[1].out_rgba[0] > 0.90);
-    println!("Mandato 30 Anime Outline + SDF Face Shadow GPU readback PASS: edge={:?}, lit={:?}", pixels[0].out_rgba, pixels[1].out_rgba);
+    println!(
+        "Mandato 30 Anime Outline + SDF Face Shadow GPU readback PASS: edge={:?}, lit={:?}",
+        pixels[0].out_rgba, pixels[1].out_rgba
+    );
     Ok(())
 }
 
@@ -1024,9 +1154,15 @@ fn mandato30_water_caustics_on_vulkan() -> Result<()> {
     ];
     let wgsl = crate::water::WATER_CAUSTICS_WGSL.replace("fn water_caustics_main", "fn main");
     run_storage_compute(&wgsl, &mut samples)?;
-    assert!(samples[0].out_caustics_fog[3] > 0.75 && samples[0].out_caustics_fog[1] > samples[1].out_caustics_fog[1]);
+    assert!(
+        samples[0].out_caustics_fog[3] > 0.75
+            && samples[0].out_caustics_fog[1] > samples[1].out_caustics_fog[1]
+    );
     assert!(samples[1].out_caustics_fog[3] < 0.05);
-    println!("Mandato 30 Water Caustics GPU readback PASS: shallow={:?}", samples[0].out_caustics_fog);
+    println!(
+        "Mandato 30 Water Caustics GPU readback PASS: shallow={:?}",
+        samples[0].out_caustics_fog
+    );
     Ok(())
 }
 
@@ -1063,13 +1199,17 @@ fn mandato30_dragonfx_curl_sdf_sim_on_vulkan() -> Result<()> {
             out_flags: [99; 4],
         },
     ];
-    let wgsl = crate::niagara::dragonfx_ultra::DRAGONFX_CURL_SDF_SIM_WGSL.replace("fn dragonfx_curl_sdf_sim_main", "fn main");
+    let wgsl = crate::niagara::dragonfx_ultra::DRAGONFX_CURL_SDF_SIM_WGSL
+        .replace("fn dragonfx_curl_sdf_sim_main", "fn main");
     run_storage_compute(&wgsl, &mut parts)?;
     assert_eq!(parts[0].out_flags[0], 1); // alive
     assert_eq!(parts[0].out_flags[1], 1); // collided!
     assert!(parts[0].pos_age[1] >= 0.0 && parts[0].vel_life[1] > 0.0);
     assert_eq!(parts[1].out_flags[0], 0); // expired!
-    println!("Mandato 30 DragonFX Curl-Noise + SDF Collision GPU readback PASS: vel_after={:?}", &parts[0].vel_life[..3]);
+    println!(
+        "Mandato 30 DragonFX Curl-Noise + SDF Collision GPU readback PASS: vel_after={:?}",
+        &parts[0].vel_life[..3]
+    );
     Ok(())
 }
 
@@ -1106,11 +1246,18 @@ fn mandato30_decal_obb_project_on_vulkan() -> Result<()> {
             out_uv_alpha_rough: [f32::NAN; 4],
         },
     ];
-    let wgsl = crate::decals::DECAL_OBB_PROJECT_WGSL.replace("fn decal_obb_project_main", "fn main");
+    let wgsl =
+        crate::decals::DECAL_OBB_PROJECT_WGSL.replace("fn decal_obb_project_main", "fn main");
     run_storage_compute(&wgsl, &mut cases)?;
     assert!(cases[0].out_uv_alpha_rough[2] > 0.95 && cases[0].out_uv_alpha_rough[3] < 0.08);
-    assert!(cases[1].out_uv_alpha_rough[2] < 0.01 && (cases[1].out_uv_alpha_rough[3] - 0.80).abs() < 1e-4);
-    println!("Mandato 30 OBB Decal Projection GPU readback PASS: puddle={:?}, wall_reject={:?}", cases[0].out_uv_alpha_rough, cases[1].out_uv_alpha_rough);
+    assert!(
+        cases[1].out_uv_alpha_rough[2] < 0.01
+            && (cases[1].out_uv_alpha_rough[3] - 0.80).abs() < 1e-4
+    );
+    println!(
+        "Mandato 30 OBB Decal Projection GPU readback PASS: puddle={:?}, wall_reject={:?}",
+        cases[0].out_uv_alpha_rough, cases[1].out_uv_alpha_rough
+    );
     Ok(())
 }
 
@@ -1142,18 +1289,29 @@ fn mandato31_brdf_energy_aniso_sheen_iridescence_on_vulkan() -> Result<()> {
             out_metrics: [f32::NAN; 4],
         },
     ];
-    let wgsl = crate::character_shading::SURFACE_BRDF_SCIENCE_WGSL.replace("fn brdf_science_main", "fn main");
+    let wgsl = crate::character_shading::SURFACE_BRDF_SCIENCE_WGSL
+        .replace("fn brdf_science_main", "fn main");
     run_storage_compute(&wgsl, &mut cases)?;
     // White furnace energy conservation: F0=1.0 total directional albedo == 1.0 (never > 1.001!)
-    assert!((cases[0].out_metrics[0] - 1.0).abs() < 1e-3, "Turquin white furnace must conserve energy at F0=1: {:?}", cases[0].out_metrics);
+    assert!(
+        (cases[0].out_metrics[0] - 1.0).abs() < 1e-3,
+        "Turquin white furnace must conserve energy at F0=1: {:?}",
+        cases[0].out_metrics
+    );
     assert!(cases[1].out_metrics[0] <= 1.001 && cases[1].out_metrics[0] > 0.02);
     // Positive vs negative anisotropy flips T/B stretch ratio (< 1 vs > 1)
-    assert!(cases[0].out_metrics[1] != 1.0 && (cases[0].out_metrics[1] > 1.0) != (cases[1].out_metrics[1] > 1.0));
+    assert!(
+        cases[0].out_metrics[1] != 1.0
+            && (cases[0].out_metrics[1] > 1.0) != (cases[1].out_metrics[1] > 1.0)
+    );
     // Charlie velvet sheen peaks strongly at grazing angles (> 3x normal incidence)
     assert!(cases[0].out_metrics[2] > 3.0);
     // Airy thin-film iridescence shifts R vs B differently at 380nm vs 520nm
     assert!((cases[0].out_metrics[3] - cases[1].out_metrics[3]).abs() > 0.15);
-    println!("Mandato 31 BRDF Science GPU readback PASS: metal={:?}, dielectric={:?}", cases[0].out_metrics, cases[1].out_metrics);
+    println!(
+        "Mandato 31 BRDF Science GPU readback PASS: metal={:?}, dielectric={:?}",
+        cases[0].out_metrics, cases[1].out_metrics
+    );
     Ok(())
 }
 
@@ -1188,13 +1346,17 @@ fn mandato31_visbuffer_decode_on_vulkan() -> Result<()> {
         aabb_max: [5.0, 12.0, 2.0, 0.0],
         out_pos_mat: [f32::NAN; 4],
     }];
-    let wgsl = crate::meshlets::VISBUFFER_CLASSIFY_DECODE_WGSL.replace("fn visbuffer_decode_main", "fn main");
+    let wgsl = crate::meshlets::VISBUFFER_CLASSIFY_DECODE_WGSL
+        .replace("fn visbuffer_decode_main", "fn main");
     run_storage_compute(&wgsl, &mut px)?;
     assert!((px[0].out_pos_mat[0] - 2.5).abs() < 1e-3);
     assert!((px[0].out_pos_mat[1] - 6.0).abs() < 1e-3);
     assert!((px[0].out_pos_mat[2] - (-1.0)).abs() < 1e-3);
     assert_eq!(px[0].out_pos_mat[3] as u32, 4);
-    println!("Mandato 31 VisBuffer Decode GPU readback PASS: {:?}", px[0].out_pos_mat);
+    println!(
+        "Mandato 31 VisBuffer Decode GPU readback PASS: {:?}",
+        px[0].out_pos_mat
+    );
     Ok(())
 }
 
@@ -1212,7 +1374,9 @@ fn mandato31_dragonfx_bitonic_depth_sort_on_vulkan() -> Result<()> {
         _pad1: u32,
     }
 
-    let raw_depths = [4.2f32, 19.5, 0.8, 12.1, 31.0, 2.5, 15.0, 7.7, 25.4, 1.1, 9.9, 44.2, 6.0, 18.2, 3.3, 28.9];
+    let raw_depths = [
+        4.2f32, 19.5, 0.8, 12.1, 31.0, 2.5, 15.0, 7.7, 25.4, 1.1, 9.9, 44.2, 6.0, 18.2, 3.3, 28.9,
+    ];
     let mut pairs: Vec<DepthIndexPair> = raw_depths
         .iter()
         .enumerate()
@@ -1236,6 +1400,9 @@ fn mandato31_dragonfx_bitonic_depth_sort_on_vulkan() -> Result<()> {
     }
     assert_eq!(pairs[0].particle_idx, 11); // 44.2m farthest first
     assert_eq!(pairs[15].particle_idx, 2); // 0.8m closest last
-    println!("Mandato 31 DragonFX Bitonic GPU Depth Sort PASS: farthest={:.1}m -> nearest={:.1}m", pairs[0].depth, pairs[15].depth);
+    println!(
+        "Mandato 31 DragonFX Bitonic GPU Depth Sort PASS: farthest={:.1}m -> nearest={:.1}m",
+        pairs[0].depth, pairs[15].depth
+    );
     Ok(())
 }

@@ -19,7 +19,9 @@ pub fn solve_two_bone_ik(
     let l1 = root.distance(mid).max(1e-4);
     let l2 = mid.distance(end).max(1e-4);
     let to_target = target - root;
-    let dist = to_target.length().clamp((l1 - l2).abs() + 1e-4, l1 + l2 - 1e-4);
+    let dist = to_target
+        .length()
+        .clamp((l1 - l2).abs() + 1e-4, l1 + l2 - 1e-4);
     let dir = to_target.normalize_or_zero();
 
     // Law of cosines for angle at root
@@ -46,12 +48,20 @@ pub fn solve_two_bone_ik(
 
 /// Forward And Backward Reaching Inverse Kinematics (FABRIK) for arbitrary N-bone chains.
 /// Returns `(iterations_used, final_error_m)`.
-pub fn solve_fabrik(joints: &mut [Vec3], target: Vec3, max_iters: usize, tolerance_m: f32) -> (usize, f32) {
+pub fn solve_fabrik(
+    joints: &mut [Vec3],
+    target: Vec3,
+    max_iters: usize,
+    tolerance_m: f32,
+) -> (usize, f32) {
     let n = joints.len();
     if n < 2 {
         return (0, 0.0);
     }
-    let lengths: Vec<f32> = joints.windows(2).map(|w| w[0].distance(w[1]).max(1e-5)).collect();
+    let lengths: Vec<f32> = joints
+        .windows(2)
+        .map(|w| w[0].distance(w[1]).max(1e-5))
+        .collect();
     let total_len: f32 = lengths.iter().sum();
     let root = joints[0];
 
@@ -92,8 +102,11 @@ pub fn solve_look_at(origin: Vec3, target: Vec3, max_yaw_deg: f32, max_pitch_deg
     if d.length_squared() < 1e-6 {
         return Quat::IDENTITY;
     }
-    let yaw = d.x.atan2(d.z).clamp(-max_yaw_deg.to_radians(), max_yaw_deg.to_radians());
-    let pitch = (-d.y.clamp(-1.0, 1.0).asin()).clamp(-max_pitch_deg.to_radians(), max_pitch_deg.to_radians());
+    let yaw =
+        d.x.atan2(d.z)
+            .clamp(-max_yaw_deg.to_radians(), max_yaw_deg.to_radians());
+    let pitch = (-d.y.clamp(-1.0, 1.0).asin())
+        .clamp(-max_pitch_deg.to_radians(), max_pitch_deg.to_radians());
     Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0)
 }
 
@@ -110,7 +123,9 @@ pub struct BoneMask {
 
 impl BoneMask {
     pub fn uniform(bone_count: usize, weight: f32) -> Self {
-        Self { weights: vec![weight.clamp(0.0, 1.0); bone_count] }
+        Self {
+            weights: vec![weight.clamp(0.0, 1.0); bone_count],
+        }
     }
 }
 
@@ -140,7 +155,8 @@ pub fn blend_poses_additive(
     (0..n)
         .map(|i| BoneTransform {
             translation: base[i].translation + additive_delta[i].translation * w,
-            rotation: (base[i].rotation * Quat::IDENTITY.slerp(additive_delta[i].rotation, w)).normalize(),
+            rotation: (base[i].rotation * Quat::IDENTITY.slerp(additive_delta[i].rotation, w))
+                .normalize(),
             scale: base[i].scale,
         })
         .collect()
@@ -168,6 +184,8 @@ impl BlendSpace2D {
             raw.push((name.clone(), w));
             sum += w;
         }
-        raw.into_iter().map(|(n, w)| (n, w / sum.max(1e-6))).collect()
+        raw.into_iter()
+            .map(|(n, w)| (n, w / sum.max(1e-6)))
+            .collect()
     }
 }

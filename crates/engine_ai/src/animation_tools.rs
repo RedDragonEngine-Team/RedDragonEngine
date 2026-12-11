@@ -13,16 +13,21 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn resolve_content_dir(args: &Value) -> PathBuf {
-    let proj_name = args.get("project").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty());
+    let proj_name = args
+        .get("project")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty());
     let projects = ProjectManifest::list_existing_projects();
     let proj = if let Some(pn) = proj_name {
         projects.into_iter().find(|p| p.name == pn)
     } else {
         projects.into_iter().next()
     };
-    let dir = proj
-        .map(|p| p.content_dir())
-        .unwrap_or_else(|| PathBuf::from("projects").join("EngineProject").join("Content"));
+    let dir = proj.map(|p| p.content_dir()).unwrap_or_else(|| {
+        PathBuf::from("projects")
+            .join("EngineProject")
+            .join("Content")
+    });
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
@@ -39,16 +44,22 @@ impl McpServer {
             "engine.create_skeletal_mesh" => Some(self.tool_create_skeletal_mesh(agent_id, args)),
             "engine.create_anim_blueprint" => Some(self.tool_create_anim_blueprint(agent_id, args)),
             "engine.create_anim_montage" => Some(self.tool_create_anim_montage(agent_id, args)),
-            "engine.assign_montage_animation" => Some(self.tool_assign_montage_animation(agent_id, args)),
+            "engine.assign_montage_animation" => {
+                Some(self.tool_assign_montage_animation(agent_id, args))
+            }
             "engine.create_blend_space" => Some(self.tool_create_blend_space(agent_id, args)),
             "engine.list_animation_assets" => Some(self.tool_list_animation_assets(args)),
             "engine.prerendered_list_zones" => Some(self.tool_prerendered_list_zones(args)),
-            "engine.prerendered_create_zone" => Some(self.tool_prerendered_create_zone(agent_id, args)),
+            "engine.prerendered_create_zone" => {
+                Some(self.tool_prerendered_create_zone(agent_id, args))
+            }
             "engine.game_instance_get" => Some(self.tool_game_instance_get(args)),
             "engine.game_instance_set" => Some(self.tool_game_instance_set(agent_id, args)),
             "engine.open_level" => Some(self.tool_open_level(agent_id, args)),
             "engine.level_streaming_list" => Some(self.tool_level_streaming_list()),
-            "engine.level_streaming_command" => Some(self.tool_level_streaming_command(agent_id, args)),
+            "engine.level_streaming_command" => {
+                Some(self.tool_level_streaming_command(agent_id, args))
+            }
             _ => None,
         }
     }
@@ -71,7 +82,10 @@ impl McpServer {
                         continue;
                     }
                     let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-                    if fname.ends_with(".skmesh.json") || fname.to_lowercase().ends_with(".glb") || fname.to_lowercase().ends_with(".fbx") {
+                    if fname.ends_with(".skmesh.json")
+                        || fname.to_lowercase().ends_with(".glb")
+                        || fname.to_lowercase().ends_with(".fbx")
+                    {
                         meshes.push(json!({
                             "name": fname.trim_end_matches(".skmesh.json"),
                             "source": p.to_string_lossy(),
@@ -84,9 +98,18 @@ impl McpServer {
     }
 
     fn tool_create_skeletal_mesh(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("SK_NewCharacter");
-        let folder = args.get("folder").and_then(|v| v.as_str()).unwrap_or("Characters");
-        let template = args.get("template").and_then(|v| v.as_str()).unwrap_or("ue5_mannequin");
+        let name = args
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("SK_NewCharacter");
+        let folder = args
+            .get("folder")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Characters");
+        let template = args
+            .get("template")
+            .and_then(|v| v.as_str())
+            .unwrap_or("ue5_mannequin");
         let dir = resolve_content_dir(args).join(folder);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(format!("{}.skmesh.json", name));
@@ -121,20 +144,43 @@ impl McpServer {
             ]
         });
         std::fs::write(&path, serde_json::to_string_pretty(&payload)?)?;
-        let hook_payload = json!({ "name": name, "template": template, "path": path.to_string_lossy() });
-        self.ctx.hooks.do_action("animation.skeletal_mesh_created", agent_id, &hook_payload);
-        self.coordinator.record_activity(agent_id, "engine.create_skeletal_mesh", format!("Created Skeletal Mesh '{}'", name), &self.ctx);
-        Ok(json!({ "ok": true, "name": name, "path": path.to_string_lossy(), "hook_fired": "animation.skeletal_mesh_created" }))
+        let hook_payload =
+            json!({ "name": name, "template": template, "path": path.to_string_lossy() });
+        self.ctx
+            .hooks
+            .do_action("animation.skeletal_mesh_created", agent_id, &hook_payload);
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.create_skeletal_mesh",
+            format!("Created Skeletal Mesh '{}'", name),
+            &self.ctx,
+        );
+        Ok(
+            json!({ "ok": true, "name": name, "path": path.to_string_lossy(), "hook_fired": "animation.skeletal_mesh_created" }),
+        )
     }
 
     fn tool_create_anim_blueprint(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("ABP_Character");
+        let name = args
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("ABP_Character");
         let target_sk = args
             .get("target_skeletal_mesh")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow::anyhow!("'target_skeletal_mesh' is required when creating an Animation Blueprint"))?;
-        let parent_class = args.get("parent_class").and_then(|v| v.as_str()).unwrap_or("AnimInstance");
-        let folder = args.get("folder").and_then(|v| v.as_str()).unwrap_or("Animations");
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "'target_skeletal_mesh' is required when creating an Animation Blueprint"
+                )
+            })?;
+        let parent_class = args
+            .get("parent_class")
+            .and_then(|v| v.as_str())
+            .unwrap_or("AnimInstance");
+        let folder = args
+            .get("folder")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Animations");
         let dir = resolve_content_dir(args).join(folder);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(format!("{}.abp.json", name));
@@ -153,18 +199,45 @@ impl McpServer {
         });
         std::fs::write(&path, serde_json::to_string_pretty(&payload)?)?;
         let hook_payload = json!({ "name": name, "target_skeletal_mesh": target_sk, "parent_class": parent_class, "path": path.to_string_lossy() });
-        self.ctx.hooks.do_action("animation.blueprint_created", agent_id, &hook_payload);
-        self.coordinator.record_activity(agent_id, "engine.create_anim_blueprint", format!("Created ABP '{}' for '{}'", name, target_sk), &self.ctx);
-        Ok(json!({ "ok": true, "name": name, "target_skeletal_mesh": target_sk, "path": path.to_string_lossy(), "hook_fired": "animation.blueprint_created" }))
+        self.ctx
+            .hooks
+            .do_action("animation.blueprint_created", agent_id, &hook_payload);
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.create_anim_blueprint",
+            format!("Created ABP '{}' for '{}'", name, target_sk),
+            &self.ctx,
+        );
+        Ok(
+            json!({ "ok": true, "name": name, "target_skeletal_mesh": target_sk, "path": path.to_string_lossy(), "hook_fired": "animation.blueprint_created" }),
+        )
     }
 
     fn tool_create_anim_montage(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("AM_Montage");
-        let target_sk = args.get("target_skeletal_mesh").and_then(|v| v.as_str()).unwrap_or("SK_Mannequin_UE5");
-        let slot_name = args.get("slot_name").and_then(|v| v.as_str()).unwrap_or("DefaultSlot");
-        let source_anim = args.get("source_animation").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty());
-        let duration_s = args.get("duration_s").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
-        let folder = args.get("folder").and_then(|v| v.as_str()).unwrap_or("Animations");
+        let name = args
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("AM_Montage");
+        let target_sk = args
+            .get("target_skeletal_mesh")
+            .and_then(|v| v.as_str())
+            .unwrap_or("SK_Mannequin_UE5");
+        let slot_name = args
+            .get("slot_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("DefaultSlot");
+        let source_anim = args
+            .get("source_animation")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty());
+        let duration_s = args
+            .get("duration_s")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0) as f32;
+        let folder = args
+            .get("folder")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Animations");
         let dir = resolve_content_dir(args).join(folder);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(format!("{}.montage.json", name));
@@ -197,24 +270,58 @@ impl McpServer {
         });
         std::fs::write(&path, serde_json::to_string_pretty(&payload)?)?;
         let hook_payload = json!({ "name": name, "target_skeletal_mesh": target_sk, "empty": source_anim.is_none(), "source_animation": source_anim });
-        self.ctx.hooks.do_action("animation.montage_created", agent_id, &hook_payload);
-        self.coordinator.record_activity(agent_id, "engine.create_anim_montage", format!("Created Anim Montage '{}'", name), &self.ctx);
-        Ok(json!({ "ok": true, "name": name, "empty": source_anim.is_none(), "path": path.to_string_lossy(), "hook_fired": "animation.montage_created" }))
+        self.ctx
+            .hooks
+            .do_action("animation.montage_created", agent_id, &hook_payload);
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.create_anim_montage",
+            format!("Created Anim Montage '{}'", name),
+            &self.ctx,
+        );
+        Ok(
+            json!({ "ok": true, "name": name, "empty": source_anim.is_none(), "path": path.to_string_lossy(), "hook_fired": "animation.montage_created" }),
+        )
     }
 
     fn tool_assign_montage_animation(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let montage_name = args.get("montage_name").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("'montage_name' is required"))?;
-        let clip_name = args.get("clip_name").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("'clip_name' is required"))?;
-        let duration_s = args.get("duration_s").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
-        let folder = args.get("folder").and_then(|v| v.as_str()).unwrap_or("Animations");
-        let path = resolve_content_dir(args).join(folder).join(format!("{}.montage.json", montage_name));
+        let montage_name = args
+            .get("montage_name")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("'montage_name' is required"))?;
+        let clip_name = args
+            .get("clip_name")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("'clip_name' is required"))?;
+        let duration_s = args
+            .get("duration_s")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0) as f32;
+        let folder = args
+            .get("folder")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Animations");
+        let path = resolve_content_dir(args)
+            .join(folder)
+            .join(format!("{}.montage.json", montage_name));
         let txt = std::fs::read_to_string(&path)?;
         let mut doc: Value = serde_json::from_str(&txt)?;
-        let secs = doc.get_mut("sections").and_then(|v| v.as_array_mut()).ok_or_else(|| anyhow::anyhow!("Invalid montage JSON"))?;
-        let start_s = secs.iter().map(|s| {
-            s.get("start_s").and_then(|v| v.as_f64()).unwrap_or(0.0) + s.get("duration_s").and_then(|v| v.as_f64()).unwrap_or(0.0)
-        }).fold(0.0_f64, f64::max);
-        let sec_name = if secs.is_empty() { "Default".to_string() } else { format!("Section_{}", secs.len() + 1) };
+        let secs = doc
+            .get_mut("sections")
+            .and_then(|v| v.as_array_mut())
+            .ok_or_else(|| anyhow::anyhow!("Invalid montage JSON"))?;
+        let start_s = secs
+            .iter()
+            .map(|s| {
+                s.get("start_s").and_then(|v| v.as_f64()).unwrap_or(0.0)
+                    + s.get("duration_s").and_then(|v| v.as_f64()).unwrap_or(0.0)
+            })
+            .fold(0.0_f64, f64::max);
+        let sec_name = if secs.is_empty() {
+            "Default".to_string()
+        } else {
+            format!("Section_{}", secs.len() + 1)
+        };
         secs.push(json!({
             "name": sec_name,
             "clip_name": clip_name,
@@ -224,15 +331,35 @@ impl McpServer {
         }));
         doc["duration_s"] = json!((start_s + duration_s as f64).max(0.5));
         std::fs::write(&path, serde_json::to_string_pretty(&doc)?)?;
-        self.ctx.hooks.do_action("animation.montage_updated", agent_id, &json!({ "montage": montage_name, "clip": clip_name }));
-        self.coordinator.record_activity(agent_id, "engine.assign_montage_animation", format!("Assigned '{}' to '{}'", clip_name, montage_name), &self.ctx);
-        Ok(json!({ "ok": true, "montage": montage_name, "assigned_clip": clip_name, "path": path.to_string_lossy() }))
+        self.ctx.hooks.do_action(
+            "animation.montage_updated",
+            agent_id,
+            &json!({ "montage": montage_name, "clip": clip_name }),
+        );
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.assign_montage_animation",
+            format!("Assigned '{}' to '{}'", clip_name, montage_name),
+            &self.ctx,
+        );
+        Ok(
+            json!({ "ok": true, "montage": montage_name, "assigned_clip": clip_name, "path": path.to_string_lossy() }),
+        )
     }
 
     fn tool_create_blend_space(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("BS_Locomotion");
-        let target_sk = args.get("target_skeletal_mesh").and_then(|v| v.as_str()).unwrap_or("SK_Mannequin_UE5");
-        let folder = args.get("folder").and_then(|v| v.as_str()).unwrap_or("Animations");
+        let name = args
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("BS_Locomotion");
+        let target_sk = args
+            .get("target_skeletal_mesh")
+            .and_then(|v| v.as_str())
+            .unwrap_or("SK_Mannequin_UE5");
+        let folder = args
+            .get("folder")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Animations");
         let dir = resolve_content_dir(args).join(folder);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(format!("{}.blendspace.json", name));
@@ -249,9 +376,20 @@ impl McpServer {
             ]
         });
         std::fs::write(&path, serde_json::to_string_pretty(&payload)?)?;
-        self.ctx.hooks.do_action("animation.blend_space_created", agent_id, &json!({ "name": name, "target_skeletal_mesh": target_sk }));
-        self.coordinator.record_activity(agent_id, "engine.create_blend_space", format!("Created Blend Space '{}'", name), &self.ctx);
-        Ok(json!({ "ok": true, "name": name, "target_skeletal_mesh": target_sk, "path": path.to_string_lossy() }))
+        self.ctx.hooks.do_action(
+            "animation.blend_space_created",
+            agent_id,
+            &json!({ "name": name, "target_skeletal_mesh": target_sk }),
+        );
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.create_blend_space",
+            format!("Created Blend Space '{}'", name),
+            &self.ctx,
+        );
+        Ok(
+            json!({ "ok": true, "name": name, "target_skeletal_mesh": target_sk, "path": path.to_string_lossy() }),
+        )
     }
 
     fn tool_list_animation_assets(&self, args: &Value) -> anyhow::Result<Value> {
@@ -265,12 +403,20 @@ impl McpServer {
             if let Ok(entries) = std::fs::read_dir(&d) {
                 for e in entries.flatten() {
                     let p = e.path();
-                    if p.is_dir() { stack.push(p); continue; }
+                    if p.is_dir() {
+                        stack.push(p);
+                        continue;
+                    }
                     let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-                    if fname.ends_with(".skmesh.json") { skms.push(p.to_string_lossy().to_string()); }
-                    else if fname.ends_with(".abp.json") { abps.push(p.to_string_lossy().to_string()); }
-                    else if fname.ends_with(".montage.json") { montages.push(p.to_string_lossy().to_string()); }
-                    else if fname.ends_with(".blendspace.json") { blend_spaces.push(p.to_string_lossy().to_string()); }
+                    if fname.ends_with(".skmesh.json") {
+                        skms.push(p.to_string_lossy().to_string());
+                    } else if fname.ends_with(".abp.json") {
+                        abps.push(p.to_string_lossy().to_string());
+                    } else if fname.ends_with(".montage.json") {
+                        montages.push(p.to_string_lossy().to_string());
+                    } else if fname.ends_with(".blendspace.json") {
+                        blend_spaces.push(p.to_string_lossy().to_string());
+                    }
                 }
             }
         }
@@ -283,22 +429,42 @@ impl McpServer {
     }
 
     fn tool_prerendered_list_zones(&self, args: &Value) -> anyhow::Result<Value> {
-        let dir = resolve_content_dir(args).parent().map(|p| p.join("Saved")).unwrap_or_else(|| PathBuf::from("Saved"));
+        let dir = resolve_content_dir(args)
+            .parent()
+            .map(|p| p.join("Saved"))
+            .unwrap_or_else(|| PathBuf::from("Saved"));
         let path = dir.join("prerendered_zones.json");
         if let Ok(txt) = std::fs::read_to_string(&path) {
             if let Ok(doc) = serde_json::from_str::<Value>(&txt) {
                 return Ok(json!({ "source": path.to_string_lossy(), "config": doc }));
             }
         }
-        Ok(json!({ "source": "default_preset", "zones_count": 3, "note": "No saved prerendered_zones.json yet; Victorian Library 3-camera preset active." }))
+        Ok(
+            json!({ "source": "default_preset", "zones_count": 3, "note": "No saved prerendered_zones.json yet; Victorian Library 3-camera preset active." }),
+        )
     }
 
     fn tool_prerendered_create_zone(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("cam_ai_01");
-        let title = args.get("display_title").and_then(|v| v.as_str()).unwrap_or("AI Fixed Camera Zone");
-        let plate = args.get("background_plate_path").and_then(|v| v.as_str()).unwrap_or("assets/prerendered/victorian_library/cam01_entry.png");
-        let fov = args.get("fov_degrees").and_then(|v| v.as_f64()).unwrap_or(44.0);
-        let dir = resolve_content_dir(args).parent().map(|p| p.join("Saved")).unwrap_or_else(|| PathBuf::from("Saved"));
+        let id = args
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("cam_ai_01");
+        let title = args
+            .get("display_title")
+            .and_then(|v| v.as_str())
+            .unwrap_or("AI Fixed Camera Zone");
+        let plate = args
+            .get("background_plate_path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("assets/prerendered/victorian_library/cam01_entry.png");
+        let fov = args
+            .get("fov_degrees")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(44.0);
+        let dir = resolve_content_dir(args)
+            .parent()
+            .map(|p| p.join("Saved"))
+            .unwrap_or_else(|| PathBuf::from("Saved"));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("prerendered_zones.json");
         let mut doc: Value = std::fs::read_to_string(&path)
@@ -328,35 +494,72 @@ impl McpServer {
             arr.push(zone.clone());
         }
         std::fs::write(&path, serde_json::to_string_pretty(&doc)?)?;
-        self.ctx.hooks.do_action("prerendered.zone_created", agent_id, &zone);
-        self.coordinator.record_activity(agent_id, "engine.prerendered_create_zone", format!("Created PreRendered Zone '{}'", id), &self.ctx);
-        Ok(json!({ "ok": true, "zone_id": id, "path": path.to_string_lossy(), "hook_fired": "prerendered.zone_created" }))
+        self.ctx
+            .hooks
+            .do_action("prerendered.zone_created", agent_id, &zone);
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.prerendered_create_zone",
+            format!("Created PreRendered Zone '{}'", id),
+            &self.ctx,
+        );
+        Ok(
+            json!({ "ok": true, "zone_id": id, "path": path.to_string_lossy(), "hook_fired": "prerendered.zone_created" }),
+        )
     }
 
     fn tool_game_instance_get(&self, args: &Value) -> anyhow::Result<Value> {
         let gi = self.ctx.game_instance.read();
         if let Some(key) = args.get("key").and_then(|v| v.as_str()) {
-            Ok(json!({ "key": key, "value": gi.get_var(key), "class_name": gi.class_name, "travel_count": gi.travel_count }))
+            Ok(
+                json!({ "key": key, "value": gi.get_var(key), "class_name": gi.class_name, "travel_count": gi.travel_count }),
+            )
         } else {
             Ok(serde_json::to_value(&*gi)?)
         }
     }
 
     fn tool_game_instance_set(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let key = args.get("key").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("'key' is required"))?;
+        let key = args
+            .get("key")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("'key' is required"))?;
         let val = args.get("value").cloned().unwrap_or(json!(null));
         self.ctx.game_instance.write().set_var(key, val.clone());
-        self.ctx.hooks.do_action("game_instance.var_changed", agent_id, &json!({ "key": key, "value": val }));
-        self.coordinator.record_activity(agent_id, "engine.game_instance_set", format!("Set GI '{}' = {}", key, val), &self.ctx);
+        self.ctx.hooks.do_action(
+            "game_instance.var_changed",
+            agent_id,
+            &json!({ "key": key, "value": val }),
+        );
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.game_instance_set",
+            format!("Set GI '{}' = {}", key, val),
+            &self.ctx,
+        );
         Ok(json!({ "ok": true, "key": key, "value": val }))
     }
 
     fn tool_open_level(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let level = args.get("level").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("'level' is required"))?;
-        let tag = args.get("player_start_tag").and_then(|v| v.as_str()).unwrap_or("Default");
+        let level = args
+            .get("level")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("'level' is required"))?;
+        let tag = args
+            .get("player_start_tag")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Default");
         let fade_s = args.get("fade_s").and_then(|v| v.as_f64()).unwrap_or(0.45) as f32;
-        self.ctx.level_streaming.write().request_open_level(level, tag, fade_s);
-        self.coordinator.record_activity(agent_id, "engine.open_level", format!("Queued OpenLevel -> '{}'", level), &self.ctx);
+        self.ctx
+            .level_streaming
+            .write()
+            .request_open_level(level, tag, fade_s);
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.open_level",
+            format!("Queued OpenLevel -> '{}'", level),
+            &self.ctx,
+        );
         Ok(json!({ "ok": true, "queued_level": level, "player_start_tag": tag, "fade_s": fade_s }))
     }
 
@@ -366,14 +569,30 @@ impl McpServer {
     }
 
     fn tool_level_streaming_command(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let sub = args.get("sub_level").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("'sub_level' is required"))?;
-        let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("load");
+        let sub = args
+            .get("sub_level")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("'sub_level' is required"))?;
+        let action = args
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or("load");
         let mut ls = self.ctx.level_streaming.write();
         match action {
             "unload" => ls.request_unload_stream(sub),
-            _ => ls.request_load_stream(sub, args.get("make_visible").and_then(|v| v.as_bool()).unwrap_or(true)),
+            _ => ls.request_load_stream(
+                sub,
+                args.get("make_visible")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true),
+            ),
         }
-        self.coordinator.record_activity(agent_id, "engine.level_streaming_command", format!("Stream {} '{}'", action, sub), &self.ctx);
+        self.coordinator.record_activity(
+            agent_id,
+            "engine.level_streaming_command",
+            format!("Stream {} '{}'", action, sub),
+            &self.ctx,
+        );
         Ok(json!({ "ok": true, "sub_level": sub, "action": action }))
     }
 }

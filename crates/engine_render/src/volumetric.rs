@@ -40,7 +40,9 @@ impl Default for VolumetricFogConfig {
 /// Beer-Lambert optical transmittance `T(d) = exp(-sigma_t * d)`.
 #[inline]
 pub fn beer_lambert_transmittance(extinction: f32, distance_m: f32) -> f32 {
-    (-extinction.max(0.0) * distance_m.max(0.0)).exp().clamp(0.0, 1.0)
+    (-extinction.max(0.0) * distance_m.max(0.0))
+        .exp()
+        .clamp(0.0, 1.0)
 }
 
 /// Henyey-Greenstein anisotropic phase function `P(cos_theta, g)` (integrates to 1.0 over sphere).
@@ -56,7 +58,8 @@ pub fn henyey_greenstein_phase(cos_theta: f32, g: f32) -> f32 {
 /// blends sharp forward Mie peak (`g`) with softer backward/isotropic lobe (`-0.25*g`).
 #[inline]
 pub fn dual_lobe_phase(cos_theta: f32, g: f32) -> f32 {
-    0.72 * henyey_greenstein_phase(cos_theta, g) + 0.28 * henyey_greenstein_phase(cos_theta, -0.25 * g)
+    0.72 * henyey_greenstein_phase(cos_theta, g)
+        + 0.28 * henyey_greenstein_phase(cos_theta, -0.25 * g)
 }
 
 /// Integral of `exp(-falloff * max(y, 0))` along a segment with clipped endpoints.
@@ -111,7 +114,8 @@ pub fn evaluate_volumetric_segment(
     let cos_theta = view_dir.dot(light_dir.normalize_or_zero());
     let phase = dual_lobe_phase(cos_theta, cfg.anisotropy_g);
     let albedo = Vec3::from_array(cfg.scattering_albedo);
-    let in_scatter = light_radiance * albedo * phase * (1.0 - transmittance) * shadow_vis.clamp(0.0, 1.0);
+    let in_scatter =
+        light_radiance * albedo * phase * (1.0 - transmittance) * shadow_vis.clamp(0.0, 1.0);
     (in_scatter.max(Vec3::ZERO), transmittance)
 }
 
@@ -239,15 +243,21 @@ impl PhysicalAtmosphereSkyLut {
         let beta_rayleigh = Vec3::new(0.0058, 0.0135, 0.0331);
         let beta_mie = Vec3::splat(0.0040 * turbidity.clamp(1.0, 10.0));
         let sun_elev = s.y.clamp(-0.25, 1.0);
-        let twilight_warmth = Vec3::new(1.0, (0.42 + 0.58 * sun_elev.max(0.0)).clamp(0.25, 1.0), (0.18 + 0.82 * sun_elev.max(0.0)).clamp(0.10, 1.0));
-        let multi_scatter_iso = (beta_rayleigh * 12.0 + ground_albedo * 0.14) * (sun_elev + 0.25).max(0.02);
+        let twilight_warmth = Vec3::new(
+            1.0,
+            (0.42 + 0.58 * sun_elev.max(0.0)).clamp(0.25, 1.0),
+            (0.18 + 0.82 * sun_elev.max(0.0)).clamp(0.10, 1.0),
+        );
+        let multi_scatter_iso =
+            (beta_rayleigh * 12.0 + ground_albedo * 0.14) * (sun_elev + 0.25).max(0.02);
 
         let mut texels = Vec::with_capacity(w * h);
         for iy in 0..h {
             let elev = ((iy as f32 + 0.5) / h as f32) * (PI * 0.5);
             let sin_e = elev.sin().max(0.02);
             let cos_e = elev.cos();
-            let air_mass = (1.0 / (sin_e + 0.15 * (elev.to_degrees() + 3.885).powf(-1.253))).min(24.0);
+            let air_mass =
+                (1.0 / (sin_e + 0.15 * (elev.to_degrees() + 3.885).powf(-1.253))).min(24.0);
             for ix in 0..w {
                 let az = ((ix as f32 + 0.5) / w as f32) * std::f32::consts::TAU;
                 let dir = Vec3::new(cos_e * az.cos(), sin_e, cos_e * az.sin()).normalize_or_zero();
@@ -256,14 +266,19 @@ impl PhysicalAtmosphereSkyLut {
                 let p_m = henyey_greenstein_phase(cos_theta, 0.76);
                 let ext = (beta_rayleigh + beta_mie) * air_mass * 8.0;
                 let trans = Vec3::new((-ext.x).exp(), (-ext.y).exp(), (-ext.z).exp());
-                let single = ((beta_rayleigh * p_r + beta_mie * p_m) / (beta_rayleigh + beta_mie).max(Vec3::splat(1e-4)))
+                let single = ((beta_rayleigh * p_r + beta_mie * p_m)
+                    / (beta_rayleigh + beta_mie).max(Vec3::splat(1e-4)))
                     * (Vec3::ONE - trans)
                     * twilight_warmth
                     * 4.2;
                 texels.push((single + multi_scatter_iso * (1.0 - sin_e * 0.45)).max(Vec3::ZERO));
             }
         }
-        Self { width: w, height: h, texels_linear_rgb: texels }
+        Self {
+            width: w,
+            height: h,
+            texels_linear_rgb: texels,
+        }
     }
 
     pub fn sample_direction(&self, ray_dir: Vec3) -> Vec3 {
@@ -314,7 +329,10 @@ impl DynamicWeatherFront {
         let dz = observer_xz[1] - self.front_center_xz[1];
         let dist = (dx * dx + dz * dz).sqrt();
         let influence = (1.0 - (dist / self.radius_m.max(10.0))).clamp(0.0, 1.0);
-        let smooth = influence * influence * (3.0 - 2.0 * influence) * self.storm_severity_01.clamp(0.0, 1.0);
+        let smooth = influence
+            * influence
+            * (3.0 - 2.0 * influence)
+            * self.storm_severity_01.clamp(0.0, 1.0);
         let cloud_cov = (0.28 + 0.70 * smooth).clamp(0.0, 1.0);
         let precip = ((smooth - 0.30) / 0.70).clamp(0.0, 1.0);
         let (rain, snow) = if self.temperature_c <= 0.5 {
@@ -339,7 +357,9 @@ mod tests {
     #[test]
     #[ignore = "requires a Vulkan 1.1+ compute device"]
     fn height_fog_on_vulkan() -> anyhow::Result<()> {
-        let source = concat!(include_str!("atmosphere_fog.wgsl"), r#"
+        let source = concat!(
+            include_str!("atmosphere_fog.wgsl"),
+            r#"
 struct FogSample {
     path: vec4<f32>,
     optical_length: f32,
@@ -355,7 +375,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         samples[id.x].optical_length = fog_height_optical_length(p.x, p.y, p.z, p.w);
     }
 }
-"#);
+"#
+        );
         let mut samples = [
             [5.0, 35.0, 120.0, 0.045, f32::NAN, 0.0, 0.0, 0.0],
             [-8.0, 24.0, 40.0, 0.045, f32::NAN, 0.0, 0.0, 0.0],
@@ -370,7 +391,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         let [start, end, distance, falloff, gpu, ..] = samples[0];
         let midpoint = distance * (-falloff * (start + end) * 0.5).exp();
-        assert!((gpu - midpoint).abs() > 3.0, "slope must discriminate the old approximation");
+        assert!(
+            (gpu - midpoint).abs() > 3.0,
+            "slope must discriminate the old approximation"
+        );
         Ok(())
     }
 
@@ -393,7 +417,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
                     (-f64::from(falloff) * y.max(0.0)).exp()
                 })
                 .sum::<f64>()
-                * f64::from(path_length) / f64::from(steps);
+                * f64::from(path_length)
+                / f64::from(steps);
             let actual = fog_height_optical_length(start_y, end_y, path_length, falloff);
             assert!(
                 (f64::from(actual) - expected).abs() < 2e-5,
@@ -446,18 +471,42 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             let p = henyey_greenstein_phase(th.cos(), 0.65) as f64;
             integral += 2.0 * std::f64::consts::PI * p * (th.sin() as f64) * (dtheta as f64);
         }
-        assert!((integral - 1.0).abs() < 1e-3, "HG phase integral must be 1.0, got {integral}");
+        assert!(
+            (integral - 1.0).abs() < 1e-3,
+            "HG phase integral must be 1.0, got {integral}"
+        );
 
         // Forward scattering god-rays must be much brighter looking toward light than away
         let cfg = VolumetricFogConfig::default();
-        let (fwd_s, t1) = evaluate_volumetric_segment(&cfg, Vec3::ZERO, Vec3::new(0.0, 1.0, -30.0), Vec3::new(0.0, 0.1, -1.0).normalize(), Vec3::splat(4.0), 1.0);
-        let (back_s, _) = evaluate_volumetric_segment(&cfg, Vec3::ZERO, Vec3::new(0.0, 1.0, -30.0), Vec3::new(0.0, 0.1, 1.0).normalize(), Vec3::splat(4.0), 1.0);
+        let (fwd_s, t1) = evaluate_volumetric_segment(
+            &cfg,
+            Vec3::ZERO,
+            Vec3::new(0.0, 1.0, -30.0),
+            Vec3::new(0.0, 0.1, -1.0).normalize(),
+            Vec3::splat(4.0),
+            1.0,
+        );
+        let (back_s, _) = evaluate_volumetric_segment(
+            &cfg,
+            Vec3::ZERO,
+            Vec3::new(0.0, 1.0, -30.0),
+            Vec3::new(0.0, 0.1, 1.0).normalize(),
+            Vec3::splat(4.0),
+            1.0,
+        );
         assert!(fwd_s.length() > back_s.length() * 3.0 && t1 < 1.0 && t1 > 0.0);
 
         // Mandato 31 WS10: Hillaire Sky-View + Multi-Scatter LUT & Dynamic Synoptic Weather Front
-        let sky_noon = PhysicalAtmosphereSkyLut::bake(Vec3::new(0.1, 0.98, 0.1).normalize(), 2.0, Vec3::splat(0.25));
+        let sky_noon = PhysicalAtmosphereSkyLut::bake(
+            Vec3::new(0.1, 0.98, 0.1).normalize(),
+            2.0,
+            Vec3::splat(0.25),
+        );
         let zenith = sky_noon.sample_direction(Vec3::Y);
-        assert!(zenith.z > zenith.x, "Rayleigh zenith sky at noon must scatter blue > red: {zenith:?}");
+        assert!(
+            zenith.z > zenith.x,
+            "Rayleigh zenith sky at noon must scatter blue > red: {zenith:?}"
+        );
 
         let mut front = DynamicWeatherFront::default();
         let (cov_far, rain_far, _, _) = front.evaluate_local_conditions([150.0, 0.0]);

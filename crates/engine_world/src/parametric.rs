@@ -34,7 +34,9 @@ pub struct MeshValidationReport {
 
 impl MeshValidationReport {
     pub fn has_hard_errors(&self) -> bool {
-        self.nan_or_inf_vertices > 0 || self.out_of_range_indices > 0 || self.degenerate_triangles > 0
+        self.nan_or_inf_vertices > 0
+            || self.out_of_range_indices > 0
+            || self.degenerate_triangles > 0
     }
 }
 
@@ -53,7 +55,8 @@ pub fn validate_mesh(mesh: &MeshData) -> MeshValidationReport {
         {
             rep.nan_or_inf_vertices += 1;
         }
-        let n_len_sq = v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2];
+        let n_len_sq =
+            v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2];
         if n_len_sq < 1e-6 {
             rep.zero_normals += 1;
         }
@@ -64,7 +67,10 @@ pub fn validate_mesh(mesh: &MeshData) -> MeshValidationReport {
 
     for tri in mesh.indices.as_chunks::<3>().0 {
         let (a, b, c) = (tri[0], tri[1], tri[2]);
-        if a as usize >= mesh.vertices.len() || b as usize >= mesh.vertices.len() || c as usize >= mesh.vertices.len() {
+        if a as usize >= mesh.vertices.len()
+            || b as usize >= mesh.vertices.len()
+            || c as usize >= mesh.vertices.len()
+        {
             rep.out_of_range_indices += 1;
             continue;
         }
@@ -131,12 +137,34 @@ pub fn extrude_profile_with_holes(
                 continue;
             }
             let sign = if flip_normal { -1.0 } else { 1.0 };
-            let normal = (Vec3::new(edge.z, 0.0, -edge.x) * sign).normalize_or_zero().to_array();
+            let normal = (Vec3::new(edge.z, 0.0, -edge.x) * sign)
+                .normalize_or_zero()
+                .to_array();
             let base = vertices.len() as u32;
-            vertices.push(Vertex { position: [a[0], base_y, a[1]], normal, uv: [0.0, 0.0], color: [1.0; 4] });
-            vertices.push(Vertex { position: [b[0], base_y, b[1]], normal, uv: [len, 0.0], color: [1.0; 4] });
-            vertices.push(Vertex { position: [b[0], top_y, b[1]], normal, uv: [len, height], color: [1.0; 4] });
-            vertices.push(Vertex { position: [a[0], top_y, a[1]], normal, uv: [0.0, height], color: [1.0; 4] });
+            vertices.push(Vertex {
+                position: [a[0], base_y, a[1]],
+                normal,
+                uv: [0.0, 0.0],
+                color: [1.0; 4],
+            });
+            vertices.push(Vertex {
+                position: [b[0], base_y, b[1]],
+                normal,
+                uv: [len, 0.0],
+                color: [1.0; 4],
+            });
+            vertices.push(Vertex {
+                position: [b[0], top_y, b[1]],
+                normal,
+                uv: [len, height],
+                color: [1.0; 4],
+            });
+            vertices.push(Vertex {
+                position: [a[0], top_y, a[1]],
+                normal,
+                uv: [0.0, height],
+                color: [1.0; 4],
+            });
             if flip_normal {
                 indices.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
             } else {
@@ -190,9 +218,17 @@ pub fn extrude_profile_with_holes(
             let p2 = Vec3::new(all_pts[tri[2]][0], top_y, all_pts[tri[2]][1]);
             let n = (p1 - p0).cross(p2 - p0);
             if n.y >= 0.0 {
-                indices.extend_from_slice(&[cap_base + tri[0] as u32, cap_base + tri[1] as u32, cap_base + tri[2] as u32]);
+                indices.extend_from_slice(&[
+                    cap_base + tri[0] as u32,
+                    cap_base + tri[1] as u32,
+                    cap_base + tri[2] as u32,
+                ]);
             } else {
-                indices.extend_from_slice(&[cap_base + tri[0] as u32, cap_base + tri[2] as u32, cap_base + tri[1] as u32]);
+                indices.extend_from_slice(&[
+                    cap_base + tri[0] as u32,
+                    cap_base + tri[2] as u32,
+                    cap_base + tri[1] as u32,
+                ]);
             }
         }
     }
@@ -266,7 +302,11 @@ pub fn sweep_profile_along_polyline(
         } else {
             (path[pi + 1] - path[pi - 1]).normalize_or_zero()
         };
-        let up_ref = if tangent.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
+        let up_ref = if tangent.y.abs() > 0.95 {
+            Vec3::X
+        } else {
+            Vec3::Y
+        };
         let right = tangent.cross(up_ref).normalize_or_zero();
         let up = right.cross(tangent).normalize_or_zero();
 
@@ -352,7 +392,11 @@ pub fn merge_transformed_meshes(name: impl Into<String>, parts: &[(&MeshData, Ma
             let n = (rot * Vec3::from_array(v.normal)).normalize_or_zero();
             vertices.push(Vertex {
                 position: pos.to_array(),
-                normal: if n.length_squared() > 1e-6 { n.to_array() } else { [0.0, 1.0, 0.0] },
+                normal: if n.length_squared() > 1e-6 {
+                    n.to_array()
+                } else {
+                    [0.0, 1.0, 0.0]
+                },
                 uv: v.uv,
                 color: v.color,
             });
@@ -372,7 +416,8 @@ pub fn merge_transformed_meshes(name: impl Into<String>, parts: &[(&MeshData, Ma
 /// Welds coincident vertices within `eps` (quantized spatial hash) while preserving normal/UV discontinuities.
 pub fn weld_vertices(mesh: &mut MeshData, eps: f32) {
     let inv = 1.0 / eps.max(1e-6);
-    let mut map: HashMap<(i32, i32, i32, i16, i16, i16), u32> = HashMap::with_capacity(mesh.vertices.len());
+    let mut map: HashMap<(i32, i32, i32, i16, i16, i16), u32> =
+        HashMap::with_capacity(mesh.vertices.len());
     let mut new_verts = Vec::with_capacity(mesh.vertices.len());
     let mut remap = vec![0u32; mesh.vertices.len()];
 
@@ -429,23 +474,42 @@ mod tests {
     #[test]
     fn test_concave_l_shape_with_courtyard_hole_and_validation() {
         // Concave L-shaped building with an interior courtyard hole
-        let outer = [[0.0, 0.0], [10.0, 0.0], [10.0, 4.0], [4.0, 4.0], [4.0, 10.0], [0.0, 10.0]];
+        let outer = [
+            [0.0, 0.0],
+            [10.0, 0.0],
+            [10.0, 4.0],
+            [4.0, 4.0],
+            [4.0, 10.0],
+            [0.0, 10.0],
+        ];
         let hole = vec![[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]];
         let mesh = extrude_profile_with_holes("ConcaveBuilding", &outer, &[hole], 0.0, 6.0);
         let rep = validate_mesh(&mesh);
-        assert!(!rep.has_hard_errors(), "Concave extruded mesh should have zero hard errors: {:?}", rep);
+        assert!(
+            !rep.has_hard_errors(),
+            "Concave extruded mesh should have zero hard errors: {:?}",
+            rep
+        );
         assert!(rep.triangle_count >= 24);
     }
 
     #[test]
     fn test_lathe_sweep_loft_and_mirror_merge() {
-        let col = lathe_profile("Column", &[[0.4, 0.0], [0.3, 0.3], [0.28, 3.0], [0.42, 3.3]], 16);
+        let col = lathe_profile(
+            "Column",
+            &[[0.4, 0.0], [0.3, 0.3], [0.28, 3.0], [0.42, 3.3]],
+            16,
+        );
         assert!(!validate_mesh(&col).has_hard_errors());
 
         let pipe = sweep_profile_along_polyline(
             "Curb",
             &[[-0.2, 0.0], [0.2, 0.0], [0.2, 0.25], [-0.2, 0.25]],
-            &[Vec3::ZERO, Vec3::new(0.0, 0.0, 5.0), Vec3::new(3.0, 0.0, 8.0)],
+            &[
+                Vec3::ZERO,
+                Vec3::new(0.0, 0.0, 5.0),
+                Vec3::new(3.0, 0.0, 8.0),
+            ],
             true,
         );
         assert!(!validate_mesh(&pipe).has_hard_errors());
@@ -453,8 +517,18 @@ mod tests {
         let loft = loft_profiles(
             "TaperedPillar",
             &[
-                vec![Vec3::new(-1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 1.0), Vec3::new(-1.0, 0.0, 1.0)],
-                vec![Vec3::new(-0.5, 3.0, -0.5), Vec3::new(0.5, 3.0, -0.5), Vec3::new(0.5, 3.0, 0.5), Vec3::new(-0.5, 3.0, 0.5)],
+                vec![
+                    Vec3::new(-1.0, 0.0, -1.0),
+                    Vec3::new(1.0, 0.0, -1.0),
+                    Vec3::new(1.0, 0.0, 1.0),
+                    Vec3::new(-1.0, 0.0, 1.0),
+                ],
+                vec![
+                    Vec3::new(-0.5, 3.0, -0.5),
+                    Vec3::new(0.5, 3.0, -0.5),
+                    Vec3::new(0.5, 3.0, 0.5),
+                    Vec3::new(-0.5, 3.0, 0.5),
+                ],
             ],
             true,
         );
@@ -465,7 +539,11 @@ mod tests {
             "MirroredPair",
             &[
                 (&col, Mat4::from_translation(Vec3::new(2.0, 0.0, 0.0))),
-                (&col, Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0)) * Mat4::from_translation(Vec3::new(2.0, 0.0, 0.0))),
+                (
+                    &col,
+                    Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0))
+                        * Mat4::from_translation(Vec3::new(2.0, 0.0, 0.0)),
+                ),
             ],
         );
         assert_eq!(merged.triangle_count(), col.triangle_count() * 2);

@@ -7,18 +7,39 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
     use PinType::*;
     match kind {
         // Option & Result
-        RustOptionSome => (vec![PinDef::new("value", "T", Any)], vec![PinDef::new("out", "Option<T>", Any)]),
+        RustOptionSome => (
+            vec![PinDef::new("value", "T", Any)],
+            vec![PinDef::new("out", "Option<T>", Any)],
+        ),
         RustOptionNone => (vec![], vec![PinDef::new("out", "None", Any)]),
-        RustOptionIsSome => (vec![PinDef::new("opt", "Option<T>", Any)], vec![PinDef::new("out", "Is Some", Bool)]),
+        RustOptionIsSome => (
+            vec![PinDef::new("opt", "Option<T>", Any)],
+            vec![PinDef::new("out", "Is Some", Bool)],
+        ),
         RustOptionUnwrapOr => (
-            vec![PinDef::new("opt", "Option<T>", Any), PinDef::new("default", "Default", Any)],
+            vec![
+                PinDef::new("opt", "Option<T>", Any),
+                PinDef::new("default", "Default", Any),
+            ],
             vec![PinDef::new("out", "Value", Any)],
         ),
-        RustResultOk => (vec![PinDef::new("value", "Ok(T)", Any)], vec![PinDef::new("out", "Result", Any)]),
-        RustResultErr => (vec![PinDef::new("err", "Err(E)", String)], vec![PinDef::new("out", "Result", Any)]),
-        RustResultIsOk => (vec![PinDef::new("res", "Result", Any)], vec![PinDef::new("out", "Is Ok", Bool)]),
+        RustResultOk => (
+            vec![PinDef::new("value", "Ok(T)", Any)],
+            vec![PinDef::new("out", "Result", Any)],
+        ),
+        RustResultErr => (
+            vec![PinDef::new("err", "Err(E)", String)],
+            vec![PinDef::new("out", "Result", Any)],
+        ),
+        RustResultIsOk => (
+            vec![PinDef::new("res", "Result", Any)],
+            vec![PinDef::new("out", "Is Ok", Bool)],
+        ),
         RustTryPropagate => (
-            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("input", "Opt/Res", Any)],
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("input", "Opt/Res", Any),
+            ],
             vec![
                 PinDef::new("ok_out", "Ok / Some", Exec),
                 PinDef::new("err_out", "Err / None (?)", Exec),
@@ -28,7 +49,10 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
 
         // Struct, Enum, Tuple & Match
         RustMakeStruct { .. } => (
-            vec![PinDef::new("a", "Field A", Any), PinDef::new("b", "Field B", Any)],
+            vec![
+                PinDef::new("a", "Field A", Any),
+                PinDef::new("b", "Field B", Any),
+            ],
             vec![PinDef::new("out", "Struct", Any)],
         ),
         RustBreakStruct { .. } => (
@@ -40,7 +64,10 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             vec![PinDef::new("out", "Enum", Any)],
         ),
         RustMatchEnum { .. } => (
-            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("value", "Enum", Any)],
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("value", "Enum", Any),
+            ],
             vec![
                 PinDef::new("arm_a", "Arm A", Exec),
                 PinDef::new("arm_b", "Arm B", Exec),
@@ -50,24 +77,42 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
         ),
         RustMakeTuple => (
-            vec![PinDef::new("first", "0", Any), PinDef::new("second", "1", Any)],
+            vec![
+                PinDef::new("first", "0", Any),
+                PinDef::new("second", "1", Any),
+            ],
             vec![PinDef::new("out", "(A, B)", Any)],
         ),
         RustBreakTuple => (
             vec![PinDef::new("tuple", "(A, B)", Any)],
-            vec![PinDef::new("first", "0", Any), PinDef::new("second", "1", Any)],
+            vec![
+                PinDef::new("first", "0", Any),
+                PinDef::new("second", "1", Any),
+            ],
         ),
 
         // Ownership, Borrowing & Mutability
         RustBorrowRef { .. } => (vec![], vec![PinDef::new("out", "&T", Any)]),
         RustBorrowMut { .. } => (
-            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("new_val", "Mutate", Any)],
-            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("out", "&mut T", Any)],
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("new_val", "Mutate", Any),
+            ],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("out", "&mut T", Any),
+            ],
         ),
-        RustCloneValue => (vec![PinDef::new("input", "&T", Any)], vec![PinDef::new("out", "Cloned T", Any)]),
+        RustCloneValue => (
+            vec![PinDef::new("input", "&T", Any)],
+            vec![PinDef::new("out", "Cloned T", Any)],
+        ),
         RustMoveValue { .. } => (
             vec![PinDef::new("exec_in", "In", Exec)],
-            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("out", "Moved T", Any)],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("out", "Moved T", Any),
+            ],
         ),
 
         // Traits, Interfaces & Generics
@@ -77,7 +122,10 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
                 PinDef::new("target", "Target", Any),
                 PinDef::new("arg", "Arg", Any),
             ],
-            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("result", "Result", Any)],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("result", "Result", Any),
+            ],
         ),
         RustImplementsTrait { .. } => (
             vec![PinDef::new("target", "Target", Any)],
@@ -100,20 +148,28 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
         ),
         RustVecPop { .. } => (
             vec![PinDef::new("exec_in", "In", Exec)],
-            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("item", "Option<T>", Any)],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("item", "Option<T>", Any),
+            ],
         ),
         RustVecRemove { .. } => (
-            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("index", "Index", Int)],
-            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("item", "Removed", Any)],
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("index", "Index", Int),
+            ],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("item", "Removed", Any),
+            ],
         ),
         RustVecContains { .. } => (
             vec![PinDef::new("item", "Item", Any)],
             vec![PinDef::new("out", "Found", Bool)],
         ),
-        RustVecFilterGt { .. } | RustVecMapScale { .. } => (
-            vec![],
-            vec![PinDef::new("out", "Vec<T>", Any)],
-        ),
+        RustVecFilterGt { .. } | RustVecMapScale { .. } => {
+            (vec![], vec![PinDef::new("out", "Vec<T>", Any)])
+        }
         RustMapInsert { .. } => (
             vec![
                 PinDef::new("exec_in", "In", Exec),
@@ -127,7 +183,10 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             vec![PinDef::new("out", "Option<V>", Any)],
         ),
         RustMapRemove { .. } => (
-            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("key", "Key", String)],
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("key", "Key", String),
+            ],
             vec![PinDef::new("exec_out", "Out", Exec)],
         ),
         RustMapContainsKey { .. } => (
@@ -142,8 +201,12 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             vec![PinDef::new("a", "A", Int), PinDef::new("b", "B", Int)],
             vec![PinDef::new("out", "Out", Int)],
         ),
-        BitNot => (vec![PinDef::new("a", "A", Int)], vec![PinDef::new("out", "!A", Int)]),
-        MathSqrt | MathFloor | MathCeil | MathRound | MathTan | MathSignum | MathDegToRad | MathRadToDeg => (
+        BitNot => (
+            vec![PinDef::new("a", "A", Int)],
+            vec![PinDef::new("out", "!A", Int)],
+        ),
+        MathSqrt | MathFloor | MathCeil | MathRound | MathTan | MathSignum | MathDegToRad
+        | MathRadToDeg => (
             vec![PinDef::new("a", "A", Float)],
             vec![PinDef::new("out", "Out", Float)],
         ),
@@ -152,42 +215,80 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             vec![PinDef::new("out", "Rad", Float)],
         ),
         MathSmoothStep => (
-            vec![PinDef::new("edge0", "Edge0", Float), PinDef::new("edge1", "Edge1", Float), PinDef::new("x", "X", Float)],
+            vec![
+                PinDef::new("edge0", "Edge0", Float),
+                PinDef::new("edge1", "Edge1", Float),
+                PinDef::new("x", "X", Float),
+            ],
             vec![PinDef::new("out", "Out", Float)],
         ),
-        Vec3Dot => (vec![PinDef::new("a", "A", Vec3), PinDef::new("b", "B", Vec3)], vec![PinDef::new("out", "Dot", Float)]),
+        Vec3Dot => (
+            vec![PinDef::new("a", "A", Vec3), PinDef::new("b", "B", Vec3)],
+            vec![PinDef::new("out", "Dot", Float)],
+        ),
         Vec3Cross | Vec3Reflect | Vec3Project => (
             vec![PinDef::new("a", "A", Vec3), PinDef::new("b", "B", Vec3)],
             vec![PinDef::new("out", "Out", Vec3)],
         ),
-        Vec3Length => (vec![PinDef::new("a", "A", Vec3)], vec![PinDef::new("out", "Len", Float)]),
-        QuatFromEuler => (vec![PinDef::new("euler", "Yaw/Pitch/Roll", Vec3)], vec![PinDef::new("out", "Quat", Any)]),
-        QuatMultiply => (vec![PinDef::new("a", "Q1", Any), PinDef::new("b", "Q2", Any)], vec![PinDef::new("out", "Quat", Any)]),
+        Vec3Length => (
+            vec![PinDef::new("a", "A", Vec3)],
+            vec![PinDef::new("out", "Len", Float)],
+        ),
+        QuatFromEuler => (
+            vec![PinDef::new("euler", "Yaw/Pitch/Roll", Vec3)],
+            vec![PinDef::new("out", "Quat", Any)],
+        ),
+        QuatMultiply => (
+            vec![PinDef::new("a", "Q1", Any), PinDef::new("b", "Q2", Any)],
+            vec![PinDef::new("out", "Quat", Any)],
+        ),
         QuatSlerp => (
-            vec![PinDef::new("a", "Q1", Any), PinDef::new("b", "Q2", Any), PinDef::new("t", "Alpha", Float)],
+            vec![
+                PinDef::new("a", "Q1", Any),
+                PinDef::new("b", "Q2", Any),
+                PinDef::new("t", "Alpha", Float),
+            ],
             vec![PinDef::new("out", "Quat", Any)],
         ),
         QuatRotateVec3 => (
-            vec![PinDef::new("q", "Quat", Any), PinDef::new("v", "Vec3", Vec3)],
+            vec![
+                PinDef::new("q", "Quat", Any),
+                PinDef::new("v", "Vec3", Vec3),
+            ],
             vec![PinDef::new("out", "Rotated", Vec3)],
         ),
 
         // Advanced String Operations
-        StringLen => (vec![PinDef::new("s", "Str", String)], vec![PinDef::new("out", "Len", Int)]),
-        StringSplit { .. } => (vec![PinDef::new("s", "Str", String)], vec![PinDef::new("out", "Vec<Str>", Any)]),
+        StringLen => (
+            vec![PinDef::new("s", "Str", String)],
+            vec![PinDef::new("out", "Len", Int)],
+        ),
+        StringSplit { .. } => (
+            vec![PinDef::new("s", "Str", String)],
+            vec![PinDef::new("out", "Vec<Str>", Any)],
+        ),
         StringReplace { .. } | StringToLower | StringToUpper | StringTrim => (
             vec![PinDef::new("s", "Str", String)],
             vec![PinDef::new("out", "Out", String)],
         ),
         StringFormat => (
-            vec![PinDef::new("template", "Fmt", String), PinDef::new("arg", "Arg", Any)],
+            vec![
+                PinDef::new("template", "Fmt", String),
+                PinDef::new("arg", "Arg", Any),
+            ],
             vec![PinDef::new("out", "Out", String)],
         ),
 
         // Engine-Wide APIs
-        SampleWindAt => (vec![PinDef::new("location", "Pos", Vec3)], vec![PinDef::new("out", "Wind", Vec3)]),
+        SampleWindAt => (
+            vec![PinDef::new("location", "Pos", Vec3)],
+            vec![PinDef::new("out", "Wind", Vec3)],
+        ),
         PlaySpatialSound { .. } => (
-            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("location", "Pos", Vec3)],
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("location", "Pos", Vec3),
+            ],
             vec![PinDef::new("exec_out", "Out", Exec)],
         ),
         GetInputAxis { .. } => (vec![], vec![PinDef::new("out", "Axis", Float)]),
@@ -204,7 +305,10 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
         ),
         SetPreRenderedMode { .. } => (
-            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("enabled", "Enabled", Bool)],
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("enabled", "Enabled", Bool),
+            ],
             vec![PinDef::new("exec_out", "Out", Exec)],
         ),
         SetPreRenderedPlate { .. } => (
@@ -240,7 +344,10 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             vec![PinDef::new("out", "Inside", Bool)],
         ),
         SetShadowCatcherOpacity { .. } => (
-            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("opacity", "Opacity", Float)],
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("opacity", "Opacity", Float),
+            ],
             vec![PinDef::new("exec_out", "Out", Exec)],
         ),
         SetZoneLightFlicker { .. } => (
@@ -279,10 +386,7 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
             vec![PinDef::new("exec_out", "Out", Exec)],
         ),
-        GetGameInstanceVar { .. } => (
-            vec![],
-            vec![PinDef::new("value", "Value", Any)],
-        ),
+        GetGameInstanceVar { .. } => (vec![], vec![PinDef::new("value", "Value", Any)]),
         SetGameInstanceVar { .. } => (
             vec![
                 PinDef::new("exec_in", "In", Exec),
@@ -335,10 +439,7 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
-        LevelActorRef { .. } => (
-            vec![],
-            vec![PinDef::new("out", "", ObjectRef)],
-        ),
+        LevelActorRef { .. } => (vec![], vec![PinDef::new("out", "", ObjectRef)]),
         GetTargetProperty { value_type, .. } => (
             vec![PinDef::new("target", "Target", ObjectRef)],
             vec![PinDef::new("value", "Value", *value_type)],
@@ -479,14 +580,20 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
         // Advanced VFX Engine Blueprint Nodes (§14)
         SpawnVfx { .. } => (
             vec![PinDef::new("exec_in", "In", Exec)],
-            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("tag_out", "Tag", String)],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("tag_out", "Tag", String),
+            ],
         ),
         SpawnVfxAttached { .. } => (
             vec![
                 PinDef::new("exec_in", "In", Exec),
                 PinDef::new("offset", "Offset", Vec3),
             ],
-            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("tag_out", "Tag", String)],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("tag_out", "Tag", String),
+            ],
         ),
         SpawnVfxAtLocation { .. } | SpawnVfxComposition { .. } => (
             vec![

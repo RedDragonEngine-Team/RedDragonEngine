@@ -43,14 +43,20 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
                 Quat::IDENTITY,
                 &RigidBodyDesc {
                     kind: BodyKind::Static,
-                    shape: ColliderShapeDesc::Box { half_extents: [30.0, 0.5, 30.0] },
+                    shape: ColliderShapeDesc::Box {
+                        half_extents: [30.0, 0.5, 30.0],
+                    },
                     ..Default::default()
                 },
             );
             w.spawn(
                 Entity::new("SM_Chrome_Orb")
                     .with_class("StaticMeshActor")
-                    .with_transform(Transform { position: Vec3::new(-2.2, 1.2, 0.0), rotation: Quat::IDENTITY, scale: Vec3::splat(1.6) })
+                    .with_transform(Transform {
+                        position: Vec3::new(-2.2, 1.2, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::splat(1.6),
+                    })
                     .with_mesh("sphere", "metal"),
             );
             let crate_id = w.spawn(
@@ -59,12 +65,21 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
                     .with_transform(Transform::from_xyz(0.0, 3.4, 0.0))
                     .with_mesh("cube", "wood"),
             );
-            app.physics.add_body(crate_id, Vec3::new(0.0, 3.4, 0.0), Quat::IDENTITY, &RigidBodyDesc::default());
+            app.physics.add_body(
+                crate_id,
+                Vec3::new(0.0, 3.4, 0.0),
+                Quat::IDENTITY,
+                &RigidBodyDesc::default(),
+            );
             app.selected_entity = Some(crate_id);
             w.spawn(
                 Entity::new("BP_Spinning_Obelisk")
                     .with_class("Actor")
-                    .with_transform(Transform { position: Vec3::new(2.8, 1.4, -0.6), rotation: Quat::IDENTITY, scale: Vec3::new(1.1, 2.2, 1.1) })
+                    .with_transform(Transform {
+                        position: Vec3::new(2.8, 1.4, -0.6),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(1.1, 2.2, 1.1),
+                    })
                     .with_mesh("cube", "rock"),
             );
         }
@@ -75,7 +90,12 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
         app.set_mannequin_skeleton(skel);
         app.mannequin_clips = clips;
         app.mannequin_sm = sm;
-        let hero = EditorApp::spawn_player_character_into_world(&app.ctx, &app.player_rig_parts, app.player_rig_scale, Vec3::new(0.0, 0.0, 2.5));
+        let hero = EditorApp::spawn_player_character_into_world(
+            &app.ctx,
+            &app.player_rig_parts,
+            app.player_rig_scale,
+            Vec3::new(0.0, 0.0, 2.5),
+        );
         if let Some(ent) = app.ctx.world.write().get_mut(hero) {
             ent.class_name = "BP_StarterCharacter".into();
         }
@@ -132,36 +152,68 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
 
         let mut bp = BlueprintGraph::new("BP_MinimalDefault");
         let n_tick = bp.add_node("Event Tick", [20.0, 40.0], BlueprintNodeKind::EventTick);
-        let n_rot = bp.add_node("Rotate Yaw", [240.0, 40.0], BlueprintNodeKind::RotateEntityYaw { entity_name: "BP_Spinning_Obelisk".into(), degrees_per_sec: 35.0 });
+        let n_rot = bp.add_node(
+            "Rotate Yaw",
+            [240.0, 40.0],
+            BlueprintNodeKind::RotateEntityYaw {
+                entity_name: "BP_Spinning_Obelisk".into(),
+                degrees_per_sec: 35.0,
+            },
+        );
         bp.connect(n_tick, "exec_out", n_rot, "exec_in");
         bp.add_variable(BlueprintVariable::new("RotationSpeed", PinType::Float));
         bp.add_function("PulseObelisk");
         if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "PulseObelisk") {
             f.category = "Effects".into();
-            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
-            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            let entry_id = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. }))
+                .map(|n| n.id);
+            let ret_id = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn))
+                .map(|n| n.id);
             if let Some(eid) = entry_id {
-                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+                if let Some(n) = f.graph.nodes.get_mut(&eid) {
+                    n.position = [40.0, 120.0];
+                }
             }
             if let Some(rid) = ret_id {
-                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [760.0, 120.0]; }
+                if let Some(n) = f.graph.nodes.get_mut(&rid) {
+                    n.position = [760.0, 120.0];
+                }
             }
             if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
-                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+                f.graph
+                    .links
+                    .retain(|l| !(l.from_node == eid && l.to_node == rid));
             }
             let rot = f.graph.add_node(
                 "Boost Obelisk Spin",
                 [280.0, 120.0],
-                BlueprintNodeKind::RotateEntityYaw { entity_name: "BP_Spinning_Obelisk".into(), degrees_per_sec: 90.0 },
+                BlueprintNodeKind::RotateEntityYaw {
+                    entity_name: "BP_Spinning_Obelisk".into(),
+                    degrees_per_sec: 90.0,
+                },
             );
             let log = f.graph.add_node(
                 "Print Pulse",
                 [520.0, 120.0],
-                BlueprintNodeKind::PrintLog { message: "Obelisk Pulse Activated!".into() },
+                BlueprintNodeKind::PrintLog {
+                    message: "Obelisk Pulse Activated!".into(),
+                },
             );
-            if let Some(eid) = entry_id { f.graph.connect(eid, "exec_out", rot, "exec_in"); }
+            if let Some(eid) = entry_id {
+                f.graph.connect(eid, "exec_out", rot, "exec_in");
+            }
             f.graph.connect(rot, "exec_out", log, "exec_in");
-            if let Some(rid) = ret_id { f.graph.connect(log, "exec_out", rid, "exec_in"); }
+            if let Some(rid) = ret_id {
+                f.graph.connect(log, "exec_out", rid, "exec_in");
+            }
         }
         bp.compile();
         app.blueprints.write().insert(bp);
@@ -170,11 +222,17 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
         let mut hud = UiTree::new();
         hud.create_default_hud();
         app.ui_widgets.insert("WBP_MainHUD".into(), hud);
-        app.widget_graphs.insert("WBP_MainHUD".into(), EditorApp::make_default_widget_graph("WBP_MainHUD"));
+        app.widget_graphs.insert(
+            "WBP_MainHUD".into(),
+            EditorApp::make_default_widget_graph("WBP_MainHUD"),
+        );
         let mut inv = UiTree::new();
         inv.create_inventory_modal();
         app.ui_widgets.insert("WBP_Inventory".into(), inv);
-        app.widget_graphs.insert("WBP_Inventory".into(), EditorApp::make_default_widget_graph("WBP_Inventory"));
+        app.widget_graphs.insert(
+            "WBP_Inventory".into(),
+            EditorApp::make_default_widget_graph("WBP_Inventory"),
+        );
         app.active_widget_name = "WBP_MainHUD".into();
     }
 }

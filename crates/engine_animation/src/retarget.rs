@@ -31,37 +31,73 @@ pub enum SemanticJoint {
 /// Unity Humanoid, and Blender Rigify bone names!
 pub fn classify_semantic_joint(bone_name: &str) -> Option<SemanticJoint> {
     let n = bone_name.to_lowercase();
-    let is_left = n.contains("left") || n.ends_with("_l") || n.ends_with(".l") || n.starts_with("l_");
-    let is_right = n.contains("right") || n.ends_with("_r") || n.ends_with(".r") || n.starts_with("r_");
+    let is_left =
+        n.contains("left") || n.ends_with("_l") || n.ends_with(".l") || n.starts_with("l_");
+    let is_right =
+        n.contains("right") || n.ends_with("_r") || n.ends_with(".r") || n.starts_with("r_");
 
-    if n.contains("hip") || n.contains("pelvis") { return Some(SemanticJoint::Hips); }
-    if n.contains("head") { return Some(SemanticJoint::Head); }
-    if n.contains("neck") { return Some(SemanticJoint::Neck); }
-    if n.contains("chest") || n.contains("spine2") || n.contains("spine_02") { return Some(SemanticJoint::Chest); }
-    if n.contains("spine") { return Some(SemanticJoint::Spine); }
+    if n.contains("hip") || n.contains("pelvis") {
+        return Some(SemanticJoint::Hips);
+    }
+    if n.contains("head") {
+        return Some(SemanticJoint::Head);
+    }
+    if n.contains("neck") {
+        return Some(SemanticJoint::Neck);
+    }
+    if n.contains("chest") || n.contains("spine2") || n.contains("spine_02") {
+        return Some(SemanticJoint::Chest);
+    }
+    if n.contains("spine") {
+        return Some(SemanticJoint::Spine);
+    }
     if n.contains("upperarm") || n.contains("arm") && !n.contains("fore") {
-        if is_left { return Some(SemanticJoint::LeftUpperArm); }
-        if is_right { return Some(SemanticJoint::RightUpperArm); }
+        if is_left {
+            return Some(SemanticJoint::LeftUpperArm);
+        }
+        if is_right {
+            return Some(SemanticJoint::RightUpperArm);
+        }
     }
     if n.contains("forearm") || n.contains("lowerarm") {
-        if is_left { return Some(SemanticJoint::LeftForearm); }
-        if is_right { return Some(SemanticJoint::RightForearm); }
+        if is_left {
+            return Some(SemanticJoint::LeftForearm);
+        }
+        if is_right {
+            return Some(SemanticJoint::RightForearm);
+        }
     }
     if n.contains("hand") {
-        if is_left { return Some(SemanticJoint::LeftHand); }
-        if is_right { return Some(SemanticJoint::RightHand); }
+        if is_left {
+            return Some(SemanticJoint::LeftHand);
+        }
+        if is_right {
+            return Some(SemanticJoint::RightHand);
+        }
     }
     if n.contains("upleg") || n.contains("thigh") {
-        if is_left { return Some(SemanticJoint::LeftThigh); }
-        if is_right { return Some(SemanticJoint::RightThigh); }
+        if is_left {
+            return Some(SemanticJoint::LeftThigh);
+        }
+        if is_right {
+            return Some(SemanticJoint::RightThigh);
+        }
     }
     if n.contains("leg") || n.contains("shin") || n.contains("calf") {
-        if is_left { return Some(SemanticJoint::LeftShin); }
-        if is_right { return Some(SemanticJoint::RightShin); }
+        if is_left {
+            return Some(SemanticJoint::LeftShin);
+        }
+        if is_right {
+            return Some(SemanticJoint::RightShin);
+        }
     }
     if n.contains("foot") || n.contains("ankle") {
-        if is_left { return Some(SemanticJoint::LeftFoot); }
-        if is_right { return Some(SemanticJoint::RightFoot); }
+        if is_left {
+            return Some(SemanticJoint::LeftFoot);
+        }
+        if is_right {
+            return Some(SemanticJoint::RightFoot);
+        }
     }
     None
 }
@@ -117,8 +153,16 @@ pub fn retarget_clip(
         let Some(&dst_idx) = profile.bone_map.get(&src_bone_idx) else {
             continue;
         };
-        let src_bind = src.bones.get(src_bone_idx).map(|b| b.local_bind_pose).unwrap_or_default();
-        let dst_bind = dst.bones.get(dst_idx).map(|b| b.local_bind_pose).unwrap_or_default();
+        let src_bind = src
+            .bones
+            .get(src_bone_idx)
+            .map(|b| b.local_bind_pose)
+            .unwrap_or_default();
+        let dst_bind = dst
+            .bones
+            .get(dst_idx)
+            .map(|b| b.local_bind_pose)
+            .unwrap_or_default();
         let is_root = dst.bones.get(dst_idx).and_then(|b| b.parent).is_none();
 
         let keyframes = src_kfs
@@ -187,11 +231,20 @@ pub fn export_clip_to_bvh(skel: &Skeleton, clip: &AnimationClip, fps: f32) -> Re
         let kw = if depth == 0 { "ROOT" } else { "JOINT" };
         out.push_str(&format!("{}{} {}\n{}{{\n", indent, kw, b.name, indent));
         let t = b.local_bind_pose.translation;
-        out.push_str(&format!("{}  OFFSET {:.5} {:.5} {:.5}\n", indent, t.x, t.y, t.z));
+        out.push_str(&format!(
+            "{}  OFFSET {:.5} {:.5} {:.5}\n",
+            indent, t.x, t.y, t.z
+        ));
         if depth == 0 {
-            out.push_str(&format!("{}  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation\n", indent));
+            out.push_str(&format!(
+                "{}  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation\n",
+                indent
+            ));
         } else {
-            out.push_str(&format!("{}  CHANNELS 3 Zrotation Xrotation Yrotation\n", indent));
+            out.push_str(&format!(
+                "{}  CHANNELS 3 Zrotation Xrotation Yrotation\n",
+                indent
+            ));
         }
         order.push(idx);
         if let Some(ch) = children.get(&Some(idx)) {
@@ -199,7 +252,10 @@ pub fn export_clip_to_bvh(skel: &Skeleton, clip: &AnimationClip, fps: f32) -> Re
                 write_joint(c, depth + 1, skel, children, order, out);
             }
         } else {
-            out.push_str(&format!("{}  End Site\n{}  {{\n{}    OFFSET 0.0 0.1 0.0\n{}  }}\n", indent, indent, indent, indent));
+            out.push_str(&format!(
+                "{}  End Site\n{}  {{\n{}    OFFSET 0.0 0.1 0.0\n{}  }}\n",
+                indent, indent, indent, indent
+            ));
         }
         out.push_str(&format!("{}}}\n", indent));
     }
@@ -207,7 +263,10 @@ pub fn export_clip_to_bvh(skel: &Skeleton, clip: &AnimationClip, fps: f32) -> Re
     let roots = children.get(&None).cloned().unwrap_or_else(|| vec![0]);
     write_joint(roots[0], 0, skel, &children, &mut order, &mut out);
 
-    out.push_str(&format!("MOTION\nFrames: {}\nFrame Time: {:.6}\n", frame_count, frame_time));
+    out.push_str(&format!(
+        "MOTION\nFrames: {}\nFrame Time: {:.6}\n",
+        frame_count, frame_time
+    ));
     for f in 0..frame_count {
         let t = (f as f32 * frame_time).min(clip.duration);
         let mut row = Vec::new();
@@ -215,9 +274,17 @@ pub fn export_clip_to_bvh(skel: &Skeleton, clip: &AnimationClip, fps: f32) -> Re
             let tr = clip.sample_bone(bi, t, skel.bones[bi].local_bind_pose);
             let (rz, rx, ry) = tr.rotation.to_euler(EulerRot::ZXY);
             if oi == 0 {
-                row.push(format!("{:.5} {:.5} {:.5}", tr.translation.x, tr.translation.y, tr.translation.z));
+                row.push(format!(
+                    "{:.5} {:.5} {:.5}",
+                    tr.translation.x, tr.translation.y, tr.translation.z
+                ));
             }
-            row.push(format!("{:.4} {:.4} {:.4}", rz.to_degrees(), rx.to_degrees(), ry.to_degrees()));
+            row.push(format!(
+                "{:.4} {:.4} {:.4}",
+                rz.to_degrees(),
+                rx.to_degrees(),
+                ry.to_degrees()
+            ));
         }
         out.push_str(&row.join(" "));
         out.push('\n');
@@ -236,13 +303,18 @@ pub fn import_bvh(text: &str, name: &str) -> Result<(Skeleton, AnimationClip)> {
 
     for raw in text.lines() {
         let line = raw.trim();
-        if line.is_empty() { continue; }
+        if line.is_empty() {
+            continue;
+        }
         if line == "MOTION" {
             in_motion = true;
             continue;
         }
         if !in_motion {
-            if let Some(rest) = line.strip_prefix("ROOT ").or_else(|| line.strip_prefix("JOINT ")) {
+            if let Some(rest) = line
+                .strip_prefix("ROOT ")
+                .or_else(|| line.strip_prefix("JOINT "))
+            {
                 let parent = stack.last().copied();
                 let idx = bones.len();
                 bones.push(Bone {
@@ -256,10 +328,14 @@ pub fn import_bvh(text: &str, name: &str) -> Result<(Skeleton, AnimationClip)> {
                 in_end_site = true;
             } else if let Some(off) = line.strip_prefix("OFFSET ") {
                 if !in_end_site {
-                    let nums: Vec<f32> = off.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                    let nums: Vec<f32> = off
+                        .split_whitespace()
+                        .filter_map(|s| s.parse().ok())
+                        .collect();
                     if nums.len() >= 3 {
                         if let Some(&idx) = stack.last() {
-                            bones[idx].local_bind_pose.translation = Vec3::new(nums[0], nums[1], nums[2]);
+                            bones[idx].local_bind_pose.translation =
+                                Vec3::new(nums[0], nums[1], nums[2]);
                         }
                     }
                 }
@@ -275,7 +351,10 @@ pub fn import_bvh(text: &str, name: &str) -> Result<(Skeleton, AnimationClip)> {
                 frame_time = v.max(1e-4);
             }
         } else if !line.starts_with("Frames:") {
-            let vals: Vec<f32> = line.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+            let vals: Vec<f32> = line
+                .split_whitespace()
+                .filter_map(|s| s.parse().ok())
+                .collect();
             if !vals.is_empty() {
                 frames_data.push(vals);
             }
@@ -299,7 +378,11 @@ pub fn import_bvh(text: &str, name: &str) -> Result<(Skeleton, AnimationClip)> {
                 cursor += 3;
             }
             let rot = if cursor + 3 <= row.len() {
-                let (rz, rx, ry) = (row[cursor].to_radians(), row[cursor + 1].to_radians(), row[cursor + 2].to_radians());
+                let (rz, rx, ry) = (
+                    row[cursor].to_radians(),
+                    row[cursor + 1].to_radians(),
+                    row[cursor + 2].to_radians(),
+                );
                 cursor += 3;
                 Quat::from_euler(EulerRot::ZXY, rz, rx, ry)
             } else {
@@ -307,14 +390,28 @@ pub fn import_bvh(text: &str, name: &str) -> Result<(Skeleton, AnimationClip)> {
             };
             tracks.get_mut(&bi).unwrap().push(Keyframe {
                 time,
-                transform: BoneTransform { translation: t, rotation: rot, scale: Vec3::ONE },
+                transform: BoneTransform {
+                    translation: t,
+                    rotation: rot,
+                    scale: Vec3::ONE,
+                },
             });
         }
     }
 
     let duration = (frames_data.len().saturating_sub(1) as f32 * frame_time).max(frame_time);
     Ok((
-        Skeleton { name: name.into(), bones, root_transform: Mat4::IDENTITY },
-        AnimationClip { name: format!("{}_BVH", name), duration, looping: true, tracks, notifies: Vec::new() },
+        Skeleton {
+            name: name.into(),
+            bones,
+            root_transform: Mat4::IDENTITY,
+        },
+        AnimationClip {
+            name: format!("{}_BVH", name),
+            duration,
+            looping: true,
+            tracks,
+            notifies: Vec::new(),
+        },
     ))
 }

@@ -299,7 +299,11 @@ pub fn append_sdf_ring_or_magic_circle(
     let lifted = center + n * 0.03;
 
     let base = verts.len() as u32;
-    let nrm = [vfx_shader_mode::SDF_RING_MAGIC_CIRCLE, rune_variant, rotation_rad];
+    let nrm = [
+        vfx_shader_mode::SDF_RING_MAGIC_CIRCLE,
+        rune_variant,
+        rotation_rad,
+    ];
     for (pos, uv) in [
         (lifted - t - b, [0.0, 0.0]),
         (lifted + t - b, [1.0, 0.0]),

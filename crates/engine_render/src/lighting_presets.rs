@@ -407,7 +407,8 @@ impl Default for DynamicWeatherController {
 impl DynamicWeatherController {
     pub fn tick(&mut self, dt_s: f32, settings: &mut RenderSettings) {
         let dt = dt_s.max(0.0);
-        self.time_of_day_hours = (self.time_of_day_hours + self.time_scale_hours_per_sec * dt).rem_euclid(24.0);
+        self.time_of_day_hours =
+            (self.time_of_day_hours + self.time_scale_hours_per_sec * dt).rem_euclid(24.0);
 
         // Smooth physical sun arc from time_of_day_hours
         let angle = ((self.time_of_day_hours - 6.0) / 12.0) * std::f32::consts::PI;
@@ -446,7 +447,11 @@ mod tests {
         for p in DirectionalLightingPreset::ALL {
             let mut s = RenderSettings::default();
             p.apply_to(&mut s);
-            assert!(s.sun_direction.is_normalized(), "{:?} sun_dir must be normalized", p);
+            assert!(
+                s.sun_direction.is_normalized(),
+                "{:?} sun_dir must be normalized",
+                p
+            );
             assert!(s.exposure > 0.2 && s.exposure < 4.0);
         }
     }

@@ -43,7 +43,10 @@ pub(crate) fn coverage_mips(image: image::RgbaImage, cutoff: u8, srgb: bool) -> 
         let mut threshold = 256u16;
         for alpha in (1u16..=255).rev() {
             covered += histogram[alpha as usize];
-            let candidate = ((covered * base_count).abs_diff(target), alpha.abs_diff(u16::from(cutoff)));
+            let candidate = (
+                (covered * base_count).abs_diff(target),
+                alpha.abs_diff(u16::from(cutoff)),
+            );
             if candidate < best {
                 best = candidate;
                 threshold = alpha;
@@ -63,9 +66,16 @@ fn downsample(source: &image::RgbaImage, width: u32, height: u32, srgb: bool) ->
     }
 
     let linear = image::Rgba32FImage::from_fn(source.width(), source.height(), |x, y| {
-        let [r, g, b, a] = source.get_pixel(x, y).0.map(|value| f32::from(value) / 255.0);
+        let [r, g, b, a] = source
+            .get_pixel(x, y)
+            .0
+            .map(|value| f32::from(value) / 255.0);
         let decode = |value: f32| {
-            if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
         };
         image::Rgba([decode(r), decode(g), decode(b), a])
     });
@@ -74,7 +84,11 @@ fn downsample(source: &image::RgbaImage, width: u32, height: u32, srgb: bool) ->
         let [r, g, b, a] = resized.get_pixel(x, y).0;
         let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
         let encode = |value: f32| {
-            byte(if value <= 0.0031308 { 12.92 * value } else { 1.055 * value.powf(1.0 / 2.4) - 0.055 })
+            byte(if value <= 0.0031308 {
+                12.92 * value
+            } else {
+                1.055 * value.powf(1.0 / 2.4) - 0.055
+            })
         };
         image::Rgba([encode(r), encode(g), encode(b), byte(a)])
     })
@@ -87,9 +101,16 @@ mod tests {
     #[test]
     fn srgb_mip_filters_rgb_in_linear_space_and_preserves_linear_alpha() {
         let source = image::RgbaImage::from_fn(2, 1, |x, _| {
-            if x == 0 { image::Rgba([0, 0, 0, 128]) } else { image::Rgba([255, 255, 255, 128]) }
+            if x == 0 {
+                image::Rgba([0, 0, 0, 128])
+            } else {
+                image::Rgba([255, 255, 255, 128])
+            }
         });
-        assert_eq!(downsample(&source, 1, 1, true).get_pixel(0, 0).0, [188, 188, 188, 128]);
+        assert_eq!(
+            downsample(&source, 1, 1, true).get_pixel(0, 0).0,
+            [188, 188, 188, 128]
+        );
     }
 
     #[test]
@@ -105,8 +126,14 @@ mod tests {
         let mips = coverage_mips(base, cutoff, false);
         assert_eq!(mips[0], reference);
         let first = &mips[1];
-        let covered = first.chunks_exact(4).filter(|pixel| pixel[3] >= cutoff).count();
+        let covered = first
+            .chunks_exact(4)
+            .filter(|pixel| pixel[3] >= cutoff)
+            .count();
         assert_eq!(covered, 4);
-        assert_eq!(mips.iter().map(Vec::len).collect::<Vec<_>>(), [256, 64, 16, 4]);
+        assert_eq!(
+            mips.iter().map(Vec::len).collect::<Vec<_>>(),
+            [256, 64, 16, 4]
+        );
     }
 }

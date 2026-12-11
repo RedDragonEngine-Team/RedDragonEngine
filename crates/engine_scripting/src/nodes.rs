@@ -143,28 +143,54 @@ pub enum BlueprintNodeKind {
     // Events
     EventBeginPlay,
     EventTick,
-    EventOnHook { hook_name: String },
-    EventCustom { event_name: String },
-    EventInputKey { key: String },
-    EventOnOverlap { tag_filter: String },
-    EventTimer { timer_name: String, interval: f32 },
+    EventOnHook {
+        hook_name: String,
+    },
+    EventCustom {
+        event_name: String,
+    },
+    EventInputKey {
+        key: String,
+    },
+    EventOnOverlap {
+        tag_filter: String,
+    },
+    EventTimer {
+        timer_name: String,
+        interval: f32,
+    },
 
     // Flow Control
     Branch,
-    Sequence { count: usize },
-    ForLoop { start: i64, end: i64 },
-    ForLoopWithBreak { start: i64, end: i64 },
-    WhileLoop { max_iterations: usize },
+    Sequence {
+        count: usize,
+    },
+    ForLoop {
+        start: i64,
+        end: i64,
+    },
+    ForLoopWithBreak {
+        start: i64,
+        end: i64,
+    },
+    WhileLoop {
+        max_iterations: usize,
+    },
     FlipFlop,
     DoOnce,
-    Gate { start_open: bool },
+    Gate {
+        start_open: bool,
+    },
     SwitchOnInt,
     SwitchOnIntCases {
         start_index: i64,
         case_count: usize,
         has_default: bool,
     },
-    SwitchOnString { case_a: String, case_b: String },
+    SwitchOnString {
+        case_a: String,
+        case_b: String,
+    },
     SwitchOnStringList {
         cases: Vec<String>,
         case_sensitive: bool,
@@ -180,8 +206,12 @@ pub enum BlueprintNodeKind {
         has_default: bool,
     },
     Select,
-    Delay { seconds: f32 },
-    CallCustomEvent { event_name: String },
+    Delay {
+        seconds: f32,
+    },
+    CallCustomEvent {
+        event_name: String,
+    },
 
     // Variables, Constants & Arrays
     ConstFloat(f64),
@@ -189,22 +219,49 @@ pub enum BlueprintNodeKind {
     ConstBool(bool),
     ConstString(String),
     ConstVec3([f32; 3]),
-    GetVariable { name: String },
-    SetVariable { name: String },
+    GetVariable {
+        name: String,
+    },
+    SetVariable {
+        name: String,
+    },
     /// UE5 `Get a reference to self` (`Self`) pure node returning this Blueprint/Actor reference.
     GetSelf,
     /// UE5 Component Variable getter (`Get FlashlightSpotComponent`, `Get SkeletalMesh`, etc.).
-    GetComponentRef { component_name: String },
-    IncrementVar { name: String, delta: f64 },
-    ArrayPush { array_var: String },
-    ArrayAddUnique { array_var: String },
-    ArraySetElem { array_var: String },
-    ArrayGet { array_var: String },
-    ArrayLength { array_var: String },
-    ArrayClear { array_var: String },
-    MapClear { map_var: String },
-    MapKeys { map_var: String },
-    MapValues { map_var: String },
+    GetComponentRef {
+        component_name: String,
+    },
+    IncrementVar {
+        name: String,
+        delta: f64,
+    },
+    ArrayPush {
+        array_var: String,
+    },
+    ArrayAddUnique {
+        array_var: String,
+    },
+    ArraySetElem {
+        array_var: String,
+    },
+    ArrayGet {
+        array_var: String,
+    },
+    ArrayLength {
+        array_var: String,
+    },
+    ArrayClear {
+        array_var: String,
+    },
+    MapClear {
+        map_var: String,
+    },
+    MapKeys {
+        map_var: String,
+    },
+    MapValues {
+        map_var: String,
+    },
 
     // Math, Logic, Vector3 & String
     MathAdd,
@@ -219,10 +276,22 @@ pub enum BlueprintNodeKind {
     MathMin,
     MathMax,
     MathLerp,
-    MathClamp { min: f64, max: f64 },
-    RandomFloat { min: f64, max: f64 },
-    RandomInt { min: i64, max: i64 },
-    GetDistance { entity_a: String, entity_b: String },
+    MathClamp {
+        min: f64,
+        max: f64,
+    },
+    RandomFloat {
+        min: f64,
+        max: f64,
+    },
+    RandomInt {
+        min: i64,
+        max: i64,
+    },
+    GetDistance {
+        entity_a: String,
+        entity_b: String,
+    },
     CompareGreater,
     CompareLess,
     CompareGreaterEq,
@@ -278,15 +347,36 @@ pub enum BlueprintNodeKind {
     InverseTransformDirection,
     TransformLerp,
     // Complete UE5 Actor Transform & Orientation
-    GetActorRotation { entity_name: String },
-    SetActorRotation { entity_name: String, rotation: [f32; 3] },
-    GetActorScale3D { entity_name: String },
-    GetActorTransform { entity_name: String },
-    SetActorTransform { entity_name: String },
-    AddActorWorldOffset { entity_name: String, delta: [f32; 3] },
-    AddActorWorldRotation { entity_name: String, delta: [f32; 3] },
-    GetActorRightVector { entity_name: String },
-    GetActorUpVector { entity_name: String },
+    GetActorRotation {
+        entity_name: String,
+    },
+    SetActorRotation {
+        entity_name: String,
+        rotation: [f32; 3],
+    },
+    GetActorScale3D {
+        entity_name: String,
+    },
+    GetActorTransform {
+        entity_name: String,
+    },
+    SetActorTransform {
+        entity_name: String,
+    },
+    AddActorWorldOffset {
+        entity_name: String,
+        delta: [f32; 3],
+    },
+    AddActorWorldRotation {
+        entity_name: String,
+        delta: [f32; 3],
+    },
+    GetActorRightVector {
+        entity_name: String,
+    },
+    GetActorUpVector {
+        entity_name: String,
+    },
     // Essential UE5 Scalar Math
     MathFInterpTo,
     MathMapRangeClamped,
@@ -295,30 +385,89 @@ pub enum BlueprintNodeKind {
     ToString,
 
     // World, Entities, Prefabs, Physics, Animation, AI, UI & Gameplay
-    PrintLog { message: String },
-    SpawnEntity { name: String, mesh: String, material: String, position: [f32; 3] },
-    SpawnPrefab { prefab_name: String, position: [f32; 3] },
-    DestroyEntity { entity_name: String },
-    GetActorLocation { entity_name: String },
-    MoveEntity { entity_name: String, delta: [f32; 3] },
-    SetEntityPosition { entity_name: String, position: [f32; 3] },
-    RotateEntityYaw { entity_name: String, degrees_per_sec: f32 },
-    SetActorScale { entity_name: String, scale: [f32; 3] },
-    LookAtTarget { entity_name: String, target_name: String },
-    SetEntityMaterial { entity_name: String, material: String },
-    SetEntityActive { entity_name: String, active: bool },
-    ApplyDamage { target_name: String, amount: f64 },
-    AddPhysicsImpulse { entity_name: String, impulse: [f32; 3] },
-    PlayAnimation { entity_name: String, state_name: String },
+    PrintLog {
+        message: String,
+    },
+    SpawnEntity {
+        name: String,
+        mesh: String,
+        material: String,
+        position: [f32; 3],
+    },
+    SpawnPrefab {
+        prefab_name: String,
+        position: [f32; 3],
+    },
+    DestroyEntity {
+        entity_name: String,
+    },
+    GetActorLocation {
+        entity_name: String,
+    },
+    MoveEntity {
+        entity_name: String,
+        delta: [f32; 3],
+    },
+    SetEntityPosition {
+        entity_name: String,
+        position: [f32; 3],
+    },
+    RotateEntityYaw {
+        entity_name: String,
+        degrees_per_sec: f32,
+    },
+    SetActorScale {
+        entity_name: String,
+        scale: [f32; 3],
+    },
+    LookAtTarget {
+        entity_name: String,
+        target_name: String,
+    },
+    SetEntityMaterial {
+        entity_name: String,
+        material: String,
+    },
+    SetEntityActive {
+        entity_name: String,
+        active: bool,
+    },
+    ApplyDamage {
+        target_name: String,
+        amount: f64,
+    },
+    AddPhysicsImpulse {
+        entity_name: String,
+        impulse: [f32; 3],
+    },
+    PlayAnimation {
+        entity_name: String,
+        state_name: String,
+    },
     /// Plays a placed `CutsceneActor` (Level Sequence) in the active level (UE5 Level Blueprint workflow).
-    PlayCutscene { cutscene_actor: String },
+    PlayCutscene {
+        cutscene_actor: String,
+    },
     // UE5 UMG User Interface Blueprint Nodes
-    CreateWidget { widget_class: String },
-    AddToViewport { widget_class: String, z_order: i32 },
-    RemoveFromParent { widget_class: String },
-    SetShowMouseCursor { show: bool },
+    CreateWidget {
+        widget_class: String,
+    },
+    AddToViewport {
+        widget_class: String,
+        z_order: i32,
+    },
+    RemoveFromParent {
+        widget_class: String,
+    },
+    SetShowMouseCursor {
+        show: bool,
+    },
     // UE5 Reflected Component & Object Reference Property Getters / Setters
-    GetTargetProperty { target_name: String, property_name: String, value_type: PinType },
+    GetTargetProperty {
+        target_name: String,
+        property_name: String,
+        value_type: PinType,
+    },
     SetTargetProperty {
         target_name: String,
         property_name: String,
@@ -327,27 +476,58 @@ pub enum BlueprintNodeKind {
         default_value: Value,
     },
     /// UE5 Level Blueprint direct reference to an Actor placed in the Persistent Level.
-    LevelActorRef { actor_name: String, actor_class: String },
+    LevelActorRef {
+        actor_name: String,
+        actor_class: String,
+    },
     // Essential UE5 Core Utility, Validation, Flow, Gameplay Statics, Timers, Array & String Nodes
     IsValid,
     IsValidPure,
-    DoN { n: i64 },
-    MultiGate { start_index: i64, is_loop: bool },
-    RetriggerableDelay { seconds: f32 },
-    ForEachLoop { array_var: String },
+    DoN {
+        n: i64,
+    },
+    MultiGate {
+        start_index: i64,
+        is_loop: bool,
+    },
+    RetriggerableDelay {
+        seconds: f32,
+    },
+    ForEachLoop {
+        array_var: String,
+    },
     GetPlayerCharacter,
     GetPlayerController,
     GetGameMode,
     GetGameInstance,
-    GetAllActorsOfClass { actor_class: String, out_array_var: String },
-    GetAllActorsWithTag { tag: String, out_array_var: String },
-    ActorHasTag { entity_name: String, tag: String },
-    AddActorTag { entity_name: String, tag: String },
-    RemoveActorTag { entity_name: String, tag: String },
+    GetAllActorsOfClass {
+        actor_class: String,
+        out_array_var: String,
+    },
+    GetAllActorsWithTag {
+        tag: String,
+        out_array_var: String,
+    },
+    ActorHasTag {
+        entity_name: String,
+        tag: String,
+    },
+    AddActorTag {
+        entity_name: String,
+        tag: String,
+    },
+    RemoveActorTag {
+        entity_name: String,
+        tag: String,
+    },
     GetWorldDeltaSeconds,
     GetTimeSeconds,
-    SetGamePaused { paused: bool },
-    SetGlobalTimeDilation { dilation: f32 },
+    SetGamePaused {
+        paused: bool,
+    },
+    SetGlobalTimeDilation {
+        dilation: f32,
+    },
     SetTimerByEvent {
         event_name: String,
         time: f32,
@@ -370,22 +550,49 @@ pub enum BlueprintNodeKind {
         #[serde(default)]
         initial_start_delay_variance: f32,
     },
-    ClearTimer { event_name: String },
-    PauseTimerByHandle { event_name: String },
-    UnPauseTimerByHandle { event_name: String },
-    IsTimerActiveByHandle { event_name: String },
-    IsTimerPausedByHandle { event_name: String },
-    TimerExistsByHandle { event_name: String },
-    GetTimerElapsedTimeByHandle { event_name: String },
-    GetTimerRemainingTimeByHandle { event_name: String },
+    ClearTimer {
+        event_name: String,
+    },
+    PauseTimerByHandle {
+        event_name: String,
+    },
+    UnPauseTimerByHandle {
+        event_name: String,
+    },
+    IsTimerActiveByHandle {
+        event_name: String,
+    },
+    IsTimerPausedByHandle {
+        event_name: String,
+    },
+    TimerExistsByHandle {
+        event_name: String,
+    },
+    GetTimerElapsedTimeByHandle {
+        event_name: String,
+    },
+    GetTimerRemainingTimeByHandle {
+        event_name: String,
+    },
     InvalidateTimerHandle,
     // ── UE5 Enhanced Input System Nodes ──
-    EventEnhancedInput { action_name: String },
-    AddMappingContext { context_name: String, priority: i32 },
-    RemoveMappingContext { context_name: String },
+    EventEnhancedInput {
+        action_name: String,
+    },
+    AddMappingContext {
+        context_name: String,
+        priority: i32,
+    },
+    RemoveMappingContext {
+        context_name: String,
+    },
     ClearAllMappingContexts,
-    HasMappingContext { context_name: String },
-    GetInputActionValue { action_name: String },
+    HasMappingContext {
+        context_name: String,
+    },
+    GetInputActionValue {
+        action_name: String,
+    },
     RebindInputAction {
         context_name: String,
         action_name: String,
@@ -398,20 +605,48 @@ pub enum BlueprintNodeKind {
         #[serde(default)]
         value: [f32; 3],
     },
-    SetInputSensitivity { action_name: String, sensitivity: f32 },
-    SetInputDeadzone { action_name: String, deadzone: f32 },
+    SetInputSensitivity {
+        action_name: String,
+        sensitivity: f32,
+    },
+    SetInputDeadzone {
+        action_name: String,
+        deadzone: f32,
+    },
     ResetInputRebindings,
     GetActiveMappingContexts,
-    ArrayContains { array_var: String },
-    ArrayFind { array_var: String },
-    ArrayRemoveIndex { array_var: String },
-    ArrayLastIndex { array_var: String },
+    ArrayContains {
+        array_var: String,
+    },
+    ArrayFind {
+        array_var: String,
+    },
+    ArrayRemoveIndex {
+        array_var: String,
+    },
+    ArrayLastIndex {
+        array_var: String,
+    },
     RandomBool,
-    RandomBoolWithWeight { weight: f32 },
-    NearlyEqualFloat { tolerance: f64 },
-    InRangeFloat { min: f64, max: f64, inclusive: bool },
-    ClampInt { min: i64, max: i64 },
-    MoveNpcTo { entity_name: String, destination: [f32; 3] },
+    RandomBoolWithWeight {
+        weight: f32,
+    },
+    NearlyEqualFloat {
+        tolerance: f64,
+    },
+    InRangeFloat {
+        min: f64,
+        max: f64,
+        inclusive: bool,
+    },
+    ClampInt {
+        min: i64,
+        max: i64,
+    },
+    MoveNpcTo {
+        entity_name: String,
+        destination: [f32; 3],
+    },
     LineTraceByChannel {
         origin_entity: String,
         distance: f32,
@@ -538,15 +773,33 @@ pub enum BlueprintNodeKind {
     /// UE5 Pure `Break Hit Result`: unpacks every field of `FHitResult` (BlockingHit, Time, Distance, Location, ImpactPoint, ImpactNormal, HitActor, HitComponent, PhysMat, TraceStart, TraceEnd).
     BreakHitResult,
     /// UE5 Pure `Get Actor Forward Vector`: returns normalized forward `Vec3` of an Actor.
-    GetActorForwardVector { entity_name: String },
+    GetActorForwardVector {
+        entity_name: String,
+    },
     /// UE5 Pure `Get Camera Ray`: returns active camera `Location`, `Forward`, and `End` point at `distance`.
-    GetCameraRay { distance: f32 },
-    SetHudText { widget_name: String, text: String },
-    OpenLevel { level_name: String },
-    SaveGameSlot { slot_name: String },
-    LoadGameSlot { slot_name: String },
-    CameraShake { intensity: f32 },
-    NotifyQuestEvent { event_key: String, amount: u32 },
+    GetCameraRay {
+        distance: f32,
+    },
+    SetHudText {
+        widget_name: String,
+        text: String,
+    },
+    OpenLevel {
+        level_name: String,
+    },
+    SaveGameSlot {
+        slot_name: String,
+    },
+    LoadGameSlot {
+        slot_name: String,
+    },
+    CameraShake {
+        intensity: f32,
+    },
+    NotifyQuestEvent {
+        event_key: String,
+        amount: u32,
+    },
 
     // Geographic Location, Cartography, Action HUD & Surface Materials
     GetGeographicLocation,
@@ -554,81 +807,238 @@ pub enum BlueprintNodeKind {
     GetCurrentDistrict,
     GetCurrentCity,
     GetNearestAddress,
-    AddMapMarker { marker_id: String, label: String, location: [f32; 3], category: String },
-    RemoveMapMarker { marker_id: String },
-    SetWaypoint { location: [f32; 3], label: String },
-    SetMinimapZoom { zoom_m: f32 },
-    ShowLocationBanner { title: String, subtitle: String },
-    ShowBossHud { boss_name: String, visible: bool },
-    UpdateMissionTracker { quest_id: String, objective_text: String, progress: u32, total: u32 },
-    SetSurfaceMaterial { target_id: String, material_name: String },
+    AddMapMarker {
+        marker_id: String,
+        label: String,
+        location: [f32; 3],
+        category: String,
+    },
+    RemoveMapMarker {
+        marker_id: String,
+    },
+    SetWaypoint {
+        location: [f32; 3],
+        label: String,
+    },
+    SetMinimapZoom {
+        zoom_m: f32,
+    },
+    ShowLocationBanner {
+        title: String,
+        subtitle: String,
+    },
+    ShowBossHud {
+        boss_name: String,
+        visible: bool,
+    },
+    UpdateMissionTracker {
+        quest_id: String,
+        objective_text: String,
+        progress: u32,
+        total: u32,
+    },
+    SetSurfaceMaterial {
+        target_id: String,
+        material_name: String,
+    },
 
     // Audio, Niagara VFX, Animation Blueprint, Hooks & Persistence
-    PlaySoundSurface { surface: String },
-    NiagaraSpawnAtLocation { system_name: String, location: [f32; 3], scale: f32, tag: String },
-    NiagaraSetUserParam { instance_tag: String, param_name: String, value: f32 },
-    NiagaraTriggerSurfaceImpact { surface: String, location: [f32; 3], intensity: f32 },
-    AbpLinkAnimLayer { layer_name: String, blend_time: f32 },
-    AbpPlayMontage { montage_name: String, slot: String, blend_in: f32, blend_out: f32 },
-    FireHook { hook_name: String, payload: Value },
-    SetPersistenceFlag { key: String, value: Value },
+    PlaySoundSurface {
+        surface: String,
+    },
+    NiagaraSpawnAtLocation {
+        system_name: String,
+        location: [f32; 3],
+        scale: f32,
+        tag: String,
+    },
+    NiagaraSetUserParam {
+        instance_tag: String,
+        param_name: String,
+        value: f32,
+    },
+    NiagaraTriggerSurfaceImpact {
+        surface: String,
+        location: [f32; 3],
+        intensity: f32,
+    },
+    AbpLinkAnimLayer {
+        layer_name: String,
+        blend_time: f32,
+    },
+    AbpPlayMontage {
+        montage_name: String,
+        slot: String,
+        blend_in: f32,
+        blend_out: f32,
+    },
+    FireHook {
+        hook_name: String,
+        payload: Value,
+    },
+    SetPersistenceFlag {
+        key: String,
+        value: Value,
+    },
 
     // UE5 Functions, Macros & Event Dispatchers
-    FunctionEntry { function_name: String },
+    FunctionEntry {
+        function_name: String,
+    },
     FunctionReturn,
-    CallFunction { function_name: String },
-    MacroEntry { macro_name: String },
+    CallFunction {
+        function_name: String,
+    },
+    MacroEntry {
+        macro_name: String,
+    },
     MacroOutput,
-    CallMacro { macro_name: String },
-    CallDispatcher { dispatcher_name: String },
-    BindEventToDispatcher { target_blueprint: String, dispatcher_name: String, bound_event: String },
-    UnbindEventFromDispatcher { target_blueprint: String, dispatcher_name: String, bound_event: String },
-    UnbindAllFromDispatcher { target_blueprint: String, dispatcher_name: String },
+    CallMacro {
+        macro_name: String,
+    },
+    CallDispatcher {
+        dispatcher_name: String,
+    },
+    BindEventToDispatcher {
+        target_blueprint: String,
+        dispatcher_name: String,
+        bound_event: String,
+    },
+    UnbindEventFromDispatcher {
+        target_blueprint: String,
+        dispatcher_name: String,
+        bound_event: String,
+    },
+    UnbindAllFromDispatcher {
+        target_blueprint: String,
+        dispatcher_name: String,
+    },
     /// UE5 Reroute Node ("ponte sul filo") created by double-clicking any wire to organize graphs cleanly.
-    Reroute { pin_type: PinType },
+    Reroute {
+        pin_type: PinType,
+    },
 
     // Urban World Editor & Semantic City Queries
-    GetNearbyBuildings { radius: f32 },
-    SetBuildingFloors { building_id: u64, floors: u32 },
-    AddBalcony { building_id: u64, floor: u32, facade_index: u8 },
-    SetTrafficLightState { light_id: u64, phase: String },
-    GetAvailableParking { radius: f32 },
+    GetNearbyBuildings {
+        radius: f32,
+    },
+    SetBuildingFloors {
+        building_id: u64,
+        floors: u32,
+    },
+    AddBalcony {
+        building_id: u64,
+        floor: u32,
+        facade_index: u8,
+    },
+    SetTrafficLightState {
+        light_id: u64,
+        phase: String,
+    },
+    GetAvailableParking {
+        radius: f32,
+    },
 
     // Advanced Dialogue & Narrative Framework
-    StartDialogue { dialogue_id: String },
-    EndDialogue { session_id: u64 },
-    SelectDialogueChoice { session_id: u64, choice_id: String },
-    SetDialogueVariable { name: String, value: bool },
-    GetRelationship { character_id: String },
-    HasDialogueOccurred { dialogue_id: String },
+    StartDialogue {
+        dialogue_id: String,
+    },
+    EndDialogue {
+        session_id: u64,
+    },
+    SelectDialogueChoice {
+        session_id: u64,
+        choice_id: String,
+    },
+    SetDialogueVariable {
+        name: String,
+        value: bool,
+    },
+    GetRelationship {
+        character_id: String,
+    },
+    HasDialogueOccurred {
+        dialogue_id: String,
+    },
 
     // Vehicle, Driving & Traffic System
-    SpawnVehicle { kind: String, position: [f32; 3] },
-    EnterVehicle { vehicle_id: u64 },
-    ExitVehicle { vehicle_id: u64 },
-    SetVehicleThrottle { vehicle_id: u64, throttle: f32 },
-    GetVehicleSpeedKmh { vehicle_id: u64 },
-    SetTrafficDestination { agent_id: u64, destination: [f32; 3] },
+    SpawnVehicle {
+        kind: String,
+        position: [f32; 3],
+    },
+    EnterVehicle {
+        vehicle_id: u64,
+    },
+    ExitVehicle {
+        vehicle_id: u64,
+    },
+    SetVehicleThrottle {
+        vehicle_id: u64,
+        throttle: f32,
+    },
+    GetVehicleSpeedKmh {
+        vehicle_id: u64,
+    },
+    SetTrafficDestination {
+        agent_id: u64,
+        destination: [f32; 3],
+    },
 
     // High-Fidelity Vehicle Parts, Paint, Interiors, Cameras & Destruction
-    SetVehiclePaint { vehicle_id: u64, finish: String, rgb: [f32; 3] },
-    SetVehiclePartOpen { vehicle_id: u64, part_id: String, open: bool },
-    ApplyVehiclePartDamage { vehicle_id: u64, part_id: String, energy_j: f32 },
-    RepairVehicle { vehicle_id: u64 },
-    SetActiveVehicleCamera { vehicle_id: u64, camera_id: String },
-    SetDashboardIndicator { vehicle_id: u64, indicator_id: String, mode: String },
-    SetVehicleWeatherDirt { vehicle_id: u64, wetness: f32, dirt: f32, wear: f32 },
+    SetVehiclePaint {
+        vehicle_id: u64,
+        finish: String,
+        rgb: [f32; 3],
+    },
+    SetVehiclePartOpen {
+        vehicle_id: u64,
+        part_id: String,
+        open: bool,
+    },
+    ApplyVehiclePartDamage {
+        vehicle_id: u64,
+        part_id: String,
+        energy_j: f32,
+    },
+    RepairVehicle {
+        vehicle_id: u64,
+    },
+    SetActiveVehicleCamera {
+        vehicle_id: u64,
+        camera_id: String,
+    },
+    SetDashboardIndicator {
+        vehicle_id: u64,
+        indicator_id: String,
+        mode: String,
+    },
+    SetVehicleWeatherDirt {
+        vehicle_id: u64,
+        wetness: f32,
+        dirt: f32,
+        wear: f32,
+    },
 
     // Advanced 3D Combat, Combo Graph, Equipment, Defense & Character Lifecycle
-    StartCombatAttack { input_kind: String },
+    StartCombatAttack {
+        input_kind: String,
+    },
     CancelCombatAttack,
-    EquipWeaponAsset { weapon_id: String },
+    EquipWeaponAsset {
+        weapon_id: String,
+    },
     DropEquippedWeapon,
     PerformCombatDodge,
     PerformCombatParry,
-    SetCombatLockOn { target_id: Option<u64> },
-    KillCharacter { entity_id: u64 },
-    ReviveCharacter { entity_id: u64 },
+    SetCombatLockOn {
+        target_id: Option<u64>,
+    },
+    KillCharacter {
+        entity_id: u64,
+    },
+    ReviveCharacter {
+        entity_id: u64,
+    },
 
     // === FULL RUST LANGUAGE NODES ===
     // Option & Result (Error handling without panics)
@@ -642,36 +1052,89 @@ pub enum BlueprintNodeKind {
     RustTryPropagate,
 
     // Enum, Struct, Tuple & Exhaustive Pattern Matching
-    RustMakeStruct { struct_name: String, field_a: String, field_b: String },
-    RustBreakStruct { struct_name: String, field: String },
-    RustMakeEnum { enum_name: String, variant: String },
-    RustMatchEnum { enum_name: String, arm_a: String, arm_b: String, arm_c: String },
+    RustMakeStruct {
+        struct_name: String,
+        field_a: String,
+        field_b: String,
+    },
+    RustBreakStruct {
+        struct_name: String,
+        field: String,
+    },
+    RustMakeEnum {
+        enum_name: String,
+        variant: String,
+    },
+    RustMatchEnum {
+        enum_name: String,
+        arm_a: String,
+        arm_b: String,
+        arm_c: String,
+    },
     RustMakeTuple,
     RustBreakTuple,
 
     // Ownership, Borrowing & Mutability
-    RustBorrowRef { var_name: String },
-    RustBorrowMut { var_name: String },
+    RustBorrowRef {
+        var_name: String,
+    },
+    RustBorrowMut {
+        var_name: String,
+    },
     RustCloneValue,
-    RustMoveValue { from_var: String, to_var: String },
+    RustMoveValue {
+        from_var: String,
+        to_var: String,
+    },
 
     // Traits, Interfaces & Generics
-    RustCallTraitMethod { trait_name: String, method_name: String },
-    RustImplementsTrait { trait_name: String },
-    RustGenericCast { target_type: String },
+    RustCallTraitMethod {
+        trait_name: String,
+        method_name: String,
+    },
+    RustImplementsTrait {
+        trait_name: String,
+    },
+    RustGenericCast {
+        target_type: String,
+    },
 
     // Iterators, Vec & HashMap Collections
-    RustForEach { array_var: String },
-    RustVecPop { array_var: String },
-    RustVecRemove { array_var: String },
-    RustVecContains { array_var: String },
-    RustVecFilterGt { array_var: String, threshold: f64 },
-    RustVecMapScale { array_var: String, factor: f64 },
-    RustMapInsert { map_var: String },
-    RustMapGet { map_var: String },
-    RustMapRemove { map_var: String },
-    RustMapContainsKey { map_var: String },
-    RustMapLen { map_var: String },
+    RustForEach {
+        array_var: String,
+    },
+    RustVecPop {
+        array_var: String,
+    },
+    RustVecRemove {
+        array_var: String,
+    },
+    RustVecContains {
+        array_var: String,
+    },
+    RustVecFilterGt {
+        array_var: String,
+        threshold: f64,
+    },
+    RustVecMapScale {
+        array_var: String,
+        factor: f64,
+    },
+    RustMapInsert {
+        map_var: String,
+    },
+    RustMapGet {
+        map_var: String,
+    },
+    RustMapRemove {
+        map_var: String,
+    },
+    RustMapContainsKey {
+        map_var: String,
+    },
+    RustMapLen {
+        map_var: String,
+    },
     RustLoopBreak,
     RustLoopContinue,
 
@@ -704,104 +1167,314 @@ pub enum BlueprintNodeKind {
 
     // Advanced String Operations
     StringLen,
-    StringSplit { delimiter: String },
-    StringReplace { from: String, to: String },
+    StringSplit {
+        delimiter: String,
+    },
+    StringReplace {
+        from: String,
+        to: String,
+    },
     StringToLower,
     StringToUpper,
     StringTrim,
     StringFormat,
 
     // Engine-Wide APIs (Camera, Weather, Materials, Audio, Destruction, Input & Time)
-    SetCameraFov { fov_deg: f32 },
-    BlendToVirtualCamera { camera_name: String, blend_s: f32 },
-    PlayCinematicSequence { sequence_name: String },
-    SetWeatherPreset { preset: String },
-    SetTimeOfDay { hour: f32 },
+    SetCameraFov {
+        fov_deg: f32,
+    },
+    BlendToVirtualCamera {
+        camera_name: String,
+        blend_s: f32,
+    },
+    PlayCinematicSequence {
+        sequence_name: String,
+    },
+    SetWeatherPreset {
+        preset: String,
+    },
+    SetTimeOfDay {
+        hour: f32,
+    },
     SampleWindAt,
-    SetSurfaceWetness { entity_name: String, wetness: f32 },
-    PlaySpatialSound { cue_id: String },
-    SetAcousticPortal { portal_name: String, openness: f32 },
-    TriggerFracture { entity_name: String, energy_j: f32 },
-    GetInputAxis { axis_name: String },
-    IsKeyDown { key: String },
-    SetTimeDilation { scale: f32 },
+    SetSurfaceWetness {
+        entity_name: String,
+        wetness: f32,
+    },
+    PlaySpatialSound {
+        cue_id: String,
+    },
+    SetAcousticPortal {
+        portal_name: String,
+        openness: f32,
+    },
+    TriggerFracture {
+        entity_name: String,
+        energy_j: f32,
+    },
+    GetInputAxis {
+        axis_name: String,
+    },
+    IsKeyDown {
+        key: String,
+    },
+    SetTimeDilation {
+        scale: f32,
+    },
     GetDeltaTime,
     GetGameTime,
 
     // Pre-Rendered Backgrounds & Fixed Camera
     EventOnCameraZoneChanged,
-    SetPreRenderedMode { enabled: bool },
-    SetPreRenderedPlate { plate_path: String, depth_mask_path: String },
-    AddFixedCameraZone { zone_id: String, plate_path: String, fov_deg: f32 },
-    SetFixedCamera { fov_deg: f32 },
+    SetPreRenderedMode {
+        enabled: bool,
+    },
+    SetPreRenderedPlate {
+        plate_path: String,
+        depth_mask_path: String,
+    },
+    AddFixedCameraZone {
+        zone_id: String,
+        plate_path: String,
+        fov_deg: f32,
+    },
+    SetFixedCamera {
+        fov_deg: f32,
+    },
     GetActiveCameraZone,
-    IsPlayerInCameraZone { zone_id: String },
-    SetShadowCatcherOpacity { opacity: f32 },
-    SetZoneLightFlicker { light_name: String, speed: f32, amount: f32 },
-    TriggerCameraCut { zone_id: String, fade_s: f32 },
+    IsPlayerInCameraZone {
+        zone_id: String,
+    },
+    SetShadowCatcherOpacity {
+        opacity: f32,
+    },
+    SetZoneLightFlicker {
+        light_name: String,
+        speed: f32,
+        amount: f32,
+    },
+    TriggerCameraCut {
+        zone_id: String,
+        fade_s: f32,
+    },
 
     // UE5 Level Travel (`OpenLevel`), Level Streaming & Global `GameInstance` Singleton Persistence
-    OpenLevelTravel { level_name: String, player_start_tag: String, fade_s: f32 },
-    LoadStreamLevel { level_name: String, make_visible: bool },
-    UnloadStreamLevel { level_name: String },
-    GetGameInstanceVar { key: String },
-    SetGameInstanceVar { key: String, value: String },
+    OpenLevelTravel {
+        level_name: String,
+        player_start_tag: String,
+        fade_s: f32,
+    },
+    LoadStreamLevel {
+        level_name: String,
+        make_visible: bool,
+    },
+    UnloadStreamLevel {
+        level_name: String,
+    },
+    GetGameInstanceVar {
+        key: String,
+    },
+    SetGameInstanceVar {
+        key: String,
+        value: String,
+    },
 
     // Decoupled Blueprint Interfaces (UE5 BPI) & Class Hierarchy Casting
-    EventOnInterfaceMessage { interface_name: String, function_name: String },
-    SendInterfaceMessage { interface_name: String, function_name: String, target_entity: String },
-    DoesImplementInterface { interface_name: String, target_entity: String },
-    CastToClass { target_class: String, target_entity: String },
+    EventOnInterfaceMessage {
+        interface_name: String,
+        function_name: String,
+    },
+    SendInterfaceMessage {
+        interface_name: String,
+        function_name: String,
+        target_entity: String,
+    },
+    DoesImplementInterface {
+        interface_name: String,
+        target_entity: String,
+    },
+    CastToClass {
+        target_class: String,
+        target_entity: String,
+    },
 
     // Game-Dev Optimized Rust Nodes (AI, Combat, Movement, Cooldowns, Loot, Gameplay Tags)
-    GameFindNearestActorByTag { tag: String },
-    GameCheckLineOfSight { from_entity: String, to_entity: String, max_dist: f32 },
+    GameFindNearestActorByTag {
+        tag: String,
+    },
+    GameCheckLineOfSight {
+        from_entity: String,
+        to_entity: String,
+        max_dist: f32,
+    },
     /// Loads a shared decision asset and evaluates its conditions against Blueprint Bool variables.
-    GameEvaluateDecisionAsset { asset_path: String },
-    GameSmoothDampVec3 { speed: f32 },
-    GameCooldownGate { cooldown_s: f32 },
+    GameEvaluateDecisionAsset {
+        asset_path: String,
+    },
+    GameSmoothDampVec3 {
+        speed: f32,
+    },
+    GameCooldownGate {
+        cooldown_s: f32,
+    },
     GameWeightedRandom,
-    GameApplyArmorDamage { armor_pct: f32 },
-    GamePredictInterceptPos { projectile_speed: f32 },
-    GameHasGameplayTag { entity_name: String, tag: String },
+    GameApplyArmorDamage {
+        armor_pct: f32,
+    },
+    GamePredictInterceptPos {
+        projectile_speed: f32,
+    },
+    GameHasGameplayTag {
+        entity_name: String,
+        tag: String,
+    },
 
     // Advanced VFX Engine Complete Blueprint API (§14 — 24 Nodes)
-    SpawnVfx { system_name: String, tag: String },
-    SpawnVfxAttached { system_name: String, entity_name: String, socket_name: String, tag: String },
-    SpawnVfxAtLocation { system_name: String, location: [f32; 3], scale: f32, tag: String },
-    SpawnVfxComposition { composition_id: String, location: [f32; 3], scale: f32 },
-    PlayVfx { instance_tag: String },
-    PauseVfx { instance_tag: String },
-    StopVfx { instance_tag: String },
-    DestroyVfx { instance_tag: String },
-    SetVfxParameter { instance_tag: String, param_name: String, value: f32 },
-    SetVfxColor { instance_tag: String, rgba: [f32; 4] },
-    SetVfxIntensity { instance_tag: String, intensity: f32 },
-    SetVfxDirection { instance_tag: String, direction: [f32; 3] },
-    SetVfxScale { instance_tag: String, scale: f32 },
-    SetVfxQuality { instance_tag: String, quality: String },
-    TriggerVfxBurst { instance_tag: String, count: u32 },
-    EnableVfxEmitter { instance_tag: String, emitter_name: String },
-    DisableVfxEmitter { instance_tag: String, emitter_name: String },
-    AttachVfxToSocket { instance_tag: String, entity_name: String, socket_name: String },
-    SetVfxVectorField { instance_tag: String, strength: f32, frequency: f32 },
-    SetVfxCollisionMode { instance_tag: String, enabled: bool, restitution: f32 },
-    GetVfxStatus { instance_tag: String },
-    EventOnVfxFinished { tag_filter: String },
-    EventOnVfxCollision { tag_filter: String },
-    EventOnVfxEvent { event_name: String },
+    SpawnVfx {
+        system_name: String,
+        tag: String,
+    },
+    SpawnVfxAttached {
+        system_name: String,
+        entity_name: String,
+        socket_name: String,
+        tag: String,
+    },
+    SpawnVfxAtLocation {
+        system_name: String,
+        location: [f32; 3],
+        scale: f32,
+        tag: String,
+    },
+    SpawnVfxComposition {
+        composition_id: String,
+        location: [f32; 3],
+        scale: f32,
+    },
+    PlayVfx {
+        instance_tag: String,
+    },
+    PauseVfx {
+        instance_tag: String,
+    },
+    StopVfx {
+        instance_tag: String,
+    },
+    DestroyVfx {
+        instance_tag: String,
+    },
+    SetVfxParameter {
+        instance_tag: String,
+        param_name: String,
+        value: f32,
+    },
+    SetVfxColor {
+        instance_tag: String,
+        rgba: [f32; 4],
+    },
+    SetVfxIntensity {
+        instance_tag: String,
+        intensity: f32,
+    },
+    SetVfxDirection {
+        instance_tag: String,
+        direction: [f32; 3],
+    },
+    SetVfxScale {
+        instance_tag: String,
+        scale: f32,
+    },
+    SetVfxQuality {
+        instance_tag: String,
+        quality: String,
+    },
+    TriggerVfxBurst {
+        instance_tag: String,
+        count: u32,
+    },
+    EnableVfxEmitter {
+        instance_tag: String,
+        emitter_name: String,
+    },
+    DisableVfxEmitter {
+        instance_tag: String,
+        emitter_name: String,
+    },
+    AttachVfxToSocket {
+        instance_tag: String,
+        entity_name: String,
+        socket_name: String,
+    },
+    SetVfxVectorField {
+        instance_tag: String,
+        strength: f32,
+        frequency: f32,
+    },
+    SetVfxCollisionMode {
+        instance_tag: String,
+        enabled: bool,
+        restitution: f32,
+    },
+    GetVfxStatus {
+        instance_tag: String,
+    },
+    EventOnVfxFinished {
+        tag_filter: String,
+    },
+    EventOnVfxCollision {
+        tag_filter: String,
+    },
+    EventOnVfxEvent {
+        event_name: String,
+    },
 
     // Universal Gameplay Framework Blueprint API (§1–§8)
-    GasGetAttribute { entity_name: String, attribute_id: String },
-    GasSetAttributeBase { entity_name: String, attribute_id: String, value: f32 },
-    GasActivateAbility { entity_name: String, ability_id: String },
-    GasApplyEffect { entity_name: String, effect_id: String, magnitude: f32, duration_s: f32 },
-    GasAddGameplayTag { entity_name: String, tag: String },
-    GasRemoveGameplayTag { entity_name: String, tag: String },
-    InventoryGiveItem { entity_name: String, item_id: String, quantity: u32 },
-    InventoryEquipItem { entity_name: String, item_id: String, slot: String },
-    InteractionTrigger { actor_name: String, target_name: String, action_id: String },
-    FactionGetAttitude { faction_a: String, faction_b: String },
+    GasGetAttribute {
+        entity_name: String,
+        attribute_id: String,
+    },
+    GasSetAttributeBase {
+        entity_name: String,
+        attribute_id: String,
+        value: f32,
+    },
+    GasActivateAbility {
+        entity_name: String,
+        ability_id: String,
+    },
+    GasApplyEffect {
+        entity_name: String,
+        effect_id: String,
+        magnitude: f32,
+        duration_s: f32,
+    },
+    GasAddGameplayTag {
+        entity_name: String,
+        tag: String,
+    },
+    GasRemoveGameplayTag {
+        entity_name: String,
+        tag: String,
+    },
+    InventoryGiveItem {
+        entity_name: String,
+        item_id: String,
+        quantity: u32,
+    },
+    InventoryEquipItem {
+        entity_name: String,
+        item_id: String,
+        slot: String,
+    },
+    InteractionTrigger {
+        actor_name: String,
+        target_name: String,
+        action_id: String,
+    },
+    FactionGetAttitude {
+        faction_a: String,
+        faction_b: String,
+    },
 }
 
 impl BlueprintNodeKind {
@@ -818,9 +1491,15 @@ impl BlueprintNodeKind {
             ),
             Self::Reroute { pin_type } => {
                 if *pin_type == Exec {
-                    (vec![PinDef::new("exec_in", "", Exec)], vec![PinDef::new("exec_out", "", Exec)])
+                    (
+                        vec![PinDef::new("exec_in", "", Exec)],
+                        vec![PinDef::new("exec_out", "", Exec)],
+                    )
                 } else {
-                    (vec![PinDef::new("in", "", *pin_type)], vec![PinDef::new("out", "", *pin_type)])
+                    (
+                        vec![PinDef::new("in", "", *pin_type)],
+                        vec![PinDef::new("out", "", *pin_type)],
+                    )
                 }
             }
             Self::EventBeginPlay
@@ -831,9 +1510,7 @@ impl BlueprintNodeKind {
             | Self::FunctionEntry { .. }
             | Self::MacroEntry { .. }
             | Self::EventOnVfxFinished { .. }
-            | Self::EventOnVfxEvent { .. } => {
-                (vec![], vec![PinDef::new("exec_out", "Exec", Exec)])
-            }
+            | Self::EventOnVfxEvent { .. } => (vec![], vec![PinDef::new("exec_out", "Exec", Exec)]),
             Self::EventOnVfxCollision { .. } => (
                 vec![],
                 vec![
@@ -932,10 +1609,9 @@ impl BlueprintNodeKind {
                     PinDef::new("trace_end", "Trace End", Vec3),
                 ],
             ),
-            Self::GetActorForwardVector { .. } => (
-                vec![],
-                vec![PinDef::new("out", "Forward", Vec3)],
-            ),
+            Self::GetActorForwardVector { .. } => {
+                (vec![], vec![PinDef::new("out", "Forward", Vec3)])
+            }
             Self::GetCameraRay { .. } => (
                 vec![PinDef::new("distance", "Distance", Float)],
                 vec![
@@ -1022,7 +1698,11 @@ impl BlueprintNodeKind {
                     PinDef::new("default", "Default", Exec),
                 ],
             ),
-            Self::SwitchOnIntCases { start_index, case_count, has_default } => {
+            Self::SwitchOnIntCases {
+                start_index,
+                case_count,
+                has_default,
+            } => {
                 let n = (*case_count).clamp(1, 16);
                 let mut outs = Vec::with_capacity(n + 1);
                 if *has_default {
@@ -1047,17 +1727,39 @@ impl BlueprintNodeKind {
                 ],
                 vec![
                     PinDef::new("default", "Default", Exec),
-                    PinDef::dynamic("case_a", if case_a.is_empty() { "Case A".to_string() } else { case_a.clone() }, Exec),
-                    PinDef::dynamic("case_b", if case_b.is_empty() { "Case B".to_string() } else { case_b.clone() }, Exec),
+                    PinDef::dynamic(
+                        "case_a",
+                        if case_a.is_empty() {
+                            "Case A".to_string()
+                        } else {
+                            case_a.clone()
+                        },
+                        Exec,
+                    ),
+                    PinDef::dynamic(
+                        "case_b",
+                        if case_b.is_empty() {
+                            "Case B".to_string()
+                        } else {
+                            case_b.clone()
+                        },
+                        Exec,
+                    ),
                 ],
             ),
-            Self::SwitchOnStringList { cases, has_default, .. } => {
+            Self::SwitchOnStringList {
+                cases, has_default, ..
+            } => {
                 let mut outs = Vec::with_capacity(cases.len() + 1);
                 if *has_default {
                     outs.push(PinDef::new("default", "Default", Exec));
                 }
                 for (i, c) in cases.iter().enumerate() {
-                    let lbl = if c.is_empty() { format!("Case {i}") } else { c.clone() };
+                    let lbl = if c.is_empty() {
+                        format!("Case {i}")
+                    } else {
+                        c.clone()
+                    };
                     outs.push(PinDef::dynamic(format!("case_{i}"), lbl, Exec));
                 }
                 (
@@ -1074,7 +1776,11 @@ impl BlueprintNodeKind {
                     outs.push(PinDef::new("default", "Default", Exec));
                 }
                 for (i, c) in cases.iter().enumerate() {
-                    let lbl = if c.is_empty() { format!("Name_{i}") } else { c.clone() };
+                    let lbl = if c.is_empty() {
+                        format!("Name_{i}")
+                    } else {
+                        c.clone()
+                    };
                     outs.push(PinDef::dynamic(format!("case_{i}"), lbl, Exec));
                 }
                 (
@@ -1085,13 +1791,19 @@ impl BlueprintNodeKind {
                     outs,
                 )
             }
-            Self::SwitchOnEnum { cases, has_default, .. } => {
+            Self::SwitchOnEnum {
+                cases, has_default, ..
+            } => {
                 let mut outs = Vec::with_capacity(cases.len() + 1);
                 if *has_default {
                     outs.push(PinDef::new("default", "Default", Exec));
                 }
                 for (i, c) in cases.iter().enumerate() {
-                    let lbl = if c.is_empty() { format!("Enum_{i}") } else { c.clone() };
+                    let lbl = if c.is_empty() {
+                        format!("Enum_{i}")
+                    } else {
+                        c.clone()
+                    };
                     outs.push(PinDef::dynamic(format!("case_{i}"), lbl, Exec));
                 }
                 (
@@ -1166,22 +1878,13 @@ impl BlueprintNodeKind {
                 vec![PinDef::new("index", "Index", Int)],
                 vec![PinDef::new("out", "Item", Any)],
             ),
-            Self::ArrayLength { .. } => (
-                vec![],
-                vec![PinDef::new("out", "Length", Int)],
-            ),
+            Self::ArrayLength { .. } => (vec![], vec![PinDef::new("out", "Length", Int)]),
             Self::ArrayClear { .. } | Self::MapClear { .. } => (
                 vec![PinDef::new("exec_in", "In", Exec)],
                 vec![PinDef::new("exec_out", "Out", Exec)],
             ),
-            Self::MapKeys { .. } => (
-                vec![],
-                vec![PinDef::new("out", "Keys", Any)],
-            ),
-            Self::MapValues { .. } => (
-                vec![],
-                vec![PinDef::new("out", "Values", Any)],
-            ),
+            Self::MapKeys { .. } => (vec![], vec![PinDef::new("out", "Keys", Any)]),
+            Self::MapValues { .. } => (vec![], vec![PinDef::new("out", "Values", Any)]),
             Self::MathAdd
             | Self::MathSub
             | Self::MathMul
@@ -1190,10 +1893,7 @@ impl BlueprintNodeKind {
             | Self::MathPow
             | Self::MathMin
             | Self::MathMax => (
-                vec![
-                    PinDef::new("a", "A", Float),
-                    PinDef::new("b", "B", Float),
-                ],
+                vec![PinDef::new("a", "A", Float), PinDef::new("b", "B", Float)],
                 vec![PinDef::new("out", "Res", Float)],
             ),
             Self::MathSin | Self::MathCos | Self::MathAbs => (
@@ -1212,31 +1912,21 @@ impl BlueprintNodeKind {
                 vec![PinDef::new("a", "Val", Float)],
                 vec![PinDef::new("out", "Res", Float)],
             ),
-            Self::RandomFloat { .. } | Self::GetDistance { .. } => (
-                vec![],
-                vec![PinDef::new("out", "Float", Float)],
-            ),
-            Self::RandomInt { .. } => (
-                vec![],
-                vec![PinDef::new("out", "Int", Int)],
-            ),
+            Self::RandomFloat { .. } | Self::GetDistance { .. } => {
+                (vec![], vec![PinDef::new("out", "Float", Float)])
+            }
+            Self::RandomInt { .. } => (vec![], vec![PinDef::new("out", "Int", Int)]),
             Self::CompareGreater
             | Self::CompareLess
             | Self::CompareGreaterEq
             | Self::CompareLessEq
             | Self::CompareEqual
             | Self::CompareNotEqual => (
-                vec![
-                    PinDef::new("a", "A", Float),
-                    PinDef::new("b", "B", Float),
-                ],
+                vec![PinDef::new("a", "A", Float), PinDef::new("b", "B", Float)],
                 vec![PinDef::new("out", "Bool", Bool)],
             ),
             Self::LogicAnd | Self::LogicOr | Self::LogicXor => (
-                vec![
-                    PinDef::new("a", "A", Bool),
-                    PinDef::new("b", "B", Bool),
-                ],
+                vec![PinDef::new("a", "A", Bool), PinDef::new("b", "B", Bool)],
                 vec![PinDef::new("out", "Bool", Bool)],
             ),
             Self::LogicNot => (
@@ -1260,10 +1950,7 @@ impl BlueprintNodeKind {
                 ],
             ),
             Self::Vec3Add | Self::Vec3Sub => (
-                vec![
-                    PinDef::new("a", "A", Vec3),
-                    PinDef::new("b", "B", Vec3),
-                ],
+                vec![PinDef::new("a", "A", Vec3), PinDef::new("b", "B", Vec3)],
                 vec![PinDef::new("out", "Vec3", Vec3)],
             ),
             Self::Vec3Scale => (
@@ -1278,10 +1965,7 @@ impl BlueprintNodeKind {
                 vec![PinDef::new("out", "Norm", Vec3)],
             ),
             Self::Vec3Distance => (
-                vec![
-                    PinDef::new("a", "A", Vec3),
-                    PinDef::new("b", "B", Vec3),
-                ],
+                vec![PinDef::new("a", "A", Vec3), PinDef::new("b", "B", Vec3)],
                 vec![PinDef::new("out", "Dist", Float)],
             ),
             Self::Vec3Lerp => (
@@ -1293,10 +1977,7 @@ impl BlueprintNodeKind {
                 vec![PinDef::new("out", "Vec3", Vec3)],
             ),
             Self::StringAppend => (
-                vec![
-                    PinDef::new("a", "A", String),
-                    PinDef::new("b", "B", String),
-                ],
+                vec![PinDef::new("a", "A", String), PinDef::new("b", "B", String)],
                 vec![PinDef::new("out", "Str", String)],
             ),
             Self::StringContains => (
@@ -1310,10 +1991,7 @@ impl BlueprintNodeKind {
                 vec![PinDef::new("a", "Val", Any)],
                 vec![PinDef::new("out", "Str", String)],
             ),
-            Self::GetActorLocation { .. } => (
-                vec![],
-                vec![PinDef::new("out", "Loc", Vec3)],
-            ),
+            Self::GetActorLocation { .. } => (vec![], vec![PinDef::new("out", "Loc", Vec3)]),
             Self::PrintLog { .. } => (
                 vec![
                     PinDef::new("exec_in", "In", Exec),
@@ -1352,12 +2030,15 @@ impl BlueprintNodeKind {
                     PinDef::new("street", "Street", String),
                 ],
             ),
-            Self::GetCurrentStreet | Self::GetCurrentDistrict | Self::GetCurrentCity | Self::GetNearestAddress => (
-                vec![],
-                vec![PinDef::new("value", "Value", String)],
-            ),
+            Self::GetCurrentStreet
+            | Self::GetCurrentDistrict
+            | Self::GetCurrentCity
+            | Self::GetNearestAddress => (vec![], vec![PinDef::new("value", "Value", String)]),
             Self::AddMapMarker { .. } | Self::SetWaypoint { .. } => (
-                vec![PinDef::new("exec_in", "In", Exec), PinDef::new("location", "Location", Vec3)],
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("location", "Location", Vec3),
+                ],
                 vec![PinDef::new("exec_out", "Out", Exec)],
             ),
             Self::RemoveMapMarker { .. }

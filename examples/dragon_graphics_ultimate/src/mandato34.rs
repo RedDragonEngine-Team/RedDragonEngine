@@ -107,7 +107,10 @@ pub fn host_snapshot() -> HostSnapshot {
         .ok()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .unwrap_or_default();
-    let f: Vec<Option<f64>> = out.split(',').map(|x| x.trim().parse::<f64>().ok()).collect();
+    let f: Vec<Option<f64>> = out
+        .split(',')
+        .map(|x| x.trim().parse::<f64>().ok())
+        .collect();
     let get = |i: usize| f.get(i).copied().flatten();
     HostSnapshot {
         nvidia_smi: out.clone(),
@@ -128,7 +131,12 @@ pub fn process_working_set_mib() -> Option<f64> {
         .output()
         .ok()?;
     let line = String::from_utf8_lossy(&out.stdout).to_string();
-    let last = line.trim().rsplit("\",\"").next()?.trim_matches('"').to_string();
+    let last = line
+        .trim()
+        .rsplit("\",\"")
+        .next()?
+        .trim_matches('"')
+        .to_string();
     let digits: String = last.chars().filter(|c| c.is_ascii_digit()).collect();
     digits.parse::<f64>().ok().map(|kib| kib / 1024.0)
 }
@@ -148,12 +156,19 @@ pub fn find_user_file(root: &Path, file_name: &str) -> Option<PathBuf> {
     let target = file_name.to_lowercase();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase()) == Some(target.clone()) {
+            } else if p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.to_lowercase())
+                == Some(target.clone())
+            {
                 return Some(p);
             }
         }
@@ -161,16 +176,24 @@ pub fn find_user_file(root: &Path, file_name: &str) -> Option<PathBuf> {
     None
 }
 
+#[allow(dead_code)]
 pub fn list_user_files(root: &Path, ext: &str) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case(ext)) == Some(true) {
+            } else if p
+                .extension()
+                .and_then(|x| x.to_str())
+                .map(|x| x.eq_ignore_ascii_case(ext))
+                == Some(true)
+            {
                 out.push(p);
             }
         }
@@ -206,14 +229,54 @@ fn ensure_m34_materials(ctx: &EngineContext) {
         m.roughness = rough;
         m
     };
-    mats.insert(mk("m34_gray18", PhysicalSurfaceType::Concrete, [0.18, 0.18, 0.18], 0.0, 0.7));
-    mats.insert(mk("m34_chrome", PhysicalSurfaceType::Iron, [0.95, 0.95, 0.97], 1.0, 0.03));
-    mats.insert(mk("m34_studio_floor", PhysicalSurfaceType::Concrete, [0.32, 0.32, 0.33], 0.0, 0.55));
-    mats.insert(mk("m34_cyclorama", PhysicalSurfaceType::Concrete, [0.55, 0.56, 0.58], 0.0, 0.9));
-    mats.insert(mk("m34_grass_ground", PhysicalSurfaceType::Dirt, [0.20, 0.24, 0.12], 0.0, 0.92));
+    mats.insert(mk(
+        "m34_gray18",
+        PhysicalSurfaceType::Concrete,
+        [0.18, 0.18, 0.18],
+        0.0,
+        0.7,
+    ));
+    mats.insert(mk(
+        "m34_chrome",
+        PhysicalSurfaceType::Iron,
+        [0.95, 0.95, 0.97],
+        1.0,
+        0.03,
+    ));
+    mats.insert(mk(
+        "m34_studio_floor",
+        PhysicalSurfaceType::Concrete,
+        [0.32, 0.32, 0.33],
+        0.0,
+        0.55,
+    ));
+    mats.insert(mk(
+        "m34_cyclorama",
+        PhysicalSurfaceType::Concrete,
+        [0.55, 0.56, 0.58],
+        0.0,
+        0.9,
+    ));
+    mats.insert(mk(
+        "m34_grass_ground",
+        PhysicalSurfaceType::Dirt,
+        [0.20, 0.24, 0.12],
+        0.0,
+        0.92,
+    ));
 }
 
-fn light(w: &mut World, name: &str, pos: Vec3, rot: Quat, kind: LightKind, color: [f32; 3], intensity: f32, radius: f32, shadows: bool) {
+fn light(
+    w: &mut World,
+    name: &str,
+    pos: Vec3,
+    rot: Quat,
+    kind: LightKind,
+    color: [f32; 3],
+    intensity: f32,
+    radius: f32,
+    shadows: bool,
+) {
     let mut e = Entity::new(name);
     e.transform.position = pos;
     e.transform.rotation = rot;
@@ -256,7 +319,9 @@ fn spawn(
             }
             Err(e) => man.notes.push(format!("{id}: import failed: {e:#}")),
         },
-        None => man.notes.push(format!("{id}: asset not found in user directory")),
+        None => man
+            .notes
+            .push(format!("{id}: asset not found in user directory")),
     }
 }
 
@@ -267,7 +332,12 @@ pub fn entities_aabb(ctx: &EngineContext, w: &World, prefix: &str) -> Option<(Ve
     entities_aabb_filtered(ctx, w, prefix, f32::INFINITY).map(|(a, b, _)| (a, b))
 }
 
-pub fn entities_aabb_filtered(ctx: &EngineContext, w: &World, prefix: &str, max_extent_m: f32) -> Option<(Vec3, Vec3, Vec<String>)> {
+pub fn entities_aabb_filtered(
+    ctx: &EngineContext,
+    w: &World,
+    prefix: &str,
+    max_extent_m: f32,
+) -> Option<(Vec3, Vec3, Vec<String>)> {
     let reg = ctx.asset_registry.read();
     let mut mn = Vec3::splat(f32::INFINITY);
     let mut mx = Vec3::splat(f32::NEG_INFINITY);
@@ -276,13 +346,21 @@ pub fn entities_aabb_filtered(ctx: &EngineContext, w: &World, prefix: &str, max_
         if !e.name.starts_with(prefix) {
             continue;
         }
-        let Some(mesh_name) = e.mesh.as_ref() else { continue };
-        let Some(md) = reg.peek_mesh_by_name(mesh_name) else { continue };
+        let Some(mesh_name) = e.mesh.as_ref() else {
+            continue;
+        };
+        let Some(md) = reg.peek_mesh_by_name(mesh_name) else {
+            continue;
+        };
         let b = md.aabb();
         if !b.min.x.is_finite() {
             continue;
         }
-        let m = glam::Mat4::from_scale_rotation_translation(e.transform.scale, e.transform.rotation, e.transform.position);
+        let m = glam::Mat4::from_scale_rotation_translation(
+            e.transform.scale,
+            e.transform.rotation,
+            e.transform.position,
+        );
         let mut emn = Vec3::splat(f32::INFINITY);
         let mut emx = Vec3::splat(f32::NEG_INFINITY);
         for i in 0..8 {
@@ -296,7 +374,12 @@ pub fn entities_aabb_filtered(ctx: &EngineContext, w: &World, prefix: &str, max_
             emx = emx.max(wc);
         }
         if (emx - emn).max_element() > max_extent_m {
-            skipped.push(format!("{} ({} tris, extent {:.0} m)", e.name, md.triangle_count(), (emx - emn).max_element()));
+            skipped.push(format!(
+                "{} ({} tris, extent {:.0} m)",
+                e.name,
+                md.triangle_count(),
+                (emx - emn).max_element()
+            ));
             continue;
         }
         mn = mn.min(emn);
@@ -308,7 +391,12 @@ pub fn entities_aabb_filtered(ctx: &EngineContext, w: &World, prefix: &str, max_
 /// Removes parts of an imported asset that lie far outside its main body (e.g. the 2 km sky sphere and
 /// sky-anchored helpers shipped inside an Unreal-exported interior) and re-grounds the rest at y = 0.
 /// Returns `(removed descriptions, aabb_min, aabb_max)` of the kept geometry.
-pub fn prune_outliers_and_ground(ctx: &EngineContext, w: &mut World, prefix: &str, keep_radius_m: f32) -> Option<(Vec<String>, Vec3, Vec3)> {
+pub fn prune_outliers_and_ground(
+    ctx: &EngineContext,
+    w: &mut World,
+    prefix: &str,
+    keep_radius_m: f32,
+) -> Option<(Vec<String>, Vec3, Vec3)> {
     let mut boxes: Vec<(engine_core::world::EntityId, String, Vec3, Vec3)> = Vec::new();
     {
         let reg = ctx.asset_registry.read();
@@ -316,13 +404,21 @@ pub fn prune_outliers_and_ground(ctx: &EngineContext, w: &mut World, prefix: &st
             if !e.name.starts_with(prefix) {
                 continue;
             }
-            let Some(mesh_name) = e.mesh.as_ref() else { continue };
-            let Some(md) = reg.peek_mesh_by_name(mesh_name) else { continue };
+            let Some(mesh_name) = e.mesh.as_ref() else {
+                continue;
+            };
+            let Some(md) = reg.peek_mesh_by_name(mesh_name) else {
+                continue;
+            };
             let b = md.aabb();
             if !b.min.x.is_finite() {
                 continue;
             }
-            let m = glam::Mat4::from_scale_rotation_translation(e.transform.scale, e.transform.rotation, e.transform.position);
+            let m = glam::Mat4::from_scale_rotation_translation(
+                e.transform.scale,
+                e.transform.rotation,
+                e.transform.position,
+            );
             let mut emn = Vec3::splat(f32::INFINITY);
             let mut emx = Vec3::splat(f32::NEG_INFINITY);
             for i in 0..8 {
@@ -335,13 +431,21 @@ pub fn prune_outliers_and_ground(ctx: &EngineContext, w: &mut World, prefix: &st
                 emn = emn.min(wc);
                 emx = emx.max(wc);
             }
-            boxes.push((*id, format!("{} ({} tris)", e.name, md.triangle_count()), emn, emx));
+            boxes.push((
+                *id,
+                format!("{} ({} tris)", e.name, md.triangle_count()),
+                emn,
+                emx,
+            ));
         }
     }
     if boxes.is_empty() {
         return None;
     }
-    let mut cs: Vec<[f32; 3]> = boxes.iter().map(|b| ((b.2 + b.3) * 0.5).to_array()).collect();
+    let mut cs: Vec<[f32; 3]> = boxes
+        .iter()
+        .map(|b| ((b.2 + b.3) * 0.5).to_array())
+        .collect();
     let med = |k: usize, cs: &mut Vec<[f32; 3]>| {
         cs.sort_by(|a, b| a[k].partial_cmp(&b[k]).unwrap_or(std::cmp::Ordering::Equal));
         cs[cs.len() / 2][k]
@@ -387,21 +491,77 @@ fn finalize(ctx: &EngineContext, w: World, man: &mut SceneManifest, t0: Instant)
 pub fn build_interior(ctx: &EngineContext, user: &Path, cam: &mut Camera) -> SceneManifest {
     let t0 = Instant::now();
     ensure_m34_materials(ctx);
-    let mut man = SceneManifest { name: "interior_living_room".into(), ..Default::default() };
+    let mut man = SceneManifest {
+        name: "interior_living_room".into(),
+        ..Default::default()
+    };
     let mut w = World::new("M34_Interior");
-    spawn(ctx, &mut w, &mut man, "m34_livingroom", find_user_file(user, "modernlivingroom.glb"), Vec3::ZERO, 0.0, 0.0);
+    spawn(
+        ctx,
+        &mut w,
+        &mut man,
+        "m34_livingroom",
+        find_user_file(user, "modernlivingroom.glb"),
+        Vec3::ZERO,
+        0.0,
+        0.0,
+    );
     // Native glTF scale (metres per spec) is kept (target height 0 = no rescale) so architecture is 1:1.
     let bb = prune_outliers_and_ground(ctx, &mut w, "m34_livingroom", 40.0);
     if let Some((mn, mx, removed)) = bb.map(|(r, a, b)| (a, b, r)) {
-        man.notes.push(format!("removed outlier parts (sky sphere / far helpers): {removed:?}"));
+        man.notes.push(format!(
+            "removed outlier parts (sky sphere / far helpers): {removed:?}"
+        ));
         let c = (mn + mx) * 0.5;
-        man.notes.push(format!("aabb min {:?} max {:?}", mn.to_array(), mx.to_array()));
+        man.notes.push(format!(
+            "aabb min {:?} max {:?}",
+            mn.to_array(),
+            mx.to_array()
+        ));
         let h = (mx.y - mn.y).max(2.0);
-        cam.position = Vec3::new(c.x - (mx.x - mn.x) * 0.30, mn.y + h.min(3.5) * 0.48, c.z + (mx.z - mn.z) * 0.30);
-        cam.target = Vec3::new(c.x + (mx.x - mn.x) * 0.10, mn.y + h.min(3.5) * 0.35, c.z - (mx.z - mn.z) * 0.10);
-        light(&mut w, "M34_Sun", c + Vec3::new(8.0, 12.0, 6.0), Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.75, 0.0), LightKind::Directional, [1.0, 0.95, 0.88], 4.0, 80.0, true);
-        light(&mut w, "M34_CeilingWarm", Vec3::new(c.x, mn.y + h.min(3.5) * 0.85, c.z), Quat::IDENTITY, LightKind::Point, [1.0, 0.86, 0.70], 18.0, 10.0, true);
-        light(&mut w, "M34_FillCool", Vec3::new(c.x - 1.5, mn.y + 1.6, c.z + 1.5), Quat::IDENTITY, LightKind::Point, [0.78, 0.86, 1.0], 8.0, 8.0, false);
+        cam.position = Vec3::new(
+            c.x - (mx.x - mn.x) * 0.30,
+            mn.y + h.min(3.5) * 0.48,
+            c.z + (mx.z - mn.z) * 0.30,
+        );
+        cam.target = Vec3::new(
+            c.x + (mx.x - mn.x) * 0.10,
+            mn.y + h.min(3.5) * 0.35,
+            c.z - (mx.z - mn.z) * 0.10,
+        );
+        light(
+            &mut w,
+            "M34_Sun",
+            c + Vec3::new(8.0, 12.0, 6.0),
+            Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.75, 0.0),
+            LightKind::Directional,
+            [1.0, 0.95, 0.88],
+            4.0,
+            80.0,
+            true,
+        );
+        light(
+            &mut w,
+            "M34_CeilingWarm",
+            Vec3::new(c.x, mn.y + h.min(3.5) * 0.85, c.z),
+            Quat::IDENTITY,
+            LightKind::Point,
+            [1.0, 0.86, 0.70],
+            18.0,
+            10.0,
+            true,
+        );
+        light(
+            &mut w,
+            "M34_FillCool",
+            Vec3::new(c.x - 1.5, mn.y + 1.6, c.z + 1.5),
+            Quat::IDENTITY,
+            LightKind::Point,
+            [0.78, 0.86, 1.0],
+            8.0,
+            8.0,
+            false,
+        );
     } else {
         cam.position = Vec3::new(0.0, 1.6, 4.0);
         cam.target = Vec3::new(0.0, 1.0, 0.0);
@@ -415,27 +575,71 @@ pub fn build_village(ctx: &EngineContext, user: &Path, cam: &mut Camera) -> Scen
     let t0 = Instant::now();
     ensure_m34_materials(ctx);
     let pbr = register_polyhaven_pbr_materials(ctx);
-    let mut man = SceneManifest { name: "exterior_stone_village_house".into(), ..Default::default() };
+    let mut man = SceneManifest {
+        name: "exterior_stone_village_house".into(),
+        ..Default::default()
+    };
     let mut w = World::new("M34_Village");
-    let ground = if pbr.iter().any(|m| m == "ph_forest_ground_04") { "ph_forest_ground_04" } else { "m34_grass_ground" };
-    boxe(&mut w, "Ground", "cube", ground, Vec3::new(0.0, -0.1, 0.0), Vec3::new(60.0, 0.2, 60.0));
-    spawn(ctx, &mut w, &mut man, "m34_village_house", find_user_file(user, "Cozy Stone Village House.glb"), Vec3::ZERO, 20.0, 0.0);
+    let ground = if pbr.iter().any(|m| m == "ph_forest_ground_04") {
+        "ph_forest_ground_04"
+    } else {
+        "m34_grass_ground"
+    };
+    boxe(
+        &mut w,
+        "Ground",
+        "cube",
+        ground,
+        Vec3::new(0.0, -0.1, 0.0),
+        Vec3::new(60.0, 0.2, 60.0),
+    );
+    spawn(
+        ctx,
+        &mut w,
+        &mut man,
+        "m34_village_house",
+        find_user_file(user, "Cozy Stone Village House.glb"),
+        Vec3::ZERO,
+        20.0,
+        0.0,
+    );
     let ph = PathBuf::from(PACK_ROOT).join("polyhaven_models");
     for (i, (rel, pos, h)) in [
         ("boulder_01/boulder_01.gltf", Vec3::new(-7.0, 0.0, 6.0), 1.2),
-        ("coast_rocks_01/coast_rocks_01.gltf", Vec3::new(8.0, 0.0, 5.0), 0.9),
-        ("dead_tree_trunk/dead_tree_trunk.gltf", Vec3::new(-9.0, 0.0, -3.0), 3.5),
+        (
+            "coast_rocks_01/coast_rocks_01.gltf",
+            Vec3::new(8.0, 0.0, 5.0),
+            0.9,
+        ),
+        (
+            "dead_tree_trunk/dead_tree_trunk.gltf",
+            Vec3::new(-9.0, 0.0, -3.0),
+            3.5,
+        ),
     ]
     .into_iter()
     .enumerate()
     {
         let p = ph.join(rel);
         if p.is_file() {
-            spawn(ctx, &mut w, &mut man, &format!("m34_village_cc0_{i}"), Some(p), pos, 30.0 * i as f32, h);
+            spawn(
+                ctx,
+                &mut w,
+                &mut man,
+                &format!("m34_village_cc0_{i}"),
+                Some(p),
+                pos,
+                30.0 * i as f32,
+                h,
+            );
         }
     }
     if let Some((mn, mx)) = entities_aabb(ctx, &w, "m34_village_house") {
-        man.notes.push(format!("house aabb min {:?} max {:?}", mn.to_array(), mx.to_array()));
+        man.notes.push(format!(
+            "house aabb min {:?} max {:?}",
+            mn.to_array(),
+            mx.to_array()
+        ));
         let c = (mn + mx) * 0.5;
         let r = (mx - mn).length() * 0.5;
         cam.position = c + Vec3::new(r * 0.9, r * 0.25, r * 1.25);
@@ -444,8 +648,28 @@ pub fn build_village(ctx: &EngineContext, user: &Path, cam: &mut Camera) -> Scen
         cam.position = Vec3::new(10.0, 4.0, 14.0);
         cam.target = Vec3::new(0.0, 2.0, 0.0);
     }
-    light(&mut w, "M34_Sun", Vec3::new(20.0, 25.0, 15.0), Quat::from_euler(glam::EulerRot::YXZ, -0.8, -0.62, 0.0), LightKind::Directional, [1.0, 0.93, 0.82], 4.6, 150.0, true);
-    light(&mut w, "M34_DoorLamp", Vec3::new(0.0, 2.4, 3.0), Quat::IDENTITY, LightKind::Point, [1.0, 0.75, 0.45], 10.0, 10.0, false);
+    light(
+        &mut w,
+        "M34_Sun",
+        Vec3::new(20.0, 25.0, 15.0),
+        Quat::from_euler(glam::EulerRot::YXZ, -0.8, -0.62, 0.0),
+        LightKind::Directional,
+        [1.0, 0.93, 0.82],
+        4.6,
+        150.0,
+        true,
+    );
+    light(
+        &mut w,
+        "M34_DoorLamp",
+        Vec3::new(0.0, 2.4, 3.0),
+        Quat::IDENTITY,
+        LightKind::Point,
+        [1.0, 0.75, 0.45],
+        10.0,
+        10.0,
+        false,
+    );
     finalize(ctx, w, &mut man, t0);
     man
 }
@@ -454,18 +678,106 @@ pub fn build_village(ctx: &EngineContext, user: &Path, cam: &mut Camera) -> Scen
 pub fn build_characters(ctx: &EngineContext, user: &Path, cam: &mut Camera) -> SceneManifest {
     let t0 = Instant::now();
     ensure_m34_materials(ctx);
-    let mut man = SceneManifest { name: "character_studio".into(), ..Default::default() };
+    let mut man = SceneManifest {
+        name: "character_studio".into(),
+        ..Default::default()
+    };
     let mut w = World::new("M34_Characters");
-    boxe(&mut w, "StudioFloor", "cube", "m34_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(14.0, 0.1, 10.0));
-    boxe(&mut w, "Cyclorama", "cube", "m34_cyclorama", Vec3::new(0.0, 3.0, -3.5), Vec3::new(14.0, 6.0, 0.2));
-    boxe(&mut w, "CalibGray", "sphere", "m34_gray18", Vec3::new(-2.2, 0.2, 1.4), Vec3::splat(0.4));
-    boxe(&mut w, "CalibChrome", "sphere", "m34_chrome", Vec3::new(2.2, 0.2, 1.4), Vec3::splat(0.4));
-    spawn(ctx, &mut w, &mut man, "m34_char_operator", find_user_file(user, "fsb_operator.glb"), Vec3::new(-0.8, 0.0, 0.0), 10.0, 1.82);
-    spawn(ctx, &mut w, &mut man, "m34_char_basemesh", find_user_file(user, "base_mesh.glb"), Vec3::new(0.8, 0.0, 0.0), -10.0, 1.78);
-    spawn(ctx, &mut w, &mut man, "m34_prop_sword", find_user_file(user, "sword_08.glb"), Vec3::new(0.0, 0.0, 1.2), 90.0, 1.0);
-    light(&mut w, "M34_Key", Vec3::new(2.6, 3.2, 3.2), Quat::from_euler(glam::EulerRot::YXZ, -0.58, -0.55, 0.0), LightKind::Directional, [1.0, 0.96, 0.91], 3.8, 30.0, true);
-    light(&mut w, "M34_Fill", Vec3::new(-3.0, 2.0, 2.5), Quat::IDENTITY, LightKind::Point, [0.70, 0.84, 1.0], 12.0, 14.0, false);
-    light(&mut w, "M34_Rim", Vec3::new(0.0, 2.6, -2.4), Quat::IDENTITY, LightKind::Point, [1.0, 0.80, 0.56], 20.0, 12.0, false);
+    boxe(
+        &mut w,
+        "StudioFloor",
+        "cube",
+        "m34_studio_floor",
+        Vec3::new(0.0, -0.05, 0.0),
+        Vec3::new(14.0, 0.1, 10.0),
+    );
+    boxe(
+        &mut w,
+        "Cyclorama",
+        "cube",
+        "m34_cyclorama",
+        Vec3::new(0.0, 3.0, -3.5),
+        Vec3::new(14.0, 6.0, 0.2),
+    );
+    boxe(
+        &mut w,
+        "CalibGray",
+        "sphere",
+        "m34_gray18",
+        Vec3::new(-2.2, 0.2, 1.4),
+        Vec3::splat(0.4),
+    );
+    boxe(
+        &mut w,
+        "CalibChrome",
+        "sphere",
+        "m34_chrome",
+        Vec3::new(2.2, 0.2, 1.4),
+        Vec3::splat(0.4),
+    );
+    spawn(
+        ctx,
+        &mut w,
+        &mut man,
+        "m34_char_operator",
+        find_user_file(user, "fsb_operator.glb"),
+        Vec3::new(-0.8, 0.0, 0.0),
+        10.0,
+        1.82,
+    );
+    spawn(
+        ctx,
+        &mut w,
+        &mut man,
+        "m34_char_basemesh",
+        find_user_file(user, "base_mesh.glb"),
+        Vec3::new(0.8, 0.0, 0.0),
+        -10.0,
+        1.78,
+    );
+    spawn(
+        ctx,
+        &mut w,
+        &mut man,
+        "m34_prop_sword",
+        find_user_file(user, "sword_08.glb"),
+        Vec3::new(0.0, 0.0, 1.2),
+        90.0,
+        1.0,
+    );
+    light(
+        &mut w,
+        "M34_Key",
+        Vec3::new(2.6, 3.2, 3.2),
+        Quat::from_euler(glam::EulerRot::YXZ, -0.58, -0.55, 0.0),
+        LightKind::Directional,
+        [1.0, 0.96, 0.91],
+        3.8,
+        30.0,
+        true,
+    );
+    light(
+        &mut w,
+        "M34_Fill",
+        Vec3::new(-3.0, 2.0, 2.5),
+        Quat::IDENTITY,
+        LightKind::Point,
+        [0.70, 0.84, 1.0],
+        12.0,
+        14.0,
+        false,
+    );
+    light(
+        &mut w,
+        "M34_Rim",
+        Vec3::new(0.0, 2.6, -2.4),
+        Quat::IDENTITY,
+        LightKind::Point,
+        [1.0, 0.80, 0.56],
+        20.0,
+        12.0,
+        false,
+    );
     cam.position = Vec3::new(0.0, 1.35, 4.2);
     cam.target = Vec3::new(0.0, 0.95, 0.0);
     finalize(ctx, w, &mut man, t0);
@@ -474,12 +786,27 @@ pub fn build_characters(ctx: &EngineContext, user: &Path, cam: &mut Camera) -> S
 
 /// Massive-geometry ladder: instances real imported meshes on a grid until `target_tris` is reached.
 /// Uses all three source scenes' meshes (different assets & materials, not one duplicated object).
-pub fn build_massive(ctx: &EngineContext, user: &Path, cam: &mut Camera, target_tris: usize) -> SceneManifest {
+pub fn build_massive(
+    ctx: &EngineContext,
+    user: &Path,
+    cam: &mut Camera,
+    target_tris: usize,
+) -> SceneManifest {
     let t0 = Instant::now();
     ensure_m34_materials(ctx);
-    let mut man = SceneManifest { name: format!("massive_{target_tris}"), ..Default::default() };
+    let mut man = SceneManifest {
+        name: format!("massive_{target_tris}"),
+        ..Default::default()
+    };
     let mut w = World::new("M34_Massive");
-    boxe(&mut w, "Ground", "cube", "m34_grass_ground", Vec3::new(0.0, -0.1, 0.0), Vec3::new(2000.0, 0.2, 2000.0));
+    boxe(
+        &mut w,
+        "Ground",
+        "cube",
+        "m34_grass_ground",
+        Vec3::new(0.0, -0.1, 0.0),
+        Vec3::new(2000.0, 0.2, 2000.0),
+    );
     // Unique source set ordered smallest-to-largest so scale rungs 100K..50M hit their real budgets.
     let sources = [
         ("m34_mass_sword", "sword_08.glb", 1.0f32),
@@ -492,7 +819,16 @@ pub fn build_massive(ctx: &EngineContext, user: &Path, cam: &mut Camera, target_
     let mut unique_sets: Vec<(Vec<Entity>, usize, f32)> = Vec::new();
     for (id, file, h) in sources {
         let mut m2 = SceneManifest::default();
-        spawn(ctx, &mut src_w, &mut m2, id, find_user_file(user, file), Vec3::ZERO, 0.0, h);
+        spawn(
+            ctx,
+            &mut src_w,
+            &mut m2,
+            id,
+            find_user_file(user, file),
+            Vec3::ZERO,
+            0.0,
+            h,
+        );
         if id == "m34_mass_room" {
             let _ = prune_outliers_and_ground(ctx, &mut src_w, id, 40.0);
         }
@@ -500,14 +836,24 @@ pub fn build_massive(ctx: &EngineContext, user: &Path, cam: &mut Camera, target_
         man.unique_source_triangles += tris;
         man.models.extend(m2.models);
         man.notes.extend(m2.notes);
-        let ents: Vec<Entity> = src_w.entities.values().filter(|e| e.name.starts_with(id)).cloned().collect();
-        let span = entities_aabb(ctx, &src_w, id).map(|(a, b)| (b.x - a.x).max(b.z - a.z)).unwrap_or(4.0);
+        let ents: Vec<Entity> = src_w
+            .entities
+            .values()
+            .filter(|e| e.name.starts_with(id))
+            .cloned()
+            .collect();
+        let span = entities_aabb(ctx, &src_w, id)
+            .map(|(a, b)| (b.x - a.x).max(b.z - a.z))
+            .unwrap_or(4.0);
         if tris > 0 && !ents.is_empty() {
             unique_sets.push((ents, tris, span.clamp(1.0, 28.0)));
         }
     }
     let eligible: Vec<&(Vec<Entity>, usize, f32)> = {
-        let mut v: Vec<_> = unique_sets.iter().filter(|s| s.1 <= target_tris.saturating_mul(2)).collect();
+        let mut v: Vec<_> = unique_sets
+            .iter()
+            .filter(|s| s.1 <= target_tris.saturating_mul(2))
+            .collect();
         if v.is_empty() {
             v = unique_sets.iter().take(1).collect();
         }
@@ -516,7 +862,8 @@ pub fn build_massive(ctx: &EngineContext, user: &Path, cam: &mut Camera, target_
     let mut placed = 0usize;
     let mut k = 0usize;
     let cell = eligible.iter().map(|s| s.2).fold(4.0f32, f32::max) * 1.15;
-    let est_items = (target_tris / eligible.iter().map(|s| s.1).min().unwrap_or(100_000).max(1)).clamp(1, 64);
+    let est_items =
+        (target_tris / eligible.iter().map(|s| s.1).min().unwrap_or(100_000).max(1)).clamp(1, 64);
     let side = ((est_items as f64).sqrt().ceil() as usize).max(2);
     while placed < target_tris && !eligible.is_empty() {
         let (ents, tris, _) = eligible[k % eligible.len()];
@@ -535,11 +882,24 @@ pub fn build_massive(ctx: &EngineContext, user: &Path, cam: &mut Camera, target_
         k += 1;
     }
     man.instanced_triangles = placed;
-    man.notes.push(format!("{k} instances of {} unique assets on a {side}x{side} grid, cell {cell:.1} m", unique_sets.len()));
+    man.notes.push(format!(
+        "{k} instances of {} unique assets on a {side}x{side} grid, cell {cell:.1} m",
+        unique_sets.len()
+    ));
     let extent = side as f32 * cell * 0.5;
     cam.position = Vec3::new(-extent * 0.55, (extent * 0.22).max(6.0), extent * 0.65);
     cam.target = Vec3::new(0.0, 1.5, 0.0);
-    light(&mut w, "M34_Sun", Vec3::new(50.0, 80.0, 40.0), Quat::from_euler(glam::EulerRot::YXZ, -0.8, -0.7, 0.0), LightKind::Directional, [1.0, 0.94, 0.85], 4.4, 500.0, true);
+    light(
+        &mut w,
+        "M34_Sun",
+        Vec3::new(50.0, 80.0, 40.0),
+        Quat::from_euler(glam::EulerRot::YXZ, -0.8, -0.7, 0.0),
+        LightKind::Directional,
+        [1.0, 0.94, 0.85],
+        4.4,
+        500.0,
+        true,
+    );
     finalize(ctx, w, &mut man, t0);
     man
 }
@@ -563,9 +923,13 @@ impl ShowcaseApp {
     }
 
     /// Called after a new world has been installed: frees everything the previous scene left on the GPU.
-    fn m34_release_after_build(&mut self) -> Option<engine_render::vulkan_renderer::SceneReleaseReport> {
+    fn m34_release_after_build(
+        &mut self,
+    ) -> Option<engine_render::vulkan_renderer::SceneReleaseReport> {
         let ctx = &self.ctx;
-        self.renderer.as_mut().map(|r| r.release_scene_gpu_resources(ctx))
+        self.renderer
+            .as_mut()
+            .map(|r| r.release_scene_gpu_resources(ctx))
     }
 
     fn m34_resize_window(&mut self, w: u32, h: u32) -> (u32, u32) {
@@ -581,8 +945,17 @@ impl ShowcaseApp {
     }
 
     /// Full runtime frames through `render_frame` (shadows, culling, main pass, resolve, present).
-    fn m34_runtime_frames(&mut self, cam: &Camera, warmup: usize, frames: usize, orbit: bool) -> anyhow::Result<Value> {
-        let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+    fn m34_runtime_frames(
+        &mut self,
+        cam: &Camera,
+        warmup: usize,
+        frames: usize,
+        orbit: bool,
+    ) -> anyhow::Result<Value> {
+        let r = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
         let mut cpu_wall = Vec::with_capacity(frames);
         let mut cpu_work = Vec::with_capacity(frames);
         let mut gpu = Vec::with_capacity(frames);
@@ -600,7 +973,10 @@ impl ShowcaseApp {
             }
             let t = Instant::now();
             r.render_frame(&self.ctx, &c, None, None, &[], 1.0, 1.0 / 60.0)?;
-            let work = t.elapsed().as_secs_f64() * 1e3 - r.last_fence_wait_ms - r.last_acquire_wait_ms - r.last_present_wait_ms;
+            let work = t.elapsed().as_secs_f64() * 1e3
+                - r.last_fence_wait_ms
+                - r.last_acquire_wait_ms
+                - r.last_present_wait_ms;
             let now = Instant::now();
             let wall = (now - last).as_secs_f64() * 1e3;
             last = now;
@@ -628,8 +1004,18 @@ impl ShowcaseApp {
         }))
     }
 
-    fn m34_offscreen(&mut self, cam: &Camera, w: u32, h: u32, iters: usize, png: Option<&Path>) -> anyhow::Result<Value> {
-        let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+    fn m34_offscreen(
+        &mut self,
+        cam: &Camera,
+        w: u32,
+        h: u32,
+        iters: usize,
+        png: Option<&Path>,
+    ) -> anyhow::Result<Value> {
+        let r = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
         let m = r.benchmark_offscreen_raster_native(&self.ctx, cam, w, h, 8, iters, png)?;
         Ok(json!({
             "resolution": [w, h],
@@ -643,8 +1029,19 @@ impl ShowcaseApp {
         }))
     }
 
-    fn m34_rtx(&mut self, cam: &Camera, w: u32, h: u32, frames: usize, budget: RayBudgetPreset, png: Option<&Path>) -> anyhow::Result<Value> {
-        let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+    fn m34_rtx(
+        &mut self,
+        cam: &Camera,
+        w: u32,
+        h: u32,
+        frames: usize,
+        budget: RayBudgetPreset,
+        png: Option<&Path>,
+    ) -> anyhow::Result<Value> {
+        let r = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
         if !r.rt_hw_enabled {
             return Ok(json!({"skipped": "rt_hw_disabled"}));
         }
@@ -655,7 +1052,8 @@ impl ShowcaseApp {
         let warm = 12;
         for f in 0..(warm + frames) {
             let t = Instant::now();
-            let m = r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, None)?;
+            let m =
+                r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, None)?;
             if f >= warm {
                 wall.push(t.elapsed().as_secs_f64() * 1e3);
                 gpu.push(m.gpu_total_ms);
@@ -663,7 +1061,8 @@ impl ShowcaseApp {
             last = Some(m);
         }
         if let Some(p) = png {
-            let _ = r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, Some(p))?;
+            let _ =
+                r.render_production_rtx_frame(&self.ctx, cam, w, h, budget, true, false, Some(p))?;
         }
         let m = last.unwrap_or_default();
         Ok(json!({
@@ -684,8 +1083,19 @@ impl ShowcaseApp {
         }))
     }
 
-    fn m34_tsr(&mut self, cam: &Camera, w: u32, h: u32, scale: f32, frames: usize, png: Option<&Path>) -> anyhow::Result<Value> {
-        let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+    fn m34_tsr(
+        &mut self,
+        cam: &Camera,
+        w: u32,
+        h: u32,
+        scale: f32,
+        frames: usize,
+        png: Option<&Path>,
+    ) -> anyhow::Result<Value> {
+        let r = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
         if !r.rt_hw_enabled {
             return Ok(json!({"skipped": "rt_hw_disabled"}));
         }
@@ -695,7 +1105,16 @@ impl ShowcaseApp {
         let warm = 10;
         for f in 0..(warm + frames) {
             let save = if f + 1 == warm + frames { png } else { None };
-            let m = r.render_production_rtx_tsr_reconstructed_frame(&self.ctx, cam, w, h, scale, 0.22, RayBudgetPreset::Performance1Spp, save)?;
+            let m = r.render_production_rtx_tsr_reconstructed_frame(
+                &self.ctx,
+                cam,
+                w,
+                h,
+                scale,
+                0.22,
+                RayBudgetPreset::Performance1Spp,
+                save,
+            )?;
             if f >= warm {
                 gpu.push(m.gpu_total_ms);
             }
@@ -728,8 +1147,12 @@ impl ShowcaseApp {
         let out = PathBuf::from(OUT_ROOT).join(tag);
         let shots = out.join("screens");
         std::fs::create_dir_all(&shots)?;
-        let git = std::process::Command::new("git").args(["rev-parse", "--short", "HEAD"]).output().ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let git = std::process::Command::new("git")
+            .args(["rev-parse", "--short", "HEAD"])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
         let mut scenes_json = Vec::new();
         let mut csv = vec!["scene,mode,resolution,internal,avg_ms,median_ms,p95_ms,p99_ms,p999_ms,avg_fps,low1_fps,low01_fps,draws,tris,vram_mib,contaminated".to_string()];
         type Builder = fn(&EngineContext, &Path, &mut Camera) -> SceneManifest;
@@ -741,7 +1164,11 @@ impl ShowcaseApp {
         for (slug, build) in builders {
             self.m34_reset_gpu_scene();
             let host_before = host_snapshot();
-            let own_before = self.renderer.as_ref().and_then(|r| r.device_local_usage_mib()).unwrap_or(0.0);
+            let own_before = self
+                .renderer
+                .as_ref()
+                .and_then(|r| r.device_local_usage_mib())
+                .unwrap_or(0.0);
             let mut cam = Camera::default();
             let man = build(&self.ctx, &user, &mut cam);
             let release = self.m34_release_after_build();
@@ -749,7 +1176,12 @@ impl ShowcaseApp {
             self.m34_apply_quality();
             let contam = contaminated(&host_before, own_before);
             let mut modes = serde_json::Map::new();
-            let push_row = |mode: &str, res: String, internal: String, v: &Value, gpu_key: &str, csv: &mut Vec<String>| {
+            let push_row = |mode: &str,
+                            res: String,
+                            internal: String,
+                            v: &Value,
+                            gpu_key: &str,
+                            csv: &mut Vec<String>| {
                 let g = &v[gpu_key];
                 csv.push(format!(
                     "{slug},{mode},{res},{internal},{:.3},{:.3},{:.3},{:.3},{:.3},{:.1},{:.1},{:.1},{},{},{:.0},{contam}",
@@ -764,8 +1196,22 @@ impl ShowcaseApp {
             for (w, h) in [(1280u32, 720u32), (1920, 1080)] {
                 let (aw, ah) = self.m34_resize_window(w, h);
                 let v = self.m34_runtime_frames(&cam, 60, 300, true)?;
-                push_row("raster_runtime_gpu", format!("{aw}x{ah}"), format!("{aw}x{ah}"), &v, "gpu_frame", &mut csv);
-                push_row("raster_runtime_wall", format!("{aw}x{ah}"), format!("{aw}x{ah}"), &v, "wall_frame", &mut csv);
+                push_row(
+                    "raster_runtime_gpu",
+                    format!("{aw}x{ah}"),
+                    format!("{aw}x{ah}"),
+                    &v,
+                    "gpu_frame",
+                    &mut csv,
+                );
+                push_row(
+                    "raster_runtime_wall",
+                    format!("{aw}x{ah}"),
+                    format!("{aw}x{ah}"),
+                    &v,
+                    "wall_frame",
+                    &mut csv,
+                );
                 modes.insert(format!("raster_runtime_{aw}x{ah}"), v);
             }
             self.m34_resize_window(1280, 720);
@@ -773,22 +1219,48 @@ impl ShowcaseApp {
             for (w, h) in [(1280u32, 720u32), (1920, 1080), (2560, 1440), (3840, 2160)] {
                 let png = (w == 1920).then(|| shots.join(format!("{slug}_raster_1080p.png")));
                 let v = self.m34_offscreen(&cam, w, h, 120, png.as_deref())?;
-                push_row("raster_offscreen", format!("{w}x{h}"), format!("{w}x{h}"), &v, "gpu", &mut csv);
+                push_row(
+                    "raster_offscreen",
+                    format!("{w}x{h}"),
+                    format!("{w}x{h}"),
+                    &v,
+                    "gpu",
+                    &mut csv,
+                );
                 modes.insert(format!("raster_offscreen_{w}x{h}"), v);
             }
             // Hardware RTX production path.
             for (w, h) in [(1280u32, 720u32), (1920, 1080), (2560, 1440)] {
                 let png = (w == 1920).then(|| shots.join(format!("{slug}_rtx_1080p.png")));
                 let v = self.m34_rtx(&cam, w, h, 90, RayBudgetPreset::Balanced, png.as_deref())?;
-                push_row("rtx_balanced", format!("{w}x{h}"), format!("{w}x{h}"), &v, "gpu", &mut csv);
+                push_row(
+                    "rtx_balanced",
+                    format!("{w}x{h}"),
+                    format!("{w}x{h}"),
+                    &v,
+                    "gpu",
+                    &mut csv,
+                );
                 modes.insert(format!("rtx_balanced_{w}x{h}"), v);
             }
             // DragonTSR reconstruction profiles.
-            for (lbl, w, h, s) in [("quality", 2560u32, 1440u32, 0.667f32), ("balanced", 2560, 1440, 0.58), ("performance", 2560, 1440, 0.5), ("performance", 3840, 2160, 0.5)] {
+            for (lbl, w, h, s) in [
+                ("quality", 2560u32, 1440u32, 0.667f32),
+                ("balanced", 2560, 1440, 0.58),
+                ("performance", 2560, 1440, 0.5),
+                ("performance", 3840, 2160, 0.5),
+            ] {
                 let png = (w == 3840).then(|| shots.join(format!("{slug}_tsr_4k_perf.png")));
                 let v = self.m34_tsr(&cam, w, h, s, 60, png.as_deref())?;
                 let internal = format!("{}x{}", v["internal"][0], v["internal"][1]);
-                push_row(&format!("tsr_{lbl}"), format!("{w}x{h}"), internal, &v, "gpu", &mut csv);
+                push_row(
+                    &format!("tsr_{lbl}"),
+                    format!("{w}x{h}"),
+                    internal,
+                    &v,
+                    "gpu",
+                    &mut csv,
+                );
                 modes.insert(format!("tsr_{lbl}_{w}x{h}"), v);
             }
             let host_after = host_snapshot();
@@ -820,7 +1292,10 @@ impl ShowcaseApp {
             },
             "scenes": scenes_json,
         });
-        std::fs::write(out.join("benchmark_matrix.json"), serde_json::to_string_pretty(&report)?)?;
+        std::fs::write(
+            out.join("benchmark_matrix.json"),
+            serde_json::to_string_pretty(&report)?,
+        )?;
         std::fs::write(out.join("benchmark_matrix.csv"), csv.join("\n"))?;
         eprintln!("[M34][{tag}] wrote {}", out.display());
         Ok(())
@@ -832,7 +1307,11 @@ impl ShowcaseApp {
         let out = PathBuf::from(OUT_ROOT).join(tag);
         std::fs::create_dir_all(&out)?;
         type Builder = fn(&EngineContext, &Path, &mut Camera) -> SceneManifest;
-        let builders: [(&str, Builder); 3] = [("interior", build_interior), ("village", build_village), ("characters", build_characters)];
+        let builders: [(&str, Builder); 3] = [
+            ("interior", build_interior),
+            ("village", build_village),
+            ("characters", build_characters),
+        ];
         let mut rep = Vec::new();
         for (slug, build) in builders {
             self.m34_reset_gpu_scene();
@@ -840,12 +1319,31 @@ impl ShowcaseApp {
             let man = build(&self.ctx, &user, &mut cam);
             let _ = self.m34_release_after_build();
             self.m34_apply_quality();
-            let ras = self.m34_offscreen(&cam, 1920, 1080, 4, Some(&out.join(format!("{slug}_raster.png"))))?;
-            let rtx = self.m34_rtx(&cam, 1280, 720, 8, RayBudgetPreset::Balanced, Some(&out.join(format!("{slug}_rtx.png"))))?;
-            eprintln!("[M34][preview] {slug}: {} tris, notes {:?}", man.unique_source_triangles, man.notes);
+            let ras = self.m34_offscreen(
+                &cam,
+                1920,
+                1080,
+                4,
+                Some(&out.join(format!("{slug}_raster.png"))),
+            )?;
+            let rtx = self.m34_rtx(
+                &cam,
+                1280,
+                720,
+                8,
+                RayBudgetPreset::Balanced,
+                Some(&out.join(format!("{slug}_rtx.png"))),
+            )?;
+            eprintln!(
+                "[M34][preview] {slug}: {} tris, notes {:?}",
+                man.unique_source_triangles, man.notes
+            );
             rep.push(json!({"slug": slug, "manifest": man, "camera": [cam.position.to_array(), cam.target.to_array()], "raster": ras, "rtx": rtx}));
         }
-        std::fs::write(out.join("preview.json"), serde_json::to_string_pretty(&rep)?)?;
+        std::fs::write(
+            out.join("preview.json"),
+            serde_json::to_string_pretty(&rep)?,
+        )?;
         Ok(())
     }
 
@@ -861,12 +1359,26 @@ impl ShowcaseApp {
         let mut rows = Vec::new();
         // 1. Import statistics + DDC cold/warm + thumbnails (CPU only).
         for f in &files {
-            let slug: String = f.file_stem().and_then(|s| s.to_str()).unwrap_or("hdri").chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+            let slug: String = f
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("hdri")
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
             let t = Instant::now();
             let (full, bad) = hdri_studio::decode_hdri_file(f)?;
             let decode_full_ms = t.elapsed().as_secs_f64() * 1e3;
-            let stats_full = hdri_studio::compute_stats(&hdri_studio::downsample_equirect(&full, 2048, 1024), bad);
+            let stats_full = hdri_studio::compute_stats(
+                &hdri_studio::downsample_equirect(&full, 2048, 1024),
+                bad,
+            );
             drop(full);
             // Cold (DDC entry removed first) and warm loads at 1024x512.
             let key_probe = hdri_studio::load_hdri_cached(f, 1024, Some(&ddc))?;
@@ -877,7 +1389,8 @@ impl ShowcaseApp {
             let (_, warm) = hdri_studio::load_hdri_cached(f, 1024, Some(&ddc))?;
             let thumb = thumbs.join(format!("{slug}.png"));
             hdri_studio::write_thumbnail_png(&img, &thumb, 512, 0.0)?;
-            let vault_thumb = PathBuf::from("Saved/DDC/thumbnails").join(format!("hdri_{slug}.png"));
+            let vault_thumb =
+                PathBuf::from("Saved/DDC/thumbnails").join(format!("hdri_{slug}.png"));
             let _ = hdri_studio::write_thumbnail_png(&img, &vault_thumb, 256, 0.0);
             let mut sun_img = img.clone();
             let sun = hdri_studio::extract_sun(&mut sun_img, 3.0);
@@ -903,10 +1416,20 @@ impl ShowcaseApp {
             let ids: Vec<engine_core::world::EntityId> = w.entities.keys().copied().collect();
             for id in ids {
                 let Some(e) = w.get_mut(id) else { continue };
-                if e.name == "CalibChrome" { e.transform.position = Vec3::new(1.2, 0.35, 1.8); e.transform.scale = Vec3::splat(0.7); }
-                if e.name == "CalibGray" { e.transform.position = Vec3::new(-1.2, 0.35, 1.8); e.transform.scale = Vec3::splat(0.7); }
-                if e.name == "Cyclorama" { e.active = false; }
-                if e.name.starts_with("M34_Fill") || e.name.starts_with("M34_Rim") { e.active = false; }
+                if e.name == "CalibChrome" {
+                    e.transform.position = Vec3::new(1.2, 0.35, 1.8);
+                    e.transform.scale = Vec3::splat(0.7);
+                }
+                if e.name == "CalibGray" {
+                    e.transform.position = Vec3::new(-1.2, 0.35, 1.8);
+                    e.transform.scale = Vec3::splat(0.7);
+                }
+                if e.name == "Cyclorama" {
+                    e.active = false;
+                }
+                if e.name.starts_with("M34_Fill") || e.name.starts_with("M34_Rim") {
+                    e.active = false;
+                }
             }
         }
         self.m34_apply_quality();
@@ -916,14 +1439,24 @@ impl ShowcaseApp {
             let slug = rows[i]["slug"].as_str().unwrap_or("hdri").to_string();
             let rot = 0.0f32;
             let rep = {
-                let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+                let r = self
+                    .renderer
+                    .as_mut()
+                    .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
                 r.load_hdri_environment(f, rot, 1.0, true)?
             };
             self.m34_apply_sun_from_report(&rep, rot);
             let ras_png = gpu_out.join(format!("{slug}_raster_1080p.png"));
             let ras = self.m34_offscreen(&cam, 1920, 1080, 6, Some(&ras_png))?;
             let rtx_png = gpu_out.join(format!("{slug}_rtx_1080p.png"));
-            let rtx = self.m34_rtx(&cam, 1920, 1080, 16, RayBudgetPreset::Balanced, Some(&rtx_png))?;
+            let rtx = self.m34_rtx(
+                &cam,
+                1920,
+                1080,
+                16,
+                RayBudgetPreset::Balanced,
+                Some(&rtx_png),
+            )?;
             renders.push(json!({"slug": slug, "bake": rep, "raster": ras, "rtx": rtx}));
         }
         // 3. Rotation proof on the first HDRI (raster): 0 vs 120 degrees must differ.
@@ -931,7 +1464,11 @@ impl ShowcaseApp {
         if let Some(f) = files.first() {
             let mut pngs = Vec::new();
             for rot in [0.0f32, 120.0] {
-                let rep = self.renderer.as_mut().unwrap().load_hdri_environment(f, rot, 1.0, true)?;
+                let rep = self
+                    .renderer
+                    .as_mut()
+                    .unwrap()
+                    .load_hdri_environment(f, rot, 1.0, true)?;
                 self.m34_apply_sun_from_report(&rep, rot.to_radians());
                 let p = gpu_out.join(format!("rotation_{}.png", rot as i32));
                 self.m34_offscreen(&cam, 960, 540, 4, Some(&p))?;
@@ -944,21 +1481,33 @@ impl ShowcaseApp {
         if let Some(r) = self.renderer.as_mut() {
             r.clear_hdri_environment();
         }
-        std::fs::write(out.join("hdri_studio.json"), serde_json::to_string_pretty(&json!({
-            "files": rows, "renders": renders, "rotation": rotation,
-        }))?)?;
+        std::fs::write(
+            out.join("hdri_studio.json"),
+            serde_json::to_string_pretty(&json!({
+                "files": rows, "renders": renders, "rotation": rotation,
+            }))?,
+        )?;
         Ok(())
     }
 
     /// Drives the scene's first directional light from an extracted HDRI sun (direction, colour, intensity).
-    pub fn m34_apply_sun_from_report(&mut self, rep: &engine_render::hdri_studio::HdriEnvironmentBakeReport, rotation_rad: f32) {
+    pub fn m34_apply_sun_from_report(
+        &mut self,
+        rep: &engine_render::hdri_studio::HdriEnvironmentBakeReport,
+        rotation_rad: f32,
+    ) {
         let Some(sun) = rep.sun.as_ref() else { return };
-        let (dir, col, intensity) = engine_render::hdri_studio::sun_to_directional_light(sun, rotation_rad);
+        let (dir, col, intensity) =
+            engine_render::hdri_studio::sun_to_directional_light(sun, rotation_rad);
         let mut w = self.ctx.world.write();
         let ids: Vec<engine_core::world::EntityId> = w
             .entities
             .iter()
-            .filter(|(_, e)| e.light.as_ref().is_some_and(|l| l.kind == LightKind::Directional))
+            .filter(|(_, e)| {
+                e.light
+                    .as_ref()
+                    .is_some_and(|l| l.kind == LightKind::Directional)
+            })
             .map(|(id, _)| *id)
             .collect();
         if let Some(id) = ids.first() {
@@ -981,10 +1530,15 @@ impl ShowcaseApp {
         let out = PathBuf::from(OUT_ROOT).join(tag);
         std::fs::create_dir_all(&out)?;
         let hdris = engine_assets::semantic_classifier::find_verified_hdri_files(&user);
-        let validation = self.renderer.as_ref().map(|r| r.validation_layers_active).unwrap_or(false);
+        let validation = self
+            .renderer
+            .as_ref()
+            .map(|r| r.validation_layers_active)
+            .unwrap_or(false);
         let mut steps = Vec::new();
         type Builder = fn(&EngineContext, &Path, &mut Camera) -> SceneManifest;
-        let builders: [(&str, Builder); 2] = [("characters", build_characters), ("village", build_village)];
+        let builders: [(&str, Builder); 2] =
+            [("characters", build_characters), ("village", build_village)];
         for cycle in 0..2usize {
             for (si, (slug, build)) in builders.iter().enumerate() {
                 let mut cam = Camera::default();
@@ -992,7 +1546,12 @@ impl ShowcaseApp {
                 let rel = self.m34_release_after_build();
                 self.m34_apply_quality();
                 if let Some(h) = hdris.get((cycle * 2 + si) % hdris.len().max(1)) {
-                    let rep = self.renderer.as_mut().unwrap().load_hdri_environment(h, 30.0 * si as f32, 1.0, true)?;
+                    let rep = self.renderer.as_mut().unwrap().load_hdri_environment(
+                        h,
+                        30.0 * si as f32,
+                        1.0,
+                        true,
+                    )?;
                     self.m34_apply_sun_from_report(&rep, (30.0 * si as f32).to_radians());
                 }
                 for (w, h) in [(1280u32, 720u32), (960, 540), (1600, 900)] {
@@ -1002,9 +1561,15 @@ impl ShowcaseApp {
                 let _ = self.m34_offscreen(&cam, 1280, 720, 3, None)?;
                 let _ = self.m34_rtx(&cam, 960, 540, 4, RayBudgetPreset::Performance1Spp, None)?;
                 let _ = self.m34_tsr(&cam, 1280, 720, 0.5, 3, None)?;
-                let vram = self.renderer.as_ref().and_then(|r| r.device_local_usage_mib());
-                eprintln!("[M34][validate] cycle {cycle} {slug}: release {rel:?}, vram {vram:?} MiB");
-                steps.push(json!({"cycle": cycle, "scene": slug, "release": rel, "vram_mib": vram}));
+                let vram = self
+                    .renderer
+                    .as_ref()
+                    .and_then(|r| r.device_local_usage_mib());
+                eprintln!(
+                    "[M34][validate] cycle {cycle} {slug}: release {rel:?}, vram {vram:?} MiB"
+                );
+                steps
+                    .push(json!({"cycle": cycle, "scene": slug, "release": rel, "vram_mib": vram}));
             }
         }
         if let Some(r) = self.renderer.as_mut() {
@@ -1012,11 +1577,14 @@ impl ShowcaseApp {
         }
         self.m34_resize_window(1280, 720);
         let counts = self.renderer.as_ref().and_then(|r| r.validation_counts());
-        std::fs::write(out.join("validate_run.json"), serde_json::to_string_pretty(&json!({
-            "validation_layers_active": validation,
-            "validation_counts_err_warn_perf": counts,
-            "steps": steps,
-        }))?)?;
+        std::fs::write(
+            out.join("validate_run.json"),
+            serde_json::to_string_pretty(&json!({
+                "validation_layers_active": validation,
+                "validation_counts_err_warn_perf": counts,
+                "steps": steps,
+            }))?,
+        )?;
         anyhow::ensure!(
             counts.map(|c| c.0 == 0).unwrap_or(true),
             "Vulkan validation reported errors: {counts:?}"
@@ -1034,9 +1602,14 @@ impl ShowcaseApp {
         let target = std::time::Duration::from_secs_f64((minutes * 60.0).max(10.0));
         let t0 = Instant::now();
         type Builder = fn(&EngineContext, &Path, &mut Camera) -> SceneManifest;
-        let builders: [(&str, Builder); 3] = [("characters", build_characters), ("village", build_village), ("interior", build_interior)];
+        let builders: [(&str, Builder); 3] = [
+            ("characters", build_characters),
+            ("village", build_village),
+            ("interior", build_interior),
+        ];
         let mut csv = vec!["elapsed_s,frames,scene_switches,scene,hdri_loads,resizes,gpu_ms,wall_ms,vram_mib,working_set_mib,deferred_pending,live_buffers,live_images,nan_inf,errors".to_string()];
-        let (mut frames, mut switches, mut hdri_loads, mut resizes, mut nan_inf, mut errors) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+        let (mut frames, mut switches, mut hdri_loads, mut resizes, mut nan_inf, mut errors) =
+            (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
         let mut scene_idx = 0usize;
         let mut cam = Camera::default();
         let mut cur = builders[0].0;
@@ -1062,7 +1635,12 @@ impl ShowcaseApp {
             if cur != "interior" && !hdris.is_empty() && phase % 2 == 0 {
                 let h = &hdris[(phase as usize / 2) % hdris.len()];
                 let rot = (phase as f32 * 37.0) % 360.0;
-                match self.renderer.as_mut().unwrap().load_hdri_environment(h, rot, 1.0, true) {
+                match self
+                    .renderer
+                    .as_mut()
+                    .unwrap()
+                    .load_hdri_environment(h, rot, 1.0, true)
+                {
                     Ok(rep) => {
                         self.m34_apply_sun_from_report(&rep, rot.to_radians());
                         hdri_loads += 1;
@@ -1105,9 +1683,29 @@ impl ShowcaseApp {
                 let tsr = phase % 3 == 0;
                 for _ in 0..20 {
                     let res = if tsr {
-                        r.render_production_rtx_tsr_reconstructed_frame(&self.ctx, &cam, 1920, 1080, 0.5, 0.22, RayBudgetPreset::Performance1Spp, None).map(|_| ())
+                        r.render_production_rtx_tsr_reconstructed_frame(
+                            &self.ctx,
+                            &cam,
+                            1920,
+                            1080,
+                            0.5,
+                            0.22,
+                            RayBudgetPreset::Performance1Spp,
+                            None,
+                        )
+                        .map(|_| ())
                     } else {
-                        r.render_production_rtx_frame(&self.ctx, &cam, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, None).map(|_| ())
+                        r.render_production_rtx_frame(
+                            &self.ctx,
+                            &cam,
+                            1280,
+                            720,
+                            RayBudgetPreset::Performance1Spp,
+                            true,
+                            false,
+                            None,
+                        )
+                        .map(|_| ())
                     };
                     if let Err(e) = res {
                         errors += 1;
@@ -1150,8 +1748,14 @@ impl ShowcaseApp {
             "host_end": host_snapshot(),
         });
         std::fs::write(out.join("soak_timeline.csv"), csv.join("\n"))?;
-        std::fs::write(out.join("soak_summary.json"), serde_json::to_string_pretty(&summary)?)?;
-        anyhow::ensure!(errors == 0 && nan_inf == 0, "soak finished with {errors} errors and {nan_inf} NaN/Inf pixels");
+        std::fs::write(
+            out.join("soak_summary.json"),
+            serde_json::to_string_pretty(&summary)?,
+        )?;
+        anyhow::ensure!(
+            errors == 0 && nan_inf == 0,
+            "soak finished with {errors} errors and {nan_inf} NaN/Inf pixels"
+        );
         Ok(())
     }
 
@@ -1177,26 +1781,90 @@ impl ShowcaseApp {
             let (slug, provenance, man) = match idx {
                 0 => {
                     let m = build_interior(&self.ctx, &user, &mut cam);
-                    ("01_architectural_interior", "USER_LOCAL (modernlivingroom.glb)", m)
+                    (
+                        "01_architectural_interior",
+                        "USER_LOCAL (modernlivingroom.glb)",
+                        m,
+                    )
                 }
                 1 => {
                     let t0 = Instant::now();
                     ensure_m34_materials(&self.ctx);
                     let pbr = register_polyhaven_pbr_materials(&self.ctx);
-                    let mut m = SceneManifest { name: "02_automotive_studio".into(), ..Default::default() };
+                    let mut m = SceneManifest {
+                        name: "02_automotive_studio".into(),
+                        ..Default::default()
+                    };
                     let mut w = World::new("M34_02_AutoStudio");
-                    let floor = if pbr.iter().any(|x| x == "ph_marble_01") { "ph_marble_01" } else { "m34_studio_floor" };
-                    boxe(&mut w, "MarbleFloor", "cube", floor, Vec3::new(0.0, -0.05, 0.0), Vec3::new(16.0, 0.1, 14.0));
-                    boxe(&mut w, "CalibGray", "sphere", "m34_gray18", Vec3::new(-2.8, 0.3, 1.6), Vec3::splat(0.6));
-                    boxe(&mut w, "CalibChrome", "sphere", "m34_chrome", Vec3::new(2.8, 0.3, 1.6), Vec3::splat(0.6));
-                    spawn(&self.ctx, &mut w, &mut m, "m34_auto_toycar", Some(kh.join("ToyCar.glb")), Vec3::new(-0.6, 0.0, 0.2), -32.0, 1.45);
-                    spawn(&self.ctx, &mut w, &mut m, "m34_auto_truck", Some(kh.join("CesiumMilkTruck.glb")), Vec3::new(2.0, 0.0, -1.6), -140.0, 2.3);
-                    light(&mut w, "KeySun", Vec3::new(-3.0, 5.0, 4.0), Quat::from_euler(glam::EulerRot::YXZ, 0.5, -0.7, 0.0), LightKind::Directional, [1.0, 0.97, 0.93], 3.4, 50.0, true);
+                    let floor = if pbr.iter().any(|x| x == "ph_marble_01") {
+                        "ph_marble_01"
+                    } else {
+                        "m34_studio_floor"
+                    };
+                    boxe(
+                        &mut w,
+                        "MarbleFloor",
+                        "cube",
+                        floor,
+                        Vec3::new(0.0, -0.05, 0.0),
+                        Vec3::new(16.0, 0.1, 14.0),
+                    );
+                    boxe(
+                        &mut w,
+                        "CalibGray",
+                        "sphere",
+                        "m34_gray18",
+                        Vec3::new(-2.8, 0.3, 1.6),
+                        Vec3::splat(0.6),
+                    );
+                    boxe(
+                        &mut w,
+                        "CalibChrome",
+                        "sphere",
+                        "m34_chrome",
+                        Vec3::new(2.8, 0.3, 1.6),
+                        Vec3::splat(0.6),
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_auto_toycar",
+                        Some(kh.join("ToyCar.glb")),
+                        Vec3::new(-0.6, 0.0, 0.2),
+                        -32.0,
+                        1.45,
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_auto_truck",
+                        Some(kh.join("CesiumMilkTruck.glb")),
+                        Vec3::new(2.0, 0.0, -1.6),
+                        -140.0,
+                        2.3,
+                    );
+                    light(
+                        &mut w,
+                        "KeySun",
+                        Vec3::new(-3.0, 5.0, 4.0),
+                        Quat::from_euler(glam::EulerRot::YXZ, 0.5, -0.7, 0.0),
+                        LightKind::Directional,
+                        [1.0, 0.97, 0.93],
+                        3.4,
+                        50.0,
+                        true,
+                    );
                     cam.position = Vec3::new(-2.4, 1.6, 4.8);
                     cam.target = Vec3::new(0.2, 0.8, -0.3);
                     finalize(&self.ctx, w, &mut m, t0);
                     hdri_file = find_user_file(&user, "docklands_02_4k.exr");
-                    ("02_automotive_studio", "CC0/Khronos (ToyCar, CesiumMilkTruck, PH marble) + USER_LOCAL EXR", m)
+                    (
+                        "02_automotive_studio",
+                        "CC0/Khronos (ToyCar, CesiumMilkTruck, PH marble) + USER_LOCAL EXR",
+                        m,
+                    )
                 }
                 2 => {
                     let m = build_characters(&self.ctx, &user, &mut cam);
@@ -1205,23 +1873,48 @@ impl ShowcaseApp {
                         let ids: Vec<_> = w.entities.keys().copied().collect();
                         for id in ids {
                             if let Some(e) = w.get_mut(id) {
-                                if e.name == "Cyclorama" { e.active = false; }
+                                if e.name == "Cyclorama" {
+                                    e.active = false;
+                                }
                             }
                         }
                     }
                     hdri_file = find_user_file(&user, "bellapais_abbey_cloister_4k.exr");
-                    ("03_character_portrait_studio", "USER_LOCAL (fsb_operator, base_mesh, sword_08, bellapais EXR)", m)
+                    (
+                        "03_character_portrait_studio",
+                        "USER_LOCAL (fsb_operator, base_mesh, sword_08, bellapais EXR)",
+                        m,
+                    )
                 }
                 3 => {
                     let mut m = build_village(&self.ctx, &user, &mut cam);
                     {
                         let mut w = self.ctx.world.write();
                         for (i, (rel, pos, h)) in [
-                            ("anthurium_botany_01/anthurium_botany_01.gltf", Vec3::new(-3.5, 0.0, 6.2), 1.2),
-                            ("calathea_orbifolia_01/calathea_orbifolia_01.gltf", Vec3::new(3.8, 0.0, 6.0), 1.1),
-                            ("celandine_01/celandine_01.gltf", Vec3::new(0.5, 0.0, 7.0), 0.7),
-                            ("dead_quiver_trunk/dead_quiver_trunk.gltf", Vec3::new(10.0, 0.0, -2.0), 4.2),
-                        ].into_iter().enumerate() {
+                            (
+                                "anthurium_botany_01/anthurium_botany_01.gltf",
+                                Vec3::new(-3.5, 0.0, 6.2),
+                                1.2,
+                            ),
+                            (
+                                "calathea_orbifolia_01/calathea_orbifolia_01.gltf",
+                                Vec3::new(3.8, 0.0, 6.0),
+                                1.1,
+                            ),
+                            (
+                                "celandine_01/celandine_01.gltf",
+                                Vec3::new(0.5, 0.0, 7.0),
+                                0.7,
+                            ),
+                            (
+                                "dead_quiver_trunk/dead_quiver_trunk.gltf",
+                                Vec3::new(10.0, 0.0, -2.0),
+                                4.2,
+                            ),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        {
                             let p = ph.join(rel);
                             if p.is_file() {
                                 let _ = spawn_real_gltf_asset(&self.ctx, &mut w, &format!("m34_forest_veg_{i}"), &p, pos, 40.0 * i as f32, h, Some(engine_core::material::MaterialShadingModel::TwoSidedFoliage));
@@ -1237,18 +1930,100 @@ impl ShowcaseApp {
                     let t0 = Instant::now();
                     ensure_m34_materials(&self.ctx);
                     let pbr = register_polyhaven_pbr_materials(&self.ctx);
-                    let mut m = SceneManifest { name: "05_urban_environment".into(), ..Default::default() };
+                    let mut m = SceneManifest {
+                        name: "05_urban_environment".into(),
+                        ..Default::default()
+                    };
                     let mut w = World::new("M34_05_Urban");
-                    let road = if pbr.iter().any(|x| x == "ph_asphalt_wet") { "ph_asphalt_wet" } else { "m34_studio_floor" };
-                    let walk = if pbr.iter().any(|x| x == "ph_cobblestone_floor_05") { "ph_cobblestone_floor_05" } else { "m34_gray18" };
-                    boxe(&mut w, "Road", "cube", road, Vec3::new(0.0, -0.05, 5.0), Vec3::new(40.0, 0.1, 10.0));
-                    boxe(&mut w, "Sidewalk", "cube", walk, Vec3::new(0.0, 0.04, -4.0), Vec3::new(40.0, 0.18, 12.0));
-                    spawn(&self.ctx, &mut w, &mut m, "m34_urb_house", find_user_file(&user, "Cozy Stone Village House.glb"), Vec3::new(0.0, 0.12, -5.0), 0.0, 0.0);
-                    spawn(&self.ctx, &mut w, &mut m, "m34_urb_truck", Some(kh.join("CesiumMilkTruck.glb")), Vec3::new(5.5, 0.0, 5.2), -160.0, 2.4);
-                    spawn(&self.ctx, &mut w, &mut m, "m34_urb_car", Some(kh.join("ToyCar.glb")), Vec3::new(-4.5, 0.0, 6.2), 20.0, 1.4);
-                    light(&mut w, "Sun", Vec3::new(14.0, 18.0, 14.0), Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.6, 0.0), LightKind::Directional, [1.0, 0.94, 0.84], 4.2, 120.0, true);
-                    light(&mut w, "Street1", Vec3::new(-6.0, 3.8, 2.5), Quat::IDENTITY, LightKind::Point, [1.0, 0.80, 0.52], 18.0, 16.0, false);
-                    light(&mut w, "Street2", Vec3::new(6.0, 3.8, 2.5), Quat::IDENTITY, LightKind::Point, [1.0, 0.80, 0.52], 18.0, 16.0, false);
+                    let road = if pbr.iter().any(|x| x == "ph_asphalt_wet") {
+                        "ph_asphalt_wet"
+                    } else {
+                        "m34_studio_floor"
+                    };
+                    let walk = if pbr.iter().any(|x| x == "ph_cobblestone_floor_05") {
+                        "ph_cobblestone_floor_05"
+                    } else {
+                        "m34_gray18"
+                    };
+                    boxe(
+                        &mut w,
+                        "Road",
+                        "cube",
+                        road,
+                        Vec3::new(0.0, -0.05, 5.0),
+                        Vec3::new(40.0, 0.1, 10.0),
+                    );
+                    boxe(
+                        &mut w,
+                        "Sidewalk",
+                        "cube",
+                        walk,
+                        Vec3::new(0.0, 0.04, -4.0),
+                        Vec3::new(40.0, 0.18, 12.0),
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_urb_house",
+                        find_user_file(&user, "Cozy Stone Village House.glb"),
+                        Vec3::new(0.0, 0.12, -5.0),
+                        0.0,
+                        0.0,
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_urb_truck",
+                        Some(kh.join("CesiumMilkTruck.glb")),
+                        Vec3::new(5.5, 0.0, 5.2),
+                        -160.0,
+                        2.4,
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_urb_car",
+                        Some(kh.join("ToyCar.glb")),
+                        Vec3::new(-4.5, 0.0, 6.2),
+                        20.0,
+                        1.4,
+                    );
+                    light(
+                        &mut w,
+                        "Sun",
+                        Vec3::new(14.0, 18.0, 14.0),
+                        Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.6, 0.0),
+                        LightKind::Directional,
+                        [1.0, 0.94, 0.84],
+                        4.2,
+                        120.0,
+                        true,
+                    );
+                    light(
+                        &mut w,
+                        "Street1",
+                        Vec3::new(-6.0, 3.8, 2.5),
+                        Quat::IDENTITY,
+                        LightKind::Point,
+                        [1.0, 0.80, 0.52],
+                        18.0,
+                        16.0,
+                        false,
+                    );
+                    light(
+                        &mut w,
+                        "Street2",
+                        Vec3::new(6.0, 3.8, 2.5),
+                        Quat::IDENTITY,
+                        LightKind::Point,
+                        [1.0, 0.80, 0.52],
+                        18.0,
+                        16.0,
+                        false,
+                    );
                     cam.position = Vec3::new(-9.0, 3.0, 14.0);
                     cam.target = Vec3::new(0.0, 2.0, -2.0);
                     finalize(&self.ctx, w, &mut m, t0);
@@ -1260,7 +2035,8 @@ impl ShowcaseApp {
                     ensure_m34_materials(&self.ctx);
                     {
                         let mut mats = self.ctx.materials.write();
-                        let mut water = Material::preset("m34_water_mirror", PhysicalSurfaceType::Water);
+                        let mut water =
+                            Material::preset("m34_water_mirror", PhysicalSurfaceType::Water);
                         water.base_color = [0.06, 0.22, 0.28, 0.82];
                         water.linear_color_factors = true;
                         water.metallic = 0.0;
@@ -1268,7 +2044,8 @@ impl ShowcaseApp {
                         water.pbr_ext.transmission = 0.78;
                         water.pbr_ext.ior = 1.333;
                         mats.insert(water);
-                        let mut glass = Material::preset("m34_crystal_glass", PhysicalSurfaceType::Glass);
+                        let mut glass =
+                            Material::preset("m34_crystal_glass", PhysicalSurfaceType::Glass);
                         glass.base_color = [0.90, 0.96, 1.0, 0.45];
                         glass.linear_color_factors = true;
                         glass.roughness = 0.03;
@@ -1276,15 +2053,74 @@ impl ShowcaseApp {
                         glass.pbr_ext.ior = 1.52;
                         mats.insert(glass);
                     }
-                    let mut m = SceneManifest { name: "06_water_and_reflections".into(), ..Default::default() };
+                    let mut m = SceneManifest {
+                        name: "06_water_and_reflections".into(),
+                        ..Default::default()
+                    };
                     let mut w = World::new("M34_06_Water");
-                    boxe(&mut w, "PoolBed", "cube", "m34_gray18", Vec3::new(0.0, -0.5, 0.0), Vec3::new(18.0, 0.2, 18.0));
-                    boxe(&mut w, "WaterSurface", "cube", "m34_water_mirror", Vec3::new(0.0, 0.0, 0.0), Vec3::new(18.0, 0.04, 18.0));
-                    boxe(&mut w, "GlassOrb", "sphere", "m34_crystal_glass", Vec3::new(-1.3, 0.55, 0.4), Vec3::splat(1.1));
-                    boxe(&mut w, "ChromeOrb", "sphere", "m34_chrome", Vec3::new(1.3, 0.55, 0.4), Vec3::splat(1.1));
-                    spawn(&self.ctx, &mut w, &mut m, "m34_water_dragon", Some(kh.join("DragonAttenuation.glb")), Vec3::new(0.0, 0.04, -0.6), 25.0, 1.35);
-                    spawn(&self.ctx, &mut w, &mut m, "m34_water_sword", find_user_file(&user, "sword_08.glb"), Vec3::new(0.0, 0.05, 1.3), 75.0, 1.0);
-                    light(&mut w, "Sun", Vec3::new(8.0, 10.0, 8.0), Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.55, 0.0), LightKind::Directional, [1.0, 0.92, 0.80], 4.0, 80.0, true);
+                    boxe(
+                        &mut w,
+                        "PoolBed",
+                        "cube",
+                        "m34_gray18",
+                        Vec3::new(0.0, -0.5, 0.0),
+                        Vec3::new(18.0, 0.2, 18.0),
+                    );
+                    boxe(
+                        &mut w,
+                        "WaterSurface",
+                        "cube",
+                        "m34_water_mirror",
+                        Vec3::new(0.0, 0.0, 0.0),
+                        Vec3::new(18.0, 0.04, 18.0),
+                    );
+                    boxe(
+                        &mut w,
+                        "GlassOrb",
+                        "sphere",
+                        "m34_crystal_glass",
+                        Vec3::new(-1.3, 0.55, 0.4),
+                        Vec3::splat(1.1),
+                    );
+                    boxe(
+                        &mut w,
+                        "ChromeOrb",
+                        "sphere",
+                        "m34_chrome",
+                        Vec3::new(1.3, 0.55, 0.4),
+                        Vec3::splat(1.1),
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_water_dragon",
+                        Some(kh.join("DragonAttenuation.glb")),
+                        Vec3::new(0.0, 0.04, -0.6),
+                        25.0,
+                        1.35,
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_water_sword",
+                        find_user_file(&user, "sword_08.glb"),
+                        Vec3::new(0.0, 0.05, 1.3),
+                        75.0,
+                        1.0,
+                    );
+                    light(
+                        &mut w,
+                        "Sun",
+                        Vec3::new(8.0, 10.0, 8.0),
+                        Quat::from_euler(glam::EulerRot::YXZ, -0.7, -0.55, 0.0),
+                        LightKind::Directional,
+                        [1.0, 0.92, 0.80],
+                        4.0,
+                        80.0,
+                        true,
+                    );
                     cam.position = Vec3::new(0.0, 1.65, 4.4);
                     cam.target = Vec3::new(0.0, 0.65, 0.0);
                     finalize(&self.ctx, w, &mut m, t0);
@@ -1296,77 +2132,207 @@ impl ShowcaseApp {
                     ensure_m34_materials(&self.ctx);
                     {
                         let mut mats = self.ctx.materials.write();
-                        let mut neon = Material::preset("m34_neon_cyan", PhysicalSurfaceType::Custom);
+                        let mut neon =
+                            Material::preset("m34_neon_cyan", PhysicalSurfaceType::Custom);
                         neon.base_color = [0.05, 0.85, 1.0, 1.0];
                         neon.emissive = [0.1, 0.9, 1.0];
                         neon.emissive_strength = 6.0;
                         mats.insert(neon);
-                        let mut amber = Material::preset("m34_neon_amber", PhysicalSurfaceType::Custom);
+                        let mut amber =
+                            Material::preset("m34_neon_amber", PhysicalSurfaceType::Custom);
                         amber.base_color = [1.0, 0.55, 0.1, 1.0];
                         amber.emissive = [1.0, 0.52, 0.12];
                         amber.emissive_strength = 6.0;
                         mats.insert(amber);
                     }
-                    let mut m = SceneManifest { name: "07_night_lighting_stress".into(), ..Default::default() };
+                    let mut m = SceneManifest {
+                        name: "07_night_lighting_stress".into(),
+                        ..Default::default()
+                    };
                     let mut w = World::new("M34_07_NightStress");
-                    boxe(&mut w, "NightFloor", "cube", "m34_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(22.0, 0.1, 22.0));
-                    spawn(&self.ctx, &mut w, &mut m, "m34_night_op", find_user_file(&user, "fsb_operator.glb"), Vec3::new(-0.9, 0.0, 0.0), 15.0, 1.82);
-                    spawn(&self.ctx, &mut w, &mut m, "m34_night_base", find_user_file(&user, "base_mesh.glb"), Vec3::new(0.9, 0.0, 0.0), -15.0, 1.78);
+                    boxe(
+                        &mut w,
+                        "NightFloor",
+                        "cube",
+                        "m34_studio_floor",
+                        Vec3::new(0.0, -0.05, 0.0),
+                        Vec3::new(22.0, 0.1, 22.0),
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_night_op",
+                        find_user_file(&user, "fsb_operator.glb"),
+                        Vec3::new(-0.9, 0.0, 0.0),
+                        15.0,
+                        1.82,
+                    );
+                    spawn(
+                        &self.ctx,
+                        &mut w,
+                        &mut m,
+                        "m34_night_base",
+                        find_user_file(&user, "base_mesh.glb"),
+                        Vec3::new(0.9, 0.0, 0.0),
+                        -15.0,
+                        1.78,
+                    );
                     // 8 dynamic multi-color lights + emissive pylons
-                    let colors = [[1.0, 0.35, 0.15], [0.15, 0.75, 1.0], [1.0, 0.85, 0.35], [0.85, 0.25, 1.0], [0.2, 1.0, 0.5], [1.0, 0.25, 0.45], [0.35, 0.65, 1.0], [1.0, 0.65, 0.25]];
+                    let colors = [
+                        [1.0, 0.35, 0.15],
+                        [0.15, 0.75, 1.0],
+                        [1.0, 0.85, 0.35],
+                        [0.85, 0.25, 1.0],
+                        [0.2, 1.0, 0.5],
+                        [1.0, 0.25, 0.45],
+                        [0.35, 0.65, 1.0],
+                        [1.0, 0.65, 0.25],
+                    ];
                     for i in 0..8usize {
                         let a = (i as f32) * std::f32::consts::TAU / 8.0;
                         let p = Vec3::new(a.cos() * 4.2, 2.2, a.sin() * 4.2);
-                        light(&mut w, &format!("NightLight_{i}"), p, Quat::IDENTITY, LightKind::Point, colors[i], 14.0, 12.0, i < 3);
-                        boxe(&mut w, &format!("Pylon_{i}"), "cube", if i % 2 == 0 { "m34_neon_cyan" } else { "m34_neon_amber" }, Vec3::new(p.x, 1.1, p.z), Vec3::new(0.18, 2.2, 0.18));
+                        light(
+                            &mut w,
+                            &format!("NightLight_{i}"),
+                            p,
+                            Quat::IDENTITY,
+                            LightKind::Point,
+                            colors[i],
+                            14.0,
+                            12.0,
+                            i < 3,
+                        );
+                        boxe(
+                            &mut w,
+                            &format!("Pylon_{i}"),
+                            "cube",
+                            if i % 2 == 0 {
+                                "m34_neon_cyan"
+                            } else {
+                                "m34_neon_amber"
+                            },
+                            Vec3::new(p.x, 1.1, p.z),
+                            Vec3::new(0.18, 2.2, 0.18),
+                        );
                     }
-                    light(&mut w, "MoonDim", Vec3::new(8.0, 12.0, 8.0), Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.7, 0.0), LightKind::Directional, [0.35, 0.48, 0.78], 0.35, 60.0, true);
+                    light(
+                        &mut w,
+                        "MoonDim",
+                        Vec3::new(8.0, 12.0, 8.0),
+                        Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.7, 0.0),
+                        LightKind::Directional,
+                        [0.35, 0.48, 0.78],
+                        0.35,
+                        60.0,
+                        true,
+                    );
                     cam.position = Vec3::new(0.0, 1.8, 6.2);
                     cam.target = Vec3::new(0.0, 1.0, 0.0);
                     finalize(&self.ctx, w, &mut m, t0);
                     hdri_file = find_user_file(&user, "aarfontein_dawn_4k.exr");
                     hdri_int = 0.22;
                     fog_density = 0.018;
-                    ("07_night_lighting_stress", "USER_LOCAL (fsb_operator, base_mesh, aarfontein EXR) + 8 dynamic lights", m)
+                    (
+                        "07_night_lighting_stress",
+                        "USER_LOCAL (fsb_operator, base_mesh, aarfontein EXR) + 8 dynamic lights",
+                        m,
+                    )
                 }
                 7 => {
                     let m = build_massive(&self.ctx, &user, &mut cam, 5_000_000);
                     hdri_file = find_user_file(&user, "bellapais_abbey_ruins_4k.exr");
-                    ("08_massive_geometry_streaming", "USER_LOCAL (all 5 GLBs instanced >5M tris, bellapais ruins EXR)", m)
+                    (
+                        "08_massive_geometry_streaming",
+                        "USER_LOCAL (all 5 GLBs instanced >5M tris, bellapais ruins EXR)",
+                        m,
+                    )
                 }
                 8 => {
                     let t0 = Instant::now();
                     ensure_m34_materials(&self.ctx);
-                    let mut m = SceneManifest { name: "09_anime_and_stylized".into(), ..Default::default() };
+                    let mut m = SceneManifest {
+                        name: "09_anime_and_stylized".into(),
+                        ..Default::default()
+                    };
                     let mut w = World::new("M34_09_Anime");
-                    boxe(&mut w, "AnimeFloor", "cube", "m34_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(14.0, 0.1, 12.0));
+                    boxe(
+                        &mut w,
+                        "AnimeFloor",
+                        "cube",
+                        "m34_studio_floor",
+                        Vec3::new(0.0, -0.05, 0.0),
+                        Vec3::new(14.0, 0.1, 12.0),
+                    );
                     if let Some(p) = find_user_file(&user, "base_mesh.glb") {
-                        if let Ok(st) = spawn_real_gltf_asset(&self.ctx, &mut w, "m34_anime_hero", &p, Vec3::new(-0.7, 0.0, 0.0), 14.0, 1.8, Some(engine_core::material::MaterialShadingModel::StylizedAnime)) {
+                        if let Ok(st) = spawn_real_gltf_asset(
+                            &self.ctx,
+                            &mut w,
+                            "m34_anime_hero",
+                            &p,
+                            Vec3::new(-0.7, 0.0, 0.0),
+                            14.0,
+                            1.8,
+                            Some(engine_core::material::MaterialShadingModel::StylizedAnime),
+                        ) {
                             m.unique_source_triangles += st.triangles;
                             m.models.push(st);
                         }
                     }
                     let fox = kh.join("Fox.glb");
                     if fox.is_file() {
-                        if let Ok(st) = spawn_real_gltf_asset(&self.ctx, &mut w, "m34_anime_fox", &fox, Vec3::new(1.1, 0.0, 0.4), -35.0, 0.95, Some(engine_core::material::MaterialShadingModel::StylizedAnime)) {
+                        if let Ok(st) = spawn_real_gltf_asset(
+                            &self.ctx,
+                            &mut w,
+                            "m34_anime_fox",
+                            &fox,
+                            Vec3::new(1.1, 0.0, 0.4),
+                            -35.0,
+                            0.95,
+                            Some(engine_core::material::MaterialShadingModel::StylizedAnime),
+                        ) {
                             m.unique_source_triangles += st.triangles;
                             m.models.push(st);
                         }
                     }
-                    light(&mut w, "AnimeKey", Vec3::new(3.0, 4.0, 3.0), Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.5, 0.0), LightKind::Directional, [1.0, 0.96, 0.90], 4.0, 40.0, true);
+                    light(
+                        &mut w,
+                        "AnimeKey",
+                        Vec3::new(3.0, 4.0, 3.0),
+                        Quat::from_euler(glam::EulerRot::YXZ, -0.6, -0.5, 0.0),
+                        LightKind::Directional,
+                        [1.0, 0.96, 0.90],
+                        4.0,
+                        40.0,
+                        true,
+                    );
                     cam.position = Vec3::new(0.1, 1.25, 3.8);
                     cam.target = Vec3::new(0.1, 0.95, 0.0);
                     finalize(&self.ctx, w, &mut m, t0);
                     tonemap = ToneMapperKind::Artistic;
                     hdri_file = find_user_file(&user, "sundowner_overlook_4k.exr");
-                    ("09_anime_and_stylized", "USER_LOCAL (base_mesh cel-shaded, sundowner EXR) + Khronos Fox", m)
+                    (
+                        "09_anime_and_stylized",
+                        "USER_LOCAL (base_mesh cel-shaded, sundowner EXR) + Khronos Fox",
+                        m,
+                    )
                 }
                 _ => {
                     let t0 = Instant::now();
                     ensure_m34_materials(&self.ctx);
-                    let mut m = SceneManifest { name: "10_pbr_material_laboratory".into(), ..Default::default() };
+                    let mut m = SceneManifest {
+                        name: "10_pbr_material_laboratory".into(),
+                        ..Default::default()
+                    };
                     let mut w = World::new("M34_10_PbrLab");
-                    boxe(&mut w, "LabFloor", "cube", "m34_studio_floor", Vec3::new(0.0, -0.05, 0.0), Vec3::new(16.0, 0.1, 12.0));
+                    boxe(
+                        &mut w,
+                        "LabFloor",
+                        "cube",
+                        "m34_studio_floor",
+                        Vec3::new(0.0, -0.05, 0.0),
+                        Vec3::new(16.0, 0.1, 12.0),
+                    );
                     // 5x2 Roughness x Metallic sweep + 6 specialized BRDF spheres (ClearCoat, Aniso, Sheen, Iridescence, Glass, Pearl)
                     {
                         let mut mats = self.ctx.materials.write();
@@ -1374,41 +2340,113 @@ impl ShowcaseApp {
                             for m_i in 0..2usize {
                                 let name = format!("m34_lab_r{r_i}_m{m_i}");
                                 let mut mat = Material::preset(&name, PhysicalSurfaceType::Metal);
-                                mat.base_color = if m_i == 1 { [0.95, 0.78, 0.36, 1.0] } else { [0.75, 0.16, 0.14, 1.0] };
+                                mat.base_color = if m_i == 1 {
+                                    [0.95, 0.78, 0.36, 1.0]
+                                } else {
+                                    [0.75, 0.16, 0.14, 1.0]
+                                };
                                 mat.linear_color_factors = true;
                                 mat.metallic = m_i as f32;
                                 mat.roughness = 0.08 + r_i as f32 * 0.22;
                                 mats.insert(mat);
                             }
                         }
-                        let mut cc = Material::preset("m34_lab_clearcoat", PhysicalSurfaceType::Metal);
-                        cc.base_color = [0.72, 0.06, 0.08, 1.0]; cc.linear_color_factors = true; cc.metallic = 0.35; cc.roughness = 0.25; cc.pbr_ext.clearcoat = 1.0; mats.insert(cc);
+                        let mut cc =
+                            Material::preset("m34_lab_clearcoat", PhysicalSurfaceType::Metal);
+                        cc.base_color = [0.72, 0.06, 0.08, 1.0];
+                        cc.linear_color_factors = true;
+                        cc.metallic = 0.35;
+                        cc.roughness = 0.25;
+                        cc.pbr_ext.clearcoat = 1.0;
+                        mats.insert(cc);
                         let mut an = Material::preset("m34_lab_aniso", PhysicalSurfaceType::Iron);
-                        an.base_color = [0.85, 0.86, 0.88, 1.0]; an.linear_color_factors = true; an.metallic = 1.0; an.roughness = 0.28; an.pbr_ext.anisotropy = 0.85; mats.insert(an);
+                        an.base_color = [0.85, 0.86, 0.88, 1.0];
+                        an.linear_color_factors = true;
+                        an.metallic = 1.0;
+                        an.roughness = 0.28;
+                        an.pbr_ext.anisotropy = 0.85;
+                        mats.insert(an);
                         let mut sh = Material::preset("m34_lab_sheen", PhysicalSurfaceType::Fabric);
-                        sh.base_color = [0.22, 0.08, 0.38, 1.0]; sh.linear_color_factors = true; sh.metallic = 0.0; sh.roughness = 0.72; sh.pbr_ext.sheen_color = [0.85, 0.72, 1.0]; mats.insert(sh);
+                        sh.base_color = [0.22, 0.08, 0.38, 1.0];
+                        sh.linear_color_factors = true;
+                        sh.metallic = 0.0;
+                        sh.roughness = 0.72;
+                        sh.pbr_ext.sheen_color = [0.85, 0.72, 1.0];
+                        mats.insert(sh);
                         let mut ir = Material::preset("m34_lab_irid", PhysicalSurfaceType::Metal);
-                        ir.base_color = [0.18, 0.22, 0.26, 1.0]; ir.linear_color_factors = true; ir.metallic = 0.85; ir.roughness = 0.14; ir.pbr_ext.iridescence = 1.0; mats.insert(ir);
+                        ir.base_color = [0.18, 0.22, 0.26, 1.0];
+                        ir.linear_color_factors = true;
+                        ir.metallic = 0.85;
+                        ir.roughness = 0.14;
+                        ir.pbr_ext.iridescence = 1.0;
+                        mats.insert(ir);
                         let mut gl = Material::preset("m34_lab_glass", PhysicalSurfaceType::Glass);
-                        gl.base_color = [0.92, 0.98, 1.0, 0.35]; gl.linear_color_factors = true; gl.metallic = 0.0; gl.roughness = 0.03; gl.pbr_ext.transmission = 0.95; gl.pbr_ext.ior = 1.52; mats.insert(gl);
+                        gl.base_color = [0.92, 0.98, 1.0, 0.35];
+                        gl.linear_color_factors = true;
+                        gl.metallic = 0.0;
+                        gl.roughness = 0.03;
+                        gl.pbr_ext.transmission = 0.95;
+                        gl.pbr_ext.ior = 1.52;
+                        mats.insert(gl);
                         let mut pr = Material::preset("m34_lab_pearl", PhysicalSurfaceType::Metal);
-                        pr.base_color = [0.06, 0.24, 0.52, 1.0]; pr.linear_color_factors = true; pr.metallic = 0.65; pr.roughness = 0.18; pr.pbr_ext.clearcoat = 1.0; pr.pbr_ext.iridescence = 0.85; mats.insert(pr);
+                        pr.base_color = [0.06, 0.24, 0.52, 1.0];
+                        pr.linear_color_factors = true;
+                        pr.metallic = 0.65;
+                        pr.roughness = 0.18;
+                        pr.pbr_ext.clearcoat = 1.0;
+                        pr.pbr_ext.iridescence = 0.85;
+                        mats.insert(pr);
                     }
                     for r_i in 0..5usize {
                         for m_i in 0..2usize {
-                            boxe(&mut w, &format!("Sweep_{r_i}_{m_i}"), "sphere", &format!("m34_lab_r{r_i}_m{m_i}"), Vec3::new((r_i as f32 - 2.0) * 1.05, 0.5 + m_i as f32 * 1.1, -1.2), Vec3::splat(0.75));
+                            boxe(
+                                &mut w,
+                                &format!("Sweep_{r_i}_{m_i}"),
+                                "sphere",
+                                &format!("m34_lab_r{r_i}_m{m_i}"),
+                                Vec3::new((r_i as f32 - 2.0) * 1.05, 0.5 + m_i as f32 * 1.1, -1.2),
+                                Vec3::splat(0.75),
+                            );
                         }
                     }
-                    let specials = ["m34_lab_clearcoat", "m34_lab_aniso", "m34_lab_sheen", "m34_lab_irid", "m34_lab_glass", "m34_lab_pearl"];
+                    let specials = [
+                        "m34_lab_clearcoat",
+                        "m34_lab_aniso",
+                        "m34_lab_sheen",
+                        "m34_lab_irid",
+                        "m34_lab_glass",
+                        "m34_lab_pearl",
+                    ];
                     for (i, mat_n) in specials.iter().enumerate() {
-                        boxe(&mut w, &format!("Special_{i}"), "sphere", mat_n, Vec3::new((i as f32 - 2.5) * 1.05, 0.45, 0.7), Vec3::splat(0.75));
+                        boxe(
+                            &mut w,
+                            &format!("Special_{i}"),
+                            "sphere",
+                            mat_n,
+                            Vec3::new((i as f32 - 2.5) * 1.05, 0.45, 0.7),
+                            Vec3::splat(0.75),
+                        );
                     }
-                    light(&mut w, "LabKey", Vec3::new(3.0, 5.0, 4.0), Quat::from_euler(glam::EulerRot::YXZ, -0.5, -0.6, 0.0), LightKind::Directional, [1.0, 0.96, 0.92], 3.8, 40.0, true);
+                    light(
+                        &mut w,
+                        "LabKey",
+                        Vec3::new(3.0, 5.0, 4.0),
+                        Quat::from_euler(glam::EulerRot::YXZ, -0.5, -0.6, 0.0),
+                        LightKind::Directional,
+                        [1.0, 0.96, 0.92],
+                        3.8,
+                        40.0,
+                        true,
+                    );
                     cam.position = Vec3::new(0.0, 1.75, 5.4);
                     cam.target = Vec3::new(0.0, 0.85, -0.2);
                     finalize(&self.ctx, w, &mut m, t0);
                     hdri_file = find_user_file(&user, "sundowner_overlook_4k.exr");
-                    ("10_pbr_material_laboratory", "Engine PBR Calibration Grid (16 BRDF lobes) + USER_LOCAL EXR", m)
+                    (
+                        "10_pbr_material_laboratory",
+                        "Engine PBR Calibration Grid (16 BRDF lobes) + USER_LOCAL EXR",
+                        m,
+                    )
                 }
             };
 
@@ -1419,7 +2457,11 @@ impl ShowcaseApp {
                 r.settings.fog_density = fog_density;
             }
             if let Some(ref hf) = hdri_file {
-                let rep = self.renderer.as_mut().unwrap().load_hdri_environment(hf, hdri_rot, hdri_int, true)?;
+                let rep = self
+                    .renderer
+                    .as_mut()
+                    .unwrap()
+                    .load_hdri_environment(hf, hdri_rot, hdri_int, true)?;
                 if idx != 6 {
                     self.m34_apply_sun_from_report(&rep, hdri_rot.to_radians());
                 }
@@ -1432,9 +2474,22 @@ impl ShowcaseApp {
             let rtx = if idx == 7 {
                 json!({"skipped": "5M massive geometry benchmarked in scale ladder"})
             } else {
-                self.m34_rtx(&cam, 1920, 1080, 16, RayBudgetPreset::Balanced, Some(&rtx_png))?
+                self.m34_rtx(
+                    &cam,
+                    1920,
+                    1080,
+                    16,
+                    RayBudgetPreset::Balanced,
+                    Some(&rtx_png),
+                )?
             };
-            eprintln!("[M34][showcase {}/10] {}: raster {:.2} ms | rtx {:?}", idx + 1, slug, ras["gpu"]["avg_ms"].as_f64().unwrap_or(0.0), rtx["gpu"]["avg_ms"].as_f64());
+            eprintln!(
+                "[M34][showcase {}/10] {}: raster {:.2} ms | rtx {:?}",
+                idx + 1,
+                slug,
+                ras["gpu"]["avg_ms"].as_f64().unwrap_or(0.0),
+                rtx["gpu"]["avg_ms"].as_f64()
+            );
             results.push(json!({
                 "index": idx + 1, "slug": slug, "provenance": provenance,
                 "manifest": man, "raster": ras, "rtx": rtx,
@@ -1443,7 +2498,10 @@ impl ShowcaseApp {
         if let Some(r) = self.renderer.as_mut() {
             r.clear_hdri_environment();
         }
-        std::fs::write(out.join("showcase_10_slices.json"), serde_json::to_string_pretty(&json!({"slices": results}))?)?;
+        std::fs::write(
+            out.join("showcase_10_slices.json"),
+            serde_json::to_string_pretty(&json!({"slices": results}))?,
+        )?;
         Ok(())
     }
 
@@ -1457,18 +2515,65 @@ impl ShowcaseApp {
         let mut cam = Camera::default();
         {
             let mut w = World::new("M34_SharedPTReference");
-            boxe(&mut w, "Floor", "cube", "m34_gray18", Vec3::new(0.0, -0.1, 0.0), Vec3::new(10.0, 0.2, 10.0));
-            boxe(&mut w, "Wall", "cube", "m34_cyclorama", Vec3::new(0.0, 2.0, -2.6), Vec3::new(10.0, 4.0, 0.2));
-            boxe(&mut w, "GrayBall", "sphere", "m34_gray18", Vec3::new(-1.1, 0.55, 0.0), Vec3::splat(1.1));
-            boxe(&mut w, "ChromeBall", "sphere", "m34_chrome", Vec3::new(0.0, 0.55, 0.0), Vec3::splat(1.1));
+            boxe(
+                &mut w,
+                "Floor",
+                "cube",
+                "m34_gray18",
+                Vec3::new(0.0, -0.1, 0.0),
+                Vec3::new(10.0, 0.2, 10.0),
+            );
+            boxe(
+                &mut w,
+                "Wall",
+                "cube",
+                "m34_cyclorama",
+                Vec3::new(0.0, 2.0, -2.6),
+                Vec3::new(10.0, 4.0, 0.2),
+            );
+            boxe(
+                &mut w,
+                "GrayBall",
+                "sphere",
+                "m34_gray18",
+                Vec3::new(-1.1, 0.55, 0.0),
+                Vec3::splat(1.1),
+            );
+            boxe(
+                &mut w,
+                "ChromeBall",
+                "sphere",
+                "m34_chrome",
+                Vec3::new(0.0, 0.55, 0.0),
+                Vec3::splat(1.1),
+            );
             {
                 let mut mats = self.ctx.materials.write();
                 let mut red = Material::preset("m34_pt_red", PhysicalSurfaceType::Plastic);
-                red.base_color = [0.78, 0.10, 0.08, 1.0]; red.linear_color_factors = true; red.roughness = 0.22;
+                red.base_color = [0.78, 0.10, 0.08, 1.0];
+                red.linear_color_factors = true;
+                red.roughness = 0.22;
                 mats.insert(red);
             }
-            boxe(&mut w, "RedBall", "sphere", "m34_pt_red", Vec3::new(1.1, 0.55, 0.0), Vec3::splat(1.1));
-            light(&mut w, "Key", Vec3::new(2.5, 3.6, 2.8), Quat::IDENTITY, LightKind::Point, [1.0, 0.94, 0.86], 18.0, 20.0, true);
+            boxe(
+                &mut w,
+                "RedBall",
+                "sphere",
+                "m34_pt_red",
+                Vec3::new(1.1, 0.55, 0.0),
+                Vec3::splat(1.1),
+            );
+            light(
+                &mut w,
+                "Key",
+                Vec3::new(2.5, 3.6, 2.8),
+                Quat::IDENTITY,
+                LightKind::Point,
+                [1.0, 0.94, 0.86],
+                18.0,
+                20.0,
+                true,
+            );
             *self.ctx.world.write() = w;
             cam.position = Vec3::new(0.0, 1.25, 3.4);
             cam.target = Vec3::new(0.0, 0.58, 0.0);
@@ -1477,12 +2582,23 @@ impl ShowcaseApp {
         self.m34_apply_quality();
         let hdri = find_user_file(&user, "bellapais_abbey_cloister_4k.exr");
         if let Some(ref hf) = hdri {
-            let _ = self.renderer.as_mut().unwrap().load_hdri_environment(hf, 0.0, 1.0, false)?;
+            let _ = self
+                .renderer
+                .as_mut()
+                .unwrap()
+                .load_hdri_environment(hf, 0.0, 1.0, false)?;
         }
         let p_ras = out.join("ref_raster_512.png");
         let p_rtx = out.join("ref_rtx_512.png");
         let _ = self.m34_offscreen(&cam, 512, 512, 4, Some(&p_ras))?;
-        let _ = self.m34_rtx(&cam, 512, 512, 24, RayBudgetPreset::HighQuality, Some(&p_rtx))?;
+        let _ = self.m34_rtx(
+            &cam,
+            512,
+            512,
+            24,
+            RayBudgetPreset::HighQuality,
+            Some(&p_rtx),
+        )?;
         if let Some(r) = self.renderer.as_mut() {
             r.clear_hdri_environment();
         }
@@ -1501,7 +2617,10 @@ impl ShowcaseApp {
             spp_runs.push(json!({"spp": spp, "elapsed_s": sec, "png": p.to_string_lossy().replace('\\', "/")}));
             p_pt_last = p;
         }
-        let metrics_and_diff = |a_path: &Path, b_path: &Path, diff_path: &Path| -> anyhow::Result<Value> {
+        let metrics_and_diff = |a_path: &Path,
+                                b_path: &Path,
+                                diff_path: &Path|
+         -> anyhow::Result<Value> {
             let a = image::open(a_path)?.into_rgba8();
             let b = image::open(b_path)?.into_rgba8();
             let psnr = engine_render::image_metrics::compute_psnr_rgba8(a.as_raw(), b.as_raw());
@@ -1511,7 +2630,8 @@ impl ShowcaseApp {
             for i in (0..a.as_raw().len()).step_by(4) {
                 let mut dmax = 0u8;
                 for c in 0..3 {
-                    let d = (a.as_raw()[i + c] as i32 - b.as_raw()[i + c] as i32).unsigned_abs() as u8;
+                    let d =
+                        (a.as_raw()[i + c] as i32 - b.as_raw()[i + c] as i32).unsigned_abs() as u8;
                     mse += (d as f64 / 255.0).powi(2);
                     dmax = dmax.max(d);
                     diff_buf[i + c] = d.saturating_mul(4);
@@ -1519,8 +2639,17 @@ impl ShowcaseApp {
                 diff_buf[i + 3] = 255;
             }
             let rmse = (mse / ((a.width() * a.height() * 3) as f64)).sqrt();
-            image::save_buffer_with_format(diff_path, &diff_buf, a.width(), a.height(), image::ColorType::Rgba8, image::ImageFormat::Png)?;
-            Ok(json!({"psnr_db": psnr, "ssim": ssim, "rmse": rmse, "diff_heatmap": diff_path.to_string_lossy().replace('\\', "/")}))
+            image::save_buffer_with_format(
+                diff_path,
+                &diff_buf,
+                a.width(),
+                a.height(),
+                image::ColorType::Rgba8,
+                image::ImageFormat::Png,
+            )?;
+            Ok(
+                json!({"psnr_db": psnr, "ssim": ssim, "rmse": rmse, "diff_heatmap": diff_path.to_string_lossy().replace('\\', "/")}),
+            )
         };
         let p64 = out.join("ref_pt_64spp_512.png");
         let p128 = out.join("ref_pt_128spp_512.png");
@@ -1532,7 +2661,10 @@ impl ShowcaseApp {
             "raster_vs_pt256": metrics_and_diff(&p_ras, &p_pt_last, &out.join("diff_raster_vs_pt256.png"))?,
             "raster_vs_rtx": metrics_and_diff(&p_ras, &p_rtx, &out.join("diff_raster_vs_rtx.png"))?,
         });
-        std::fs::write(out.join("pathtracer_validation.json"), serde_json::to_string_pretty(&rep)?)?;
+        std::fs::write(
+            out.join("pathtracer_validation.json"),
+            serde_json::to_string_pretty(&rep)?,
+        )?;
         Ok(())
     }
 
@@ -1547,9 +2679,24 @@ impl ShowcaseApp {
             .renderer
             .as_ref()
             .and_then(|r| r.query_memory_budget())
-            .map(|h| h.iter().filter(|x| x.device_local).map(|x| x.budget_bytes as f64).sum::<f64>() / 1048576.0)
+            .map(|h| {
+                h.iter()
+                    .filter(|x| x.device_local)
+                    .map(|x| x.budget_bytes as f64)
+                    .sum::<f64>()
+                    / 1048576.0
+            })
             .unwrap_or(11000.0);
-        for target in [100_000usize, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000] {
+        for target in [
+            100_000usize,
+            500_000,
+            1_000_000,
+            2_000_000,
+            5_000_000,
+            10_000_000,
+            25_000_000,
+            50_000_000,
+        ] {
             self.m34_reset_gpu_scene();
             let mut cam = Camera::default();
             let man = build_massive(&self.ctx, &user, &mut cam, target);
@@ -1577,12 +2724,18 @@ impl ShowcaseApp {
             };
             csv.push(format!(
                 "{target},{},{},{:.3},{:.3},{:.3},{:.3},{},{},{:.3},{:.0},{:.3},{:.1}",
-                man.instanced_triangles, man.unique_source_triangles,
-                rt["gpu_frame"]["avg_ms"].as_f64().unwrap_or(0.0), rt["gpu_frame"]["p99_ms"].as_f64().unwrap_or(0.0),
-                rt["wall_frame"]["avg_ms"].as_f64().unwrap_or(0.0), rt["cpu_work_frame"]["avg_ms"].as_f64().unwrap_or(0.0),
-                rt["draw_calls"], rt["triangles_rendered"],
-                off["gpu"]["avg_ms"].as_f64().unwrap_or(0.0), vram,
-                rtx["gpu"]["avg_ms"].as_f64().unwrap_or(0.0), rtx["blas_tlas_vram_mib"].as_f64().unwrap_or(0.0),
+                man.instanced_triangles,
+                man.unique_source_triangles,
+                rt["gpu_frame"]["avg_ms"].as_f64().unwrap_or(0.0),
+                rt["gpu_frame"]["p99_ms"].as_f64().unwrap_or(0.0),
+                rt["wall_frame"]["avg_ms"].as_f64().unwrap_or(0.0),
+                rt["cpu_work_frame"]["avg_ms"].as_f64().unwrap_or(0.0),
+                rt["draw_calls"],
+                rt["triangles_rendered"],
+                off["gpu"]["avg_ms"].as_f64().unwrap_or(0.0),
+                vram,
+                rtx["gpu"]["avg_ms"].as_f64().unwrap_or(0.0),
+                rtx["blas_tlas_vram_mib"].as_f64().unwrap_or(0.0),
             ));
             eprintln!("[M34][scale] {target}: {}", csv.last().unwrap());
             rows.push(json!({"target": target, "manifest": man, "runtime_720p": rt, "offscreen_1080p": off, "rtx_1080p": rtx}));
@@ -1591,7 +2744,10 @@ impl ShowcaseApp {
                 break;
             }
         }
-        std::fs::write(out.join("geometry_scale.json"), serde_json::to_string_pretty(&json!({"budget_mib": budget_mib, "rows": rows}))?)?;
+        std::fs::write(
+            out.join("geometry_scale.json"),
+            serde_json::to_string_pretty(&json!({"budget_mib": budget_mib, "rows": rows}))?,
+        )?;
         std::fs::write(out.join("geometry_scale.csv"), csv.join("\n"))?;
         Ok(())
     }
@@ -1599,7 +2755,11 @@ impl ShowcaseApp {
     pub fn run_mandato34(&mut self, cmd: &str) -> anyhow::Result<()> {
         let mut parts = cmd.splitn(3, ':');
         let sub = parts.next().unwrap_or("");
-        let tag = parts.next().filter(|t| !t.is_empty()).unwrap_or("run").to_string();
+        let tag = parts
+            .next()
+            .filter(|t| !t.is_empty())
+            .unwrap_or("run")
+            .to_string();
         let minutes: f64 = parts.next().and_then(|m| m.parse().ok()).unwrap_or(5.0);
         match sub {
             "baseline" => self.run_mandato34_baseline(&tag),

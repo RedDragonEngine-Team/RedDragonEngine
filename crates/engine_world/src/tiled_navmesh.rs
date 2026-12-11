@@ -38,7 +38,9 @@ pub struct TiledNavMeshConfig {
     pub agent_height_m: f32,
 }
 
-fn default_agent_height_m() -> f32 { 1.8 }
+fn default_agent_height_m() -> f32 {
+    1.8
+}
 
 impl Default for TiledNavMeshConfig {
     fn default() -> Self {
@@ -160,12 +162,23 @@ impl std::fmt::Display for NavTileAssetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::InvalidJson(message) => write!(f, "invalid nav tile JSON: {message}"),
-            Self::UnsupportedVersion(version) => write!(f, "unsupported nav tile version {version}"),
+            Self::UnsupportedVersion(version) => {
+                write!(f, "unsupported nav tile version {version}")
+            }
             Self::ConfigMismatch => write!(f, "nav tile uses a different mesh configuration"),
-            Self::TileNotLoaded(coord) => write!(f, "nav tile ({}, {}, layer {}) is not loaded", coord.x, coord.z, coord.layer),
+            Self::TileNotLoaded(coord) => write!(
+                f,
+                "nav tile ({}, {}, layer {}) is not loaded",
+                coord.x, coord.z, coord.layer
+            ),
             Self::InvalidCoordinate => write!(f, "nav tile coordinate is invalid"),
-            Self::InvalidCellCount { expected, actual } => write!(f, "nav tile has {actual} cells; expected {expected}"),
-            Self::InvalidCell { index } => write!(f, "nav tile cell {index} has a non-finite height or invalid traversal cost"),
+            Self::InvalidCellCount { expected, actual } => {
+                write!(f, "nav tile has {actual} cells; expected {expected}")
+            }
+            Self::InvalidCell { index } => write!(
+                f,
+                "nav tile cell {index} has a non-finite height or invalid traversal cost"
+            ),
         }
     }
 }
@@ -288,9 +301,16 @@ impl std::fmt::Display for NavMeshStreamStateError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::InvalidJson(message) => write!(f, "invalid navmesh stream state: {message}"),
-            Self::UnsupportedVersion(version) => write!(f, "unsupported navmesh stream state version {version}"),
-            Self::InvalidRegion(name) => write!(f, "stream region '{name}' has an empty name or non-finite bounds"),
-            Self::DuplicateRegion(name) => write!(f, "stream state contains duplicate region '{name}'"),
+            Self::UnsupportedVersion(version) => {
+                write!(f, "unsupported navmesh stream state version {version}")
+            }
+            Self::InvalidRegion(name) => write!(
+                f,
+                "stream region '{name}' has an empty name or non-finite bounds"
+            ),
+            Self::DuplicateRegion(name) => {
+                write!(f, "stream state contains duplicate region '{name}'")
+            }
         }
     }
 }
@@ -298,8 +318,12 @@ impl std::fmt::Display for NavMeshStreamStateError {
 impl std::error::Error for NavMeshStreamStateError {}
 
 impl NavMeshRegionStreamBridge {
-    pub fn revision(&self) -> u64 { self.revision }
-    pub fn missing_tiles(&self) -> impl Iterator<Item = NavTileCoord> + '_ { self.missing_assets.iter().copied() }
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+    pub fn missing_tiles(&self) -> impl Iterator<Item = NavTileCoord> + '_ {
+        self.missing_assets.iter().copied()
+    }
 
     /// Enter/update a named streamed region. Tile files use the same stable naming as the editor
     /// inspector. Missing files are returned explicitly and never replaced with fake walkable data.
@@ -312,7 +336,11 @@ impl NavMeshRegionStreamBridge {
     ) -> Result<NavMeshStreamReport, NavMeshStreamStateError> {
         let region_id = region_id.into();
         validate_stream_region(&region_id, region)?;
-        if self.regions.get(&region_id).is_some_and(|existing| *existing == region) {
+        if self
+            .regions
+            .get(&region_id)
+            .is_some_and(|existing| *existing == region)
+        {
             return Ok(self.load_region_tiles(mesh, asset_dir, region));
         }
         if self.regions.contains_key(&region_id) {
@@ -326,14 +354,24 @@ impl NavMeshRegionStreamBridge {
     /// Exit a region and unload bridge-loaded tiles no longer owned by any active region.
     pub fn exit_region(&mut self, mesh: &mut TiledNavMesh, region_id: &str) -> NavMeshStreamReport {
         let mut report = NavMeshStreamReport::default();
-        let Some(region) = self.regions.remove(region_id) else { report.revision = self.revision; return report; };
+        let Some(region) = self.regions.remove(region_id) else {
+            report.revision = self.revision;
+            return report;
+        };
         self.revision = self.revision.saturating_add(1);
         let exiting = region_tiles(mesh, region);
         for coord in exiting {
             self.missing_assets.remove(&coord);
-            if self.loaded_from_assets.contains(&coord) && !self.regions.values().any(|other| region_tiles(mesh, *other).contains(&coord)) {
+            if self.loaded_from_assets.contains(&coord)
+                && !self
+                    .regions
+                    .values()
+                    .any(|other| region_tiles(mesh, *other).contains(&coord))
+            {
                 self.loaded_from_assets.remove(&coord);
-                if mesh.unload_tile(coord) { report.unloaded_tiles.push(coord); }
+                if mesh.unload_tile(coord) {
+                    report.unloaded_tiles.push(coord);
+                }
             }
         }
         report.revision = self.revision;
@@ -351,8 +389,10 @@ impl NavMeshRegionStreamBridge {
             total.missing_tiles.extend(report.missing_tiles);
             total.failed_tiles.extend(report.failed_tiles);
         }
-        total.loaded_tiles.sort(); total.loaded_tiles.dedup();
-        total.missing_tiles.sort(); total.missing_tiles.dedup();
+        total.loaded_tiles.sort();
+        total.loaded_tiles.dedup();
+        total.missing_tiles.sort();
+        total.missing_tiles.dedup();
         total.revision = self.revision;
         total
     }
@@ -361,19 +401,30 @@ impl NavMeshRegionStreamBridge {
         let state = NavMeshStreamState {
             schema_version: 1,
             revision: self.revision,
-            regions: self.regions.iter().map(|(name, region)| (name.clone(), *region)).collect(),
+            regions: self
+                .regions
+                .iter()
+                .map(|(name, region)| (name.clone(), *region))
+                .collect(),
         };
-        serde_json::to_string_pretty(&state).map_err(|error| NavMeshStreamStateError::InvalidJson(error.to_string()))
+        serde_json::to_string_pretty(&state)
+            .map_err(|error| NavMeshStreamStateError::InvalidJson(error.to_string()))
     }
 
     pub fn restore_state(&mut self, source: &str) -> Result<(), NavMeshStreamStateError> {
         let state: NavMeshStreamState = serde_json::from_str(source)
             .map_err(|error| NavMeshStreamStateError::InvalidJson(error.to_string()))?;
-        if state.schema_version != 1 { return Err(NavMeshStreamStateError::UnsupportedVersion(state.schema_version)); }
+        if state.schema_version != 1 {
+            return Err(NavMeshStreamStateError::UnsupportedVersion(
+                state.schema_version,
+            ));
+        }
         let mut regions = BTreeMap::new();
         for (name, region) in state.regions {
             validate_stream_region(&name, region)?;
-            if regions.insert(name.clone(), region).is_some() { return Err(NavMeshStreamStateError::DuplicateRegion(name)); }
+            if regions.insert(name.clone(), region).is_some() {
+                return Err(NavMeshStreamStateError::DuplicateRegion(name));
+            }
         }
         self.regions = regions;
         self.loaded_from_assets.clear();
@@ -382,14 +433,26 @@ impl NavMeshRegionStreamBridge {
         Ok(())
     }
 
-    fn load_region_tiles(&mut self, mesh: &mut TiledNavMesh, asset_dir: &Path, region: NavMeshStreamRegion) -> NavMeshStreamReport {
+    fn load_region_tiles(
+        &mut self,
+        mesh: &mut TiledNavMesh,
+        asset_dir: &Path,
+        region: NavMeshStreamRegion,
+    ) -> NavMeshStreamReport {
         let mut report = NavMeshStreamReport::default();
         for coord in region_tiles(mesh, region) {
-            if mesh.tiles.contains_key(&coord) { self.missing_assets.remove(&coord); continue; }
+            if mesh.tiles.contains_key(&coord) {
+                self.missing_assets.remove(&coord);
+                continue;
+            }
             let path = nav_tile_asset_path(asset_dir, coord);
             match std::fs::read_to_string(&path) {
                 Ok(source) => match mesh.load_tile_asset(&source) {
-                    Ok(loaded) => { self.loaded_from_assets.insert(loaded); self.missing_assets.remove(&loaded); report.loaded_tiles.push(loaded); }
+                    Ok(loaded) => {
+                        self.loaded_from_assets.insert(loaded);
+                        self.missing_assets.remove(&loaded);
+                        report.loaded_tiles.push(loaded);
+                    }
                     Err(error) => report.failed_tiles.push((coord, error.to_string())),
                 },
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -405,10 +468,16 @@ impl NavMeshRegionStreamBridge {
 }
 
 pub fn nav_tile_asset_path(asset_dir: &Path, coord: NavTileCoord) -> std::path::PathBuf {
-    asset_dir.join(format!("tile_{}_{}_{}.rnav.json", coord.layer, coord.x, coord.z))
+    asset_dir.join(format!(
+        "tile_{}_{}_{}.rnav.json",
+        coord.layer, coord.x, coord.z
+    ))
 }
 
-fn validate_stream_region(region_id: &str, region: NavMeshStreamRegion) -> Result<(), NavMeshStreamStateError> {
+fn validate_stream_region(
+    region_id: &str,
+    region: NavMeshStreamRegion,
+) -> Result<(), NavMeshStreamStateError> {
     if region_id.trim().is_empty() || !region.min.is_finite() || !region.max.is_finite() {
         return Err(NavMeshStreamStateError::InvalidRegion(region_id.to_owned()));
     }
@@ -416,13 +485,27 @@ fn validate_stream_region(region_id: &str, region: NavMeshStreamRegion) -> Resul
 }
 
 fn region_tiles(mesh: &TiledNavMesh, region: NavMeshStreamRegion) -> Vec<NavTileCoord> {
-    let min_cell = mesh.config.world_to_cell(Vec3::new(region.min.x.min(region.max.x), 0.0, region.min.z.min(region.max.z)));
-    let max_cell = mesh.config.world_to_cell(Vec3::new(region.min.x.max(region.max.x), 0.0, region.min.z.max(region.max.z)));
+    let min_cell = mesh.config.world_to_cell(Vec3::new(
+        region.min.x.min(region.max.x),
+        0.0,
+        region.min.z.min(region.max.z),
+    ));
+    let max_cell = mesh.config.world_to_cell(Vec3::new(
+        region.min.x.max(region.max.x),
+        0.0,
+        region.min.z.max(region.max.z),
+    ));
     let a = mesh.config.tile_for_cell(min_cell);
     let b = mesh.config.tile_for_cell(max_cell);
     let mut coords = Vec::new();
     for z in a.z.min(b.z)..=a.z.max(b.z) {
-        for x in a.x.min(b.x)..=a.x.max(b.x) { coords.push(NavTileCoord { x, z, layer: region.layer }); }
+        for x in a.x.min(b.x)..=a.x.max(b.x) {
+            coords.push(NavTileCoord {
+                x,
+                z,
+                layer: region.layer,
+            });
+        }
     }
     coords
 }
@@ -478,9 +561,16 @@ impl TiledNavMesh {
 
     /// Serializes one loaded tile as an independently streamable versioned JSON asset.
     pub fn serialize_tile(&self, coord: NavTileCoord) -> Result<String, NavTileAssetError> {
-        let tile = self.tiles.get(&coord).ok_or(NavTileAssetError::TileNotLoaded(coord))?;
-        serde_json::to_string(&NavTileAsset { format_version: 1, config: self.config, tile: tile.clone() })
-            .map_err(|error| NavTileAssetError::InvalidJson(error.to_string()))
+        let tile = self
+            .tiles
+            .get(&coord)
+            .ok_or(NavTileAssetError::TileNotLoaded(coord))?;
+        serde_json::to_string(&NavTileAsset {
+            format_version: 1,
+            config: self.config,
+            tile: tile.clone(),
+        })
+        .map_err(|error| NavTileAssetError::InvalidJson(error.to_string()))
     }
 
     /// Loads a tile asset after checking format, coordinate system and exact cell shape.
@@ -488,22 +578,35 @@ impl TiledNavMesh {
     pub fn load_tile_asset(&mut self, source: &str) -> Result<NavTileCoord, NavTileAssetError> {
         let asset: NavTileAsset = serde_json::from_str(source)
             .map_err(|error| NavTileAssetError::InvalidJson(error.to_string()))?;
-        if asset.format_version != 1 { return Err(NavTileAssetError::UnsupportedVersion(asset.format_version)); }
-        if asset.config != self.config { return Err(NavTileAssetError::ConfigMismatch); }
-        if asset.tile.coord.x.unsigned_abs() > i32::MAX as u32 || asset.tile.coord.z.unsigned_abs() > i32::MAX as u32 {
+        if asset.format_version != 1 {
+            return Err(NavTileAssetError::UnsupportedVersion(asset.format_version));
+        }
+        if asset.config != self.config {
+            return Err(NavTileAssetError::ConfigMismatch);
+        }
+        if asset.tile.coord.x.unsigned_abs() > i32::MAX as u32
+            || asset.tile.coord.z.unsigned_abs() > i32::MAX as u32
+        {
             return Err(NavTileAssetError::InvalidCoordinate);
         }
         let expected = usize::from(self.config.cells_per_tile).pow(2);
         if asset.tile.cells.len() != expected {
-            return Err(NavTileAssetError::InvalidCellCount { expected, actual: asset.tile.cells.len() });
+            return Err(NavTileAssetError::InvalidCellCount {
+                expected,
+                actual: asset.tile.cells.len(),
+            });
         }
         if let Some((index, _)) = asset.tile.cells.iter().enumerate().find(|(_, cell)| {
-            !cell.height_m.is_finite() || !cell.traversal_cost.is_finite() || cell.traversal_cost <= 0.0
+            !cell.height_m.is_finite()
+                || !cell.traversal_cost.is_finite()
+                || cell.traversal_cost <= 0.0
         }) {
             return Err(NavTileAssetError::InvalidCell { index });
         }
         let coord = asset.tile.coord;
-        self.next_revision = self.next_revision.max(asset.tile.revision.saturating_add(1));
+        self.next_revision = self
+            .next_revision
+            .max(asset.tile.revision.saturating_add(1));
         self.tiles.insert(coord, asset.tile);
         self.dirty_tiles.remove(&coord);
         Ok(coord)
@@ -706,7 +809,8 @@ impl TiledNavMesh {
                         if (point.x - obstacle.center.x).abs() <= ext.x
                             && (point.z - obstacle.center.z).abs() <= ext.z
                             && point.y <= obstacle.center.y + obstacle.half_extents.y
-                            && point.y + self.config.agent_height_m >= obstacle.center.y - obstacle.half_extents.y
+                            && point.y + self.config.agent_height_m
+                                >= obstacle.center.y - obstacle.half_extents.y
                         {
                             cell.walkable = false;
                             break;
@@ -775,7 +879,9 @@ impl TiledNavMesh {
         layer: i16,
         max_slope_degrees: f32,
     ) -> usize {
-        if !min.is_finite() || !max.is_finite() { return 0; }
+        if !min.is_finite() || !max.is_finite() {
+            return 0;
+        }
         let (min, max) = (min.min(max), min.max(max));
         // Keep full-tile coverage; cell filtering below clips writes to the requested bounds.
         let layer_y = f32::from(layer) * self.config.layer_height_m;
@@ -790,7 +896,15 @@ impl TiledNavMesh {
                 let n = usize::from(self.config.cells_per_tile);
                 self.tiles.entry(coord).or_insert_with(|| NavTile {
                     coord,
-                    cells: vec![NavCell { walkable: false, area_id: 0, traversal_cost: 1.0, height_m: layer_y }; n * n],
+                    cells: vec![
+                        NavCell {
+                            walkable: false,
+                            area_id: 0,
+                            traversal_cost: 1.0,
+                            height_m: layer_y
+                        };
+                        n * n
+                    ],
                     revision: 0,
                 });
                 self.dirty_tiles.remove(&coord);
@@ -802,7 +916,12 @@ impl TiledNavMesh {
         for coord in &keys {
             if let Some(tile) = self.tiles.get_mut(coord) {
                 for cell in &mut tile.cells {
-                    *cell = NavCell { walkable: false, area_id: 0, traversal_cost: 1.0, height_m: layer_y };
+                    *cell = NavCell {
+                        walkable: false,
+                        area_id: 0,
+                        traversal_cost: 1.0,
+                        height_m: layer_y,
+                    };
                 }
             }
         }
@@ -810,79 +929,138 @@ impl TiledNavMesh {
         let max_slope_cos = max_slope_degrees.clamp(0.0, 89.0).to_radians().cos();
         let cells_per_tile = usize::from(self.config.cells_per_tile);
         for entity in world.entities.values().filter(|entity| entity.active) {
-            let Some(mesh_name) = &entity.mesh else { continue };
-            let Some(mesh) = meshes.peek_mesh_by_name(mesh_name) else { continue };
-            if mesh.indices.len() < 3 { continue; }
+            let Some(mesh_name) = &entity.mesh else {
+                continue;
+            };
+            let Some(mesh) = meshes.peek_mesh_by_name(mesh_name) else {
+                continue;
+            };
+            if mesh.indices.len() < 3 {
+                continue;
+            }
             let transform = entity.transform.matrix();
             for triangle in mesh.indices.chunks_exact(3) {
-                let Some((&ia, &ib, &ic)) = triangle.first().zip(triangle.get(1)).zip(triangle.get(2)).map(|((a,b),c)| (a,b,c)) else { continue };
+                let Some((&ia, &ib, &ic)) = triangle
+                    .first()
+                    .zip(triangle.get(1))
+                    .zip(triangle.get(2))
+                    .map(|((a, b), c)| (a, b, c))
+                else {
+                    continue;
+                };
                 let (Some(a), Some(b), Some(c)) = (
-                    mesh.vertices.get(ia as usize), mesh.vertices.get(ib as usize), mesh.vertices.get(ic as usize),
-                ) else { continue };
+                    mesh.vertices.get(ia as usize),
+                    mesh.vertices.get(ib as usize),
+                    mesh.vertices.get(ic as usize),
+                ) else {
+                    continue;
+                };
                 let a = transform.transform_point3(Vec3::from_array(a.position));
                 let b = transform.transform_point3(Vec3::from_array(b.position));
                 let c = transform.transform_point3(Vec3::from_array(c.position));
                 let normal = (b - a).cross(c - a).normalize_or_zero();
-                if normal.length_squared() < 0.5 || normal.y < max_slope_cos { continue; }
+                if normal.length_squared() < 0.5 || normal.y < max_slope_cos {
+                    continue;
+                }
                 let tri_layer = (a.y + b.y + c.y) / 3.0 / self.config.layer_height_m;
-                if tri_layer.round() as i16 != layer { continue; }
+                if tri_layer.round() as i16 != layer {
+                    continue;
+                }
                 let x_min = a.x.min(b.x).min(c.x).max(min.x);
                 let x_max = a.x.max(b.x).max(c.x).min(max.x);
                 let z_min = a.z.min(b.z).min(c.z).max(min.z);
                 let z_max = a.z.max(b.z).max(c.z).min(max.z);
-                if x_min > x_max || z_min > z_max { continue; }
+                if x_min > x_max || z_min > z_max {
+                    continue;
+                }
                 let cell_min = self.config.world_to_cell(Vec3::new(x_min, layer_y, z_min));
                 let cell_max = self.config.world_to_cell(Vec3::new(x_max, layer_y, z_max));
                 let denominator = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-                if denominator.abs() < 1e-8 { continue; }
+                if denominator.abs() < 1e-8 {
+                    continue;
+                }
                 for z in cell_min.z..=cell_max.z {
                     for x in cell_min.x..=cell_max.x {
                         let coord = NavCellCoord { x, z, layer };
                         let tile_coord = self.config.tile_for_cell(coord);
-                        if !self.tiles.contains_key(&tile_coord) { continue; }
+                        if !self.tiles.contains_key(&tile_coord) {
+                            continue;
+                        }
                         let point = self.config.cell_center(coord, layer_y);
-                        let u = ((b.z - c.z) * (point.x - c.x) + (c.x - b.x) * (point.z - c.z)) / denominator;
-                        let v = ((c.z - a.z) * (point.x - c.x) + (a.x - c.x) * (point.z - c.z)) / denominator;
+                        let u = ((b.z - c.z) * (point.x - c.x) + (c.x - b.x) * (point.z - c.z))
+                            / denominator;
+                        let v = ((c.z - a.z) * (point.x - c.x) + (a.x - c.x) * (point.z - c.z))
+                            / denominator;
                         let w = 1.0 - u - v;
-                        if u < -1e-5 || v < -1e-5 || w < -1e-5 { continue; }
+                        if u < -1e-5 || v < -1e-5 || w < -1e-5 {
+                            continue;
+                        }
                         let y = u * a.y + v * b.y + w * c.y;
                         let tile = self.tiles.get_mut(&tile_coord).expect("tile ensured above");
                         let idx = self.config.local_index(coord);
                         let cell = &mut tile.cells[idx];
-                        if !cell.walkable || y > cell.height_m { *cell = NavCell::walkable(y); }
+                        if !cell.walkable || y > cell.height_m {
+                            *cell = NavCell::walkable(y);
+                        }
                     }
                 }
             }
         }
 
-        let obstacles: Vec<NavObstacle> = world.entities.values().filter(|entity| {
-            entity.active && (entity.tags.contains("NavObstacle") || entity.tags.contains("Obstacle"))
-        }).map(|entity| {
-            let rotation = entity.transform.rotation;
-            let scale = entity.transform.scale.abs() * 0.5;
-            let axis_x = rotation * Vec3::X;
-            let axis_y = rotation * Vec3::Y;
-            let axis_z = rotation * Vec3::Z;
-            let half = Vec3::new(
-                axis_x.x.abs() * scale.x + axis_y.x.abs() * scale.y + axis_z.x.abs() * scale.z,
-                axis_x.y.abs() * scale.x + axis_y.y.abs() * scale.y + axis_z.y.abs() * scale.z,
-                axis_x.z.abs() * scale.x + axis_y.z.abs() * scale.y + axis_z.z.abs() * scale.z,
-            );
-            NavObstacle { center: entity.transform.position, half_extents: half, enabled: true }
-        }).collect();
+        let obstacles: Vec<NavObstacle> = world
+            .entities
+            .values()
+            .filter(|entity| {
+                entity.active
+                    && (entity.tags.contains("NavObstacle") || entity.tags.contains("Obstacle"))
+            })
+            .map(|entity| {
+                let rotation = entity.transform.rotation;
+                let scale = entity.transform.scale.abs() * 0.5;
+                let axis_x = rotation * Vec3::X;
+                let axis_y = rotation * Vec3::Y;
+                let axis_z = rotation * Vec3::Z;
+                let half = Vec3::new(
+                    axis_x.x.abs() * scale.x + axis_y.x.abs() * scale.y + axis_z.x.abs() * scale.z,
+                    axis_x.y.abs() * scale.x + axis_y.y.abs() * scale.y + axis_z.y.abs() * scale.z,
+                    axis_x.z.abs() * scale.x + axis_y.z.abs() * scale.y + axis_z.z.abs() * scale.z,
+                );
+                NavObstacle {
+                    center: entity.transform.position,
+                    half_extents: half,
+                    enabled: true,
+                }
+            })
+            .collect();
         for coord in &keys {
-            let Some(tile) = self.tiles.get_mut(coord) else { continue };
+            let Some(tile) = self.tiles.get_mut(coord) else {
+                continue;
+            };
             for local_z in 0..cells_per_tile {
                 for local_x in 0..cells_per_tile {
                     let cell = &mut tile.cells[local_z * cells_per_tile + local_x];
-                    let global = NavCellCoord { x: coord.x * n + local_x as i32, z: coord.z * n + local_z as i32, layer };
+                    let global = NavCellCoord {
+                        x: coord.x * n + local_x as i32,
+                        z: coord.z * n + local_z as i32,
+                        layer,
+                    };
                     let point = self.config.cell_center(global, cell.height_m);
-                    if point.x < min.x || point.x > max.x || point.z < min.z || point.z > max.z { continue; }
+                    if point.x < min.x || point.x > max.x || point.z < min.z || point.z > max.z {
+                        continue;
+                    }
                     for obstacle in obstacles.iter().filter(|obstacle| obstacle.enabled) {
-                        let ext = obstacle.half_extents.abs() + Vec3::new(self.config.agent_radius_m, 0.0, self.config.agent_radius_m);
-                        if (point.x - obstacle.center.x).abs() <= ext.x && (point.z - obstacle.center.z).abs() <= ext.z
+                        let ext = obstacle.half_extents.abs()
+                            + Vec3::new(
+                                self.config.agent_radius_m,
+                                0.0,
+                                self.config.agent_radius_m,
+                            );
+                        if (point.x - obstacle.center.x).abs() <= ext.x
+                            && (point.z - obstacle.center.z).abs() <= ext.z
                             && point.y <= obstacle.center.y + obstacle.half_extents.y
-                            && point.y + self.config.agent_height_m >= obstacle.center.y - obstacle.half_extents.y {
+                            && point.y + self.config.agent_height_m
+                                >= obstacle.center.y - obstacle.half_extents.y
+                        {
                             cell.walkable = false;
                             break;
                         }
@@ -1026,7 +1204,11 @@ impl TiledNavMesh {
                     None,
                     curr_g,
                     next_cell,
-                    if dx != 0 && dz != 0 { std::f32::consts::SQRT_2 } else { 1.0 },
+                    if dx != 0 && dz != 0 {
+                        std::f32::consts::SQRT_2
+                    } else {
+                        1.0
+                    },
                     goal_cell,
                     min_cost,
                     &mut g,
@@ -1524,34 +1706,87 @@ mod tests {
     #[test]
     fn individual_tile_stream_roundtrip_is_versioned_and_config_checked() {
         let mut source = TiledNavMesh::new(TiledNavMeshConfig::default());
-        let coord = NavTileCoord { x: 0, z: 0, layer: 0 };
+        let coord = NavTileCoord {
+            x: 0,
+            z: 0,
+            layer: 0,
+        };
         source.ensure_region(Vec3::ZERO, Vec3::new(1.0, 0.0, 1.0), 0);
-        source.set_cell(NavCellCoord { x: 0, z: 0, layer: 0 }, NavCell { area_id: 7, ..NavCell::walkable(0.0) });
+        source.set_cell(
+            NavCellCoord {
+                x: 0,
+                z: 0,
+                layer: 0,
+            },
+            NavCell {
+                area_id: 7,
+                ..NavCell::walkable(0.0)
+            },
+        );
         let asset = source.serialize_tile(coord).unwrap();
 
         let mut streamed = TiledNavMesh::new(TiledNavMeshConfig::default());
         assert_eq!(streamed.load_tile_asset(&asset), Ok(coord));
-        assert_eq!(streamed.cell(NavCellCoord { x: 0, z: 0, layer: 0 }).unwrap().area_id, 7);
-        assert!(streamed.find_path(Vec3::new(0.25, 0.0, 0.25), Vec3::new(0.75, 0.0, 0.75)).is_ok());
+        assert_eq!(
+            streamed
+                .cell(NavCellCoord {
+                    x: 0,
+                    z: 0,
+                    layer: 0
+                })
+                .unwrap()
+                .area_id,
+            7
+        );
+        assert!(streamed
+            .find_path(Vec3::new(0.25, 0.0, 0.25), Vec3::new(0.75, 0.0, 0.75))
+            .is_ok());
         assert!(streamed.unload_tile(coord));
-        assert_eq!(streamed.find_path(Vec3::new(0.25, 0.0, 0.25), Vec3::new(0.75, 0.0, 0.75)), Err(NavPathFailure::StartTileNotLoaded));
+        assert_eq!(
+            streamed.find_path(Vec3::new(0.25, 0.0, 0.25), Vec3::new(0.75, 0.0, 0.75)),
+            Err(NavPathFailure::StartTileNotLoaded)
+        );
 
-        let mut mismatched = TiledNavMesh::new(TiledNavMeshConfig { cell_size_m: 0.75, ..Default::default() });
-        assert_eq!(mismatched.load_tile_asset(&asset), Err(NavTileAssetError::ConfigMismatch));
+        let mut mismatched = TiledNavMesh::new(TiledNavMeshConfig {
+            cell_size_m: 0.75,
+            ..Default::default()
+        });
+        assert_eq!(
+            mismatched.load_tile_asset(&asset),
+            Err(NavTileAssetError::ConfigMismatch)
+        );
     }
 
     #[test]
     fn tile_stream_rejects_bad_schema_and_cell_count() {
         let mut mesh = TiledNavMesh::new(TiledNavMeshConfig::default());
-        assert!(matches!(mesh.load_tile_asset("not json"), Err(NavTileAssetError::InvalidJson(_))));
+        assert!(matches!(
+            mesh.load_tile_asset("not json"),
+            Err(NavTileAssetError::InvalidJson(_))
+        ));
         let mut source = TiledNavMesh::new(TiledNavMeshConfig::default());
         source.ensure_region(Vec3::ZERO, Vec3::ZERO, 0);
-        let mut asset: serde_json::Value = serde_json::from_str(&source.serialize_tile(NavTileCoord { x: 0, z: 0, layer: 0 }).unwrap()).unwrap();
+        let mut asset: serde_json::Value = serde_json::from_str(
+            &source
+                .serialize_tile(NavTileCoord {
+                    x: 0,
+                    z: 0,
+                    layer: 0,
+                })
+                .unwrap(),
+        )
+        .unwrap();
         asset["format_version"] = serde_json::json!(999);
-        assert_eq!(mesh.load_tile_asset(&asset.to_string()), Err(NavTileAssetError::UnsupportedVersion(999)));
+        assert_eq!(
+            mesh.load_tile_asset(&asset.to_string()),
+            Err(NavTileAssetError::UnsupportedVersion(999))
+        );
         asset["format_version"] = serde_json::json!(1);
         asset["tile"]["cells"] = serde_json::json!([]);
-        assert!(matches!(mesh.load_tile_asset(&asset.to_string()), Err(NavTileAssetError::InvalidCellCount { .. })));
+        assert!(matches!(
+            mesh.load_tile_asset(&asset.to_string()),
+            Err(NavTileAssetError::InvalidCellCount { .. })
+        ));
     }
 
     #[test]
@@ -1560,9 +1795,21 @@ mod tests {
         use engine_core::world::{Entity, World};
 
         let vertex = |x: f32, y: f32, z: f32| Vertex {
-            position: [x, y, z], normal: [0.0, 1.0, 0.0], uv: [0.0; 2], color: [1.0; 4],
+            position: [x, y, z],
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.0; 2],
+            color: [1.0; 4],
         };
-        let floor = MeshData::new("floor", vec![vertex(0.0,0.0,0.0),vertex(4.0,0.0,0.0),vertex(4.0,0.0,4.0),vertex(0.0,0.0,4.0)], vec![0,2,1,0,3,2]);
+        let floor = MeshData::new(
+            "floor",
+            vec![
+                vertex(0.0, 0.0, 0.0),
+                vertex(4.0, 0.0, 0.0),
+                vertex(4.0, 0.0, 4.0),
+                vertex(0.0, 0.0, 4.0),
+            ],
+            vec![0, 2, 1, 0, 3, 2],
+        );
         let mut meshes = engine_core::asset_registry::AssetRegistry::default();
         meshes.register_mesh("floor", floor, true);
         let mut world = World::default();
@@ -1576,10 +1823,47 @@ mod tests {
         world.spawn(blocker);
 
         let mut mesh = TiledNavMesh::new(TiledNavMeshConfig::default());
-        assert_eq!(mesh.rebuild_region_from_geometry(&world, &meshes, Vec3::ZERO, Vec3::new(4.0, 0.0, 4.0), 0, 45.0), 1);
-        assert_eq!(mesh.cell(NavCellCoord { x: 0, z: 0, layer: 0 }).unwrap().walkable, true);
-        assert_eq!(mesh.cell(NavCellCoord { x: 4, z: 4, layer: 0 }).unwrap().walkable, false);
-        assert_eq!(mesh.cell(NavCellCoord { x: 12, z: 12, layer: 0 }).unwrap().walkable, false);
+        assert_eq!(
+            mesh.rebuild_region_from_geometry(
+                &world,
+                &meshes,
+                Vec3::ZERO,
+                Vec3::new(4.0, 0.0, 4.0),
+                0,
+                45.0
+            ),
+            1
+        );
+        assert_eq!(
+            mesh.cell(NavCellCoord {
+                x: 0,
+                z: 0,
+                layer: 0
+            })
+            .unwrap()
+            .walkable,
+            true
+        );
+        assert_eq!(
+            mesh.cell(NavCellCoord {
+                x: 4,
+                z: 4,
+                layer: 0
+            })
+            .unwrap()
+            .walkable,
+            false
+        );
+        assert_eq!(
+            mesh.cell(NavCellCoord {
+                x: 12,
+                z: 12,
+                layer: 0
+            })
+            .unwrap()
+            .walkable,
+            false
+        );
     }
 
     #[test]
@@ -1587,15 +1871,33 @@ mod tests {
         let root = std::env::temp_dir().join(format!("navmesh-stream-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let coord = NavTileCoord { x: 0, z: 0, layer: 0 };
-        let mut baked = TiledNavMesh::new(TiledNavMeshConfig { cells_per_tile: 4, cell_size_m: 1.0, ..Default::default() });
+        let coord = NavTileCoord {
+            x: 0,
+            z: 0,
+            layer: 0,
+        };
+        let mut baked = TiledNavMesh::new(TiledNavMeshConfig {
+            cells_per_tile: 4,
+            cell_size_m: 1.0,
+            ..Default::default()
+        });
         baked.ensure_region(Vec3::ZERO, Vec3::new(3.0, 0.0, 3.0), 0);
         baked.rebuild_dirty(&[]);
-        std::fs::write(nav_tile_asset_path(&root, coord), baked.serialize_tile(coord).unwrap()).unwrap();
+        std::fs::write(
+            nav_tile_asset_path(&root, coord),
+            baked.serialize_tile(coord).unwrap(),
+        )
+        .unwrap();
 
-        let region = NavMeshStreamRegion { min: Vec3::ZERO, max: Vec3::new(3.0, 0.0, 3.0), layer: 0 };
+        let region = NavMeshStreamRegion {
+            min: Vec3::ZERO,
+            max: Vec3::new(3.0, 0.0, 3.0),
+            layer: 0,
+        };
         let mut runtime = TiledNavMesh::new(baked.config);
-        let first = runtime.stream_enter_region(&root, "chunk_0_0", region).unwrap();
+        let first = runtime
+            .stream_enter_region(&root, "chunk_0_0", region)
+            .unwrap();
         assert_eq!(first.loaded_tiles, vec![coord]);
         assert!(runtime.tiles.contains_key(&coord));
 
@@ -1604,7 +1906,10 @@ mod tests {
         restored.stream_bridge.restore_state(&state).unwrap();
         let rehydrated = restored.reconcile_streamed_regions(&root);
         assert_eq!(rehydrated.loaded_tiles, vec![coord]);
-        assert!(restored.stream_exit_region("chunk_0_0").unloaded_tiles.contains(&coord));
+        assert!(restored
+            .stream_exit_region("chunk_0_0")
+            .unloaded_tiles
+            .contains(&coord));
         assert!(!restored.tiles.contains_key(&coord));
 
         let _ = std::fs::remove_dir_all(root);
@@ -1612,22 +1917,58 @@ mod tests {
 
     #[test]
     fn region_stream_bridge_reports_missing_assets_and_keeps_shared_tiles_loaded() {
-        let root = std::env::temp_dir().join(format!("navmesh-stream-missing-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("navmesh-stream-missing-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let mut mesh = TiledNavMesh::new(TiledNavMeshConfig { cells_per_tile: 4, cell_size_m: 1.0, ..Default::default() });
-        let left = NavMeshStreamRegion { min: Vec3::ZERO, max: Vec3::new(3.0,0.0,3.0), layer:0 };
-        let right = NavMeshStreamRegion { min: Vec3::new(1.0,0.0,1.0), max: Vec3::new(2.0,0.0,2.0), layer:0 };
+        let mut mesh = TiledNavMesh::new(TiledNavMeshConfig {
+            cells_per_tile: 4,
+            cell_size_m: 1.0,
+            ..Default::default()
+        });
+        let left = NavMeshStreamRegion {
+            min: Vec3::ZERO,
+            max: Vec3::new(3.0, 0.0, 3.0),
+            layer: 0,
+        };
+        let right = NavMeshStreamRegion {
+            min: Vec3::new(1.0, 0.0, 1.0),
+            max: Vec3::new(2.0, 0.0, 2.0),
+            layer: 0,
+        };
         let missing = mesh.stream_enter_region(&root, "left", left).unwrap();
-        assert_eq!(missing.missing_tiles, vec![NavTileCoord { x:0,z:0,layer:0 }]);
-        assert_eq!(mesh.find_path(Vec3::new(0.5,0.0,0.5), Vec3::new(1.5,0.0,1.5)), Err(NavPathFailure::StartTileNotLoaded));
+        assert_eq!(
+            missing.missing_tiles,
+            vec![NavTileCoord {
+                x: 0,
+                z: 0,
+                layer: 0
+            }]
+        );
+        assert_eq!(
+            mesh.find_path(Vec3::new(0.5, 0.0, 0.5), Vec3::new(1.5, 0.0, 1.5)),
+            Err(NavPathFailure::StartTileNotLoaded)
+        );
 
         let mut baked = TiledNavMesh::new(mesh.config);
-        baked.ensure_region(Vec3::ZERO, Vec3::new(3.0,0.0,3.0), 0);
+        baked.ensure_region(Vec3::ZERO, Vec3::new(3.0, 0.0, 3.0), 0);
         baked.rebuild_dirty(&[]);
-        let coord = NavTileCoord { x:0,z:0,layer:0 };
-        std::fs::write(nav_tile_asset_path(&root, coord), baked.serialize_tile(coord).unwrap()).unwrap();
-        assert_eq!(mesh.stream_enter_region(&root, "left", left).unwrap().loaded_tiles, vec![coord]);
+        let coord = NavTileCoord {
+            x: 0,
+            z: 0,
+            layer: 0,
+        };
+        std::fs::write(
+            nav_tile_asset_path(&root, coord),
+            baked.serialize_tile(coord).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            mesh.stream_enter_region(&root, "left", left)
+                .unwrap()
+                .loaded_tiles,
+            vec![coord]
+        );
         mesh.stream_enter_region(&root, "right", right).unwrap();
         assert!(mesh.stream_exit_region("left").unloaded_tiles.is_empty());
         assert!(mesh.tiles.contains_key(&coord));

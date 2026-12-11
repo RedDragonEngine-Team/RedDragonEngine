@@ -49,7 +49,8 @@ pub fn apply_ue5_theme(ctx: &egui::Context) {
 
     visuals.widgets.noninteractive.bg_fill = UE5_PANEL;
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, UE5_BORDER);
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(226, 228, 232));
+    visuals.widgets.noninteractive.fg_stroke =
+        Stroke::new(1.0_f32, Color32::from_rgb(226, 228, 232));
     visuals.widgets.noninteractive.rounding = Rounding::same(3.0);
 
     visuals.widgets.inactive.bg_fill = UE5_HEADER;

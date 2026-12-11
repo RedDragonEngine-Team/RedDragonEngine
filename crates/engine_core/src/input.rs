@@ -188,7 +188,13 @@ pub enum InputValue {
 impl InputValue {
     pub fn magnitude(self) -> f32 {
         match self {
-            Self::Bool(b) => if b { 1.0 } else { 0.0 },
+            Self::Bool(b) => {
+                if b {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
             Self::Axis1D(v) => v.abs(),
             Self::Axis2D([x, y]) => (x * x + y * y).sqrt(),
         }
@@ -272,10 +278,12 @@ pub struct HapticMixer {
 impl HapticMixer {
     pub fn play(&mut self, mut effect: HapticEffect, access: &AccessibilitySettings) {
         effect.left_motor = (effect.left_motor * access.vibration_intensity_scale).clamp(0.0, 1.0);
-        effect.right_motor = (effect.right_motor * access.vibration_intensity_scale).clamp(0.0, 1.0);
-        effect.force_feedback_torque = effect
-            .force_feedback_torque
-            .clamp(-access.force_feedback_max_torque, access.force_feedback_max_torque);
+        effect.right_motor =
+            (effect.right_motor * access.vibration_intensity_scale).clamp(0.0, 1.0);
+        effect.force_feedback_torque = effect.force_feedback_torque.clamp(
+            -access.force_feedback_max_torque,
+            access.force_feedback_max_torque,
+        );
         self.active_effects.push(effect);
     }
 
@@ -372,10 +380,12 @@ impl InputRouter {
     }
 
     pub fn ensure_player(&mut self, player_id: u32) -> &mut PlayerInputState {
-        self.players.entry(player_id).or_insert_with(|| PlayerInputState {
-            player_id,
-            ..Default::default()
-        })
+        self.players
+            .entry(player_id)
+            .or_insert_with(|| PlayerInputState {
+                player_id,
+                ..Default::default()
+            })
     }
 
     pub fn register_device(&mut self, mut info: InputDeviceInfo) {
@@ -404,7 +414,9 @@ impl InputRouter {
         self.haptics.stop_all();
         for p in self.players.values_mut() {
             for act in p.actions.values_mut() {
-                if act.state == ActionLifecycleState::Ongoing || act.state == ActionLifecycleState::Started {
+                if act.state == ActionLifecycleState::Ongoing
+                    || act.state == ActionLifecycleState::Started
+                {
                     act.state = ActionLifecycleState::Canceled;
                 }
                 act.value = [0.0, 0.0];
@@ -417,7 +429,8 @@ impl InputRouter {
         let p = self.ensure_player(player_id);
         p.active_contexts.retain(|c| c.id != ctx.id);
         p.active_contexts.push(ctx);
-        p.active_contexts.sort_by(|a, b| b.priority.cmp(&a.priority));
+        p.active_contexts
+            .sort_by(|a, b| b.priority.cmp(&a.priority));
     }
 
     pub fn pop_context(&mut self, player_id: u32, context_id: &str) -> bool {
@@ -446,13 +459,23 @@ impl InputRouter {
             .active_contexts
             .iter_mut()
             .find(|c| c.id == context_id)
-            .ok_or_else(|| format!("Context '{}' not active for player {}", context_id, player_id))?;
+            .ok_or_else(|| {
+                format!(
+                    "Context '{}' not active for player {}",
+                    context_id, player_id
+                )
+            })?;
 
         let target_idx = ctx
             .bindings
             .iter()
             .position(|b| b.action_id == action_id)
-            .ok_or_else(|| format!("Action '{}' not found in context '{}'", action_id, context_id))?;
+            .ok_or_else(|| {
+                format!(
+                    "Action '{}' not found in context '{}'",
+                    action_id, context_id
+                )
+            })?;
 
         let conflict_idx = ctx
             .bindings
@@ -509,7 +532,10 @@ impl InputRouter {
                     let hyst = self.device_switch_hysteresis_sec;
                     if let Some(p) = self.players.get_mut(&pid) {
                         let changed = p.active_device_kind != Some(kind);
-                        if changed && (p.active_device_kind.is_none() || now - p.last_device_switch_sec >= hyst) {
+                        if changed
+                            && (p.active_device_kind.is_none()
+                                || now - p.last_device_switch_sec >= hyst)
+                        {
                             p.active_device_kind = Some(kind);
                             p.last_device_switch_sec = now;
                         }
@@ -555,7 +581,11 @@ impl InputRouter {
 
         let player_ids: Vec<u32> = self.players.keys().copied().collect();
         for pid in player_ids {
-            let assigned: Vec<u32> = self.players[&pid].assigned_devices.iter().copied().collect();
+            let assigned: Vec<u32> = self.players[&pid]
+                .assigned_devices
+                .iter()
+                .copied()
+                .collect();
             let contexts = self.players[&pid].active_contexts.clone();
             let access = self.players[&pid].accessibility.clone();
 
@@ -572,7 +602,11 @@ impl InputRouter {
                     let chord_ok = match &b.chord_modifier {
                         None => true,
                         Some(cm) => assigned.iter().any(|&d| {
-                            self.physical_state.get(&(d, cm.clone())).copied().unwrap_or(0.0) > 0.5
+                            self.physical_state
+                                .get(&(d, cm.clone()))
+                                .copied()
+                                .unwrap_or(0.0)
+                                > 0.5
                         }),
                     };
                     if !chord_ok {
@@ -641,7 +675,9 @@ impl InputRouter {
                 st.value = val;
                 st.source_device_id = dev_id;
 
-                let eff_trigger = if access.convert_hold_to_toggle && matches!(trigger, InputTrigger::Hold { .. }) {
+                let eff_trigger = if access.convert_hold_to_toggle
+                    && matches!(trigger, InputTrigger::Hold { .. })
+                {
                     InputTrigger::HoldToToggle
                 } else {
                     trigger

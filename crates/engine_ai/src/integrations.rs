@@ -16,11 +16,17 @@ pub fn normalize_exe_path(path: &Path) -> String {
 
 /// Resolve the best available `engine-cli.exe` path relative to workspace root or current executable.
 pub fn detect_cli_exe(workspace_root: &Path) -> PathBuf {
-    let release = workspace_root.join("target").join("release").join("engine-cli.exe");
+    let release = workspace_root
+        .join("target")
+        .join("release")
+        .join("engine-cli.exe");
     if release.exists() {
         return release;
     }
-    let debug = workspace_root.join("target").join("debug").join("engine-cli.exe");
+    let debug = workspace_root
+        .join("target")
+        .join("debug")
+        .join("engine-cli.exe");
     if debug.exists() {
         return debug;
     }

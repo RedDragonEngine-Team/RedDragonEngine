@@ -14,7 +14,9 @@ mod tests {
     use crate::terrain::{Terrain, TerrainBrush};
     use crate::volumes::{VolumeKind, WorldVolume, WorldVolumeRegistry};
     use engine_core::material::PhysicalSurfaceType;
-    use engine_core::material_library::{default_17_category_library, MaterialCategory, MaterialInstance};
+    use engine_core::material_library::{
+        default_17_category_library, MaterialCategory, MaterialInstance,
+    };
     use engine_core::world::{Entity, World};
     use engine_core::EngineContext;
     use glam::Vec3;
@@ -28,7 +30,10 @@ mod tests {
 
         let mut single_sp = Spline::new("Single", SplineKind::CubicBezier, true);
         single_sp.add_point(Vec3::ZERO, -5.0, 0.0);
-        assert!(single_sp.evaluate_raw(0.5).1 > 0.0, "Negative width must clamp safely");
+        assert!(
+            single_sp.evaluate_raw(0.5).1 > 0.0,
+            "Negative width must clamp safely"
+        );
 
         // 2. Degenerate terrain dimensions & NaN brush params
         let mut t = Terrain::new("Tiny", 0, 1, 0.0);
@@ -43,7 +48,10 @@ mod tests {
             min_spacing_m: -1.0,
             scale_range: [2.0, 0.5],
             target_count: 10,
-            exclusion_zones: vec![PcgExclusionZone { center: Vec3::ZERO, radius_m: 1.0 }],
+            exclusion_zones: vec![PcgExclusionZone {
+                center: Vec3::ZERO,
+                radius_m: 1.0,
+            }],
             ..Default::default()
         };
         let pts = execute_pcg_scatter(&rule, Some(&t), &[]);
@@ -51,7 +59,12 @@ mod tests {
         assert!(pts.iter().all(|p| p.position.is_finite() && p.scale > 0.0));
 
         // 4. Inverted AABB volume auto-normalizes min/max
-        let vol = WorldVolume::aabb("Inv", VolumeKind::Trigger, Vec3::splat(5.0), Vec3::splat(-5.0));
+        let vol = WorldVolume::aabb(
+            "Inv",
+            VolumeKind::Trigger,
+            Vec3::splat(5.0),
+            Vec3::splat(-5.0),
+        );
         assert!(vol.contains(Vec3::ZERO));
     }
 
@@ -63,16 +76,31 @@ mod tests {
 
         let mut reg = WorldVolumeRegistry::default();
         reg.add(
-            WorldVolume::aabb("Outdoor_Rain", VolumeKind::AudioRoom, Vec3::new(-50.0, 0.0, -50.0), Vec3::new(50.0, 30.0, 50.0))
-                .with_priority(1)
-                .with_prop("reverb", "open_rain"),
+            WorldVolume::aabb(
+                "Outdoor_Rain",
+                VolumeKind::AudioRoom,
+                Vec3::new(-50.0, 0.0, -50.0),
+                Vec3::new(50.0, 30.0, 50.0),
+            )
+            .with_priority(1)
+            .with_prop("reverb", "open_rain"),
         );
         reg.add(
-            WorldVolume::aabb("Building_Interior", VolumeKind::AudioRoom, Vec3::new(-5.0, 0.0, -5.0), Vec3::new(5.0, 6.5, 5.0))
-                .with_priority(10)
-                .with_prop("reverb", "indoor_brick"),
+            WorldVolume::aabb(
+                "Building_Interior",
+                VolumeKind::AudioRoom,
+                Vec3::new(-5.0, 0.0, -5.0),
+                Vec3::new(5.0, 6.5, 5.0),
+            )
+            .with_priority(10)
+            .with_prop("reverb", "indoor_brick"),
         );
-        reg.add(WorldVolume::aabb("Building_Shelter", VolumeKind::WeatherExclusion, Vec3::new(-5.0, 0.0, -5.0), Vec3::new(5.0, 6.5, 5.0)));
+        reg.add(WorldVolume::aabb(
+            "Building_Shelter",
+            VolumeKind::WeatherExclusion,
+            Vec3::new(-5.0, 0.0, -5.0),
+            Vec3::new(5.0, 6.5, 5.0),
+        ));
 
         let outdoor_pos = Vec3::new(15.0, 1.5, 15.0);
         let indoor_pos = Vec3::new(0.0, 1.5, 0.0);
@@ -80,16 +108,33 @@ mod tests {
         // Outdoor vs indoor shelter & acoustic transition
         assert!(!reg.is_sheltered_from_weather(outdoor_pos));
         assert!(reg.is_sheltered_from_weather(indoor_pos));
-        assert_eq!(reg.highest_priority_of(outdoor_pos, VolumeKind::AudioRoom).unwrap().properties["reverb"], "open_rain");
-        assert_eq!(reg.highest_priority_of(indoor_pos, VolumeKind::AudioRoom).unwrap().properties["reverb"], "indoor_brick");
+        assert_eq!(
+            reg.highest_priority_of(outdoor_pos, VolumeKind::AudioRoom)
+                .unwrap()
+                .properties["reverb"],
+            "open_rain"
+        );
+        assert_eq!(
+            reg.highest_priority_of(indoor_pos, VolumeKind::AudioRoom)
+                .unwrap()
+                .properties["reverb"],
+            "indoor_brick"
+        );
 
         // Material reactivity under rain vs dry indoor
         let lib = default_17_category_library();
-        let asphalt = &lib.iter().find(|(c, _)| *c == MaterialCategory::Asphalt).unwrap().1;
+        let asphalt = &lib
+            .iter()
+            .find(|(c, _)| *c == MaterialCategory::Asphalt)
+            .unwrap()
+            .1;
         let inst = MaterialInstance::new("MI_Street", &asphalt.name, MaterialCategory::Asphalt);
         let wet = inst.resolve(asphalt, 0.9, 0.0);
         let dry = inst.resolve(asphalt, 0.0, 0.0);
-        assert!(wet.roughness < dry.roughness, "Wet outdoor asphalt must be glossier than dry");
+        assert!(
+            wet.roughness < dry.roughness,
+            "Wet outdoor asphalt must be glossier than dry"
+        );
 
         // World JSON serialization & reload roundtrip integrity
         let json_str = serde_json::to_string(&*ctx.world.read()).expect("World serialize");
@@ -111,7 +156,11 @@ mod tests {
         }
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         assert_eq!(w.entities.len(), 10_000);
-        assert!(elapsed_ms < 2000.0, "Spawning 10k logical entities took too long: {:.1} ms", elapsed_ms);
+        assert!(
+            elapsed_ms < 2000.0,
+            "Spawning 10k logical entities took too long: {:.1} ms",
+            elapsed_ms
+        );
         let _ = PhysicalSurfaceType::Metal; // verify cross-crate type linkage
     }
 }

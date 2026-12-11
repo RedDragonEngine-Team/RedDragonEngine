@@ -125,7 +125,12 @@ impl CharacterPhysicsState {
     }
 
     /// Computes push impulse (`N·s`) delivered to a dynamic rigid body of mass `target_mass_kg`.
-    pub fn compute_push_impulse(&mut self, config: &CharacterPhysicsConfig, push_dir: Vec3, dt: f32) -> Vec3 {
+    pub fn compute_push_impulse(
+        &mut self,
+        config: &CharacterPhysicsConfig,
+        push_dir: Vec3,
+        dt: f32,
+    ) -> Vec3 {
         let dir = Vec3::new(push_dir.x, 0.0, push_dir.z).normalize_or_zero();
         let impulse = dir * (config.push_force_n * dt.max(0.0));
         self.last_push_impulse = impulse;
@@ -147,14 +152,31 @@ impl CharacterPhysicsState {
         if !dt.is_finite() || dt <= 0.0 || !ground_height_y.is_finite() {
             return;
         }
-        let wish_dir = if wish_dir.is_finite() { wish_dir } else { Vec3::ZERO };
-        let platform_velocity = if platform_velocity.is_finite() { platform_velocity } else { Vec3::ZERO };
-        let ground_normal = if ground_normal.is_finite() { ground_normal } else { Vec3::Y };
+        let wish_dir = if wish_dir.is_finite() {
+            wish_dir
+        } else {
+            Vec3::ZERO
+        };
+        let platform_velocity = if platform_velocity.is_finite() {
+            platform_velocity
+        } else {
+            Vec3::ZERO
+        };
+        let ground_normal = if ground_normal.is_finite() {
+            ground_normal
+        } else {
+            Vec3::Y
+        };
         self.ground_normal = ground_normal.normalize_or_zero();
         if self.ground_normal.length_squared() < 1e-6 {
             self.ground_normal = Vec3::Y;
         }
-        self.slope_angle_deg = self.ground_normal.dot(Vec3::Y).clamp(-1.0, 1.0).acos().to_degrees();
+        self.slope_angle_deg = self
+            .ground_normal
+            .dot(Vec3::Y)
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees();
         self.platform_velocity = platform_velocity;
 
         // Recover balance & smoothly blend out of ragdoll once velocity settles
@@ -184,7 +206,11 @@ impl CharacterPhysicsState {
             CharacterPhysicsMode::KinematicControlled | CharacterPhysicsMode::Recovering
         );
         if controllable {
-            let max_spd = if sprint { config.max_sprint_speed_m_s } else { config.max_walk_speed_m_s };
+            let max_spd = if sprint {
+                config.max_sprint_speed_m_s
+            } else {
+                config.max_walk_speed_m_s
+            };
             let flat_wish = Vec3::new(wish_dir.x, 0.0, wish_dir.z).normalize_or_zero();
             let target_horiz = flat_wish * max_spd;
             let accel = if self.grounded {
@@ -211,7 +237,9 @@ impl CharacterPhysicsState {
 
         // Steep slope sliding
         if self.grounded && !self.is_walkable_slope(config, self.ground_normal) {
-            let slide_dir = (Vec3::NEG_Y - self.ground_normal * Vec3::NEG_Y.dot(self.ground_normal)).normalize_or_zero();
+            let slide_dir = (Vec3::NEG_Y
+                - self.ground_normal * Vec3::NEG_Y.dot(self.ground_normal))
+            .normalize_or_zero();
             self.velocity += slide_dir * (STANDARD_GRAVITY_M_S2 * 0.85 * dt);
         }
 
@@ -219,18 +247,27 @@ impl CharacterPhysicsState {
         if !self.grounded {
             self.velocity.y -= STANDARD_GRAVITY_M_S2 * dt;
         }
-        let carry = if self.grounded { self.platform_velocity } else { Vec3::ZERO };
+        let carry = if self.grounded {
+            self.platform_velocity
+        } else {
+            Vec3::ZERO
+        };
         self.position += (self.velocity + carry) * dt;
 
         // Ground snap / stair step-up
         let height_diff = ground_height_y - self.position.y;
-        if self.position.y <= ground_height_y || (self.grounded && height_diff > 0.0 && height_diff <= config.step_height_m) {
+        if self.position.y <= ground_height_y
+            || (self.grounded && height_diff > 0.0 && height_diff <= config.step_height_m)
+        {
             self.position.y = ground_height_y;
             if self.velocity.y < 0.0 {
                 self.velocity.y = 0.0;
             }
             self.grounded = true;
-            if matches!(self.mode, CharacterPhysicsMode::FullRagdoll | CharacterPhysicsMode::ActiveRagdoll) {
+            if matches!(
+                self.mode,
+                CharacterPhysicsMode::FullRagdoll | CharacterPhysicsMode::ActiveRagdoll
+            ) {
                 self.velocity.x *= (1.0 - 4.0 * dt).clamp(0.0, 1.0);
                 self.velocity.z *= (1.0 - 4.0 * dt).clamp(0.0, 1.0);
             }
@@ -252,12 +289,33 @@ mod tests {
         // 1. Walk + stair step-up (0.25m <= 0.36m)
         assert!(ch.can_step_up(&cfg, 0.25));
         assert!(!ch.can_step_up(&cfg, 0.60));
-        ch.step(&cfg, Vec3::Z, false, false, 0.25, Vec3::Y, Vec3::new(1.0, 0.0, 0.0), 1.0 / 60.0);
+        ch.step(
+            &cfg,
+            Vec3::Z,
+            false,
+            false,
+            0.25,
+            Vec3::Y,
+            Vec3::new(1.0, 0.0, 0.0),
+            1.0 / 60.0,
+        );
         assert!((ch.position.y - 0.25).abs() < 1e-4);
-        assert!(ch.position.x > 0.0, "Character should inherit dynamic platform velocity");
+        assert!(
+            ch.position.x > 0.0,
+            "Character should inherit dynamic platform velocity"
+        );
 
         // 2. Jump
-        ch.step(&cfg, Vec3::ZERO, false, true, 0.25, Vec3::Y, Vec3::ZERO, 1.0 / 60.0);
+        ch.step(
+            &cfg,
+            Vec3::ZERO,
+            false,
+            true,
+            0.25,
+            Vec3::Y,
+            Vec3::ZERO,
+            1.0 / 60.0,
+        );
         assert!(!ch.grounded && ch.velocity.y > 4.0);
 
         // 3. Heavy impact -> FullRagdoll -> smooth recovery back to KinematicControlled
@@ -265,7 +323,16 @@ mod tests {
         assert_eq!(ch.mode, CharacterPhysicsMode::FullRagdoll);
         assert!(ch.ragdoll_blend >= 0.99);
         for _ in 0..240 {
-            ch.step(&cfg, Vec3::ZERO, false, false, 0.0, Vec3::Y, Vec3::ZERO, 1.0 / 60.0);
+            ch.step(
+                &cfg,
+                Vec3::ZERO,
+                false,
+                false,
+                0.0,
+                Vec3::Y,
+                Vec3::ZERO,
+                1.0 / 60.0,
+            );
         }
         assert_eq!(ch.mode, CharacterPhysicsMode::KinematicControlled);
         assert!(ch.ragdoll_blend < 0.01);

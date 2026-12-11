@@ -69,7 +69,7 @@ impl Run {
         renderer.settings.render_scale = 1.0;
         renderer.settings.raster_aa = engine_render::view_mode::RasterAa::Native;
         if self.resolution {
-            return self.capture_resolution(renderer,&app.ctx,&mut app.camera);
+            return self.capture_resolution(renderer, &app.ctx, &mut app.camera);
         }
         if self.temporal {
             return self.capture_temporal(renderer, &app.ctx, &mut app.camera);
@@ -80,12 +80,14 @@ impl Run {
         let mut textured_materials = None;
         let scene_list: &[(usize, &str)] = if self.geometry.is_some() {
             &[(0, "geometry_scalability")]
-        } else { &[
-            (0, "survival_horror_corridor"),
-            (10, "pbr_material_studio"),
-            (13, "cornell_box"),
-            (3, "palermo_showcase_street"),
-        ] };
+        } else {
+            &[
+                (0, "survival_horror_corridor"),
+                (10, "pbr_material_studio"),
+                (13, "cornell_box"),
+                (3, "palermo_showcase_street"),
+            ]
+        };
         for &(index, name) in scene_list {
             let load_started = std::time::Instant::now();
             if index == 10 {
@@ -136,7 +138,8 @@ impl Run {
             let scene_prepare_ms = load_started.elapsed().as_secs_f64() * 1000.0;
             for _ in 0..32 {
                 renderer.render_frame(&app.ctx, &app.camera, None, None, &[], 1.0, DT)?;
-                first_present_ms.get_or_insert_with(|| self.startup.elapsed().as_secs_f64() * 1000.0);
+                first_present_ms
+                    .get_or_insert_with(|| self.startup.elapsed().as_secs_f64() * 1000.0);
             }
             let file = format!("{name}.png");
             capture_raster_png(renderer, &app.ctx, &app.camera, &self.output.join(&file))?;
@@ -333,75 +336,135 @@ impl Run {
         }))
     }
 
-    fn capture_resolution(&self, renderer: &mut VulkanRenderer, ctx: &EngineContext, camera: &mut Camera) -> Result<()> {
+    fn capture_resolution(
+        &self,
+        renderer: &mut VulkanRenderer,
+        ctx: &EngineContext,
+        camera: &mut Camera,
+    ) -> Result<()> {
         use engine_render::view_mode::RasterAa;
         build_environment(ctx, 3, camera);
         let ui = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.size.width as f32,self.size.height as f32));
+        let screen = egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(self.size.width as f32, self.size.height as f32),
+        );
         let base = renderer.settings.clone();
-        let mut cases=Vec::new();
-        let mut native_hud=None;
-        for (name,aa,scale,target) in [
-            ("native-fixed",RasterAa::Native,1.0,0), ("spatial-fixed",RasterAa::Native,0.75,0),
-            ("fxaa-scaled",RasterAa::Fxaa,0.75,0), ("taa-scaled",RasterAa::Taa,0.75,0),
-            ("adaptive-stress",RasterAa::Native,1.0,240), ("integrated",RasterAa::Native,0.85,30),
+        let mut cases = Vec::new();
+        let mut native_hud = None;
+        for (name, aa, scale, target) in [
+            ("native-fixed", RasterAa::Native, 1.0, 0),
+            ("spatial-fixed", RasterAa::Native, 0.75, 0),
+            ("fxaa-scaled", RasterAa::Fxaa, 0.75, 0),
+            ("taa-scaled", RasterAa::Taa, 0.75, 0),
+            ("adaptive-stress", RasterAa::Native, 1.0, 240),
+            ("integrated", RasterAa::Native, 0.85, 30),
         ] {
             renderer.settings = base.clone();
             if name == "integrated" {
-                use engine_render::adaptive_quality::{AdaptiveQualityController,QualityTier};
-                AdaptiveQualityController::apply_tier(QualityTier::IntegratedGpu,&mut renderer.settings);
+                use engine_render::adaptive_quality::{AdaptiveQualityController, QualityTier};
+                AdaptiveQualityController::apply_tier(
+                    QualityTier::IntegratedGpu,
+                    &mut renderer.settings,
+                );
             }
-            renderer.settings.raster_aa=aa;
-            renderer.settings.render_scale=scale;
-            renderer.settings.raster_target_fps=target;
-            let path=self.output.join(format!("{name}.png"));
-            if path.exists(){std::fs::remove_file(&path)?;}
-            let mut timings=Vec::new();
-            let mut extents=Vec::new();
-            let n=self.measured_frames.max(32);
-            for frame in 0..(32+n+5) {
-                let paint=ui.run(egui::RawInput{screen_rect:Some(screen),..Default::default()},|ui|{
-                    egui::TopBottomPanel::top("resolution-hud").show(ui,|ui|{ui.label("DragonGraphics  |  Resolution");});
-                });
+            renderer.settings.raster_aa = aa;
+            renderer.settings.render_scale = scale;
+            renderer.settings.raster_target_fps = target;
+            let path = self.output.join(format!("{name}.png"));
+            if path.exists() {
+                std::fs::remove_file(&path)?;
+            }
+            let mut timings = Vec::new();
+            let mut extents = Vec::new();
+            let n = self.measured_frames.max(32);
+            for frame in 0..(32 + n + 5) {
+                let paint = ui.run(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        egui::TopBottomPanel::top("resolution-hud").show(ui, |ui| {
+                            ui.label("DragonGraphics  |  Resolution");
+                        });
+                    },
+                );
                 renderer.update_egui_textures(&paint.textures_delta)?;
-                let primitives=ui.tessellate(paint.shapes,1.0);
-                if frame==32+n { renderer.request_screenshot_png(ctx,&path)?; }
-                renderer.render_frame(ctx,camera,None,None,&primitives,1.0,0.0)?;
-                ensure!(renderer.raster_resolve_error().is_none(),"{:?}",renderer.raster_resolve_error());
-                let size=renderer.raster_internal_extent;
-                let dims=[size.width,size.height];
-                if extents.last().is_none_or(|(_,prev)| *prev!=dims) { extents.push((frame,dims)); }
-                if (32..32+n).contains(&frame) {timings.push(renderer.last_gpu_frame_ms);}
+                let primitives = ui.tessellate(paint.shapes, 1.0);
+                if frame == 32 + n {
+                    renderer.request_screenshot_png(ctx, &path)?;
+                }
+                renderer.render_frame(ctx, camera, None, None, &primitives, 1.0, 0.0)?;
+                ensure!(
+                    renderer.raster_resolve_error().is_none(),
+                    "{:?}",
+                    renderer.raster_resolve_error()
+                );
+                let size = renderer.raster_internal_extent;
+                let dims = [size.width, size.height];
+                if extents.last().is_none_or(|(_, prev)| *prev != dims) {
+                    extents.push((frame, dims));
+                }
+                if (32..32 + n).contains(&frame) {
+                    timings.push(renderer.last_gpu_frame_ms);
+                }
             }
-            ensure!(target!=0 || extents.len()==1,"Fixed benchmark changed resolution");
-            ensure!(timings.iter().all(|n| n.is_finite() && *n>0.0),"Missing GPU timestamps");
-            let img=image::open(path)?.into_rgb8();
-            let hud=image::imageops::crop_imm(&img,0,0,img.width(),16).to_image();
-            if let Some(expected)=&native_hud {ensure!(*expected==hud,"Scaled mode changed the opaque HUD");}else{native_hud=Some(hud);}
+            ensure!(
+                target != 0 || extents.len() == 1,
+                "Fixed benchmark changed resolution"
+            );
+            ensure!(
+                timings.iter().all(|n| n.is_finite() && *n > 0.0),
+                "Missing GPU timestamps"
+            );
+            let img = image::open(path)?.into_rgb8();
+            let hud = image::imageops::crop_imm(&img, 0, 0, img.width(), 16).to_image();
+            if let Some(expected) = &native_hud {
+                ensure!(*expected == hud, "Scaled mode changed the opaque HUD");
+            } else {
+                native_hud = Some(hud);
+            }
             timings.sort_by(f64::total_cmp);
             cases.push(json!({"case":name,"maximum_scale":scale,"target_fps":target,"aa":aa,"samples":n,
                 "gpu_ms_median":timings[n/2],"gpu_ms_p95":timings[n*95/100],"internal_sizes":extents}));
         }
-        std::fs::write(self.output.join("resolution.json"),serde_json::to_string_pretty(&json!({
-            "gpu":renderer.gpu_name, "output":[self.size.width,self.size.height], "warmup":32,
-            "validation_layer":renderer.validation_layers_active,"hud_comparison":"identical first 16 output rows","cases":cases
-        }))?)?;
+        std::fs::write(
+            self.output.join("resolution.json"),
+            serde_json::to_string_pretty(&json!({
+                "gpu":renderer.gpu_name, "output":[self.size.width,self.size.height], "warmup":32,
+                "validation_layer":renderer.validation_layers_active,"hud_comparison":"identical first 16 output rows","cases":cases
+            }))?,
+        )?;
         Ok(())
     }
 
-    fn capture_temporal(&self, renderer: &mut VulkanRenderer, ctx: &EngineContext, camera: &mut Camera) -> Result<()> {
+    fn capture_temporal(
+        &self,
+        renderer: &mut VulkanRenderer,
+        ctx: &EngineContext,
+        camera: &mut Camera,
+    ) -> Result<()> {
         use engine_render::view_mode::RasterAa;
         build_environment(ctx, 3, camera);
         let start = camera.clone();
         let mut moving = Entity::new("Temporal moving instance").with_mesh("cube", "lab_red");
-        moving.transform.position = camera.position + (camera.target-camera.position).normalize()*5.0;
+        moving.transform.position =
+            camera.position + (camera.target - camera.position).normalize() * 5.0;
         moving.transform.scale = Vec3::new(0.35, 0.7, 0.35);
         let initial_transform = moving.transform;
         let moving_id = ctx.world.write().spawn(moving);
         let mut moving_draws = 0;
         let ui = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.size.width as f32, self.size.height as f32));
-        for (name, mode) in [("native", RasterAa::Native), ("fxaa", RasterAa::Fxaa), ("taa", RasterAa::Taa)] {
+        let screen = egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(self.size.width as f32, self.size.height as f32),
+        );
+        for (name, mode) in [
+            ("native", RasterAa::Native),
+            ("fxaa", RasterAa::Fxaa),
+            ("taa", RasterAa::Taa),
+        ] {
             renderer.settings.raster_aa = mode;
             *camera = start.clone();
             let mut captures = Vec::new();
@@ -417,27 +480,47 @@ impl Run {
                     camera.position.z += 4.0;
                     camera.target.z += 4.0;
                 }
-                let paint = ui.run(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-                    egui::TopBottomPanel::top("resolve-hud").show(ui, |ui| { ui.label("DragonTemporal  |  Raster capture"); });
-                });
+                let paint = ui.run(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        egui::TopBottomPanel::top("resolve-hud").show(ui, |ui| {
+                            ui.label("DragonTemporal  |  Raster capture");
+                        });
+                    },
+                );
                 renderer.update_egui_textures(&paint.textures_delta)?;
                 let primitives = ui.tessellate(paint.shapes, 1.0);
                 let path = self.output.join(format!("{name}-{frame:02}.png"));
                 let capture = matches!(frame, 6 | 7 | 14 | 15 | 16 | 23);
                 if capture {
-                    if path.exists() { std::fs::remove_file(&path)?; }
+                    if path.exists() {
+                        std::fs::remove_file(&path)?;
+                    }
                     renderer.request_screenshot_png(ctx, &path)?;
                     captures.push(path);
                 }
                 renderer.render_frame(ctx, camera, None, None, &primitives, 1.0, 0.0)?;
-                ensure!(renderer.raster_resolve_error().is_none(), "{:?}", renderer.raster_resolve_error());
+                ensure!(
+                    renderer.raster_resolve_error().is_none(),
+                    "{:?}",
+                    renderer.raster_resolve_error()
+                );
                 if mode == RasterAa::Taa {
                     let stats = renderer.raster_resolve_stats();
-                    ensure!(stats.history_used == (frame != 0 && frame != 16), "Unexpected history state at frame {frame}");
+                    ensure!(
+                        stats.history_used == (frame != 0 && frame != 16),
+                        "Unexpected history state at frame {frame}"
+                    );
                     moving_draws += stats.moving_draws;
                 }
             }
-            ensure!(captures.iter().all(|path| path.is_file()), "Missing {name} capture");
+            ensure!(
+                captures.iter().all(|path| path.is_file()),
+                "Missing {name} capture"
+            );
         }
         let native = image::open(self.output.join("native-07.png"))?.into_rgb8();
         let mut comparisons = Vec::new();
@@ -445,24 +528,33 @@ impl Run {
             let resolved = image::open(self.output.join(format!("{mode}-07.png")))?.into_rgb8();
             let mut changed_scene = 0u64;
             let mut changed_hud = 0u64;
-            for (x,y,color) in native.enumerate_pixels() {
-                if color != resolved.get_pixel(x,y) {
-                    if y < 16 { changed_hud += 1; }
-                    else if y >= 32 { changed_scene += 1; }
+            for (x, y, color) in native.enumerate_pixels() {
+                if color != resolved.get_pixel(x, y) {
+                    if y < 16 {
+                        changed_hud += 1;
+                    } else if y >= 32 {
+                        changed_scene += 1;
+                    }
                 }
             }
             ensure!(changed_scene > 0, "{mode} did not change any scene pixels");
-            ensure!(changed_hud == 0, "{mode} changed {changed_hud} pixels inside the opaque HUD");
+            ensure!(
+                changed_hud == 0,
+                "{mode} changed {changed_hud} pixels inside the opaque HUD"
+            );
             comparisons.push(json!({"mode":mode, "changed_scene_pixels":changed_scene, "changed_hud_pixels":changed_hud}));
         }
         ensure!(moving_draws > 0, "No moving instance wrote motion vectors");
         Self::capture_motion(&self.output, renderer, ctx, camera)?;
-        std::fs::write(self.output.join("temporal.json"), serde_json::to_string_pretty(&json!({
-            "size":[self.size.width,self.size.height], "scene":"Palermo showcase street",
-            "validation_layer":renderer.validation_layers_active,"comparisons":comparisons, "gpu":renderer.gpu_name,
-            "moving_draws":moving_draws, "skinned_sequence":"motion/motion.json",
-            "trajectory":"Static frames 0–7, camera and instance translation 8–15, camera cut at 16, static through 27"
-        }))?)?;
+        std::fs::write(
+            self.output.join("temporal.json"),
+            serde_json::to_string_pretty(&json!({
+                "size":[self.size.width,self.size.height], "scene":"Palermo showcase street",
+                "validation_layer":renderer.validation_layers_active,"comparisons":comparisons, "gpu":renderer.gpu_name,
+                "moving_draws":moving_draws, "skinned_sequence":"motion/motion.json",
+                "trajectory":"Static frames 0–7, camera and instance translation 8–15, camera cut at 16, static through 27"
+            }))?,
+        )?;
         Ok(())
     }
 
@@ -560,7 +652,10 @@ impl Run {
         }
         ensure!(particle_peak > 0, "VFX did not emit particles");
         if renderer.settings.raster_aa == engine_render::view_mode::RasterAa::Taa {
-            ensure!(skinned_motion_draws > 0, "No animated mesh wrote per-vertex motion vectors");
+            ensure!(
+                skinned_motion_draws > 0,
+                "No animated mesh wrote per-vertex motion vectors"
+            );
         }
         ensure!(
             captures.iter().all(|path| path.is_file()),

@@ -14,9 +14,7 @@ use engine_animation::lod_scheduler::{
     CharacterAnimLodCache, CrowdAnimTaskInput,
 };
 use engine_animation::motion_ai::generate_clip_from_prompt;
-use engine_animation::procedural_ik::{
-    apply_hand_ik, FootGroundContact, FootPlacementIkSolver,
-};
+use engine_animation::procedural_ik::{apply_hand_ik, FootGroundContact, FootPlacementIkSolver};
 use engine_animation::{apply_cpu_skinning_vertices, AnimationClip, Bone, BoneTransform, Skeleton};
 use engine_core::mesh::{MeshData, SkinWeight, Vertex};
 use engine_physics::ragdoll::ArticulatedRagdoll;
@@ -79,13 +77,21 @@ fn load_real_67_bone_or_fallback() -> (Skeleton, AnimationClip, &'static str) {
                     }
                 }
                 let fallback_clip = generate_clip_from_prompt(&skel, "run forward", 1.2, 30.0);
-                return (skel, fallback_clip, "Remy.glb asset + procedural run clip fallback");
+                return (
+                    skel,
+                    fallback_clip,
+                    "Remy.glb asset + procedural run clip fallback",
+                );
             }
         }
     }
     let skel = synthetic_24_bone_skeleton();
     let clip = generate_clip_from_prompt(&skel, "run forward", 1.5, 30.0);
-    (skel, clip, "synthetic 24-bone fallback; Remy assets unavailable")
+    (
+        skel,
+        clip,
+        "synthetic 24-bone fallback; Remy assets unavailable",
+    )
 }
 
 fn percentile(sorted: &[f64], p: f64) -> f64 {

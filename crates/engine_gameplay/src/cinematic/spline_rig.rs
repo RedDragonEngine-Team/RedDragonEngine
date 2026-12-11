@@ -102,10 +102,18 @@ impl CameraSplinePath {
     pub fn sample_raw(&self, u: f32) -> (Vec3, f32, f32) {
         let segs = self.segment_count();
         if segs == 0 {
-            let p = self.points.first().copied().unwrap_or(SplineControlPoint::new(Vec3::ZERO));
+            let p = self
+                .points
+                .first()
+                .copied()
+                .unwrap_or(SplineControlPoint::new(Vec3::ZERO));
             return (p.position, p.bank_deg, p.focal_length_mm);
         }
-        let clamped = if self.closed { u.rem_euclid(1.0) } else { u.clamp(0.0, 1.0) };
+        let clamped = if self.closed {
+            u.rem_euclid(1.0)
+        } else {
+            u.clamp(0.0, 1.0)
+        };
         let scaled = clamped * segs as f32;
         let seg = (scaled.floor() as isize).min(segs as isize - 1);
         let t = (scaled - seg as f32).clamp(0.0, 1.0);
@@ -259,7 +267,8 @@ impl SpringArmRig {
             desired_pos = resolve(anchor, desired_pos, self.probe_radius_m);
         }
 
-        let look_target = anchor + pivot_velocity * self.look_ahead_scale + (desired_rot * -Vec3::Z) * 8.0;
+        let look_target =
+            anchor + pivot_velocity * self.look_ahead_scale + (desired_rot * -Vec3::Z) * 8.0;
         let target_pose = CameraPose::look_at(desired_pos, look_target, Vec3::Y, lens);
 
         if !self.initialized || dt <= 0.0 {
@@ -352,10 +361,10 @@ impl CameraShakeStack {
         }
         self.shakes.retain(|s| s.elapsed_s < s.duration_s);
 
-        if scale > 0.0 && (total_pos.length_squared() > 0.0 || total_rot_deg.length_squared() > 0.0) {
-            pose.position += pose.right() * total_pos.x
-                + pose.up() * total_pos.y
-                + pose.forward() * total_pos.z;
+        if scale > 0.0 && (total_pos.length_squared() > 0.0 || total_rot_deg.length_squared() > 0.0)
+        {
+            pose.position +=
+                pose.right() * total_pos.x + pose.up() * total_pos.y + pose.forward() * total_pos.z;
             let q_delta = Quat::from_euler(
                 glam::EulerRot::YXZ,
                 total_rot_deg.y.to_radians(),

@@ -4,7 +4,6 @@ use crate::McpServer;
 use serde_json::{json, Value};
 
 impl McpServer {
-
     /// Return OpenAI-compatible Function Calling `tools` array (underscore tool names `engine_*`)
     /// ready for LM Studio, Unsloth, Ollama, vLLM, and OpenAI Agents SDK.
     pub fn openai_tools_manifest(&self) -> Value {
@@ -77,9 +76,15 @@ impl McpServer {
             "engine://world/materials" => self.call_tool("engine.list_materials", &json!({}))?,
             "engine://world/hooks" => self.call_tool("engine.list_hooks", &json!({}))?,
             "engine://world/profiler" => self.call_tool("engine.get_profiler", &json!({}))?,
-            "engine://world/diagnostics" => self.call_tool("engine.engine_diagnostics", &json!({}))?,
-            "engine://world/folders" => self.call_tool("engine.list_content_folders", &json!({}))?,
-            "engine://animation/assets" => self.call_tool("engine.list_animation_assets", &json!({}))?,
+            "engine://world/diagnostics" => {
+                self.call_tool("engine.engine_diagnostics", &json!({}))?
+            }
+            "engine://world/folders" => {
+                self.call_tool("engine.list_content_folders", &json!({}))?
+            }
+            "engine://animation/assets" => {
+                self.call_tool("engine.list_animation_assets", &json!({}))?
+            }
             _ => anyhow::bail!("Unknown MCP resource URI '{}'", uri),
         };
         Ok(json!({
@@ -126,5 +131,4 @@ impl McpServer {
             }
         ])
     }
-
 }

@@ -1,7 +1,9 @@
 //! `MetaSoundPatch`: Directed Acyclic Graph (DAG) Compiler & Stereo PCM Renderer.
 
 use super::dsp::{apply_biquad, apply_chorus, apply_comb, apply_schroeder_reverb, BiquadMode};
-use super::nodes::{AudioBus, DspNode, DspNodeKind, MetaSoundParam, SoundLink, SoundNodeId, StereoBuffer};
+use super::nodes::{
+    AudioBus, DspNode, DspNodeKind, MetaSoundParam, SoundLink, SoundNodeId, StereoBuffer,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::f32::consts::{PI, TAU};
@@ -36,7 +38,12 @@ impl MetaSoundPatch {
         }
     }
 
-    pub fn add_node(&mut self, title: impl Into<String>, pos: [f32; 2], kind: DspNodeKind) -> SoundNodeId {
+    pub fn add_node(
+        &mut self,
+        title: impl Into<String>,
+        pos: [f32; 2],
+        kind: DspNodeKind,
+    ) -> SoundNodeId {
         let id = Uuid::new_v4();
         self.nodes.insert(
             id,
@@ -50,11 +57,18 @@ impl MetaSoundPatch {
         id
     }
 
-    pub fn connect(&mut self, from_node: SoundNodeId, from_pin: &str, to_node: SoundNodeId, to_pin: &str) {
+    pub fn connect(
+        &mut self,
+        from_node: SoundNodeId,
+        from_pin: &str,
+        to_node: SoundNodeId,
+        to_pin: &str,
+    ) {
         if from_node == to_node {
             return;
         }
-        self.links.retain(|l| !(l.to_node == to_node && l.to_pin == to_pin));
+        self.links
+            .retain(|l| !(l.to_node == to_node && l.to_pin == to_pin));
         self.links.push(SoundLink {
             from_node,
             from_pin: from_pin.into(),
@@ -76,7 +90,8 @@ impl MetaSoundPatch {
 
     /// Topological sort of the DAG (Kahn's algorithm) so upstream nodes always render before downstream nodes.
     pub fn compile_order(&self) -> Vec<SoundNodeId> {
-        let mut in_deg: HashMap<SoundNodeId, usize> = self.nodes.keys().map(|&id| (id, 0)).collect();
+        let mut in_deg: HashMap<SoundNodeId, usize> =
+            self.nodes.keys().map(|&id| (id, 0)).collect();
         let mut adj: HashMap<SoundNodeId, Vec<SoundNodeId>> = HashMap::new();
         for l in &self.links {
             if self.nodes.contains_key(&l.from_node) && self.nodes.contains_key(&l.to_node) {
@@ -149,7 +164,11 @@ impl MetaSoundPatch {
     }
 
     /// Render the entire MetaSound DAG to a stereo PCM buffer at `sample_rate`.
-    pub fn render_stereo(&self, sample_rate: u32, samples_lib: &HashMap<String, Vec<f32>>) -> StereoBuffer {
+    pub fn render_stereo(
+        &self,
+        sample_rate: u32,
+        samples_lib: &HashMap<String, Vec<f32>>,
+    ) -> StereoBuffer {
         let total = ((self.duration_s.clamp(0.05, 12.0)) * sample_rate as f32) as usize;
         let sr = sample_rate as f32;
         let mut audio_out: HashMap<SoundNodeId, (Vec<f32>, Vec<f32>)> = HashMap::new();
@@ -157,14 +176,27 @@ impl MetaSoundPatch {
         let mut final_output: Option<(Vec<f32>, Vec<f32>)> = None;
 
         for nid in self.compile_order() {
-            let Some(node) = self.nodes.get(&nid) else { continue };
+            let Some(node) = self.nodes.get(&nid) else {
+                continue;
+            };
             match &node.kind {
                 DspNodeKind::ParamInput { param_name } => {
-                    let val = self.params.iter().find(|p| p.name == *param_name).map(|p| p.value).unwrap_or(1.0);
+                    let val = self
+                        .params
+                        .iter()
+                        .find(|p| p.name == *param_name)
+                        .map(|p| p.value)
+                        .unwrap_or(1.0);
                     float_out.insert(nid, vec![val; total]);
                 }
-                DspNodeKind::Lfo { rate_hz, depth, center } => {
-                    let out: Vec<f32> = (0..total).map(|i| *center + (*rate_hz * TAU * i as f32 / sr).sin() * *depth).collect();
+                DspNodeKind::Lfo {
+                    rate_hz,
+                    depth,
+                    center,
+                } => {
+                    let out: Vec<f32> = (0..total)
+                        .map(|i| *center + (*rate_hz * TAU * i as f32 / sr).sin() * *depth)
+                        .collect();
                     float_out.insert(nid, out);
                 }
                 DspNodeKind::SineOsc { freq_hz, gain } => {
@@ -189,7 +221,11 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (out.clone(), out));
                 }
-                DspNodeKind::SquareOsc { freq_hz, duty, gain } => {
+                DspNodeKind::SquareOsc {
+                    freq_hz,
+                    duty,
+                    gain,
+                } => {
                     let f_mod = self.incoming_float(nid, "freq", &float_out);
                     let d = duty.clamp(0.05, 0.95);
                     let mut out = vec![0.0; total];
@@ -212,7 +248,12 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (out.clone(), out));
                 }
-                DspNodeKind::SuperSaw { freq_hz, detune_cents, voices, gain } => {
+                DspNodeKind::SuperSaw {
+                    freq_hz,
+                    detune_cents,
+                    voices,
+                    gain,
+                } => {
                     let f_mod = self.incoming_float(nid, "freq", &float_out);
                     let n = (*voices).clamp(2, 7) as usize;
                     let (mut out_l, mut out_r) = (vec![0.0; total], vec![0.0; total]);
@@ -257,13 +298,19 @@ impl MetaSoundPatch {
                         b[3] = 0.86650 * b[3] + w * 0.3104856;
                         b[4] = 0.55000 * b[4] + w * 0.5329522;
                         b[5] = -0.7616 * b[5] - w * 0.0168980;
-                        let pink = (b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + w * 0.5362) * 0.11;
+                        let pink =
+                            (b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + w * 0.5362) * 0.11;
                         b[6] = w * 0.115926;
                         *s = pink * *gain;
                     }
                     audio_out.insert(nid, (out.clone(), out));
                 }
-                DspNodeKind::FmSynth { carrier_hz, mod_hz, mod_index, gain } => {
+                DspNodeKind::FmSynth {
+                    carrier_hz,
+                    mod_hz,
+                    mod_index,
+                    gain,
+                } => {
                     let f_mod = self.incoming_float(nid, "freq", &float_out);
                     let idx_mod = self.incoming_float(nid, "index", &float_out);
                     let mut out = vec![0.0; total];
@@ -277,14 +324,23 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (out.clone(), out));
                 }
-                DspNodeKind::WavePlayer { sample_name, pitch_ratio, looping, gain } => {
+                DspNodeKind::WavePlayer {
+                    sample_name,
+                    pitch_ratio,
+                    looping,
+                    gain,
+                } => {
                     let mut out = vec![0.0; total];
                     if let Some(src) = samples_lib.get(sample_name) {
                         if !src.is_empty() {
                             let step = pitch_ratio.max(0.05);
                             for (i, s) in out.iter_mut().enumerate() {
                                 let pos = i as f32 * step;
-                                let idx = if *looping { (pos as usize) % src.len() } else { pos as usize };
+                                let idx = if *looping {
+                                    (pos as usize) % src.len()
+                                } else {
+                                    pos as usize
+                                };
                                 if idx < src.len() {
                                     *s = src[idx] * *gain;
                                 }
@@ -293,7 +349,12 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (out.clone(), out));
                 }
-                DspNodeKind::PitchEnvelope { start_hz, end_hz, decay_s, gain } => {
+                DspNodeKind::PitchEnvelope {
+                    start_hz,
+                    end_hz,
+                    decay_s,
+                    gain,
+                } => {
                     let mut out = vec![0.0; total];
                     let mut phase = 0.0_f32;
                     let dec = decay_s.max(0.005);
@@ -305,7 +366,12 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (out.clone(), out));
                 }
-                DspNodeKind::AdsrEnvelope { attack_s, decay_s, sustain, release_s } => {
+                DspNodeKind::AdsrEnvelope {
+                    attack_s,
+                    decay_s,
+                    sustain,
+                    release_s,
+                } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let dur = self.duration_s.max(0.01);
                     for i in 0..total {
@@ -327,38 +393,103 @@ impl MetaSoundPatch {
                 }
                 DspNodeKind::BiquadLowPass { cutoff_hz, q } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
-                    let c = self.incoming_float(nid, "cutoff", &float_out).and_then(|v| v.first().copied()).unwrap_or(*cutoff_hz);
-                    audio_out.insert(nid, (apply_biquad(&l, sr, BiquadMode::LowPass, c, *q), apply_biquad(&r, sr, BiquadMode::LowPass, c, *q)));
+                    let c = self
+                        .incoming_float(nid, "cutoff", &float_out)
+                        .and_then(|v| v.first().copied())
+                        .unwrap_or(*cutoff_hz);
+                    audio_out.insert(
+                        nid,
+                        (
+                            apply_biquad(&l, sr, BiquadMode::LowPass, c, *q),
+                            apply_biquad(&r, sr, BiquadMode::LowPass, c, *q),
+                        ),
+                    );
                 }
                 DspNodeKind::BiquadHighPass { cutoff_hz, q } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
-                    let c = self.incoming_float(nid, "cutoff", &float_out).and_then(|v| v.first().copied()).unwrap_or(*cutoff_hz);
-                    audio_out.insert(nid, (apply_biquad(&l, sr, BiquadMode::HighPass, c, *q), apply_biquad(&r, sr, BiquadMode::HighPass, c, *q)));
+                    let c = self
+                        .incoming_float(nid, "cutoff", &float_out)
+                        .and_then(|v| v.first().copied())
+                        .unwrap_or(*cutoff_hz);
+                    audio_out.insert(
+                        nid,
+                        (
+                            apply_biquad(&l, sr, BiquadMode::HighPass, c, *q),
+                            apply_biquad(&r, sr, BiquadMode::HighPass, c, *q),
+                        ),
+                    );
                 }
                 DspNodeKind::BiquadBandPass { center_hz, q } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
-                    let c = self.incoming_float(nid, "cutoff", &float_out).and_then(|v| v.first().copied()).unwrap_or(*center_hz);
-                    audio_out.insert(nid, (apply_biquad(&l, sr, BiquadMode::BandPass, c, *q), apply_biquad(&r, sr, BiquadMode::BandPass, c, *q)));
+                    let c = self
+                        .incoming_float(nid, "cutoff", &float_out)
+                        .and_then(|v| v.first().copied())
+                        .unwrap_or(*center_hz);
+                    audio_out.insert(
+                        nid,
+                        (
+                            apply_biquad(&l, sr, BiquadMode::BandPass, c, *q),
+                            apply_biquad(&r, sr, BiquadMode::BandPass, c, *q),
+                        ),
+                    );
                 }
-                DspNodeKind::CombFilter { delay_ms, feedback, wet } => {
+                DspNodeKind::CombFilter {
+                    delay_ms,
+                    feedback,
+                    wet,
+                } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
-                    let d = ((delay_ms * 0.001 * sr) as usize).clamp(1, (sr as usize).min(total.max(2)));
-                    audio_out.insert(nid, (apply_comb(&l, d, feedback.clamp(-0.95, 0.95), *wet), apply_comb(&r, d, feedback.clamp(-0.95, 0.95), *wet)));
+                    let d = ((delay_ms * 0.001 * sr) as usize)
+                        .clamp(1, (sr as usize).min(total.max(2)));
+                    audio_out.insert(
+                        nid,
+                        (
+                            apply_comb(&l, d, feedback.clamp(-0.95, 0.95), *wet),
+                            apply_comb(&r, d, feedback.clamp(-0.95, 0.95), *wet),
+                        ),
+                    );
                 }
-                DspNodeKind::StereoDelay { delay_l_ms, delay_r_ms, feedback, wet } => {
+                DspNodeKind::StereoDelay {
+                    delay_l_ms,
+                    delay_r_ms,
+                    feedback,
+                    wet,
+                } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
-                    let dl = ((delay_l_ms * 0.001 * sr) as usize).clamp(1, sample_rate as usize * 2);
-                    let dr = ((delay_r_ms * 0.001 * sr) as usize).clamp(1, sample_rate as usize * 2);
+                    let dl =
+                        ((delay_l_ms * 0.001 * sr) as usize).clamp(1, sample_rate as usize * 2);
+                    let dr =
+                        ((delay_r_ms * 0.001 * sr) as usize).clamp(1, sample_rate as usize * 2);
                     let (fb, w) = (feedback.clamp(0.0, 0.92), wet.clamp(0.0, 1.0));
                     audio_out.insert(nid, (apply_comb(&l, dl, fb, w), apply_comb(&r, dr, fb, w)));
                 }
-                DspNodeKind::SchroederReverb { room_size, damping, wet } => {
+                DspNodeKind::SchroederReverb {
+                    room_size,
+                    damping,
+                    wet,
+                } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
-                    audio_out.insert(nid, (apply_schroeder_reverb(&l, sr, *room_size, *damping, *wet, 0), apply_schroeder_reverb(&r, sr, *room_size, *damping, *wet, 23)));
+                    audio_out.insert(
+                        nid,
+                        (
+                            apply_schroeder_reverb(&l, sr, *room_size, *damping, *wet, 0),
+                            apply_schroeder_reverb(&r, sr, *room_size, *damping, *wet, 23),
+                        ),
+                    );
                 }
-                DspNodeKind::Chorus { rate_hz, depth_ms, wet } => {
+                DspNodeKind::Chorus {
+                    rate_hz,
+                    depth_ms,
+                    wet,
+                } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
-                    audio_out.insert(nid, (apply_chorus(&l, sr, *rate_hz, *depth_ms, *wet, 0.0), apply_chorus(&r, sr, *rate_hz, *depth_ms, *wet, PI * 0.5)));
+                    audio_out.insert(
+                        nid,
+                        (
+                            apply_chorus(&l, sr, *rate_hz, *depth_ms, *wet, 0.0),
+                            apply_chorus(&r, sr, *rate_hz, *depth_ms, *wet, PI * 0.5),
+                        ),
+                    );
                 }
                 DspNodeKind::SoftClipper { drive, mix } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
@@ -384,7 +515,11 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (l, r));
                 }
-                DspNodeKind::Compressor { threshold_db, ratio, makeup_db } => {
+                DspNodeKind::Compressor {
+                    threshold_db,
+                    ratio,
+                    makeup_db,
+                } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let thresh = 10.0_f32.powf(threshold_db / 20.0);
                     let makeup = 10.0_f32.powf(makeup_db / 20.0);
@@ -392,8 +527,16 @@ impl MetaSoundPatch {
                     let mut env = 0.0_f32;
                     for i in 0..total {
                         let level = l[i].abs().max(r[i].abs());
-                        env = if level > env { env * 0.9 + level * 0.1 } else { env * 0.998 + level * 0.002 };
-                        let gain = if env > thresh { (thresh + (env - thresh) / rat) / env.max(1e-6) } else { 1.0 };
+                        env = if level > env {
+                            env * 0.9 + level * 0.1
+                        } else {
+                            env * 0.998 + level * 0.002
+                        };
+                        let gain = if env > thresh {
+                            (thresh + (env - thresh) / rat) / env.max(1e-6)
+                        } else {
+                            1.0
+                        };
                         l[i] = (l[i] * gain * makeup).clamp(-1.0, 1.0);
                         r[i] = (r[i] * gain * makeup).clamp(-1.0, 1.0);
                     }
@@ -409,15 +552,22 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (l, r));
                 }
-                DspNodeKind::AudioMixer { gain_a, gain_b, gain_c, gain_d } => {
+                DspNodeKind::AudioMixer {
+                    gain_a,
+                    gain_b,
+                    gain_c,
+                    gain_d,
+                } => {
                     let a = self.incoming_audio(nid, "in_a", total, &audio_out);
                     let b = self.incoming_audio(nid, "in_b", total, &audio_out);
                     let c = self.incoming_audio(nid, "in_c", total, &audio_out);
                     let d = self.incoming_audio(nid, "in_d", total, &audio_out);
                     let (mut ol, mut or) = (vec![0.0; total], vec![0.0; total]);
                     for i in 0..total {
-                        ol[i] = a.0[i] * gain_a + b.0[i] * gain_b + c.0[i] * gain_c + d.0[i] * gain_d;
-                        or[i] = a.1[i] * gain_a + b.1[i] * gain_b + c.1[i] * gain_c + d.1[i] * gain_d;
+                        ol[i] =
+                            a.0[i] * gain_a + b.0[i] * gain_b + c.0[i] * gain_c + d.0[i] * gain_d;
+                        or[i] =
+                            a.1[i] * gain_a + b.1[i] * gain_b + c.1[i] * gain_c + d.1[i] * gain_d;
                     }
                     audio_out.insert(nid, (ol, or));
                 }
@@ -442,7 +592,11 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (l, r));
                 }
-                DspNodeKind::SubOscillator { freq_hz, octave_down, gain } => {
+                DspNodeKind::SubOscillator {
+                    freq_hz,
+                    octave_down,
+                    gain,
+                } => {
                     let f_mod = self.incoming_float(nid, "freq", &float_out);
                     let div = (1u32 << (*octave_down).clamp(1, 3)) as f32;
                     let mut out = vec![0.0; total];
@@ -468,7 +622,12 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (out.clone(), out));
                 }
-                DspNodeKind::KarplusStrong { freq_hz, decay, damping, gain } => {
+                DspNodeKind::KarplusStrong {
+                    freq_hz,
+                    decay,
+                    damping,
+                    gain,
+                } => {
                     let f_init = self
                         .incoming_float(nid, "freq", &float_out)
                         .and_then(|v| v.first().copied())
@@ -494,7 +653,12 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (out.clone(), out));
                 }
-                DspNodeKind::AdditiveBell { fundamental_hz, inharmonicity, decay_s, gain } => {
+                DspNodeKind::AdditiveBell {
+                    fundamental_hz,
+                    inharmonicity,
+                    decay_s,
+                    gain,
+                } => {
                     let f_mod = self.incoming_float(nid, "freq", &float_out);
                     let base_ratios: [f32; 7] = [1.0, 2.0, 2.4, 3.0, 4.2, 5.4, 6.8];
                     let amps: [f32; 7] = [1.0, 0.65, 0.55, 0.40, 0.28, 0.18, 0.12];
@@ -504,7 +668,10 @@ impl MetaSoundPatch {
                     let mut out = vec![0.0; total];
                     for (i, s) in out.iter_mut().enumerate() {
                         let t = i as f32 / sr;
-                        let f0 = f_mod.as_ref().map(|m| m[i].max(20.0)).unwrap_or(*fundamental_hz);
+                        let f0 = f_mod
+                            .as_ref()
+                            .map(|m| m[i].max(20.0))
+                            .unwrap_or(*fundamental_hz);
                         let mut acc = 0.0_f32;
                         for k in 0..7 {
                             let ratio = base_ratios[k] * (1.0 + inh * (k as f32) * 0.06);
@@ -550,26 +717,43 @@ impl MetaSoundPatch {
                         .collect();
                     float_out.insert(nid, out);
                 }
-                DspNodeKind::MapRange { in_min, in_max, out_min, out_max } => {
+                DspNodeKind::MapRange {
+                    in_min,
+                    in_max,
+                    out_min,
+                    out_max,
+                } => {
                     let src = self.incoming_float(nid, "in", &float_out);
                     let span = in_max - in_min;
                     let out: Vec<f32> = (0..total)
                         .map(|i| {
                             let x = src.as_ref().map(|v| v[i]).unwrap_or(*in_min);
-                            let t = if span.abs() < 1e-6 { 0.0 } else { ((x - in_min) / span).clamp(0.0, 1.0) };
+                            let t = if span.abs() < 1e-6 {
+                                0.0
+                            } else {
+                                ((x - in_min) / span).clamp(0.0, 1.0)
+                            };
                             out_min + (out_max - out_min) * t
                         })
                         .collect();
                     float_out.insert(nid, out);
                 }
-                DspNodeKind::LadderLowPass { cutoff_hz, resonance, drive } => {
+                DspNodeKind::LadderLowPass {
+                    cutoff_hz,
+                    resonance,
+                    drive,
+                } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let c_mod = self.incoming_float(nid, "cutoff", &float_out);
                     let res = resonance.clamp(0.0, 3.8);
                     let drv = drive.clamp(0.5, 8.0);
                     let (mut sl, mut sr_st) = ([0.0_f32; 4], [0.0_f32; 4]);
                     for i in 0..total {
-                        let fc = c_mod.as_ref().map(|v| v[i]).unwrap_or(*cutoff_hz).clamp(25.0, sr * 0.42);
+                        let fc = c_mod
+                            .as_ref()
+                            .map(|v| v[i])
+                            .unwrap_or(*cutoff_hz)
+                            .clamp(25.0, sr * 0.42);
                         let g = (PI * fc / sr).tan().clamp(0.001, 0.99);
                         let g_norm = g / (1.0 + g);
                         // Left channel 4-pole ladder
@@ -589,7 +773,11 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (l, r));
                 }
-                DspNodeKind::ParametricEqBand { freq_hz, q, gain_db } => {
+                DspNodeKind::ParametricEqBand {
+                    freq_hz,
+                    q,
+                    gain_db,
+                } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let fc = self
                         .incoming_float(nid, "cutoff", &float_out)
@@ -622,14 +810,22 @@ impl MetaSoundPatch {
                     };
                     audio_out.insert(nid, (run_peq(&l), run_peq(&r)));
                 }
-                DspNodeKind::StateVariableFilter { cutoff_hz, resonance, mode } => {
+                DspNodeKind::StateVariableFilter {
+                    cutoff_hz,
+                    resonance,
+                    mode,
+                } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let c_mod = self.incoming_float(nid, "cutoff", &float_out);
                     let damp = (1.0 - resonance.clamp(0.0, 0.96)).max(0.04) * 2.0;
                     let (mut lp_l, mut bp_l) = (0.0_f32, 0.0_f32);
                     let (mut lp_r, mut bp_r) = (0.0_f32, 0.0_f32);
                     for i in 0..total {
-                        let fc = c_mod.as_ref().map(|v| v[i]).unwrap_or(*cutoff_hz).clamp(25.0, sr * 0.24);
+                        let fc = c_mod
+                            .as_ref()
+                            .map(|v| v[i])
+                            .unwrap_or(*cutoff_hz)
+                            .clamp(25.0, sr * 0.24);
                         let f = (2.0 * (PI * fc / sr).sin()).clamp(0.001, 0.95);
                         let hp_l = l[i] - lp_l - damp * bp_l;
                         bp_l = (bp_l + f * hp_l).clamp(-4.0, 4.0);
@@ -654,7 +850,11 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (l, r));
                 }
-                DspNodeKind::PingPongDelay { delay_ms, feedback, wet } => {
+                DspNodeKind::PingPongDelay {
+                    delay_ms,
+                    feedback,
+                    wet,
+                } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let d = ((delay_ms * 0.001 * sr) as usize).clamp(1, sample_rate as usize * 2);
                     let fb = feedback.clamp(0.0, 0.92);
@@ -674,7 +874,12 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (ol, or));
                 }
-                DspNodeKind::Flanger { rate_hz, depth_ms, feedback, wet } => {
+                DspNodeKind::Flanger {
+                    rate_hz,
+                    depth_ms,
+                    feedback,
+                    wet,
+                } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let fb = feedback.clamp(-0.85, 0.85);
                     let w = wet.clamp(0.0, 1.0);
@@ -684,7 +889,8 @@ impl MetaSoundPatch {
                         let mut out = vec![0.0; input.len()];
                         let mut write = 0usize;
                         for (i, &x) in input.iter().enumerate() {
-                            let lfo = 0.5 + 0.5 * (*rate_hz * TAU * i as f32 / sr + phase_off).sin();
+                            let lfo =
+                                0.5 + 0.5 * (*rate_hz * TAU * i as f32 / sr + phase_off).sin();
                             let d_samps = (0.5 + lfo * depth_ms.clamp(0.2, 12.0)) * 0.001 * sr;
                             let read_f = (write as f32 - d_samps).rem_euclid(max_d as f32);
                             let r0 = read_f as usize % max_d;
@@ -699,7 +905,11 @@ impl MetaSoundPatch {
                     };
                     audio_out.insert(nid, (run_flanger(&l, 0.0), run_flanger(&r, PI * 0.5)));
                 }
-                DspNodeKind::Phaser { rate_hz, depth, wet } => {
+                DspNodeKind::Phaser {
+                    rate_hz,
+                    depth,
+                    wet,
+                } => {
                     let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let dep = depth.clamp(0.05, 1.0);
                     let w = wet.clamp(0.0, 1.0);
@@ -708,7 +918,8 @@ impl MetaSoundPatch {
                         let mut ap = [0.0_f32; 4];
                         let mut prev = [0.0_f32; 4];
                         for (i, &x) in input.iter().enumerate() {
-                            let lfo = 0.5 + 0.5 * (*rate_hz * TAU * i as f32 / sr + phase_off).sin();
+                            let lfo =
+                                0.5 + 0.5 * (*rate_hz * TAU * i as f32 / sr + phase_off).sin();
                             let freq = 220.0 + lfo * dep * 3400.0;
                             let t = (PI * freq / sr).tan();
                             let a1 = (1.0 - t) / (1.0 + t);
@@ -736,7 +947,11 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (l, r));
                 }
-                DspNodeKind::WaveFolder { drive, symmetry, mix } => {
+                DspNodeKind::WaveFolder {
+                    drive,
+                    symmetry,
+                    mix,
+                } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let drv = drive.clamp(0.5, 16.0);
                     let sym = symmetry.clamp(-0.5, 0.5);
@@ -749,7 +964,10 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (l, r));
                 }
-                DspNodeKind::Limiter { ceiling_db, release_ms } => {
+                DspNodeKind::Limiter {
+                    ceiling_db,
+                    release_ms,
+                } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let ceil = 10.0_f32.powf(ceiling_db.clamp(-24.0, 0.0) / 20.0);
                     let rel_coeff = (-1.0 / ((release_ms.clamp(5.0, 500.0) * 0.001) * sr)).exp();
@@ -757,13 +975,20 @@ impl MetaSoundPatch {
                     for i in 0..total {
                         let peak = l[i].abs().max(r[i].abs());
                         let target = if peak > ceil { ceil / peak } else { 1.0 };
-                        gain = if target < gain { target } else { rel_coeff * gain + (1.0 - rel_coeff) * target };
+                        gain = if target < gain {
+                            target
+                        } else {
+                            rel_coeff * gain + (1.0 - rel_coeff) * target
+                        };
                         l[i] = (l[i] * gain).clamp(-ceil, ceil);
                         r[i] = (r[i] * gain).clamp(-ceil, ceil);
                     }
                     audio_out.insert(nid, (l, r));
                 }
-                DspNodeKind::NoiseGate { threshold_db, attenuation_db } => {
+                DspNodeKind::NoiseGate {
+                    threshold_db,
+                    attenuation_db,
+                } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
                     let thresh = 10.0_f32.powf(threshold_db.clamp(-80.0, 0.0) / 20.0);
                     let floor_g = 10.0_f32.powf(attenuation_db.clamp(-80.0, 0.0) / 20.0);
@@ -771,7 +996,11 @@ impl MetaSoundPatch {
                     let mut gate_g = 1.0_f32;
                     for i in 0..total {
                         let level = l[i].abs().max(r[i].abs());
-                        env = if level > env { env * 0.85 + level * 0.15 } else { env * 0.996 + level * 0.004 };
+                        env = if level > env {
+                            env * 0.85 + level * 0.15
+                        } else {
+                            env * 0.996 + level * 0.004
+                        };
                         let target = if env >= thresh { 1.0 } else { floor_g };
                         gate_g = gate_g * 0.98 + target * 0.02;
                         l[i] *= gate_g;
@@ -791,7 +1020,13 @@ impl MetaSoundPatch {
         }
 
         let (left, right) = final_output.unwrap_or_else(|| (vec![0.0; total], vec![0.0; total]));
-        let mut buf = StereoBuffer { left, right, sample_rate, peak_l: 0.0, peak_r: 0.0 };
+        let mut buf = StereoBuffer {
+            left,
+            right,
+            sample_rate,
+            peak_l: 0.0,
+            peak_r: 0.0,
+        };
         buf.update_peaks();
         buf
     }

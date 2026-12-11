@@ -111,7 +111,11 @@ impl StreamingSubLevel {
                 let dist = player_pos.distance(c);
                 let unload_r = self.unload_radius_m.max(self.load_radius_m + 2.0);
                 if self.state == SubLevelState::Unloaded {
-                    if dist <= self.load_radius_m { Some(true) } else { Some(false) }
+                    if dist <= self.load_radius_m {
+                        Some(true)
+                    } else {
+                        Some(false)
+                    }
                 } else if dist >= unload_r {
                     Some(false)
                 } else {
@@ -184,7 +188,10 @@ pub struct LevelStreamingManager {
     pub fade: MapTransitionFade,
     /// Persistent entity deltas preserved across sub-level unload/reload (`Mandato 09 §8`).
     #[serde(default)]
-    pub region_deltas: std::collections::HashMap<crate::persistence_id::PersistentId, crate::save_system::EntityDeltaRecord>,
+    pub region_deltas: std::collections::HashMap<
+        crate::persistence_id::PersistentId,
+        crate::save_system::EntityDeltaRecord,
+    >,
     /// Persistent tombstones for destroyed/collected sub-level entities (`Mandato 09 §8`).
     #[serde(default)]
     pub tombstones: std::collections::HashSet<crate::persistence_id::PersistentId>,
@@ -212,7 +219,8 @@ impl LevelStreamingManager {
     }
 
     pub fn request_unload_stream(&mut self, name: impl Into<String>) {
-        self.pending_stream_cmds.push(StreamCommand::Unload { name: name.into() });
+        self.pending_stream_cmds
+            .push(StreamCommand::Unload { name: name.into() });
     }
 
     /// Recursively discovers all `.scene.json` level maps inside `Content/`.
@@ -220,7 +228,9 @@ impl LevelStreamingManager {
         let mut out = Vec::new();
         let mut stack = vec![content_dir.to_path_buf()];
         while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
             for entry in entries.flatten() {
                 let p = entry.path();
                 if p.is_dir() {
@@ -271,7 +281,9 @@ impl LevelStreamingManager {
             let saved_lvl = proj_root.join("Saved").join("level.scene.json");
             if saved_lvl.exists() {
                 if let Ok(w) = World::load_from_file(&saved_lvl) {
-                    if w.level_name.to_lowercase() == q_low || w.level_name.to_lowercase().contains(&q_low) {
+                    if w.level_name.to_lowercase() == q_low
+                        || w.level_name.to_lowercase().contains(&q_low)
+                    {
                         return Some(saved_lvl);
                     }
                 }
@@ -300,7 +312,11 @@ impl LevelStreamingManager {
                     e.active = target_active;
                 }
             }
-            sub.state = if make_visible { SubLevelState::LoadedVisible } else { SubLevelState::LoadedHidden };
+            sub.state = if make_visible {
+                SubLevelState::LoadedVisible
+            } else {
+                SubLevelState::LoadedHidden
+            };
             return Ok(sub.spawned_entities.len());
         }
 
@@ -344,14 +360,20 @@ impl LevelStreamingManager {
 
         let count = spawned.len();
         sub.spawned_entities = spawned;
-        sub.state = if make_visible { SubLevelState::LoadedVisible } else { SubLevelState::LoadedHidden };
+        sub.state = if make_visible {
+            SubLevelState::LoadedVisible
+        } else {
+            SubLevelState::LoadedHidden
+        };
         Ok(count)
     }
 
     /// Cleanly removes ONLY the entities belonging to `sub_levels[idx]` from `world`,
     /// preserving any persistent entity deltas across unload/reload (`Mandato 09 §6, §8`).
     pub fn unload_sublevel(&mut self, idx: usize, world: &mut World) -> usize {
-        let Some(sub) = self.sub_levels.get_mut(idx) else { return 0 };
+        let Some(sub) = self.sub_levels.get_mut(idx) else {
+            return 0;
+        };
         let region_key = sub.name.clone();
         let spawned_ids: Vec<EntityId> = sub.spawned_entities.drain(..).collect();
         sub.state = SubLevelState::Unloaded;
@@ -359,7 +381,8 @@ impl LevelStreamingManager {
         for eid in spawned_ids {
             if let Some(ent) = world.despawn(eid) {
                 if ent.persistent
-                    && ent.persistence_policy == crate::persistence_id::PersistencePolicy::Persistent
+                    && ent.persistence_policy
+                        == crate::persistence_id::PersistencePolicy::Persistent
                 {
                     if let Some(pid) = ent.persistent_id {
                         let mut delta = crate::save_system::EntityDeltaRecord::from_transform(
@@ -398,7 +421,10 @@ impl LevelStreamingManager {
             match cmd {
                 StreamCommand::Load { name, make_visible } => {
                     if let Some(i) = self.sub_levels.iter().position(|s| s.name == name) {
-                        if self.load_sublevel(i, content_dir, world, make_visible).is_ok() {
+                        if self
+                            .load_sublevel(i, content_dir, world, make_visible)
+                            .is_ok()
+                        {
                             loaded.push(name);
                         }
                     }
@@ -474,8 +500,12 @@ mod tests {
         let sub_path = tmp_dir.join("SL_Courtyard.scene.json");
 
         let mut sub_world = World::new("SL_Courtyard");
-        sub_world.spawn(Entity::new("Courtyard_Fountain").with_transform(Transform::from_xyz(2.0, 0.0, 0.0)));
-        sub_world.spawn(Entity::new("Courtyard_Gate").with_transform(Transform::from_xyz(4.0, 0.0, 0.0)));
+        sub_world.spawn(
+            Entity::new("Courtyard_Fountain").with_transform(Transform::from_xyz(2.0, 0.0, 0.0)),
+        );
+        sub_world.spawn(
+            Entity::new("Courtyard_Gate").with_transform(Transform::from_xyz(4.0, 0.0, 0.0)),
+        );
         sub_world.save_to_file(&sub_path).expect("save sub-level");
 
         let mut persistent = World::new("Persistent");

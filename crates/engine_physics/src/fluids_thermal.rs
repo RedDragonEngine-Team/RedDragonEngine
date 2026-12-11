@@ -18,7 +18,13 @@ pub struct ShallowWaterGrid {
 }
 
 impl ShallowWaterGrid {
-    pub fn new(width: usize, height: usize, cell_size_m: f32, origin_xz: [f32; 2], base_y: f32) -> Self {
+    pub fn new(
+        width: usize,
+        height: usize,
+        cell_size_m: f32,
+        origin_xz: [f32; 2],
+        base_y: f32,
+    ) -> Self {
         let n = width * height;
         Self {
             width,
@@ -61,7 +67,10 @@ impl ShallowWaterGrid {
         for z in 1..(self.height - 1) {
             for x in 1..(self.width - 1) {
                 let idx = z * self.width + x;
-                let lap = self.h[idx - 1] + self.h[idx + 1] + self.h[idx - self.width] + self.h[idx + self.width]
+                let lap = self.h[idx - 1]
+                    + self.h[idx + 1]
+                    + self.h[idx - self.width]
+                    + self.h[idx + self.width]
                     - 4.0 * self.h[idx];
                 self.vel[idx] = (self.vel[idx] + lap * c2 * dt) * self.damping;
             }
@@ -132,16 +141,27 @@ impl ThermalPropagationGrid {
                     for (dx, dy) in [(1isize, 0isize), (-1, 0), (0, 1), (0, -1)] {
                         let nx = x as isize + dx;
                         let ny = y as isize + dy;
-                        if nx >= 0 && ny >= 0 && (nx as usize) < self.width && (ny as usize) < self.height {
+                        if nx >= 0
+                            && ny >= 0
+                            && (nx as usize) < self.width
+                            && (ny as usize) < self.height
+                        {
                             let nidx = ny as usize * self.width + nx as usize;
-                            let wind_bias = 1.0 + (dx as f32 * wind_dir_2d[0] + dy as f32 * wind_dir_2d[1]).max(0.0) * 1.5;
+                            let wind_bias = 1.0
+                                + (dx as f32 * wind_dir_2d[0] + dy as f32 * wind_dir_2d[1])
+                                    .max(0.0)
+                                    * 1.5;
                             next_temp[nidx] += 95.0 * wind_bias * dt;
                         }
                     }
                 } else {
-                    next_temp[idx] = (next_temp[idx] - (25.0 + rain_intensity * 240.0) * dt).max(20.0);
+                    next_temp[idx] =
+                        (next_temp[idx] - (25.0 + rain_intensity * 240.0) * dt).max(20.0);
                 }
-                if next_temp[idx] >= self.ignition_temp_c && self.fuel[idx] > 0.05 && rain_intensity < 0.6 {
+                if next_temp[idx] >= self.ignition_temp_c
+                    && self.fuel[idx] > 0.05
+                    && rain_intensity < 0.6
+                {
                     self.burning[idx] = true;
                 }
             }

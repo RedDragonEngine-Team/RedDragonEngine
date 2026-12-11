@@ -116,8 +116,16 @@ impl PtMaterial {
 
 #[derive(Debug, Clone, Copy)]
 pub enum PtPrimitive {
-    Sphere { center: Vec3, radius: f32, mat: PtMaterial },
-    Aabb { min: Vec3, max: Vec3, mat: PtMaterial },
+    Sphere {
+        center: Vec3,
+        radius: f32,
+        mat: PtMaterial,
+    },
+    Aabb {
+        min: Vec3,
+        max: Vec3,
+        mat: PtMaterial,
+    },
     Triangle {
         v0: Vec3,
         v1: Vec3,
@@ -202,6 +210,7 @@ struct HitRecord {
     pos: Vec3,
     normal: Vec3,
     front_face: bool,
+    emitter_area: f32,
     mat: PtMaterial,
 }
 
@@ -255,7 +264,11 @@ fn exact_dielectric_fresnel(cos_i: f32, eta: f32) -> f32 {
 #[inline]
 fn intersect_prim(prim: &PtPrimitive, ro: Vec3, rd: Vec3, t_max: f32) -> Option<HitRecord> {
     match *prim {
-        PtPrimitive::Sphere { center, radius, mat } => {
+        PtPrimitive::Sphere {
+            center,
+            radius,
+            mat,
+        } => {
             let oc = ro - center;
             let b = oc.dot(rd);
             let c = oc.length_squared() - radius * radius;
@@ -271,7 +284,15 @@ fn intersect_prim(prim: &PtPrimitive, ro: Vec3, rd: Vec3, t_max: f32) -> Option<
                     let out_n = (pos - center) / radius;
                     let front = rd.dot(out_n) < 0.0;
                     let normal = if front { out_n } else { -out_n };
-                    return Some(HitRecord { t, pos, normal, front_face: front, mat });
+                    let emitter_area = (std::f32::consts::PI * radius * radius).max(1e-4);
+                    return Some(HitRecord {
+                        t,
+                        pos,
+                        normal,
+                        front_face: front,
+                        emitter_area,
+                        mat,
+                    });
                 }
             }
             None
@@ -303,12 +324,29 @@ fn intersect_prim(prim: &PtPrimitive, ro: Vec3, rd: Vec3, t_max: f32) -> Option<
                     };
                     let front = rd.dot(out_n) < 0.0;
                     let normal = if front { out_n } else { -out_n };
-                    return Some(HitRecord { t, pos, normal, front_face: front, mat });
+                    let sz = (max - min).max(Vec3::splat(1e-3));
+                    let emitter_area = (sz.x * sz.z).max(1e-4);
+                    return Some(HitRecord {
+                        t,
+                        pos,
+                        normal,
+                        front_face: front,
+                        emitter_area,
+                        mat,
+                    });
                 }
             }
             None
         }
-        PtPrimitive::Triangle { v0, v1, v2, n0, n1, n2, mat } => {
+        PtPrimitive::Triangle {
+            v0,
+            v1,
+            v2,
+            n0,
+            n1,
+            n2,
+            mat,
+        } => {
             let e1 = v1 - v0;
             let e2 = v2 - v0;
             let pvec = rd.cross(e2);
@@ -333,7 +371,15 @@ fn intersect_prim(prim: &PtPrimitive, ro: Vec3, rd: Vec3, t_max: f32) -> Option<
                             };
                             let front = rd.dot(out_n) < 0.0;
                             let normal = if front { out_n } else { -out_n };
-                            return Some(HitRecord { t, pos, normal, front_face: front, mat });
+                            let emitter_area = (0.5 * e1.cross(e2).length()).max(1e-4);
+                            return Some(HitRecord {
+                                t,
+                                pos,
+                                normal,
+                                front_face: front,
+                                emitter_area,
+                                mat,
+                            });
                         }
                     }
                 }
@@ -456,7 +502,13 @@ impl PtScene {
         }
 
         let mut local_indices = std::mem::take(&mut self.bvh_indices);
-        build_rec(&mut self.bvh_nodes, &mut local_indices, 0, &bounds_centroids, 0);
+        build_rec(
+            &mut self.bvh_nodes,
+            &mut local_indices,
+            0,
+            &bounds_centroids,
+            0,
+        );
         self.bvh_indices = local_indices;
     }
 
@@ -474,9 +526,21 @@ impl PtScene {
         }
 
         let inv_rd = Vec3::new(
-            if rd.x.abs() > 1e-8 { 1.0 / rd.x } else { 1e9 * rd.x.signum() },
-            if rd.y.abs() > 1e-8 { 1.0 / rd.y } else { 1e9 * rd.y.signum() },
-            if rd.z.abs() > 1e-8 { 1.0 / rd.z } else { 1e9 * rd.z.signum() },
+            if rd.x.abs() > 1e-8 {
+                1.0 / rd.x
+            } else {
+                1e9 * rd.x.signum()
+            },
+            if rd.y.abs() > 1e-8 {
+                1.0 / rd.y
+            } else {
+                1e9 * rd.y.signum()
+            },
+            if rd.z.abs() > 1e-8 {
+                1.0 / rd.z
+            } else {
+                1e9 * rd.z.signum()
+            },
         );
         let mut stack = [0u32; 64];
         let mut sp = 1usize;
@@ -491,7 +555,8 @@ impl PtScene {
                 let start = node.left_or_first as usize;
                 let end = start + node.count as usize;
                 for &pidx in &self.bvh_indices[start..end] {
-                    if let Some(h) = intersect_prim(&self.primitives[pidx as usize], ro, rd, t_max) {
+                    if let Some(h) = intersect_prim(&self.primitives[pidx as usize], ro, rd, t_max)
+                    {
                         t_max = h.t;
                         best = Some(h);
                     }
@@ -499,8 +564,20 @@ impl PtScene {
             } else {
                 let l = node.left_or_first;
                 let r = node.right;
-                let tl = ray_aabb_hit(self.bvh_nodes[l as usize].min, self.bvh_nodes[l as usize].max, ro, inv_rd, t_max);
-                let tr = ray_aabb_hit(self.bvh_nodes[r as usize].min, self.bvh_nodes[r as usize].max, ro, inv_rd, t_max);
+                let tl = ray_aabb_hit(
+                    self.bvh_nodes[l as usize].min,
+                    self.bvh_nodes[l as usize].max,
+                    ro,
+                    inv_rd,
+                    t_max,
+                );
+                let tr = ray_aabb_hit(
+                    self.bvh_nodes[r as usize].min,
+                    self.bvh_nodes[r as usize].max,
+                    ro,
+                    inv_rd,
+                    t_max,
+                );
                 match (tl, tr) {
                     (Some(dl), Some(dr)) if sp + 2 <= stack.len() => {
                         if dl < dr {
@@ -542,7 +619,9 @@ impl PtScene {
             }
             if occ.mat.transmission > 0.08 {
                 let beer = (-occ.mat.attenuation_sigma * occ.t.min(0.25)).exp();
-                tr *= occ.mat.albedo.clamp(Vec3::splat(0.05), Vec3::ONE) * occ.mat.transmission * beer;
+                tr *= occ.mat.albedo.clamp(Vec3::splat(0.05), Vec3::ONE)
+                    * occ.mat.transmission
+                    * beer;
                 if tr.max_element() < 0.01 {
                     return Vec3::ZERO;
                 }
@@ -556,7 +635,12 @@ impl PtScene {
     }
 
     /// Mandato 35 WS14/WS27: Loads `.hdr` or `.exr` using the energy-preserving DDC HDRI Studio pipeline.
-    pub fn load_hdri(&mut self, path: &Path, rotation_deg: f32, intensity: f32) -> anyhow::Result<()> {
+    pub fn load_hdri(
+        &mut self,
+        path: &Path,
+        rotation_deg: f32,
+        intensity: f32,
+    ) -> anyhow::Result<()> {
         let ddc = crate::hdri_studio::default_ddc_dir();
         let (img, _) = crate::hdri_studio::load_hdri_cached(path, 1024, Some(&ddc))?;
         self.hdri_env = Some((img.width, img.height, img.pixels));
@@ -594,7 +678,14 @@ impl PtScene {
     }
 
     /// Direct Next Event Estimation on canonical punctual/directional/spot lights (exact parity with Raster & RTX!).
-    fn eval_punctual_lights_nee(&self, hit_pos: Vec3, hit_n: Vec3, v: Vec3, mat: &PtMaterial, f0: Vec3) -> Vec3 {
+    fn eval_punctual_lights_nee(
+        &self,
+        hit_pos: Vec3,
+        hit_n: Vec3,
+        v: Vec3,
+        mat: &PtMaterial,
+        f0: Vec3,
+    ) -> Vec3 {
         if self.punctual_lights.is_empty() {
             return Vec3::ZERO;
         }
@@ -623,7 +714,11 @@ impl PtScene {
                 continue;
             }
             let hv = wi + v;
-            let h = if hv.length_squared() > 1e-8 { hv.normalize() } else { hit_n };
+            let h = if hv.length_squared() > 1e-8 {
+                hv.normalize()
+            } else {
+                hit_n
+            };
             let ndh = hit_n.dot(h).max(0.0);
             let hdv = h.dot(v).max(0.0);
             let denom = (1.0 - ndh * ndh) + a2 * ndh * ndh;
@@ -633,13 +728,31 @@ impl PtScene {
             let spec = (d * gv * gl * f) / (4.0 * ndv * ndl).max(1e-4);
             let kd = (Vec3::ONE - f) * (1.0 - mat.metallic);
             let diff = kd * mat.albedo * (1.0 / std::f32::consts::PI);
-            sum += (diff + spec) * ndl * li * vis;
+            let mut lobe = diff + spec;
+            if mat.clearcoat > 0.02 {
+                let ccr = mat.clearcoat_roughness.clamp(0.045, 0.6);
+                let cca2 = (ccr * ccr) * (ccr * ccr);
+                let cck = (ccr + 1.0).powi(2) * 0.125;
+                let cc_den = (1.0 - ndh * ndh) + cca2 * ndh * ndh;
+                let cc_d = cca2 / (std::f32::consts::PI * cc_den * cc_den);
+                let cc_g = (ndv / (ndv * (1.0 - cck) + cck)) * (ndl / (ndl * (1.0 - cck) + cck));
+                let f_cc = (0.04 + 0.96 * (1.0 - hdv).powi(5)) * mat.clearcoat;
+                let cc_spec = Vec3::splat((cc_d * cc_g * f_cc) / (4.0 * ndv * ndl).max(1e-4));
+                lobe = lobe * (1.0 - f_cc) + cc_spec;
+            }
+            sum += lobe * ndl * li * vis;
         }
         sum
     }
 
     /// Unbiased Next Event Estimation (NEE) + Veach MIS on area/emissive primitives (zero heap allocations!).
-    fn sample_emissive_nee(&self, hit_pos: Vec3, hit_n: Vec3, kd_albedo: Vec3, rng: &mut u32) -> Vec3 {
+    fn sample_emissive_nee(
+        &self,
+        hit_pos: Vec3,
+        hit_n: Vec3,
+        kd_albedo: Vec3,
+        rng: &mut u32,
+    ) -> Vec3 {
         let count = if !self.emissive_prims.is_empty() {
             self.emissive_prims.len()
         } else {
@@ -655,15 +768,28 @@ impl PtScene {
                 let u = xorshift32(rng);
                 let v = xorshift32(rng);
                 let pt = Vec3::new(min.x + u * size.x, min.y, min.z + v * size.z);
-                let ln = if hit_pos.y <= min.y { Vec3::NEG_Y } else { Vec3::Y };
+                let ln = if hit_pos.y <= min.y {
+                    Vec3::NEG_Y
+                } else {
+                    Vec3::Y
+                };
                 (pt, ln, (size.x * size.z).max(1e-4), mat.emissive)
             }
-            PtPrimitive::Sphere { center, radius, mat } => {
-                let dir = random_cosine_hemisphere((hit_pos - center).normalize_or_zero(), rng);
+            PtPrimitive::Sphere {
+                center,
+                radius,
+                mat,
+            } => {
+                let axis = (hit_pos - center).normalize_or_zero();
+                let dir = random_cosine_hemisphere(axis, rng);
+                let cos_alpha = dir.dot(axis).max(0.05);
                 let pt = center + dir * radius;
-                (pt, dir, (2.0 * std::f32::consts::PI * radius * radius).max(1e-4), mat.emissive)
+                let eff_area = (std::f32::consts::PI * radius * radius / cos_alpha).max(1e-4);
+                (pt, dir, eff_area, mat.emissive)
             }
-            PtPrimitive::Triangle { v0, v1, v2, mat, .. } => {
+            PtPrimitive::Triangle {
+                v0, v1, v2, mat, ..
+            } => {
                 let mut u = xorshift32(rng);
                 let mut v = xorshift32(rng);
                 if u + v > 1.0 {
@@ -716,18 +842,28 @@ impl PtScene {
             };
 
             // Beer-Lambert volume absorption while traveling inside a dielectric (`!hit.front_face`)
-            if !hit.front_face && hit.mat.transmission > 0.1 && hit.mat.attenuation_sigma.max_element() > 0.0 {
+            if !hit.front_face
+                && hit.mat.transmission > 0.1
+                && hit.mat.attenuation_sigma.max_element() > 0.0
+            {
                 throughput *= (-hit.mat.attenuation_sigma * hit.t).exp();
             }
 
             if hit.mat.emissive.max_element() > 0.0 {
-                let mis_w = if let Some(pdf_b) = prev_diffuse_pdf {
-                    let cos_l = hit.normal.dot(-rd).max(0.05);
-                    let pdf_l = (hit.t * hit.t) / (1.8 * cos_l).max(1e-3);
-                    (pdf_b * pdf_b) / (pdf_b * pdf_b + pdf_l * pdf_l)
-                } else {
-                    1.0
-                };
+                let mis_w =
+                    if hit.mat.emissive.max_element() > 0.01 && !self.emissive_prims.is_empty() {
+                        if let Some(pdf_b) = prev_diffuse_pdf {
+                            let prob_pick = 1.0 / self.emissive_prims.len() as f32;
+                            let cos_l = hit.normal.dot(-rd).max(0.05);
+                            let pdf_l = (prob_pick / hit.emitter_area.max(1e-4))
+                                * ((hit.t * hit.t) / cos_l);
+                            (pdf_b * pdf_b) / (pdf_b * pdf_b + pdf_l * pdf_l).max(1e-12)
+                        } else {
+                            1.0
+                        }
+                    } else {
+                        1.0
+                    };
                 radiance += throughput * hit.mat.emissive * mis_w;
             }
 
@@ -741,7 +877,11 @@ impl PtScene {
 
             if hit.mat.transmission > 0.5 {
                 prev_diffuse_pdf = None;
-                let eta = if hit.front_face { 1.0 / hit.mat.ior } else { hit.mat.ior };
+                let eta = if hit.front_face {
+                    1.0 / hit.mat.ior
+                } else {
+                    hit.mat.ior
+                };
                 let cos_i = (-rd).dot(hit.normal).clamp(0.0, 1.0);
                 let sin2_t = eta * eta * (1.0 - cos_i * cos_i);
                 let fresnel = exact_dielectric_fresnel(cos_i, eta);
@@ -750,7 +890,8 @@ impl PtScene {
                     rd = (refl + random_in_unit_sphere(rng) * hit.mat.roughness * 0.35).normalize();
                     ro = hit.pos + hit.normal * 1e-3;
                 } else {
-                    let refr = eta * rd + (eta * cos_i - (1.0 - sin2_t).max(0.0).sqrt()) * hit.normal;
+                    let refr =
+                        eta * rd + (eta * cos_i - (1.0 - sin2_t).max(0.0).sqrt()) * hit.normal;
                     rd = (refr + random_in_unit_sphere(rng) * hit.mat.roughness * 0.25).normalize();
                     ro = hit.pos - hit.normal * 1e-3;
                     if hit.front_face {
@@ -765,15 +906,18 @@ impl PtScene {
                 let kd = (Vec3::ONE - fresnel) * (1.0 - hit.mat.metallic);
 
                 if hit.mat.emissive.max_element() <= 0.01 {
-                    let direct_pl = self.eval_punctual_lights_nee(hit.pos, hit.normal, v, &hit.mat, f0);
+                    let direct_pl =
+                        self.eval_punctual_lights_nee(hit.pos, hit.normal, v, &hit.mat, f0);
                     radiance += throughput * direct_pl;
                     if kd.max_element() > 0.01 {
-                        let nee = self.sample_emissive_nee(hit.pos, hit.normal, kd * hit.mat.albedo, rng);
+                        let nee =
+                            self.sample_emissive_nee(hit.pos, hit.normal, kd * hit.mat.albedo, rng);
                         radiance += throughput * nee.min(Vec3::splat(16.0));
                     }
                 }
 
-                let spec_prob = (hit.mat.metallic + fresnel.max_element() * (1.0 - hit.mat.metallic))
+                let spec_prob = (hit.mat.metallic
+                    + fresnel.max_element() * (1.0 - hit.mat.metallic))
                     .clamp(0.04, 0.98);
                 if xorshift32(rng) < spec_prob {
                     prev_diffuse_pdf = None;
@@ -866,7 +1010,11 @@ impl PtScene {
                     }
                     let inv = 1.0 / valid_k.max(1) as f32;
                     row[x as usize] = (acc * inv).to_array();
-                    vrow[x as usize] = if valid_k > 1 { lum_m2 / (valid_k - 1) as f32 } else { 0.0 };
+                    vrow[x as usize] = if valid_k > 1 {
+                        lum_m2 / (valid_k - 1) as f32
+                    } else {
+                        0.0
+                    };
                 }
                 if local_nan > 0 {
                     nan_cnt.fetch_add(local_nan, Ordering::Relaxed);
@@ -925,7 +1073,8 @@ impl PtScene {
         exposure: f32,
         tone_mapper: ToneMapperKind,
     ) -> Vec<u8> {
-        let (hdr, _) = self.render_hdr_linear_with_seed(width, height, spp, max_bounces, 0, Some(16.0));
+        let (hdr, _) =
+            self.render_hdr_linear_with_seed(width, height, spp, max_bounces, 0, Some(16.0));
         Self::tonemap_hdr_to_rgba8(&hdr, exposure, tone_mapper)
     }
 
@@ -962,15 +1111,51 @@ pub fn build_cornell_box_scene() -> PtScene {
 
     let mut s = PtScene::new("CornellBox_ColorBleeding_Lab");
     s.primitives = vec![
-        PtPrimitive::Aabb { min: Vec3::new(-2.0, -0.1, -2.0), max: Vec3::new(2.0, 0.0, 2.0), mat: white },
-        PtPrimitive::Aabb { min: Vec3::new(-2.0, 4.0, -2.0), max: Vec3::new(2.0, 4.1, 2.0), mat: white },
-        PtPrimitive::Aabb { min: Vec3::new(-2.0, 0.0, -2.1), max: Vec3::new(2.0, 4.0, -2.0), mat: white },
-        PtPrimitive::Aabb { min: Vec3::new(-2.1, 0.0, -2.0), max: Vec3::new(-2.0, 4.0, 2.0), mat: red },
-        PtPrimitive::Aabb { min: Vec3::new(2.0, 0.0, -2.0), max: Vec3::new(2.1, 4.0, 2.0), mat: green },
-        PtPrimitive::Aabb { min: Vec3::new(-0.65, 3.94, -0.65), max: Vec3::new(0.65, 4.0, 0.65), mat: light },
-        PtPrimitive::Aabb { min: Vec3::new(-1.15, 0.0, -1.15), max: Vec3::new(-0.15, 1.85, -0.25), mat: white },
-        PtPrimitive::Sphere { center: Vec3::new(0.85, 0.65, -0.55), radius: 0.65, mat: gold },
-        PtPrimitive::Sphere { center: Vec3::new(-0.55, 0.55, 0.55), radius: 0.55, mat: glass },
+        PtPrimitive::Aabb {
+            min: Vec3::new(-2.0, -0.1, -2.0),
+            max: Vec3::new(2.0, 0.0, 2.0),
+            mat: white,
+        },
+        PtPrimitive::Aabb {
+            min: Vec3::new(-2.0, 4.0, -2.0),
+            max: Vec3::new(2.0, 4.1, 2.0),
+            mat: white,
+        },
+        PtPrimitive::Aabb {
+            min: Vec3::new(-2.0, 0.0, -2.1),
+            max: Vec3::new(2.0, 4.0, -2.0),
+            mat: white,
+        },
+        PtPrimitive::Aabb {
+            min: Vec3::new(-2.1, 0.0, -2.0),
+            max: Vec3::new(-2.0, 4.0, 2.0),
+            mat: red,
+        },
+        PtPrimitive::Aabb {
+            min: Vec3::new(2.0, 0.0, -2.0),
+            max: Vec3::new(2.1, 4.0, 2.0),
+            mat: green,
+        },
+        PtPrimitive::Aabb {
+            min: Vec3::new(-0.65, 3.94, -0.65),
+            max: Vec3::new(0.65, 4.0, 0.65),
+            mat: light,
+        },
+        PtPrimitive::Aabb {
+            min: Vec3::new(-1.15, 0.0, -1.15),
+            max: Vec3::new(-0.15, 1.85, -0.25),
+            mat: white,
+        },
+        PtPrimitive::Sphere {
+            center: Vec3::new(0.85, 0.65, -0.55),
+            radius: 0.65,
+            mat: gold,
+        },
+        PtPrimitive::Sphere {
+            center: Vec3::new(-0.55, 0.55, 0.55),
+            radius: 0.55,
+            mat: glass,
+        },
     ];
     s.sky_zenith = Vec3::ZERO;
     s.sky_horizon = Vec3::ZERO;
@@ -1047,7 +1232,9 @@ pub fn build_pt_scene_from_world(
         if !ent.active {
             continue;
         }
-        let Some(ref mesh_id) = ent.mesh else { continue };
+        let Some(ref mesh_id) = ent.mesh else {
+            continue;
+        };
         if mesh_id == "sky_dome" {
             continue;
         }
@@ -1062,8 +1249,12 @@ pub fn build_pt_scene_from_world(
             .peek_mesh_by_name(mesh_id)
             .or_else(|| match mesh_id.as_str() {
                 "cube" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::cube(1.0))),
-                "sphere" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::sphere(0.5, 24, 36))),
-                "plane" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::plane(1.0, 1.0, 1))),
+                "sphere" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::sphere(
+                    0.5, 24, 36,
+                ))),
+                "plane" => Some(std::sync::Arc::new(engine_core::mesh::MeshData::plane(
+                    1.0, 1.0, 1,
+                ))),
                 _ => None,
             });
         let Some(mesh) = mesh_opt else { continue };
@@ -1080,10 +1271,24 @@ pub fn build_pt_scene_from_world(
             let v0 = model.transform_point3(Vec3::from_array(mesh.vertices[i0].position));
             let v1 = model.transform_point3(Vec3::from_array(mesh.vertices[i1].position));
             let v2 = model.transform_point3(Vec3::from_array(mesh.vertices[i2].position));
-            let n0 = nmat.transform_vector3(Vec3::from_array(mesh.vertices[i0].normal)).normalize_or_zero();
-            let n1 = nmat.transform_vector3(Vec3::from_array(mesh.vertices[i1].normal)).normalize_or_zero();
-            let n2 = nmat.transform_vector3(Vec3::from_array(mesh.vertices[i2].normal)).normalize_or_zero();
-            primitives.push(PtPrimitive::Triangle { v0, v1, v2, n0, n1, n2, mat: pt_mat });
+            let n0 = nmat
+                .transform_vector3(Vec3::from_array(mesh.vertices[i0].normal))
+                .normalize_or_zero();
+            let n1 = nmat
+                .transform_vector3(Vec3::from_array(mesh.vertices[i1].normal))
+                .normalize_or_zero();
+            let n2 = nmat
+                .transform_vector3(Vec3::from_array(mesh.vertices[i2].normal))
+                .normalize_or_zero();
+            primitives.push(PtPrimitive::Triangle {
+                v0,
+                v1,
+                v2,
+                n0,
+                n1,
+                n2,
+                mat: pt_mat,
+            });
             tri_count += 1;
         }
     }
@@ -1122,8 +1327,14 @@ mod tests {
                 rg += rgba[p + 1] as u64;
             }
         }
-        assert!(lr > lg, "Left wall patch must be red-dominant (R={lr}, G={lg})");
-        assert!(rg > rr, "Right wall patch must be green-dominant (G={rg}, R={rr})");
+        assert!(
+            lr > lg,
+            "Left wall patch must be red-dominant (R={lr}, G={lg})"
+        );
+        assert!(
+            rg > rr,
+            "Right wall patch must be green-dominant (G={rg}, R={rr})"
+        );
 
         let (mae_1_vs_5, psnr_1_vs_5) = compare_single_vs_multibounce_gi(&scene, 32, 32, 16);
         assert!(mae_1_vs_5 > 1.0 && psnr_1_vs_5.is_finite(), "Multi-bounce GI must measurably enrich indirect lighting over 1-bounce: MAE={mae_1_vs_5}, PSNR={psnr_1_vs_5}");
@@ -1141,7 +1352,10 @@ mod tests {
         let mut cam = engine_core::camera::Camera::default();
         cam.fov_degrees = 63.5;
         let pt = build_pt_scene_from_world(&ctx, &cam, 10_000);
-        assert!((pt.fov_deg - 63.5).abs() < 1e-5, "FOV must match Camera::fov_degrees");
+        assert!(
+            (pt.fov_deg - 63.5).abs() < 1e-5,
+            "FOV must match Camera::fov_degrees"
+        );
         assert!(!pt.bvh_nodes.is_empty(), "BVH must be built");
 
         let (h_a, d_a) = pt.render_hdr_linear_with_seed(32, 32, 16, 3, 1, None);
@@ -1149,11 +1363,19 @@ mod tests {
         assert_eq!(d_a.nan_inf_rejected, 0);
         assert_eq!(d_b.nan_inf_rejected, 0);
         assert!((d_a.mean_scene_linear_luminance - d_b.mean_scene_linear_luminance).abs() < 0.05);
-        assert_ne!(h_a[500], h_b[500], "independent seeds must draw distinct Monte Carlo paths");
+        assert_ne!(
+            h_a[500], h_b[500],
+            "independent seeds must draw distinct Monte Carlo paths"
+        );
     }
 }
 
-pub fn compare_single_vs_multibounce_gi(scene: &PtScene, width: u32, height: u32, spp: u32) -> (f64, f64) {
+pub fn compare_single_vs_multibounce_gi(
+    scene: &PtScene,
+    width: u32,
+    height: u32,
+    spp: u32,
+) -> (f64, f64) {
     let direct_1b = scene.render_rgba8(width, height, spp, 1, 1.0, ToneMapperKind::AgX);
     let multi_5b = scene.render_rgba8(width, height, spp, 5, 1.0, ToneMapperKind::AgX);
     let cmp = crate::visual_regression::compare_rgba8_images(
@@ -1258,10 +1480,12 @@ impl PtProgressiveAccumulator {
                         let (_, pinhole_dir) = rig.generate_primary_ray(sx, sy);
 
                         let (ro, rd) = if cfg.aperture_radius > 1e-4 {
-                            let focus_pt = scene.cam_pos + pinhole_dir * cfg.focus_distance.max(0.2);
+                            let focus_pt =
+                                scene.cam_pos + pinhole_dir * cfg.focus_distance.max(0.2);
                             let r_disk = xorshift32(&mut rng).sqrt() * cfg.aperture_radius;
                             let theta = xorshift32(&mut rng) * std::f32::consts::TAU;
-                            let lens_off = rig.right * (r_disk * theta.cos()) + rig.ortho_up * (r_disk * theta.sin());
+                            let lens_off = rig.right * (r_disk * theta.cos())
+                                + rig.ortho_up * (r_disk * theta.sin());
                             let origin = scene.cam_pos + lens_off;
                             (origin, (focus_pt - origin).normalize())
                         } else {
@@ -1270,7 +1494,8 @@ impl PtProgressiveAccumulator {
 
                         let mut sample = scene.trace_ray(ro, rd, max_bounces, &mut rng);
                         if cfg.medium_density > 1e-4 {
-                            let free_t = (-xorshift32(&mut rng).max(1e-4).ln()) / cfg.medium_density;
+                            let free_t =
+                                (-xorshift32(&mut rng).max(1e-4).ln()) / cfg.medium_density;
                             let hit_t = scene.intersect(ro, rd).map(|hr| hr.t).unwrap_or(25.0);
                             if free_t < hit_t {
                                 let scatter_p = ro + rd * free_t;
@@ -1291,7 +1516,12 @@ impl PtProgressiveAccumulator {
         self.accumulated_spp
     }
 
-    pub fn resolve_rgba8(&self, exposure: f32, tone_mapper: ToneMapperKind, denoise: bool) -> Vec<u8> {
+    pub fn resolve_rgba8(
+        &self,
+        exposure: f32,
+        tone_mapper: ToneMapperKind,
+        denoise: bool,
+    ) -> Vec<u8> {
         let inv = 1.0 / self.accumulated_spp.max(1) as f32;
         let w = self.width as usize;
         let h = self.height as usize;

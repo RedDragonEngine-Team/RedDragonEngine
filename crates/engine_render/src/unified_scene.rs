@@ -37,7 +37,8 @@ impl CanonicalCameraRig {
         if fwd.length_squared() < 1e-6 {
             fwd = Vec3::NEG_Z;
         }
-        let ref_up = if cam.up.length_squared() > 1e-6 && cam.up.normalize().dot(fwd).abs() < 0.999 {
+        let ref_up = if cam.up.length_squared() > 1e-6 && cam.up.normalize().dot(fwd).abs() < 0.999
+        {
             cam.up.normalize()
         } else if fwd.y.abs() < 0.999 {
             Vec3::Y
@@ -71,7 +72,12 @@ impl CanonicalCameraRig {
 
     /// Vulkan clip-space convention: right-handed view, Y-down clip (`proj.y_axis.y *= -1.0`), `[0, 1]` depth.
     pub fn projection_matrix_vulkan(&self) -> Mat4 {
-        let mut p = Mat4::perspective_rh(self.vertical_fov_deg.to_radians(), self.aspect, self.near, self.far);
+        let mut p = Mat4::perspective_rh(
+            self.vertical_fov_deg.to_radians(),
+            self.aspect,
+            self.near,
+            self.far,
+        );
         p.y_axis.y *= -1.0;
         p
     }
@@ -220,7 +226,11 @@ impl CanonicalMaterialSemantic {
             }
             MaterialShadingModel::Unlit => 1,
             MaterialShadingModel::ClearCoat => {
-                if m.pbr_ext.iridescence > 0.05 { 12 } else { 2 }
+                if m.pbr_ext.iridescence > 0.05 {
+                    12
+                } else {
+                    2
+                }
             }
             MaterialShadingModel::Subsurface => 3,
             MaterialShadingModel::TwoSidedFoliage => 11,
@@ -310,10 +320,16 @@ impl CanonicalPunctualLight {
                 }
                 let horizon_fade = ((wi.y + 0.08) / 0.16).clamp(0.0, 1.0);
                 let horizon_smooth = horizon_fade * horizon_fade * (3.0 - 2.0 * horizon_fade);
-                let li = self.linear_color * (self.scene_intensity * std::f32::consts::PI * 1.15 * horizon_smooth);
+                let li = self.linear_color
+                    * (self.scene_intensity * std::f32::consts::PI * 1.15 * horizon_smooth);
                 Some((wi, 1.0e5, li))
             }
-            LightKind::Point | LightKind::Spot | LightKind::Rect | LightKind::Disk | LightKind::Sphere | LightKind::Tube => {
+            LightKind::Point
+            | LightKind::Spot
+            | LightKind::Rect
+            | LightKind::Disk
+            | LightKind::Sphere
+            | LightKind::Tube => {
                 let to_l = self.position - world_pos;
                 let dist2 = to_l.length_squared();
                 if dist2 < 1e-8 {
@@ -336,7 +352,9 @@ impl CanonicalPunctualLight {
                 };
                 if self.kind == LightKind::Spot {
                     let cd = (-wi).dot(self.emission_dir);
-                    let cone = ((cd - self.cos_outer) / (self.cos_inner - self.cos_outer).max(1e-4)).clamp(0.0, 1.0);
+                    let cone = ((cd - self.cos_outer)
+                        / (self.cos_inner - self.cos_outer).max(1e-4))
+                    .clamp(0.0, 1.0);
                     att *= cone * cone * (3.0 - 2.0 * cone);
                 }
                 if att <= 1e-6 {
@@ -372,7 +390,10 @@ pub fn extract_canonical_lights(world: &World) -> Vec<CanonicalPunctualLight> {
             emit_dir = ent.transform.forward();
         }
         let outer = lc.outer_cone_deg.clamp(1.0, 89.5).to_radians();
-        let inner = lc.inner_cone_deg.clamp(0.0, lc.outer_cone_deg - 0.5).to_radians();
+        let inner = lc
+            .inner_cone_deg
+            .clamp(0.0, lc.outer_cone_deg - 0.5)
+            .to_radians();
         out.push(CanonicalPunctualLight {
             kind: lc.kind,
             position: pos,
@@ -424,15 +445,46 @@ pub fn validate_scientific_alignment(
     a: &ScientificComparisonDescriptor,
     b: &ScientificComparisonDescriptor,
 ) -> anyhow::Result<()> {
-    anyhow::ensure!(a.width == b.width && a.height == b.height, "Resolution mismatch: {}x{} vs {}x{}", a.width, a.height, b.width, b.height);
-    anyhow::ensure!(a.overlays_disabled && b.overlays_disabled, "Scientific comparison rejected: editor grid/HUD overlays must be disabled");
-    anyhow::ensure!(a.is_scene_linear_hdr == b.is_scene_linear_hdr, "Color-space mismatch: scene-linear HDR vs display-referred sRGB");
-    anyhow::ensure!((a.vertical_fov_deg - b.vertical_fov_deg).abs() <= 0.05, "FOV mismatch: {} vs {}", a.vertical_fov_deg, b.vertical_fov_deg);
+    anyhow::ensure!(
+        a.width == b.width && a.height == b.height,
+        "Resolution mismatch: {}x{} vs {}x{}",
+        a.width,
+        a.height,
+        b.width,
+        b.height
+    );
+    anyhow::ensure!(
+        a.overlays_disabled && b.overlays_disabled,
+        "Scientific comparison rejected: editor grid/HUD overlays must be disabled"
+    );
+    anyhow::ensure!(
+        a.is_scene_linear_hdr == b.is_scene_linear_hdr,
+        "Color-space mismatch: scene-linear HDR vs display-referred sRGB"
+    );
+    anyhow::ensure!(
+        (a.vertical_fov_deg - b.vertical_fov_deg).abs() <= 0.05,
+        "FOV mismatch: {} vs {}",
+        a.vertical_fov_deg,
+        b.vertical_fov_deg
+    );
     let dp = Vec3::from_array(a.cam_pos).distance(Vec3::from_array(b.cam_pos));
     let dt = Vec3::from_array(a.cam_target).distance(Vec3::from_array(b.cam_target));
-    anyhow::ensure!(dp <= 1e-3 && dt <= 1e-3, "Camera pose mismatch (dp={dp}, dt={dt})");
-    anyhow::ensure!((a.exposure - b.exposure).abs() <= 1e-3, "Exposure mismatch: {} vs {}", a.exposure, b.exposure);
-    anyhow::ensure!(a.tone_mapper == b.tone_mapper, "ToneMapper mismatch: {:?} vs {:?}", a.tone_mapper, b.tone_mapper);
+    anyhow::ensure!(
+        dp <= 1e-3 && dt <= 1e-3,
+        "Camera pose mismatch (dp={dp}, dt={dt})"
+    );
+    anyhow::ensure!(
+        (a.exposure - b.exposure).abs() <= 1e-3,
+        "Exposure mismatch: {} vs {}",
+        a.exposure,
+        b.exposure
+    );
+    anyhow::ensure!(
+        a.tone_mapper == b.tone_mapper,
+        "ToneMapper mismatch: {:?} vs {:?}",
+        a.tone_mapper,
+        b.tone_mapper
+    );
     Ok(())
 }
 
@@ -445,7 +497,10 @@ pub fn evaluate_rgba8_quality_20(
 ) -> anyhow::Result<(ImageQualityReport20, Vec<u8>)> {
     validate_scientific_alignment(desc_a, desc_b)?;
     let n_px = (desc_a.width as usize) * (desc_a.height as usize);
-    anyhow::ensure!(rgba_a.len() == n_px * 4 && rgba_b.len() == n_px * 4, "RGBA8 buffer size mismatch");
+    anyhow::ensure!(
+        rgba_a.len() == n_px * 4 && rgba_b.len() == n_px * 4,
+        "RGBA8 buffer size mismatch"
+    );
 
     let mut sq_sum = 0.0f64;
     let mut abs_sum = 0.0f64;
@@ -454,11 +509,19 @@ pub fn evaluate_rgba8_quality_20(
     let mut stops_sq_sum = 0.0f64;
     let mut heat = vec![0u8; n_px * 4];
 
-    // Estimate corner background luma for foreground silhouette IoU check
-    let corner_luma = {
-        let p = &rgba_a[0..4];
+    // Estimate background luma from median of the 4 image corners for foreground silhouette IoU check
+    let corner_indices = [
+        0usize,
+        (desc_a.width as usize).saturating_sub(1),
+        ((desc_a.height as usize).saturating_sub(1)) * (desc_a.width as usize),
+        n_px.saturating_sub(1),
+    ];
+    let mut corner_lumas = corner_indices.map(|ci| {
+        let p = &rgba_a[ci * 4..ci * 4 + 4];
         (0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64) / 255.0
-    };
+    });
+    corner_lumas.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let corner_luma = 0.5 * (corner_lumas[1] + corner_lumas[2]);
     let mut fg_inter = 0usize;
     let mut fg_union = 0usize;
 
@@ -467,8 +530,16 @@ pub fn evaluate_rgba8_quality_20(
 
     for i in 0..n_px {
         let o = i * 4;
-        let (ar, ag, ab) = (rgba_a[o] as f64 / 255.0, rgba_a[o + 1] as f64 / 255.0, rgba_a[o + 2] as f64 / 255.0);
-        let (br, bg, bb) = (rgba_b[o] as f64 / 255.0, rgba_b[o + 1] as f64 / 255.0, rgba_b[o + 2] as f64 / 255.0);
+        let (ar, ag, ab) = (
+            rgba_a[o] as f64 / 255.0,
+            rgba_a[o + 1] as f64 / 255.0,
+            rgba_a[o + 2] as f64 / 255.0,
+        );
+        let (br, bg, bb) = (
+            rgba_b[o] as f64 / 255.0,
+            rgba_b[o + 1] as f64 / 255.0,
+            rgba_b[o + 2] as f64 / 255.0,
+        );
         let (dr, dg, db) = ((ar - br).abs(), (ag - bg).abs(), (ab - bb).abs());
         sq_sum += dr * dr + dg * dg + db * db;
         abs_sum += dr + dg + db;
@@ -480,8 +551,13 @@ pub fn evaluate_rgba8_quality_20(
         lum_a_vec.push(ya);
         lum_b_vec.push(yb);
 
-        let la_lin = srgb_to_linear_f32(ya as f32) as f64;
-        let lb_lin = srgb_to_linear_f32(yb as f32) as f64;
+        // Linearize each RGB channel prior to Rec.709 luminance weighting (avoids Jensen's inequality bias)
+        let la_lin = 0.2126 * srgb_to_linear_f32(ar as f32) as f64
+            + 0.7152 * srgb_to_linear_f32(ag as f32) as f64
+            + 0.0722 * srgb_to_linear_f32(ab as f32) as f64;
+        let lb_lin = 0.2126 * srgb_to_linear_f32(br as f32) as f64
+            + 0.7152 * srgb_to_linear_f32(bg as f32) as f64
+            + 0.0722 * srgb_to_linear_f32(bb as f32) as f64;
         let d_stops = ((la_lin + 1e-3) / (lb_lin + 1e-3)).log2();
         stops_sq_sum += d_stops * d_stops;
 
@@ -506,7 +582,11 @@ pub fn evaluate_rgba8_quality_20(
     let mse = sq_sum / denom;
     let rmse = mse.sqrt();
     let mae = abs_sum / denom;
-    let psnr_db = if mse <= 1e-12 { 99.0 } else { -10.0 * mse.log10() };
+    let psnr_db = if mse <= 1e-12 {
+        99.0
+    } else {
+        -10.0 * mse.log10()
+    };
 
     // Windowed 8x8 block SSIM on luminance
     let w = desc_a.width as usize;
@@ -521,6 +601,10 @@ pub fn evaluate_rgba8_quality_20(
         while bx < w {
             let bw = (bx + step).min(w) - bx;
             let bh = (by + step).min(h) - by;
+            if bw < 2 || bh < 2 {
+                bx += step;
+                continue;
+            }
             let cnt = (bw * bh) as f64;
             let (mut ma, mut mb) = (0.0, 0.0);
             for yy in by..by + bh {
@@ -565,7 +649,11 @@ pub fn evaluate_rgba8_quality_20(
         mean_luminance_b: mean_b,
         luminance_error: (mean_a - mean_b).abs(),
         log2_stops_rmse: (stops_sq_sum / n_px.max(1) as f64).sqrt(),
-        silhouette_iou: if fg_union == 0 { 1.0 } else { fg_inter as f64 / fg_union as f64 },
+        silhouette_iou: if fg_union == 0 {
+            1.0
+        } else {
+            fg_inter as f64 / fg_union as f64
+        },
     };
     Ok((rep, heat))
 }
@@ -582,12 +670,27 @@ mod tests {
         cam.fov_degrees = 60.0;
         let rig = CanonicalCameraRig::from_camera(&cam, 1920, 1080);
 
-        for (px, py) in [(960.5f32, 540.5f32), (120.5, 85.5), (1810.5, 990.5), (0.5, 0.5)] {
+        for (px, py) in [
+            (960.5f32, 540.5f32),
+            (120.5, 85.5),
+            (1810.5, 990.5),
+            (0.5, 0.5),
+        ] {
             let (ro, rd) = rig.generate_primary_ray(px, py);
             let world_pt = ro + rd * 7.5;
-            let (proj_px, depth) = rig.project_world_to_pixel(world_pt).expect("in front of camera");
-            assert!((proj_px.x - px).abs() < 1e-2, "px mismatch: got {}, expected {px}", proj_px.x);
-            assert!((proj_px.y - py).abs() < 1e-2, "py mismatch: got {}, expected {py}", proj_px.y);
+            let (proj_px, depth) = rig
+                .project_world_to_pixel(world_pt)
+                .expect("in front of camera");
+            assert!(
+                (proj_px.x - px).abs() < 1e-2,
+                "px mismatch: got {}, expected {px}",
+                proj_px.x
+            );
+            assert!(
+                (proj_px.y - py).abs() < 1e-2,
+                "py mismatch: got {}, expected {py}",
+                proj_px.y
+            );
             assert!((0.0..=1.0).contains(&depth), "depth out of [0,1]: {depth}");
         }
     }
@@ -606,16 +709,22 @@ mod tests {
                     let n_phi = 96usize;
                     let mut integral = Vec3::ZERO;
                     for it in 0..n_theta {
-                        let theta = ((it as f32 + 0.5) / n_theta as f32) * std::f32::consts::FRAC_PI_2;
+                        let theta =
+                            ((it as f32 + 0.5) / n_theta as f32) * std::f32::consts::FRAC_PI_2;
                         let (st, ct) = (theta.sin(), theta.cos());
                         let d_omega = (std::f32::consts::FRAC_PI_2 / n_theta as f32)
                             * (2.0 * std::f32::consts::PI / n_phi as f32)
                             * st;
                         for ip in 0..n_phi {
-                            let phi = ((ip as f32 + 0.5) / n_phi as f32) * 2.0 * std::f32::consts::PI;
+                            let phi =
+                                ((ip as f32 + 0.5) / n_phi as f32) * 2.0 * std::f32::consts::PI;
                             let l = Vec3::new(st * phi.cos(), st * phi.sin(), ct);
                             let hv = l + v;
-                            let h = if hv.length_squared() > 1e-8 { hv.normalize() } else { n };
+                            let h = if hv.length_squared() > 1e-8 {
+                                hv.normalize()
+                            } else {
+                                n
+                            };
                             let ndh = n.dot(h).max(0.0);
                             let hdv = h.dot(v).max(0.0);
                             let ndv = cos_o.max(0.001);

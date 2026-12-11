@@ -116,7 +116,8 @@ impl DamageableState {
         if self.accumulated_energy_j >= self.deformation_threshold_j {
             self.deformed = true;
         }
-        self.integrity = (1.0 - self.accumulated_energy_j / self.fracture_threshold_j).clamp(0.0, 1.0);
+        self.integrity =
+            (1.0 - self.accumulated_energy_j / self.fracture_threshold_j).clamp(0.0, 1.0);
         if self.integrity <= 0.0 {
             self.fractured = true;
             return true;

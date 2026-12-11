@@ -71,7 +71,11 @@ impl FbxProp {
         }
     }
     fn as_str(&self) -> Option<&str> {
-        if let Self::Str(s) = self { Some(s.as_str()) } else { None }
+        if let Self::Str(s) = self {
+            Some(s.as_str())
+        } else {
+            None
+        }
     }
 }
 
@@ -89,31 +93,41 @@ struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn read_u8(&mut self) -> Result<u8> {
-        if self.pos >= self.data.len() { bail!("EOF reading u8"); }
+        if self.pos >= self.data.len() {
+            bail!("EOF reading u8");
+        }
         let b = self.data[self.pos];
         self.pos += 1;
         Ok(b)
     }
     fn read_u16(&mut self) -> Result<u16> {
-        if self.pos + 2 > self.data.len() { bail!("EOF reading u16"); }
+        if self.pos + 2 > self.data.len() {
+            bail!("EOF reading u16");
+        }
         let v = u16::from_le_bytes(self.data[self.pos..self.pos + 2].try_into()?);
         self.pos += 2;
         Ok(v)
     }
     fn read_u32(&mut self) -> Result<u32> {
-        if self.pos + 4 > self.data.len() { bail!("EOF reading u32"); }
+        if self.pos + 4 > self.data.len() {
+            bail!("EOF reading u32");
+        }
         let v = u32::from_le_bytes(self.data[self.pos..self.pos + 4].try_into()?);
         self.pos += 4;
         Ok(v)
     }
     fn read_u64(&mut self) -> Result<u64> {
-        if self.pos + 8 > self.data.len() { bail!("EOF reading u64"); }
+        if self.pos + 8 > self.data.len() {
+            bail!("EOF reading u64");
+        }
         let v = u64::from_le_bytes(self.data[self.pos..self.pos + 8].try_into()?);
         self.pos += 8;
         Ok(v)
     }
     fn read_bytes(&mut self, n: usize) -> Result<&'a [u8]> {
-        if self.pos + n > self.data.len() { bail!("EOF reading {} bytes", n); }
+        if self.pos + n > self.data.len() {
+            bail!("EOF reading {} bytes", n);
+        }
         let s = &self.data[self.pos..self.pos + n];
         self.pos += n;
         Ok(s)
@@ -156,25 +170,33 @@ fn read_prop(c: &mut Cursor<'_>) -> Result<FbxProp> {
         b'f' => {
             let (n, b) = read_array_bytes(c, 4)?;
             let mut v = Vec::with_capacity(n);
-            for ch in b.chunks_exact(4) { v.push(f32::from_le_bytes(ch.try_into()?)); }
+            for ch in b.chunks_exact(4) {
+                v.push(f32::from_le_bytes(ch.try_into()?));
+            }
             FbxProp::F32Arr(v)
         }
         b'd' => {
             let (n, b) = read_array_bytes(c, 8)?;
             let mut v = Vec::with_capacity(n);
-            for ch in b.chunks_exact(8) { v.push(f64::from_le_bytes(ch.try_into()?)); }
+            for ch in b.chunks_exact(8) {
+                v.push(f64::from_le_bytes(ch.try_into()?));
+            }
             FbxProp::F64Arr(v)
         }
         b'l' => {
             let (n, b) = read_array_bytes(c, 8)?;
             let mut v = Vec::with_capacity(n);
-            for ch in b.chunks_exact(8) { v.push(i64::from_le_bytes(ch.try_into()?)); }
+            for ch in b.chunks_exact(8) {
+                v.push(i64::from_le_bytes(ch.try_into()?));
+            }
             FbxProp::I64Arr(v)
         }
         b'i' => {
             let (n, b) = read_array_bytes(c, 4)?;
             let mut v = Vec::with_capacity(n);
-            for ch in b.chunks_exact(4) { v.push(i32::from_le_bytes(ch.try_into()?)); }
+            for ch in b.chunks_exact(4) {
+                v.push(i32::from_le_bytes(ch.try_into()?));
+            }
             FbxProp::I32Arr(v)
         }
         b'b' => {
@@ -187,9 +209,17 @@ fn read_prop(c: &mut Cursor<'_>) -> Result<FbxProp> {
 
 fn read_node(c: &mut Cursor<'_>, is_64: bool) -> Result<Option<FbxNode>> {
     let (end_off, num_props, prop_list_len) = if is_64 {
-        (c.read_u64()? as usize, c.read_u64()? as usize, c.read_u64()? as usize)
+        (
+            c.read_u64()? as usize,
+            c.read_u64()? as usize,
+            c.read_u64()? as usize,
+        )
     } else {
-        (c.read_u32()? as usize, c.read_u32()? as usize, c.read_u32()? as usize)
+        (
+            c.read_u32()? as usize,
+            c.read_u32()? as usize,
+            c.read_u32()? as usize,
+        )
     };
     let name_len = c.read_u8()? as usize;
     if end_off == 0 {
@@ -213,7 +243,11 @@ fn read_node(c: &mut Cursor<'_>, is_64: bool) -> Result<Option<FbxNode>> {
         }
     }
     c.pos = end_off;
-    Ok(Some(FbxNode { name, props, children }))
+    Ok(Some(FbxNode {
+        name,
+        props,
+        children,
+    }))
 }
 
 fn fbx_euler_deg_to_quat(deg: [f32; 3]) -> Quat {
@@ -272,7 +306,10 @@ pub fn import_binary_fbx_animation(
     }
     let version = u32::from_le_bytes(bytes[23..27].try_into()?);
     let is_64 = version >= 7500;
-    let mut cursor = Cursor { data: &bytes, pos: 27 };
+    let mut cursor = Cursor {
+        data: &bytes,
+        pos: 27,
+    };
 
     let mut roots = Vec::new();
     while cursor.pos + 16 < bytes.len() {
@@ -305,17 +342,25 @@ pub fn import_binary_fbx_animation(
     let mut bone_order: Vec<i64> = Vec::new();
     let mut curves: HashMap<i64, FbxCurveData> = HashMap::new();
     let mut curve_nodes: HashMap<i64, FbxCurveNodeInfo> = HashMap::new();
-    let mut stack_name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("FBX_Clip").to_string();
+    let mut stack_name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("FBX_Clip")
+        .to_string();
 
     for r in &roots {
-        if r.name != "Objects" { continue; }
+        if r.name != "Objects" {
+            continue;
+        }
         for obj in &r.children {
             let oid = obj.props.first().and_then(|p| p.as_i64()).unwrap_or(0);
             match obj.name.as_str() {
                 "AnimationStack" => {
                     if let Some(s) = obj.props.get(1).and_then(|p| p.as_str()) {
                         let cl = clean_fbx_obj_name(s);
-                        if !cl.is_empty() { stack_name = cl; }
+                        if !cl.is_empty() {
+                            stack_name = cl;
+                        }
                     }
                 }
                 "Model" => {
@@ -351,13 +396,18 @@ pub fn import_binary_fbx_animation(
                     bone_order.push(oid);
                 }
                 "AnimationCurveNode" => {
-                    let cname = clean_fbx_obj_name(obj.props.get(1).and_then(|p| p.as_str()).unwrap_or(""));
-                    let mut cinfo = FbxCurveNodeInfo { kind: cname, default_xyz: [0.0; 3] };
+                    let cname =
+                        clean_fbx_obj_name(obj.props.get(1).and_then(|p| p.as_str()).unwrap_or(""));
+                    let mut cinfo = FbxCurveNodeInfo {
+                        kind: cname,
+                        default_xyz: [0.0; 3],
+                    };
                     for ch in &obj.children {
                         if ch.name == "Properties70" {
                             for p in &ch.children {
                                 let pname = p.props.first().and_then(|x| x.as_str()).unwrap_or("");
-                                let v = p.props.get(4).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+                                let v =
+                                    p.props.get(4).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
                                 match pname {
                                     "d|X" => cinfo.default_xyz[0] = v,
                                     "d|Y" => cinfo.default_xyz[1] = v,
@@ -376,7 +426,10 @@ pub fn import_binary_fbx_animation(
                         match ch.name.as_str() {
                             "KeyTime" => {
                                 if let Some(FbxProp::I64Arr(arr)) = ch.props.first() {
-                                    times_s = arr.iter().map(|&t| (t as f64 / FBX_TICKS_PER_SEC) as f32).collect();
+                                    times_s = arr
+                                        .iter()
+                                        .map(|&t| (t as f64 / FBX_TICKS_PER_SEC) as f32)
+                                        .collect();
                                 }
                             }
                             "KeyValueFloat" => {
@@ -402,7 +455,9 @@ pub fn import_binary_fbx_animation(
     let mut cnode_axes: HashMap<i64, [Option<i64>; 3]> = HashMap::new();
 
     for r in &roots {
-        if r.name != "Connections" { continue; }
+        if r.name != "Connections" {
+            continue;
+        }
         for conn in &r.children {
             let kind = conn.props.first().and_then(|p| p.as_str()).unwrap_or("");
             let src = conn.props.get(1).and_then(|p| p.as_i64()).unwrap_or(0);
@@ -436,7 +491,9 @@ pub fn import_binary_fbx_animation(
     let mut skel_bones = Vec::with_capacity(bone_order.len());
     for &bid in &bone_order {
         let b = &bones_by_id[&bid];
-        let parent = parent_of.get(&bid).and_then(|pid| id_to_idx.get(pid).copied());
+        let parent = parent_of
+            .get(&bid)
+            .and_then(|pid| id_to_idx.get(pid).copied());
         let q_pre = fbx_euler_deg_to_quat(b.pre_r);
         let q_lcl = fbx_euler_deg_to_quat(b.lcl_r);
         let q_post = fbx_euler_deg_to_quat(b.post_r);
@@ -464,14 +521,22 @@ pub fn import_binary_fbx_animation(
     let mut has_root_motion = false;
 
     let sample_curve = |cid: Option<i64>, t: f32, fallback: f32| -> f32 {
-        let Some(id) = cid else { return fallback; };
-        let Some(c) = curves.get(&id) else { return fallback; };
+        let Some(id) = cid else {
+            return fallback;
+        };
+        let Some(c) = curves.get(&id) else {
+            return fallback;
+        };
         if c.times_s.is_empty() || c.values.is_empty() {
             return fallback;
         }
-        if t <= c.times_s[0] { return c.values[0]; }
+        if t <= c.times_s[0] {
+            return c.values[0];
+        }
         let last = c.times_s.len() - 1;
-        if t >= c.times_s[last] { return c.values[last]; }
+        if t >= c.times_s[last] {
+            return c.values[last];
+        }
         let idx = c.times_s.partition_point(|&x| x < t).saturating_sub(1);
         let t0 = c.times_s[idx];
         let t1 = c.times_s[idx + 1];
@@ -491,9 +556,15 @@ pub fn import_binary_fbx_animation(
 
     for (src_idx, &bid) in bone_order.iter().enumerate() {
         let b = &bones_by_id[&bid];
-        let t_cn = bone_prop_to_cnode.get(&(bid, "Lcl Translation".into())).copied();
-        let r_cn = bone_prop_to_cnode.get(&(bid, "Lcl Rotation".into())).copied();
-        let s_cn = bone_prop_to_cnode.get(&(bid, "Lcl Scaling".into())).copied();
+        let t_cn = bone_prop_to_cnode
+            .get(&(bid, "Lcl Translation".into()))
+            .copied();
+        let r_cn = bone_prop_to_cnode
+            .get(&(bid, "Lcl Rotation".into()))
+            .copied();
+        let s_cn = bone_prop_to_cnode
+            .get(&(bid, "Lcl Scaling".into()))
+            .copied();
         if t_cn.is_none() && r_cn.is_none() && s_cn.is_none() {
             continue;
         }
@@ -516,7 +587,10 @@ pub fn import_binary_fbx_animation(
         ts.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
 
         let dst_idx = if let Some(dst) = target_skel {
-            if let Some(di) = dst.find_bone(&b.name).or_else(|| dst_by_norm.get(&normalize_bone_name(&b.name)).copied()) {
+            if let Some(di) = dst
+                .find_bone(&b.name)
+                .or_else(|| dst_by_norm.get(&normalize_bone_name(&b.name)).copied())
+            {
                 di
             } else {
                 continue;
@@ -525,19 +599,30 @@ pub fn import_binary_fbx_animation(
             src_idx
         };
 
-        let is_hips = normalize_bone_name(&b.name).contains("hips") || normalize_bone_name(&b.name).contains("pelvis");
-        let dst_bind = target_skel.and_then(|d| d.bones.get(dst_idx)).map(|x| x.local_bind_pose);
+        let is_hips = normalize_bone_name(&b.name).contains("hips")
+            || normalize_bone_name(&b.name).contains("pelvis");
+        let dst_bind = target_skel
+            .and_then(|d| d.bones.get(dst_idx))
+            .map(|x| x.local_bind_pose);
         let q_pre = fbx_euler_deg_to_quat(b.pre_r);
         let q_post = fbx_euler_deg_to_quat(b.post_r);
 
-        let t_axes = t_cn.and_then(|id| cnode_axes.get(&id).copied()).unwrap_or([None, None, None]);
-        let r_axes = r_cn.and_then(|id| cnode_axes.get(&id).copied()).unwrap_or([None, None, None]);
-        let s_axes = s_cn.and_then(|id| cnode_axes.get(&id).copied()).unwrap_or([None, None, None]);
+        let t_axes = t_cn
+            .and_then(|id| cnode_axes.get(&id).copied())
+            .unwrap_or([None, None, None]);
+        let r_axes = r_cn
+            .and_then(|id| cnode_axes.get(&id).copied())
+            .unwrap_or([None, None, None]);
+        let s_axes = s_cn
+            .and_then(|id| cnode_axes.get(&id).copied())
+            .unwrap_or([None, None, None]);
 
         let mut kfs = Vec::with_capacity(ts.len());
         let mut first_xz: Option<[f32; 2]> = None;
         for &t in &ts {
-            if t > max_time { max_time = t; }
+            if t > max_time {
+                max_time = t;
+            }
             let raw_t = Vec3::new(
                 sample_curve(t_axes[0], t, b.lcl_t[0]),
                 sample_curve(t_axes[1], t, b.lcl_t[1]),
@@ -642,11 +727,15 @@ mod tests {
                     continue;
                 }
                 let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("Clip");
-                let (skel, clip, rep) =
-                    import_binary_fbx_animation(&p, Some(stem), None).unwrap();
+                let (skel, clip, rep) = import_binary_fbx_animation(&p, Some(stem), None).unwrap();
                 assert_eq!(rep.fbx_version, 7700);
                 assert!(skel.bones.len() >= 50, "{:?} bones={}", p, skel.bones.len());
-                assert!(clip.tracks.len() >= 20, "{:?} tracks={}", p, clip.tracks.len());
+                assert!(
+                    clip.tracks.len() >= 20,
+                    "{:?} tracks={}",
+                    p,
+                    clip.tracks.len()
+                );
                 assert!(rep.duration_s > 0.2);
             }
         }

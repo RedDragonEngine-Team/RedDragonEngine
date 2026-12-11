@@ -48,7 +48,11 @@ fn test_physical_lens_focal_to_fov_and_dof_ev100() {
 #[test]
 fn test_quaternion_look_at_stability_and_camera_sync() {
     // Looking straight down (-Y) or straight up (+Y) must never produce NaN or gimbal lock.
-    for target in [Vec3::new(0.0, -10.0, 0.0), Vec3::new(0.0, 10.0, 0.0), Vec3::new(5.0, 2.0, -8.0)] {
+    for target in [
+        Vec3::new(0.0, -10.0, 0.0),
+        Vec3::new(0.0, 10.0, 0.0),
+        Vec3::new(5.0, 2.0, -8.0),
+    ] {
         let pose = CameraPose::look_at(Vec3::ZERO, target, Vec3::Y, CineLensSpec::preset_35mm());
         assert!(pose.rotation.is_finite());
         assert!((pose.rotation.length() - 1.0).abs() < 1e-5);
@@ -97,9 +101,24 @@ fn test_spline_arc_length_constant_speed_precision() {
 #[test]
 fn test_camera_stack_priority_interruptible_blend_and_zones() {
     let mut stack = CameraStack::default();
-    let p1 = CameraPose::look_at(Vec3::new(0.0, 2.0, 10.0), Vec3::ZERO, Vec3::Y, CineLensSpec::preset_35mm());
-    let p2 = CameraPose::look_at(Vec3::new(10.0, 4.0, 0.0), Vec3::ZERO, Vec3::Y, CineLensSpec::preset_50mm_standard());
-    let p3 = CameraPose::look_at(Vec3::new(-6.0, 8.0, 6.0), Vec3::ZERO, Vec3::Y, CineLensSpec::preset_85mm_portrait());
+    let p1 = CameraPose::look_at(
+        Vec3::new(0.0, 2.0, 10.0),
+        Vec3::ZERO,
+        Vec3::Y,
+        CineLensSpec::preset_35mm(),
+    );
+    let p2 = CameraPose::look_at(
+        Vec3::new(10.0, 4.0, 0.0),
+        Vec3::ZERO,
+        Vec3::Y,
+        CineLensSpec::preset_50mm_standard(),
+    );
+    let p3 = CameraPose::look_at(
+        Vec3::new(-6.0, 8.0, 6.0),
+        Vec3::ZERO,
+        Vec3::Y,
+        CineLensSpec::preset_85mm_portrait(),
+    );
 
     let mut c1 = VirtualCamera::new(1, "Gameplay", 10, p1);
     c1.blend_in_s = 0.0;
@@ -177,27 +196,48 @@ fn test_auto_director_180_degree_rule_and_min_hold() {
     let cam_side_pos = DirectorCandidate {
         camera_id: 1,
         shot_type: ShotType::OverTheShoulder,
-        pose: CameraPose::look_at(Vec3::new(0.0, 1.8, 5.0), speaker_a, Vec3::Y, CineLensSpec::preset_50mm_standard()),
+        pose: CameraPose::look_at(
+            Vec3::new(0.0, 1.8, 5.0),
+            speaker_a,
+            Vec3::Y,
+            CineLensSpec::preset_50mm_standard(),
+        ),
         occlusion_factor: 0.0,
         composition_priority: 1.0,
     };
     let cam_side_neg = DirectorCandidate {
         camera_id: 2,
         shot_type: ShotType::CloseUp,
-        pose: CameraPose::look_at(Vec3::new(0.0, 1.8, -5.0), speaker_a, Vec3::Y, CineLensSpec::preset_85mm_portrait()),
+        pose: CameraPose::look_at(
+            Vec3::new(0.0, 1.8, -5.0),
+            speaker_a,
+            Vec3::Y,
+            CineLensSpec::preset_85mm_portrait(),
+        ),
         occlusion_factor: 0.0,
         composition_priority: 1.5, // higher priority, but violates 180-deg once side is locked!
     };
     let cam_same_side_b = DirectorCandidate {
         camera_id: 3,
         shot_type: ShotType::Medium,
-        pose: CameraPose::look_at(Vec3::new(1.5, 1.8, 5.5), speaker_a, Vec3::Y, CineLensSpec::preset_50mm_standard()),
+        pose: CameraPose::look_at(
+            Vec3::new(1.5, 1.8, 5.5),
+            speaker_a,
+            Vec3::Y,
+            CineLensSpec::preset_50mm_standard(),
+        ),
         occlusion_factor: 0.0,
         composition_priority: 1.4,
     };
 
     // Lock action side using cam 1 (+Z side)
-    let first = director.choose_camera(std::slice::from_ref(&cam_side_pos), speaker_a, Some(speaker_b), 16.0 / 9.0, 0.1);
+    let first = director.choose_camera(
+        std::slice::from_ref(&cam_side_pos),
+        speaker_a,
+        Some(speaker_b),
+        16.0 / 9.0,
+        0.1,
+    );
     assert_eq!(first, Some(1));
     assert!(director.locked_action_side.is_some());
 
@@ -212,20 +252,43 @@ fn test_auto_director_180_degree_rule_and_min_hold() {
     assert_eq!(chosen, Some(3));
 
     // Local offline prompt generator produces valid virtual cameras
-    let generated = generate_shot_list_from_prompt("Establishing city reveal then dramatic hero boss dialogue", Vec3::ZERO);
+    let generated = generate_shot_list_from_prompt(
+        "Establishing city reveal then dramatic hero boss dialogue",
+        Vec3::ZERO,
+    );
     assert!(generated.len() >= 3);
 }
 
 #[test]
 fn test_sequencer_cutscene_skip_cycle_guard_replay_and_ron() {
     let mut seq = CinematicSequence::new("IntroCutscene", FrameRate::Fps24, 10.0);
-    seq.camera_cuts.push(CameraCutSegment { start_s: 0.0, end_s: 5.0, camera_id: 1 });
-    seq.camera_cuts.push(CameraCutSegment { start_s: 5.0, end_s: 10.0, camera_id: 2 });
+    seq.camera_cuts.push(CameraCutSegment {
+        start_s: 0.0,
+        end_s: 5.0,
+        camera_id: 1,
+    });
+    seq.camera_cuts.push(CameraCutSegment {
+        start_s: 5.0,
+        end_s: 10.0,
+        camera_id: 2,
+    });
     seq.float_tracks.push(FloatTrack {
         property_name: "Exposure".into(),
         keyframes: vec![
-            FloatKeyframe { time_s: 0.0, value: 0.0, in_tangent: 0.0, out_tangent: 0.0, interp: CurveInterpolation::Linear },
-            FloatKeyframe { time_s: 10.0, value: 2.0, in_tangent: 0.0, out_tangent: 0.0, interp: CurveInterpolation::Linear },
+            FloatKeyframe {
+                time_s: 0.0,
+                value: 0.0,
+                in_tangent: 0.0,
+                out_tangent: 0.0,
+                interp: CurveInterpolation::Linear,
+            },
+            FloatKeyframe {
+                time_s: 10.0,
+                value: 2.0,
+                in_tangent: 0.0,
+                out_tangent: 0.0,
+                interp: CurveInterpolation::Linear,
+            },
         ],
     });
     seq.events.push(SequenceEvent {
@@ -280,7 +343,12 @@ fn test_sequencer_cutscene_skip_cycle_guard_replay_and_ron() {
         });
     }
     assert_eq!(replay.len(), 5);
-    let alt_cam = CameraPose::look_at(Vec3::new(0.0, 12.0, 0.0), Vec3::ZERO, Vec3::Z, CineLensSpec::preset_24mm_wide());
+    let alt_cam = CameraPose::look_at(
+        Vec3::new(0.0, 12.0, 0.0),
+        Vec3::ZERO,
+        Vec3::Z,
+        CineLensSpec::preset_24mm_wide(),
+    );
     let sampled = replay.sample_at(2.5, Some(alt_cam)).unwrap();
     assert!((sampled.original_camera.position.y - 12.0).abs() < 1e-4);
     assert_eq!(sampled.entities[0].entity_id, 42);

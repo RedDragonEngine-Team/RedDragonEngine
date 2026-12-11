@@ -178,12 +178,22 @@ mod tests {
         assert_eq!(resolution.request.context.target_entity, 20);
         assert_eq!(resolution.request.context.tags, vec![attack_tag]);
         assert_eq!(resolution.request.context.hit_region, "Head");
-        assert!((resolution.request.context.physical_impulse - resolution.request.impulse.length()).abs() < 1e-5);
+        assert!(
+            (resolution.request.context.physical_impulse - resolution.request.impulse.length())
+                .abs()
+                < 1e-5
+        );
         assert_eq!(resolution.request.impulse, Vec3::new(0.0, 2.0, 6.0));
         assert_eq!(resolution.request.reaction, HitReaction::LaunchAir);
         assert_eq!(resolution.request.attack_id, "test.guitar_strike");
-        assert_eq!(resolution.request.vfx_tag.as_deref(), Some("vfx.guitar_hit"));
-        assert_eq!(resolution.request.audio_tag.as_deref(), Some("sfx.guitar_hit"));
+        assert_eq!(
+            resolution.request.vfx_tag.as_deref(),
+            Some("vfx.guitar_hit")
+        );
+        assert_eq!(
+            resolution.request.audio_tag.as_deref(),
+            Some("sfx.guitar_hit")
+        );
     }
 
     #[test]
@@ -192,7 +202,16 @@ mod tests {
         let attack_tag = registry.register("Damage.Melee");
         let immunity_tag = registry.register("Damage");
         let request = CombatDamageRequest::from_attack(
-            &attack(), 1, 2, 3, "Physical", "Body", vec![attack_tag], Vec3::X, false, 1.5,
+            &attack(),
+            1,
+            2,
+            3,
+            "Physical",
+            "Body",
+            vec![attack_tag],
+            Vec3::X,
+            false,
+            1.5,
         );
         let mut pipeline = DamagePipeline::default();
         pipeline.immunity_tag = Some(immunity_tag);

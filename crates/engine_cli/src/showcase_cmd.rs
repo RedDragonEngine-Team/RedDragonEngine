@@ -65,8 +65,14 @@ pub fn run_showcase(env_id: Option<&str>, list: bool) -> Result<()> {
 
     let filter = found.get("default_vault_filter");
     let q = VaultQuery {
-        category: filter.and_then(|f| f.get("category")).and_then(|v| v.as_str()).map(String::from),
-        subcategory: filter.and_then(|f| f.get("subcategory")).and_then(|v| v.as_str()).map(String::from),
+        category: filter
+            .and_then(|f| f.get("category"))
+            .and_then(|v| v.as_str())
+            .map(String::from),
+        subcategory: filter
+            .and_then(|f| f.get("subcategory"))
+            .and_then(|v| v.as_str())
+            .map(String::from),
         limit: 50,
         ..Default::default()
     };

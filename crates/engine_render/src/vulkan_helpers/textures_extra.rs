@@ -3,7 +3,6 @@ use crate::shaders::{compile_wgsl_to_spirv, PRERENDERED_WGSL};
 use anyhow::Result;
 use ash::vk;
 
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe fn create_rgba_texture(
     instance: &ash::Instance,
@@ -15,7 +14,17 @@ pub(crate) unsafe fn create_rgba_texture(
     h: u32,
     pixels: &[u8],
 ) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
-    create_rgba_texture_with_format(instance, pd, device, command_pool, queue, w, h, pixels, vk::Format::R8G8B8A8_UNORM)
+    create_rgba_texture_with_format(
+        instance,
+        pd,
+        device,
+        command_pool,
+        queue,
+        w,
+        h,
+        pixels,
+        vk::Format::R8G8B8A8_UNORM,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -30,7 +39,13 @@ pub(crate) unsafe fn create_rgba_texture_with_format(
     pixels: &[u8],
     format: vk::Format,
 ) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
-    let staging = create_buffer(instance, pd, device, pixels.len() as vk::DeviceSize, vk::BufferUsageFlags::TRANSFER_SRC)?;
+    let staging = create_buffer(
+        instance,
+        pd,
+        device,
+        pixels.len() as vk::DeviceSize,
+        vk::BufferUsageFlags::TRANSFER_SRC,
+    )?;
     upload_to_buffer(device, &staging, pixels)?;
 
     let mip_levels = if w > 1 || h > 1 {
@@ -43,7 +58,11 @@ pub(crate) unsafe fn create_rgba_texture_with_format(
         &vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(format)
-            .extent(vk::Extent3D { width: w, height: h, depth: 1 })
+            .extent(vk::Extent3D {
+                width: w,
+                height: h,
+                depth: 1,
+            })
             .mip_levels(mip_levels)
             .array_layers(1)
             .samples(vk::SampleCountFlags::TYPE_1)
@@ -56,9 +75,16 @@ pub(crate) unsafe fn create_rgba_texture_with_format(
         None,
     )?;
     let req = device.get_image_memory_requirements(image);
-    let mem_type = find_memory_type(instance, pd, req.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
+    let mem_type = find_memory_type(
+        instance,
+        pd,
+        req.memory_type_bits,
+        vk::MemoryPropertyFlags::DEVICE_LOCAL,
+    )?;
     let memory = device.allocate_memory(
-        &vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(mem_type),
+        &vk::MemoryAllocateInfo::default()
+            .allocation_size(req.size)
+            .memory_type_index(mem_type),
         None,
     )?;
     device.bind_image_memory(image, memory, 0)?;
@@ -100,8 +126,18 @@ pub(crate) unsafe fn create_rgba_texture_with_format(
                 .mip_level(0)
                 .layer_count(1),
         )
-        .image_extent(vk::Extent3D { width: w, height: h, depth: 1 });
-    device.cmd_copy_buffer_to_image(cmd, staging.buffer, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &[copy]);
+        .image_extent(vk::Extent3D {
+            width: w,
+            height: h,
+            depth: 1,
+        });
+    device.cmd_copy_buffer_to_image(
+        cmd,
+        staging.buffer,
+        image,
+        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        &[copy],
+    );
 
     // Generate full GPU mipmap chain via linear vkCmdBlitImage (crisp distant textures, zero shimmering!)
     let mut mip_w = w as i32;
@@ -131,14 +167,28 @@ pub(crate) unsafe fn create_rgba_texture_with_format(
         let next_w = (mip_w / 2).max(1);
         let next_h = (mip_h / 2).max(1);
         let blit = vk::ImageBlit::default()
-            .src_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, vk::Offset3D { x: mip_w, y: mip_h, z: 1 }])
+            .src_offsets([
+                vk::Offset3D { x: 0, y: 0, z: 0 },
+                vk::Offset3D {
+                    x: mip_w,
+                    y: mip_h,
+                    z: 1,
+                },
+            ])
             .src_subresource(
                 vk::ImageSubresourceLayers::default()
                     .aspect_mask(vk::ImageAspectFlags::COLOR)
                     .mip_level(i - 1)
                     .layer_count(1),
             )
-            .dst_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, vk::Offset3D { x: next_w, y: next_h, z: 1 }])
+            .dst_offsets([
+                vk::Offset3D { x: 0, y: 0, z: 0 },
+                vk::Offset3D {
+                    x: next_w,
+                    y: next_h,
+                    z: 1,
+                },
+            ])
             .dst_subresource(
                 vk::ImageSubresourceLayers::default()
                     .aspect_mask(vk::ImageAspectFlags::COLOR)
@@ -197,7 +247,11 @@ pub(crate) unsafe fn create_rgba_texture_with_format(
     );
     device.end_command_buffer(cmd)?;
     let cmds = [cmd];
-    device.queue_submit(queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], vk::Fence::null())?;
+    device.queue_submit(
+        queue,
+        &[vk::SubmitInfo::default().command_buffers(&cmds)],
+        vk::Fence::null(),
+    )?;
     device.queue_wait_idle(queue)?;
     device.free_command_buffers(command_pool, &[cmd]);
     destroy_buffer(device, staging);
@@ -219,10 +273,20 @@ pub(crate) unsafe fn create_prerendered_pipeline(
     desc_layout: vk::DescriptorSetLayout,
     pipeline_cache: vk::PipelineCache,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
-    let vs_spv = compile_wgsl_to_spirv(PRERENDERED_WGSL, "vs_prerendered", naga::ShaderStage::Vertex)?;
-    let fs_spv = compile_wgsl_to_spirv(PRERENDERED_WGSL, "fs_prerendered", naga::ShaderStage::Fragment)?;
-    let vs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
-    let fs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&fs_spv), None)?;
+    let vs_spv = compile_wgsl_to_spirv(
+        PRERENDERED_WGSL,
+        "vs_prerendered",
+        naga::ShaderStage::Vertex,
+    )?;
+    let fs_spv = compile_wgsl_to_spirv(
+        PRERENDERED_WGSL,
+        "fs_prerendered",
+        naga::ShaderStage::Fragment,
+    )?;
+    let vs_mod =
+        device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
+    let fs_mod =
+        device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&fs_spv), None)?;
 
     let stages = [
         vk::PipelineShaderStageCreateInfo::default()
@@ -235,21 +299,33 @@ pub(crate) unsafe fn create_prerendered_pipeline(
             .name(c"fs_prerendered"),
     ];
     let v_in = vk::PipelineVertexInputStateCreateInfo::default();
-    let ia = vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
-    let vp = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
-    let rast = vk::PipelineRasterizationStateCreateInfo::default().polygon_mode(vk::PolygonMode::FILL).cull_mode(vk::CullModeFlags::NONE).line_width(1.0);
-    let ms = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let vp = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let rast = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .line_width(1.0);
+    let ms = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
     let depth = vk::PipelineDepthStencilStateCreateInfo::default()
         .depth_test_enable(true)
         .depth_write_enable(true)
         .depth_compare_op(vk::CompareOp::ALWAYS);
-    let blend_att = [vk::PipelineColorBlendAttachmentState::default().blend_enable(false).color_write_mask(vk::ColorComponentFlags::RGBA)];
+    let blend_att = [vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(false)
+        .color_write_mask(vk::ColorComponentFlags::RGBA)];
     let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att);
     let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
 
     let layouts = [desc_layout];
-    let layout = device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts), None)?;
+    let layout = device.create_pipeline_layout(
+        &vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts),
+        None,
+    )?;
     let info = vk::GraphicsPipelineCreateInfo::default()
         .stages(&stages)
         .vertex_input_state(&v_in)

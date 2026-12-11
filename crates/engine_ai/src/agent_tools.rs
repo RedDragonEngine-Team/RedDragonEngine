@@ -39,7 +39,10 @@ impl McpServer {
             .get("operations")
             .and_then(|v| v.as_array())
             .ok_or_else(|| anyhow::anyhow!("'operations' array is required"))?;
-        let stop_on_error = args.get("stop_on_error").and_then(|v| v.as_bool()).unwrap_or(false);
+        let stop_on_error = args
+            .get("stop_on_error")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let rollback_on_error = args
             .get("rollback_on_error")
             .and_then(|v| v.as_bool())
@@ -64,10 +67,18 @@ impl McpServer {
                 continue;
             }
             let op_args = op.get("args").cloned().unwrap_or_else(|| json!({}));
-            if let Some(target_ent) = op_args.get("entity_name").and_then(|v| v.as_str()).or_else(|| op_args.get("name").and_then(|v| v.as_str())) {
-                if let Err(reason) = self.coordinator.can_agent_mutate(agent_id, Some(target_ent)) {
+            if let Some(target_ent) = op_args
+                .get("entity_name")
+                .and_then(|v| v.as_str())
+                .or_else(|| op_args.get("name").and_then(|v| v.as_str()))
+            {
+                if let Err(reason) = self
+                    .coordinator
+                    .can_agent_mutate(agent_id, Some(target_ent))
+                {
                     err_count += 1;
-                    results.push(json!({ "index": idx, "tool": tool, "ok": false, "error": reason }));
+                    results
+                        .push(json!({ "index": idx, "tool": tool, "ok": false, "error": reason }));
                     if stop_on_error || rollback_on_error {
                         break;
                     }
@@ -81,7 +92,9 @@ impl McpServer {
                 }
                 Err(e) => {
                     err_count += 1;
-                    results.push(json!({ "index": idx, "tool": tool, "ok": false, "error": e.to_string() }));
+                    results.push(
+                        json!({ "index": idx, "tool": tool, "ok": false, "error": e.to_string() }),
+                    );
                     if stop_on_error || rollback_on_error {
                         break;
                     }
@@ -97,7 +110,13 @@ impl McpServer {
         self.coordinator.record_activity(
             agent_id,
             "engine.batch_execute",
-            format!("Batch ran {} ops ({} ok, {} err, rolled_back={})", results.len(), ok_count, err_count, rolled_back),
+            format!(
+                "Batch ran {} ops ({} ok, {} err, rolled_back={})",
+                results.len(),
+                ok_count,
+                err_count,
+                rolled_back
+            ),
             &self.ctx,
         );
         Ok(json!({
@@ -112,7 +131,10 @@ impl McpServer {
     fn tool_query_entities(&self, args: &Value) -> anyhow::Result<Value> {
         let tag_filter = args.get("tag").and_then(|v| v.as_str());
         let class_filter = args.get("class_name").and_then(|v| v.as_str());
-        let name_sub = args.get("name_contains").and_then(|v| v.as_str()).map(|s| s.to_lowercase());
+        let name_sub = args
+            .get("name_contains")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_lowercase());
         let near = args.get("near").and_then(|v| v.as_array()).and_then(|a| {
             if a.len() >= 3 {
                 Some(Vec3::new(
@@ -236,7 +258,12 @@ impl McpServer {
             self.ctx.undo.write().undo(&mut w)
         };
         if applied {
-            self.coordinator.record_activity(agent_id, "engine.undo", "Reverted last world edit", &self.ctx);
+            self.coordinator.record_activity(
+                agent_id,
+                "engine.undo",
+                "Reverted last world edit",
+                &self.ctx,
+            );
             Ok(json!({ "applied": true }))
         } else {
             Ok(json!({ "applied": false, "reason": "Undo stack empty" }))
@@ -249,7 +276,12 @@ impl McpServer {
             self.ctx.undo.write().redo(&mut w)
         };
         if applied {
-            self.coordinator.record_activity(agent_id, "engine.redo", "Re-applied world edit", &self.ctx);
+            self.coordinator.record_activity(
+                agent_id,
+                "engine.redo",
+                "Re-applied world edit",
+                &self.ctx,
+            );
             Ok(json!({ "applied": true }))
         } else {
             Ok(json!({ "applied": false, "reason": "Redo stack empty" }))
@@ -272,10 +304,9 @@ impl McpServer {
     }
 
     fn tool_create_content_folder(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-        let folder_spec = args
-            .get("path")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow::anyhow!("'path' is required (supports nested A/B and comma-separated batches)"))?;
+        let folder_spec = args.get("path").and_then(|v| v.as_str()).ok_or_else(|| {
+            anyhow::anyhow!("'path' is required (supports nested A/B and comma-separated batches)")
+        })?;
         let parent = args.get("parent").and_then(|v| v.as_str()).unwrap_or("");
         let proj_name = args.get("project").and_then(|v| v.as_str());
         let projects = ProjectManifest::list_existing_projects();
@@ -418,16 +449,31 @@ pub fn agent_tools_manifest() -> Vec<Value> {
 }
 
 fn tool_ai_evaluate_decision(args: &Value) -> anyhow::Result<Value> {
-    let path = args.get("asset_path").and_then(Value::as_str)
+    let path = args
+        .get("asset_path")
+        .and_then(Value::as_str)
         .ok_or_else(|| anyhow::anyhow!("'asset_path' is required"))?;
-    let asset = engine_gameplay::ai_framework::DecisionAsset::load(path).map_err(anyhow::Error::msg)?;
+    let asset =
+        engine_gameplay::ai_framework::DecisionAsset::load(path).map_err(anyhow::Error::msg)?;
     let context = args.get("context").and_then(Value::as_object);
     let mut runtime = engine_gameplay::ai_framework::DecisionRuntime::default();
-    let choice = runtime.evaluate(
-        &asset,
-        |condition| context.and_then(|values| values.get(condition)).and_then(Value::as_bool).unwrap_or(false),
-        |curve| curve.iter().map(|(_, score)| *score).fold(0.0_f32, f32::max),
-    ).map_err(anyhow::Error::msg)?;
+    let choice = runtime
+        .evaluate(
+            &asset,
+            |condition| {
+                context
+                    .and_then(|values| values.get(condition))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            },
+            |curve| {
+                curve
+                    .iter()
+                    .map(|(_, score)| *score)
+                    .fold(0.0_f32, f32::max)
+            },
+        )
+        .map_err(anyhow::Error::msg)?;
     Ok(json!({
         "asset": asset.name,
         "valid": true,
@@ -447,13 +493,16 @@ mod ai_decision_tests {
     #[test]
     fn ai_tool_validates_and_evaluates_serialized_asset_with_context() {
         let asset = engine_gameplay::ai_framework::DecisionAsset::example_assets()
-            .remove("BT_Guard_Default").unwrap();
-        let path = std::env::temp_dir().join(format!("mcp-ai-decision-{}.json", uuid::Uuid::new_v4()));
+            .remove("BT_Guard_Default")
+            .unwrap();
+        let path =
+            std::env::temp_dir().join(format!("mcp-ai-decision-{}.json", uuid::Uuid::new_v4()));
         std::fs::write(&path, serde_json::to_vec(&asset).unwrap()).unwrap();
         let result = tool_ai_evaluate_decision(&json!({
             "asset_path": path,
             "context": { "low_health": false, "has_line_of_sight": true }
-        })).unwrap();
+        }))
+        .unwrap();
         assert_eq!(result["valid"], true);
         assert_eq!(result["choice"]["action_id"], "engage");
         std::fs::remove_file(path).unwrap();

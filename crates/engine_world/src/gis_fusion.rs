@@ -34,7 +34,12 @@ pub struct GeoOriginMetric {
 impl GeoOriginMetric {
     pub fn new(lat_deg: f64, lon_deg: f64, elevation_m: f64) -> Self {
         let zone = (((lon_deg + 180.0) / 6.0).floor() as i32 + 1).clamp(1, 60) as u8;
-        Self { lat_deg, lon_deg, elevation_m, utm_zone: zone }
+        Self {
+            lat_deg,
+            lon_deg,
+            elevation_m,
+            utm_zone: zone,
+        }
     }
 
     /// Converts WGS84 `(lat_deg, lon_deg)` to local metric `[x_east_m, z_south_m]` relative to origin
@@ -68,7 +73,10 @@ impl GeoOriginMetric {
         let r_m = a * (1.0 - e2) / (denom * denom * denom);
         let dlat = (-local_xz[1] as f64) / r_m;
         let dlon = (local_xz[0] as f64) / (r_n * lat0.cos().max(1e-6));
-        (self.lat_deg + dlat.to_degrees(), self.lon_deg + dlon.to_degrees())
+        (
+            self.lat_deg + dlat.to_degrees(),
+            self.lon_deg + dlon.to_degrees(),
+        )
     }
 }
 
@@ -94,7 +102,8 @@ pub fn wgs84_to_utm(lat_deg: f64, lon_deg: f64, zone: u8) -> (f64, f64) {
 
     let m = a
         * ((1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0 - 5.0 * e2 * e2 * e2 / 256.0) * lat
-            - (3.0 * e2 / 8.0 + 3.0 * e2 * e2 / 32.0 + 45.0 * e2 * e2 * e2 / 1024.0) * (2.0 * lat).sin()
+            - (3.0 * e2 / 8.0 + 3.0 * e2 * e2 / 32.0 + 45.0 * e2 * e2 * e2 / 1024.0)
+                * (2.0 * lat).sin()
             + (15.0 * e2 * e2 / 256.0 + 45.0 * e2 * e2 * e2 / 1024.0) * (4.0 * lat).sin()
             - (35.0 * e2 * e2 * e2 / 3072.0) * (6.0 * lat).sin());
 
@@ -125,7 +134,11 @@ pub fn utm_to_wgs84(easting: f64, northing: f64, zone: u8, northern: bool) -> (f
     let k0 = 0.9996_f64;
 
     let x = easting - 500_000.0;
-    let y = if northern { northing } else { northing - 10_000_000.0 };
+    let y = if northern {
+        northing
+    } else {
+        northing - 10_000_000.0
+    };
     let m = y / k0;
     let mu = m / (a * (1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0 - 5.0 * e2 * e2 * e2 / 256.0));
     let phi1 = mu
@@ -344,13 +357,23 @@ pub struct GisFusionWorkspace {
 
 impl GisFusionWorkspace {
     pub fn new(origin: GeoOriginMetric, radius_m: f32) -> Self {
-        Self { origin: Some(origin), radius_m, ..Default::default() }
+        Self {
+            origin: Some(origin),
+            radius_m,
+            ..Default::default()
+        }
     }
 
     /// Ingests live OpenStreetMap API v0.6 JSON or Overpass JSON (`elements: [...]`) with
     /// full topology preservation, provenance tagging, and spatial deduplication!
-    pub fn ingest_osm_json(&mut self, json_str: &str, source_meta: GisSourceMetadata) -> Result<usize> {
-        let origin = self.origin.ok_or_else(|| anyhow::anyhow!("GeoOrigin not set"))?;
+    pub fn ingest_osm_json(
+        &mut self,
+        json_str: &str,
+        source_meta: GisSourceMetadata,
+    ) -> Result<usize> {
+        let origin = self
+            .origin
+            .ok_or_else(|| anyhow::anyhow!("GeoOrigin not set"))?;
         let root: Value = serde_json::from_str(json_str)?;
         let Some(elements) = root["elements"].as_array() else {
             return Ok(0);
@@ -361,7 +384,9 @@ impl GisFusionWorkspace {
         let mut imported = 0usize;
         for el in elements {
             if el["type"].as_str() == Some("node") {
-                if let (Some(id), Some(lat), Some(lon)) = (el["id"].as_i64(), el["lat"].as_f64(), el["lon"].as_f64()) {
+                if let (Some(id), Some(lat), Some(lon)) =
+                    (el["id"].as_i64(), el["lat"].as_f64(), el["lon"].as_f64())
+                {
                     nodes.insert(id, (lat, lon));
                 }
             }
@@ -372,8 +397,12 @@ impl GisFusionWorkspace {
             if el["type"].as_str() != Some("node") {
                 continue;
             }
-            let Some(tags) = el["tags"].as_object() else { continue; };
-            let (Some(id), Some(lat), Some(lon)) = (el["id"].as_i64(), el["lat"].as_f64(), el["lon"].as_f64()) else {
+            let Some(tags) = el["tags"].as_object() else {
+                continue;
+            };
+            let (Some(id), Some(lat), Some(lon)) =
+                (el["id"].as_i64(), el["lat"].as_f64(), el["lon"].as_f64())
+            else {
                 continue;
             };
             let pos = origin.wgs84_to_local_xz(lat, lon);
@@ -411,13 +440,21 @@ impl GisFusionWorkspace {
             };
 
             if tags.get("natural").and_then(|v| v.as_str()) == Some("tree") {
-                add_poi(UrbanPoiKind::Tree, tags.get("species").and_then(|v| v.as_str()).map(String::from));
+                add_poi(
+                    UrbanPoiKind::Tree,
+                    tags.get("species")
+                        .and_then(|v| v.as_str())
+                        .map(String::from),
+                );
             } else if tags.get("highway").and_then(|v| v.as_str()) == Some("street_lamp") {
                 add_poi(UrbanPoiKind::StreetLamp, None);
             } else if tags.get("highway").and_then(|v| v.as_str()) == Some("bus_stop")
                 || tags.get("public_transport").and_then(|v| v.as_str()) == Some("platform")
             {
-                add_poi(UrbanPoiKind::BusStop, tags.get("name").and_then(|v| v.as_str()).map(String::from));
+                add_poi(
+                    UrbanPoiKind::BusStop,
+                    tags.get("name").and_then(|v| v.as_str()).map(String::from),
+                );
             } else if tags.get("highway").and_then(|v| v.as_str()) == Some("crossing") {
                 add_poi(UrbanPoiKind::Crossing, None);
             } else if tags.get("highway").and_then(|v| v.as_str()) == Some("traffic_signals") {
@@ -425,12 +462,29 @@ impl GisFusionWorkspace {
             } else if tags.get("amenity").and_then(|v| v.as_str()) == Some("bench") {
                 add_poi(UrbanPoiKind::Bench, None);
             } else if tags.get("amenity").and_then(|v| v.as_str()) == Some("parking") {
-                add_poi(UrbanPoiKind::Parking, tags.get("name").and_then(|v| v.as_str()).map(String::from));
-            } else if tags.contains_key("shop") || matches!(tags.get("amenity").and_then(|v| v.as_str()), Some("cafe" | "bar" | "restaurant")) {
-                add_poi(UrbanPoiKind::ShopOrCafe, tags.get("name").and_then(|v| v.as_str()).map(String::from));
+                add_poi(
+                    UrbanPoiKind::Parking,
+                    tags.get("name").and_then(|v| v.as_str()).map(String::from),
+                );
+            } else if tags.contains_key("shop")
+                || matches!(
+                    tags.get("amenity").and_then(|v| v.as_str()),
+                    Some("cafe" | "bar" | "restaurant")
+                )
+            {
+                add_poi(
+                    UrbanPoiKind::ShopOrCafe,
+                    tags.get("name").and_then(|v| v.as_str()).map(String::from),
+                );
             } else if let Some(hn) = tags.get("addr:housenumber").and_then(|v| v.as_str()) {
-                let st = tags.get("addr:street").and_then(|v| v.as_str()).unwrap_or("");
-                add_poi(UrbanPoiKind::CivicAddress, Some(format!("{} {}", st, hn).trim().to_string()));
+                let st = tags
+                    .get("addr:street")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                add_poi(
+                    UrbanPoiKind::CivicAddress,
+                    Some(format!("{} {}", st, hn).trim().to_string()),
+                );
             }
         }
 
@@ -439,9 +493,15 @@ impl GisFusionWorkspace {
             if el["type"].as_str() != Some("way") {
                 continue;
             }
-            let Some(tags) = el["tags"].as_object() else { continue; };
-            let Some(id) = el["id"].as_i64() else { continue; };
-            let Some(nds) = el["nodes"].as_array() else { continue; };
+            let Some(tags) = el["tags"].as_object() else {
+                continue;
+            };
+            let Some(id) = el["id"].as_i64() else {
+                continue;
+            };
+            let Some(nds) = el["nodes"].as_array() else {
+                continue;
+            };
             let mut pts = Vec::with_capacity(nds.len());
             for n in nds {
                 if let Some(nid) = n.as_i64() {
@@ -480,12 +540,21 @@ impl GisFusionWorkspace {
                 let (h, h_prov) = if let Some(hm) = parsed_h {
                     (hm.clamp(3.5, 48.0), DataProvenance::Measured)
                 } else if let Some(lv) = levels {
-                    ((lv as f32 * 3.35).clamp(3.5, 48.0), DataProvenance::Estimated)
+                    (
+                        (lv as f32 * 3.35).clamp(3.5, 48.0),
+                        DataProvenance::Estimated,
+                    )
                 } else {
                     (13.5, DataProvenance::Estimated)
                 };
-                let street = tags.get("addr:street").and_then(|v| v.as_str()).map(String::from);
-                let hnum = tags.get("addr:housenumber").and_then(|v| v.as_str()).map(String::from);
+                let street = tags
+                    .get("addr:street")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                let hnum = tags
+                    .get("addr:housenumber")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
                 let shop = tags
                     .get("shop")
                     .or_else(|| tags.get("amenity"))
@@ -498,17 +567,29 @@ impl GisFusionWorkspace {
                     .to_string();
 
                 // Deduplicate against already-loaded buildings (e.g. LiDAR volumetric): merge & enrich!
-                if let Some(existing) = self.buildings.iter_mut().find(|b| {
-                    (b.centroid_xz[0] - cx).hypot(b.centroid_xz[1] - cz) < 8.5
-                }) {
-                    if existing.height_provenance != DataProvenance::Measured && h_prov == DataProvenance::Measured {
+                if let Some(existing) = self
+                    .buildings
+                    .iter_mut()
+                    .find(|b| (b.centroid_xz[0] - cx).hypot(b.centroid_xz[1] - cz) < 8.5)
+                {
+                    if existing.height_provenance != DataProvenance::Measured
+                        && h_prov == DataProvenance::Measured
+                    {
                         existing.height_m = h;
                         existing.height_provenance = DataProvenance::Measured;
                     }
-                    if existing.levels.is_none() { existing.levels = levels; }
-                    if existing.street_name.is_none() { existing.street_name = street; }
-                    if existing.house_number.is_none() { existing.house_number = hnum; }
-                    if existing.ground_shop.is_none() { existing.ground_shop = shop; }
+                    if existing.levels.is_none() {
+                        existing.levels = levels;
+                    }
+                    if existing.street_name.is_none() {
+                        existing.street_name = street;
+                    }
+                    if existing.house_number.is_none() {
+                        existing.house_number = hnum;
+                    }
+                    if existing.ground_shop.is_none() {
+                        existing.ground_shop = shop;
+                    }
                     if !existing.source_ids.contains(&source_meta.source_id) {
                         existing.source_ids.push(source_meta.source_id.clone());
                     }
@@ -554,7 +635,8 @@ impl GisFusionWorkspace {
                     .and_then(|v| v.as_str())
                     .and_then(|s| s.parse::<u32>().ok())
                     .unwrap_or(if is_ped { 5 } else { 30 });
-                let has_sidewalk = !is_ped && tags.get("sidewalk").and_then(|v| v.as_str()) != Some("no");
+                let has_sidewalk =
+                    !is_ped && tags.get("sidewalk").and_then(|v| v.as_str()) != Some("no");
                 self.roads.push(FusedRoad {
                     persistent_id: pid,
                     points_xz: pts,
@@ -579,7 +661,9 @@ impl GisFusionWorkspace {
                     });
                     imported += 1;
                 }
-            } else if (tags.contains_key("leisure") || tags.contains_key("landuse")) && pts.len() >= 3 {
+            } else if (tags.contains_key("leisure") || tags.contains_key("landuse"))
+                && pts.len() >= 3
+            {
                 let cx = pts.iter().map(|p| p[0]).sum::<f32>() / pts.len() as f32;
                 let cz = pts.iter().map(|p| p[1]).sum::<f32>() / pts.len() as f32;
                 if cx.hypot(cz) <= self.radius_m {
@@ -614,11 +698,22 @@ impl GisFusionWorkspace {
     }
 
     /// Ingests standard GTFS `stops.txt` CSV (official municipal transit stops) and deduplicates against OSM bus stops.
-    pub fn ingest_gtfs_stops_csv(&mut self, csv_str: &str, source_meta: GisSourceMetadata) -> Result<usize> {
-        let origin = self.origin.ok_or_else(|| anyhow::anyhow!("GeoOrigin not set"))?;
+    pub fn ingest_gtfs_stops_csv(
+        &mut self,
+        csv_str: &str,
+        source_meta: GisSourceMetadata,
+    ) -> Result<usize> {
+        let origin = self
+            .origin
+            .ok_or_else(|| anyhow::anyhow!("GeoOrigin not set"))?;
         let mut lines = csv_str.lines();
-        let Some(header) = lines.next() else { return Ok(0); };
-        let cols: Vec<&str> = header.split(',').map(|s| s.trim().trim_matches('"')).collect();
+        let Some(header) = lines.next() else {
+            return Ok(0);
+        };
+        let cols: Vec<&str> = header
+            .split(',')
+            .map(|s| s.trim().trim_matches('"'))
+            .collect();
         let idx_id = cols.iter().position(|&c| c == "stop_id");
         let idx_name = cols.iter().position(|&c| c == "stop_name");
         let idx_lat = cols.iter().position(|&c| c == "stop_lat");
@@ -632,11 +727,15 @@ impl GisFusionWorkspace {
             if line.trim().is_empty() {
                 continue;
             }
-            let parts: Vec<&str> = line.split(',').map(|s| s.trim().trim_matches('"')).collect();
+            let parts: Vec<&str> = line
+                .split(',')
+                .map(|s| s.trim().trim_matches('"'))
+                .collect();
             if parts.len() <= i_lat.max(i_lon) {
                 continue;
             }
-            let (Ok(lat), Ok(lon)) = (parts[i_lat].parse::<f64>(), parts[i_lon].parse::<f64>()) else {
+            let (Ok(lat), Ok(lon)) = (parts[i_lat].parse::<f64>(), parts[i_lon].parse::<f64>())
+            else {
                 continue;
             };
             let pos = origin.wgs84_to_local_xz(lat, lon);
@@ -649,7 +748,8 @@ impl GisFusionWorkspace {
 
             // Spatial deduplication: if an OSM bus_stop already exists within 28m, enrich it with official GTFS name!
             if let Some(existing) = self.pois.iter_mut().find(|p| {
-                p.kind == UrbanPoiKind::BusStop && (p.pos_xz[0] - pos[0]).hypot(p.pos_xz[1] - pos[1]) < 28.0
+                p.kind == UrbanPoiKind::BusStop
+                    && (p.pos_xz[0] - pos[0]).hypot(p.pos_xz[1] - pos[1]) < 28.0
             }) {
                 if let Some(n) = sname {
                     existing.label = Some(n);
@@ -674,19 +774,29 @@ impl GisFusionWorkspace {
     }
 
     /// Merges LiDAR / Municipal Volumetric building tiles: overrides estimated heights with real Measured heights!
-    pub fn fuse_volumetric_tile(&mut self, tile_json: &str, tile_center_xz: [f32; 2], source_meta: GisSourceMetadata) -> Result<usize> {
+    pub fn fuse_volumetric_tile(
+        &mut self,
+        tile_json: &str,
+        tile_center_xz: [f32; 2],
+        source_meta: GisSourceMetadata,
+    ) -> Result<usize> {
         let root: Value = serde_json::from_str(tile_json)?;
         let mut enriched_or_added = 0usize;
         if let Some(buildings) = root["buildings"].as_array() {
             for (bi, b) in buildings.iter().enumerate() {
-                let Some(p_arr) = b["p"].as_array() else { continue; };
-                if p_arr.len() < 6 { continue; }
+                let Some(p_arr) = b["p"].as_array() else {
+                    continue;
+                };
+                if p_arr.len() < 6 {
+                    continue;
+                }
                 let mut poly = Vec::with_capacity(p_arr.len() / 2);
                 let (mut cx, mut cz) = (0.0f32, 0.0f32);
                 for pair in p_arr.chunks_exact(2) {
                     let lx = pair[0].as_f64().unwrap_or(0.0) as f32 - tile_center_xz[0];
                     let lz = pair[1].as_f64().unwrap_or(0.0) as f32 - tile_center_xz[1];
-                    cx += lx; cz += lz;
+                    cx += lx;
+                    cz += lz;
                     poly.push([lx, lz]);
                 }
                 cx /= poly.len() as f32;
@@ -696,9 +806,11 @@ impl GisFusionWorkspace {
                 }
                 self.buildings_raw_count += 1;
                 let h = (b["h"].as_f64().unwrap_or(12.0) as f32).clamp(3.5, 48.0);
-                if let Some(existing) = self.buildings.iter_mut().find(|eb| {
-                    (eb.centroid_xz[0] - cx).hypot(eb.centroid_xz[1] - cz) < 9.0
-                }) {
+                if let Some(existing) = self
+                    .buildings
+                    .iter_mut()
+                    .find(|eb| (eb.centroid_xz[0] - cx).hypot(eb.centroid_xz[1] - cz) < 9.0)
+                {
                     existing.height_m = h;
                     existing.height_provenance = DataProvenance::Measured;
                     if !existing.source_ids.contains(&source_meta.source_id) {
@@ -748,8 +860,10 @@ impl GisFusionWorkspace {
             }
         }
         if !deleted_ids.is_empty() {
-            self.buildings.retain(|b| !deleted_ids.contains(&b.persistent_id));
-            self.pois.retain(|p| !deleted_ids.contains(&p.persistent_id));
+            self.buildings
+                .retain(|b| !deleted_ids.contains(&b.persistent_id));
+            self.pois
+                .retain(|p| !deleted_ids.contains(&p.persistent_id));
         }
         applied
     }
@@ -762,7 +876,9 @@ impl GisFusionWorkspace {
         overrides_applied: usize,
         fusion_ms: f64,
     ) -> FusedUrbanArtifacts {
-        let origin = self.origin.unwrap_or_else(|| GeoOriginMetric::new(0.0, 0.0, 0.0));
+        let origin = self
+            .origin
+            .unwrap_or_else(|| GeoOriginMetric::new(0.0, 0.0, 0.0));
         let (utm_e, utm_n) = wgs84_to_utm(origin.lat_deg, origin.lon_deg, origin.utm_zone);
 
         // 1. Procedural Sidewalks along vehicular roads
@@ -798,10 +914,30 @@ impl GisFusionWorkspace {
                     let i1 = (half_r + sw_w) * side;
                     let base = sw_v.len() as u32;
                     let y = 0.18_f32;
-                    sw_v.push(Vertex { position: [a[0] + nx * i0, y, a[1] + nz * i0], normal: [0.0, 1.0, 0.0], uv: [0.0, 0.0], color: [0.68, 0.68, 0.74, 1.0] });
-                    sw_v.push(Vertex { position: [a[0] + nx * i1, y, a[1] + nz * i1], normal: [0.0, 1.0, 0.0], uv: [1.0, 0.0], color: [0.68, 0.68, 0.74, 1.0] });
-                    sw_v.push(Vertex { position: [b[0] + nx * i1, y, b[1] + nz * i1], normal: [0.0, 1.0, 0.0], uv: [1.0, len / 3.0], color: [0.68, 0.68, 0.74, 1.0] });
-                    sw_v.push(Vertex { position: [b[0] + nx * i0, y, b[1] + nz * i0], normal: [0.0, 1.0, 0.0], uv: [0.0, len / 3.0], color: [0.68, 0.68, 0.74, 1.0] });
+                    sw_v.push(Vertex {
+                        position: [a[0] + nx * i0, y, a[1] + nz * i0],
+                        normal: [0.0, 1.0, 0.0],
+                        uv: [0.0, 0.0],
+                        color: [0.68, 0.68, 0.74, 1.0],
+                    });
+                    sw_v.push(Vertex {
+                        position: [a[0] + nx * i1, y, a[1] + nz * i1],
+                        normal: [0.0, 1.0, 0.0],
+                        uv: [1.0, 0.0],
+                        color: [0.68, 0.68, 0.74, 1.0],
+                    });
+                    sw_v.push(Vertex {
+                        position: [b[0] + nx * i1, y, b[1] + nz * i1],
+                        normal: [0.0, 1.0, 0.0],
+                        uv: [1.0, len / 3.0],
+                        color: [0.68, 0.68, 0.74, 1.0],
+                    });
+                    sw_v.push(Vertex {
+                        position: [b[0] + nx * i0, y, b[1] + nz * i0],
+                        normal: [0.0, 1.0, 0.0],
+                        uv: [0.0, len / 3.0],
+                        color: [0.68, 0.68, 0.74, 1.0],
+                    });
                     sw_i.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
                     sidewalks_count += 1;
                 }
@@ -824,13 +960,23 @@ impl GisFusionWorkspace {
             let (mut min_x, mut max_x) = (f32::MAX, f32::MIN);
             let (mut min_z, mut max_z) = (f32::MAX, f32::MIN);
             for p in &b.footprint_xz {
-                min_x = min_x.min(p[0]); max_x = max_x.max(p[0]);
-                min_z = min_z.min(p[1]); max_z = max_z.max(p[1]);
+                min_x = min_x.min(p[0]);
+                max_x = max_x.max(p[0]);
+                min_z = min_z.min(p[1]);
+                max_z = max_z.max(p[1]);
             }
             colliders.push(StaticBoxCollider {
                 persistent_id: b.persistent_id.clone(),
-                center: [(min_x + max_x) * 0.5, b.height_m * 0.5, (min_z + max_z) * 0.5],
-                half_extents: [((max_x - min_x) * 0.5).max(0.5), (b.height_m * 0.5).max(1.5), ((max_z - min_z) * 0.5).max(0.5)],
+                center: [
+                    (min_x + max_x) * 0.5,
+                    b.height_m * 0.5,
+                    (min_z + max_z) * 0.5,
+                ],
+                half_extents: [
+                    ((max_x - min_x) * 0.5).max(0.5),
+                    (b.height_m * 0.5).max(1.5),
+                    ((max_z - min_z) * 0.5).max(0.5),
+                ],
             });
 
             // Only generate high-detail 3D balconies & shopfronts on buildings outside the open central piazza and within 110m (LOD0!)
@@ -853,13 +999,34 @@ impl GisFusionWorkspace {
                 let yaw = dx.atan2(dz);
                 let rot = glam::Quat::from_rotation_y(yaw);
                 // Ground-floor door / shopfront overhang
-                push_box_raw(&mut bal_v, &mut bal_i, mid + n * 0.25 + Vec3::Y * 2.8, Vec3::new(0.32, 0.14, 1.35), rot, [0.22, 0.16, 0.18, 1.0]);
+                push_box_raw(
+                    &mut bal_v,
+                    &mut bal_i,
+                    mid + n * 0.25 + Vec3::Y * 2.8,
+                    Vec3::new(0.32, 0.14, 1.35),
+                    rot,
+                    [0.22, 0.16, 0.18, 1.0],
+                );
                 shopfronts_count += 1;
                 // Upper-floor protruding stone balcony slab + iron rail
                 for fl in 1..floors.min(4) {
                     let y = fl as f32 * 3.4;
-                    push_box_raw(&mut bal_v, &mut bal_i, mid + n * 0.48 + Vec3::Y * y, Vec3::new(0.45, 0.10, 1.45), rot, [0.76, 0.72, 0.66, 1.0]);
-                    push_box_raw(&mut bal_v, &mut bal_i, mid + n * 0.88 + Vec3::Y * (y + 0.52), Vec3::new(0.05, 0.44, 1.45), rot, [0.14, 0.14, 0.18, 1.0]);
+                    push_box_raw(
+                        &mut bal_v,
+                        &mut bal_i,
+                        mid + n * 0.48 + Vec3::Y * y,
+                        Vec3::new(0.45, 0.10, 1.45),
+                        rot,
+                        [0.76, 0.72, 0.66, 1.0],
+                    );
+                    push_box_raw(
+                        &mut bal_v,
+                        &mut bal_i,
+                        mid + n * 0.88 + Vec3::Y * (y + 0.52),
+                        Vec3::new(0.05, 0.44, 1.45),
+                        rot,
+                        [0.14, 0.14, 0.18, 1.0],
+                    );
                     balconies_count += 1;
                 }
             }
@@ -883,13 +1050,22 @@ impl GisFusionWorkspace {
                 if !blocked {
                     let id = navmesh.len() as u32;
                     grid_map.insert((gx, gz), id);
-                    navmesh.push(UrbanNavNode { id, pos: [x, 0.1, z], neighbors: Vec::new() });
+                    navmesh.push(UrbanNavNode {
+                        id,
+                        pos: [x, 0.1, z],
+                        neighbors: Vec::new(),
+                    });
                 }
             }
         }
         for (&(gx, gz), &id) in &grid_map {
             let mut nbs = Vec::new();
-            for (dx, dz) in [(nav_step as i32, 0), (-(nav_step as i32), 0), (0, nav_step as i32), (0, -(nav_step as i32))] {
+            for (dx, dz) in [
+                (nav_step as i32, 0),
+                (-(nav_step as i32), 0),
+                (0, nav_step as i32),
+                (0, -(nav_step as i32)),
+            ] {
                 if let Some(&nid) = grid_map.get(&(gx + dx, gz + dz)) {
                     nbs.push(nid);
                 }
@@ -897,17 +1073,46 @@ impl GisFusionWorkspace {
             navmesh[id as usize].neighbors = nbs;
         }
 
-        let measured_b = self.buildings.iter().filter(|b| b.height_provenance == DataProvenance::Measured).count();
+        let measured_b = self
+            .buildings
+            .iter()
+            .filter(|b| b.height_provenance == DataProvenance::Measured)
+            .count();
         let estimated_b = self.buildings.len().saturating_sub(measured_b);
-        let addr_b = self.buildings.iter().filter(|b| b.house_number.is_some()).count();
-        let trees = self.pois.iter().filter(|p| p.kind == UrbanPoiKind::Tree).count();
-        let lamps = self.pois.iter().filter(|p| p.kind == UrbanPoiKind::StreetLamp).count();
-        let stops = self.pois.iter().filter(|p| p.kind == UrbanPoiKind::BusStop).count();
-        let parking = self.pois.iter().filter(|p| p.kind == UrbanPoiKind::Parking).count();
+        let addr_b = self
+            .buildings
+            .iter()
+            .filter(|b| b.house_number.is_some())
+            .count();
+        let trees = self
+            .pois
+            .iter()
+            .filter(|p| p.kind == UrbanPoiKind::Tree)
+            .count();
+        let lamps = self
+            .pois
+            .iter()
+            .filter(|p| p.kind == UrbanPoiKind::StreetLamp)
+            .count();
+        let stops = self
+            .pois
+            .iter()
+            .filter(|p| p.kind == UrbanPoiKind::BusStop)
+            .count();
+        let parking = self
+            .pois
+            .iter()
+            .filter(|p| p.kind == UrbanPoiKind::Parking)
+            .count();
         let furniture = self
             .pois
             .iter()
-            .filter(|p| matches!(p.kind, UrbanPoiKind::Bench | UrbanPoiKind::Crossing | UrbanPoiKind::TrafficSignal))
+            .filter(|p| {
+                matches!(
+                    p.kind,
+                    UrbanPoiKind::Bench | UrbanPoiKind::Crossing | UrbanPoiKind::TrafficSignal
+                )
+            })
             .count();
 
         let report = GisCompletenessReport {
@@ -965,36 +1170,105 @@ pub fn build_bus_stop_mesh() -> MeshData {
     let mut idx = Vec::new();
     let id = glam::Quat::IDENTITY;
     // Steel posts & glass back panel & shelter canopy + bus sign pole
-    push_box_raw(&mut v, &mut idx, Vec3::new(-1.3, 1.25, -0.45), Vec3::new(0.06, 1.25, 0.06), id, [0.16, 0.18, 0.24, 1.0]);
-    push_box_raw(&mut v, &mut idx, Vec3::new(1.3, 1.25, -0.45), Vec3::new(0.06, 1.25, 0.06), id, [0.16, 0.18, 0.24, 1.0]);
-    push_box_raw(&mut v, &mut idx, Vec3::new(0.0, 1.35, -0.46), Vec3::new(1.26, 0.95, 0.03), id, [0.24, 0.42, 0.62, 1.0]);
-    push_box_raw(&mut v, &mut idx, Vec3::new(0.0, 2.52, 0.05), Vec3::new(1.55, 0.08, 0.72), id, [0.18, 0.20, 0.28, 1.0]);
-    push_box_raw(&mut v, &mut idx, Vec3::new(1.75, 1.45, 0.25), Vec3::new(0.05, 1.45, 0.05), id, [0.22, 0.24, 0.30, 1.0]);
-    push_box_raw(&mut v, &mut idx, Vec3::new(1.75, 2.65, 0.25), Vec3::new(0.28, 0.28, 0.04), id, [0.95, 0.72, 0.12, 1.0]);
+    push_box_raw(
+        &mut v,
+        &mut idx,
+        Vec3::new(-1.3, 1.25, -0.45),
+        Vec3::new(0.06, 1.25, 0.06),
+        id,
+        [0.16, 0.18, 0.24, 1.0],
+    );
+    push_box_raw(
+        &mut v,
+        &mut idx,
+        Vec3::new(1.3, 1.25, -0.45),
+        Vec3::new(0.06, 1.25, 0.06),
+        id,
+        [0.16, 0.18, 0.24, 1.0],
+    );
+    push_box_raw(
+        &mut v,
+        &mut idx,
+        Vec3::new(0.0, 1.35, -0.46),
+        Vec3::new(1.26, 0.95, 0.03),
+        id,
+        [0.24, 0.42, 0.62, 1.0],
+    );
+    push_box_raw(
+        &mut v,
+        &mut idx,
+        Vec3::new(0.0, 2.52, 0.05),
+        Vec3::new(1.55, 0.08, 0.72),
+        id,
+        [0.18, 0.20, 0.28, 1.0],
+    );
+    push_box_raw(
+        &mut v,
+        &mut idx,
+        Vec3::new(1.75, 1.45, 0.25),
+        Vec3::new(0.05, 1.45, 0.05),
+        id,
+        [0.22, 0.24, 0.30, 1.0],
+    );
+    push_box_raw(
+        &mut v,
+        &mut idx,
+        Vec3::new(1.75, 2.65, 0.25),
+        Vec3::new(0.28, 0.28, 0.04),
+        id,
+        [0.95, 0.72, 0.12, 1.0],
+    );
     let mut m = MeshData::new("mesh_bus_stop", v, idx);
     m.material_name = "mat_iron_dark".into();
     m.recalculate_normals();
     m
 }
 
-fn push_box_raw(v: &mut Vec<Vertex>, idx: &mut Vec<u32>, center: Vec3, half: Vec3, rot: glam::Quat, col: [f32; 4]) {
+fn push_box_raw(
+    v: &mut Vec<Vertex>,
+    idx: &mut Vec<u32>,
+    center: Vec3,
+    half: Vec3,
+    rot: glam::Quat,
+    col: [f32; 4],
+) {
     let base = v.len() as u32;
     let corners = [
-        Vec3::new(-half.x, -half.y, -half.z), Vec3::new(half.x, -half.y, -half.z),
-        Vec3::new(half.x, half.y, -half.z), Vec3::new(-half.x, half.y, -half.z),
-        Vec3::new(-half.x, -half.y, half.z), Vec3::new(half.x, -half.y, half.z),
-        Vec3::new(half.x, half.y, half.z), Vec3::new(-half.x, half.y, half.z),
+        Vec3::new(-half.x, -half.y, -half.z),
+        Vec3::new(half.x, -half.y, -half.z),
+        Vec3::new(half.x, half.y, -half.z),
+        Vec3::new(-half.x, half.y, -half.z),
+        Vec3::new(-half.x, -half.y, half.z),
+        Vec3::new(half.x, -half.y, half.z),
+        Vec3::new(half.x, half.y, half.z),
+        Vec3::new(-half.x, half.y, half.z),
     ];
     for c in corners {
         let p = center + rot * c;
-        v.push(Vertex { position: p.to_array(), normal: [0.0, 1.0, 0.0], uv: [0.5, 0.5], color: col });
+        v.push(Vertex {
+            position: p.to_array(),
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.5, 0.5],
+            color: col,
+        });
     }
     let faces = [
-        [0, 3, 2, 1], [4, 5, 6, 7], [0, 4, 7, 3],
-        [1, 2, 6, 5], [0, 1, 5, 4], [3, 7, 6, 2],
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 4, 7, 3],
+        [1, 2, 6, 5],
+        [0, 1, 5, 4],
+        [3, 7, 6, 2],
     ];
     for f in faces {
-        idx.extend_from_slice(&[base + f[0], base + f[1], base + f[2], base + f[0], base + f[2], base + f[3]]);
+        idx.extend_from_slice(&[
+            base + f[0],
+            base + f[1],
+            base + f[2],
+            base + f[0],
+            base + f[2],
+            base + f[3],
+        ]);
     }
 }
 
@@ -1007,8 +1281,16 @@ mod tests {
         let lat = 38.1215;
         let lon = 13.3432;
         let (e, n) = wgs84_to_utm(lat, lon, 33);
-        assert!(e > 350_000.0 && e < 360_000.0, "UTM 33N easting out of range: {}", e);
-        assert!(n > 4_215_000.0 && n < 4_225_000.0, "UTM 33N northing out of range: {}", n);
+        assert!(
+            e > 350_000.0 && e < 360_000.0,
+            "UTM 33N easting out of range: {}",
+            e
+        );
+        assert!(
+            n > 4_215_000.0 && n < 4_225_000.0,
+            "UTM 33N northing out of range: {}",
+            n
+        );
         let (lat2, lon2) = utm_to_wgs84(e, n, 33, true);
         assert!((lat - lat2).abs() < 1e-6 && (lon - lon2).abs() < 1e-6);
 
@@ -1036,10 +1318,16 @@ mod tests {
           ]
         }"#;
         let meta_osm = GisSourceMetadata {
-            source_id: "osm".into(), name: "OSM".into(), url: "".into(),
-            license: "ODbL 1.0".into(), share_alike_database: true,
-            publication_date: "2026".into(), survey_date: "2026".into(),
-            crs: "EPSG:4326".into(), status: "ok".into(), features_imported: 0,
+            source_id: "osm".into(),
+            name: "OSM".into(),
+            url: "".into(),
+            license: "ODbL 1.0".into(),
+            share_alike_database: true,
+            publication_date: "2026".into(),
+            survey_date: "2026".into(),
+            crs: "EPSG:4326".into(),
+            status: "ok".into(),
+            features_imported: 0,
         };
         ws.ingest_osm_json(osm, meta_osm).unwrap();
         assert_eq!(ws.buildings.len(), 1);
@@ -1048,13 +1336,23 @@ mod tests {
         // GTFS official stop at same location deduplicates & enriches OSM bus stop
         let gtfs = "stop_id,stop_name,stop_lat,stop_lon\nS1,Official Bus Stop,45.00016,12.00015\n";
         let meta_gtfs = GisSourceMetadata {
-            source_id: "gtfs".into(), name: "GTFS".into(), url: "".into(),
-            license: "CC BY 4.0".into(), share_alike_database: false,
-            publication_date: "2026".into(), survey_date: "2026".into(),
-            crs: "EPSG:4326".into(), status: "ok".into(), features_imported: 0,
+            source_id: "gtfs".into(),
+            name: "GTFS".into(),
+            url: "".into(),
+            license: "CC BY 4.0".into(),
+            share_alike_database: false,
+            publication_date: "2026".into(),
+            survey_date: "2026".into(),
+            crs: "EPSG:4326".into(),
+            status: "ok".into(),
+            features_imported: 0,
         };
         ws.ingest_gtfs_stops_csv(gtfs, meta_gtfs).unwrap();
-        let stops: Vec<_> = ws.pois.iter().filter(|p| p.kind == UrbanPoiKind::BusStop).collect();
+        let stops: Vec<_> = ws
+            .pois
+            .iter()
+            .filter(|p| p.kind == UrbanPoiKind::BusStop)
+            .collect();
         assert_eq!(stops.len(), 1);
         assert_eq!(stops[0].label.as_deref(), Some("Official Bus Stop"));
 
