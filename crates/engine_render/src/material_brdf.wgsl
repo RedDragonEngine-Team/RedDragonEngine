@@ -207,7 +207,7 @@ fn triplanar_blend_weights(world_normal: vec3<f32>, sharpness: f32) -> vec3<f32>
 }
 
 // Mandato 40 WS05: Jimenez et al. (SIGGRAPH 2016) Multi-Bounce GTAO recovering colored crevice bounce.
-fn gtao_multi_bounce(ao: f32, albedo: vec3<f32>) -> vec3<f32> {
+fn gtao_multi_bounce_jimenez(ao: f32, albedo: vec3<f32>) -> vec3<f32> {
     let x = clamp(ao, 0.0, 1.0);
     let a = 2.0404 * albedo - vec3<f32>(0.3324);
     let b = -4.7951 * albedo + vec3<f32>(0.6417);

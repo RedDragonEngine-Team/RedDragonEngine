@@ -1,0 +1,7 @@
+# MANDATO 40 — Remaining Limitations & Honest Engineering Disclosure
+
+1. **Vendor Upscaler & Denoiser Binary SDKs**: NVIDIA Streamline/DLSS SR/RR, NVIDIA NRD/RTXDI/RTXGI, AMD FidelityFX FSR3, and Intel XeSS external binary SDKs are NOT linked in this repository. All algorithmic equivalents implemented in Mandato 40 (Multi-Bounce GTAO, Toksvig Specular AA, Burley Diffuse, PCSS, Hit-Distance Specular Filter, CAS, Owen-Scrambled Sobol, SHRC, DDGI Chebyshev Visibility) are pure native Rust/WGSL with zero proprietary DLL dependencies.
+2. **DLSS Frame Generation**: Permanently `HARDWARE_UNSUPPORTED` on RTX 3060 (Ampere). Never counted or claimed.
+3. **Interactive 1080p Swapchain Viewport Benchmarks**: The multi-resolution benchmarks in `MANDATO_40_BENCHMARKS.json` measure real CPU/Rayon BVH Path Tracer 1 SPP reference times at 720p/1080p/1440p/4K (`97.49 ms` to `1,145.98 ms`), while all 31 Vulkan GPU compute/RTX shaders were executed and read back live on the RTX 3060. Full interactive swapchain viewport FPS sweeps across heavy open-world scenes remain to be captured in an interactive windowed session (`NOT_TESTED` in headless CLI).
+4. **Full Per-Pixel Screen-Space Beauty SSR Integration**: As noted in Mandato 38, beauty HDR specular separation for full screen-space SSR compositing remains coordinated with the live Vulkan render frame pass; the energy-conserving reflection fallback router (`resolve_reflection_hierarchy`) is ready and verified.
+5. **RTX 5060 Ti 16 GB Comparison**: Not present on this workstation; no 5060 Ti benchmarks were fabricated.

@@ -1838,7 +1838,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
     let i = gid.x;
     if (i >= arrayLength(&items)) {{ return; }}
     let p = items[i].params;
-    let gtao = gtao_multi_bounce(p.x, vec3<f32>(0.85, 0.15, 0.12));
+    let gtao = gtao_multi_bounce_jimenez(p.x, vec3<f32>(0.85, 0.15, 0.12));
     let atten = smooth_distance_attenuation(p.z, 0.01);
     let penumbra = pcss_penumbra_radius(10.0, p.w, 0.5);
     let bb = kelvin_to_linear_rgb(p.y);
