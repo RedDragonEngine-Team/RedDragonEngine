@@ -11,6 +11,7 @@ The refreshed asset scan found 5,468 FBX files (10.63 GiB): 5,453 in `Animazioni
 - The higher-level importer accepts animation-only bundles and does not immediately retry an external conversion just because the bundle has no meshes.
 - Blender conversion output is written below the system temporary directory, never beside the original asset. Importer-owned output is removed after parsing, on conversion failure, and after the higher-level import path consumes it.
 - Skeleton diagnostics now report duplicate names (case-insensitive), cyclic ancestry, non-finite local/root transforms and inverse-bind matrices, singular inverse-bind matrices, and non-normalized bind rotations, in addition to the prior root/parent checks. These remain diagnostics; no source rig is automatically changed.
+- Bundle validation now checks active mesh joint indices against the only skeleton when the bundle has exactly one; it validates clip track indices, finite/in-range strictly increasing key times, finite translations/scales, normalized quaternions, and notify times. These checks are also appended to importer warnings/errors. With zero or multiple skeletons, the report explicitly says joint-to-skeleton association cannot be verified without a binding map.
 
 ## Real asset verification
 

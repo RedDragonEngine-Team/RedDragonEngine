@@ -20,6 +20,7 @@ Status as of 2026-12-11. Work is in progress; states describe verified work only
 | WS05 — Binary FBX animation-only import fallback and temporary conversion output | `IMPLEMENTED_AND_TESTED` | `engine_assets::fbx_stl_loader`; real-asset fixture test recorded in `MANDATO_36_CHARACTER_IMPORT_REPORT.md`; all 5,468 user FBX files scanned natively |
 | WS03/WS05 — structural Binary FBX animation inventory | `IMPLEMENTED_AND_TESTED` | `benchmarks/mandato36/Assets/fbx_animation_inventory_m36.json`; parser tests, full read-only scan, and Euler rotation-order diagnostics |
 | WS06 — skeleton validation diagnostics | `IMPLEMENTED_AND_TESTED` | `engine_assets::interchange::validate_skeleton`; regression test covers duplicate names, cycles and non-finite inverse bind data |
+| WS06 — integrated character mesh/animation validation | `PARTIAL` | `MANDATO_36_CHARACTER_VALIDATOR_REPORT.md`; bundle validator checks unambiguous skin palettes and clip data, but full rig consistency, tangent streams, scale semantics, and editor workflow remain open |
 | WS74 — automated baseline | `IMPLEMENTED_AND_TESTED` | `benchmarks/mandato36/Validation/cargo_test_workspace.log`: 715 passed, 0 failed, 25 ignored; workspace debug profile. `engine_assets`: 53 passed. |
 | WS07–WS13 — AA quality and temporal validation | `NOT_IMPLEMENTED` | Audit remains to be completed before changing the raster resolve path |
 | WS14–WS19 — virtual geometry, visibility, texture streaming and dynamic RTX | `PARTIAL` | Existing M35 systems audited; no M36 completion claim |
