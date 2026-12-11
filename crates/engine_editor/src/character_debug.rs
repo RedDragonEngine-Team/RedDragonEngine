@@ -811,6 +811,11 @@ impl CharacterDebugState {
                                 "RTX dynamic (experimental): {} BLAS builds, {} refits · {:.3} ms GPU deformation/AS",
                                 rtx.dynamic_blas_builds, rtx.dynamic_blas_refits, rtx.gpu_blas_tlas_ms,
                             ));
+                            ui.label(format!(
+                                "GPU ms: skin/morph {:.3} · gather {:.3} · dynamic BLAS {:.3} · TLAS {:.3} · rays {:.3}",
+                                rtx.gpu_skin_morph_ms, rtx.gpu_attribute_gather_ms,
+                                rtx.gpu_dynamic_blas_ms, rtx.gpu_tlas_ms, rtx.gpu_rayquery_ms,
+                            ));
                         }
                         ui.weak("Dynamic RTX history is not reused. Unsupported poses switch the viewport to Raster.");
                     } else {

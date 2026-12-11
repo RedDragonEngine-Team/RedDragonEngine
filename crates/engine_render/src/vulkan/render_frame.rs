@@ -957,11 +957,17 @@ impl VulkanRenderer {
                     .entities
                     .values()
                     .filter(|entity| entity.active)
-                    .filter_map(|entity| entity.mesh.as_deref())
-                    .filter_map(|name| {
+                    .filter_map(|entity| {
+                        let name = entity.mesh.as_deref()?;
                         let skin = self.mesh_cache.get(name)?.skin.as_ref()?;
                         let posed = skin.gpu_active || !skin.latest.is_empty();
-                        (posed && (!dynamic_rtx || !skin.gpu_active)).then_some(name)
+                        (posed
+                            && (!dynamic_rtx || !skin.gpu_active)
+                            && super::rtx_production::live_hierarchical_world_matrix(
+                                &world, entity.id,
+                            )
+                            .1)
+                            .then_some(name)
                     })
                     .min()
                     .map(|name| {
@@ -2866,7 +2872,7 @@ impl VulkanRenderer {
             self.frames[slot].screenshot = screenshot;
             self.frames[slot].submission_frame = self.frame_counter;
             self.frames[slot].compute_skinning_dispatched = compute_skinning.dispatches > 0;
-            self.finish_compute_skinning(slot, compute_skinning);
+            self.finish_compute_skinning(slot, compute_skinning, render_rtx && dynamic_rtx);
             self.images_in_flight[img_idx] = in_flight_fence;
 
             let swapchains = [self.swapchain];

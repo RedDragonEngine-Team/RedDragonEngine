@@ -179,6 +179,14 @@ pub struct RtxProductionFrameMetrics {
     pub blas_rebuilt_this_frame: bool,
     pub tlas_updated_this_frame: bool,
     pub gpu_blas_tlas_ms: f64,
+    #[serde(default)]
+    pub gpu_skin_morph_ms: f64,
+    #[serde(default)]
+    pub gpu_attribute_gather_ms: f64,
+    #[serde(default)]
+    pub gpu_dynamic_blas_ms: f64,
+    #[serde(default)]
+    pub gpu_tlas_ms: f64,
     pub gpu_rayquery_ms: f64,
     pub gpu_temporal_denoise_ms: f64,
     pub gpu_hdr_resolve_ms: f64,
@@ -1899,7 +1907,10 @@ pub struct PersistentRtxEngine {
 /// Evaluates the live hierarchical world matrix directly from `w.entities` (`e.transform` + `e.parent` chain)
 /// without relying on `World`'s cached matrix table, so direct `world.entities.get_mut(&id)` mutations on
 /// either leaf entities OR meshless ancestor/group nodes are always reflected immediately without stale cache.
-fn live_hierarchical_world_matrix(w: &engine_core::world::World, eid: EntityId) -> (Mat4, bool) {
+pub(super) fn live_hierarchical_world_matrix(
+    w: &engine_core::world::World,
+    eid: EntityId,
+) -> (Mat4, bool) {
     let mut chain = [Mat4::IDENTITY; 16];
     let mut len = 0usize;
     let mut cur = Some(eid);
@@ -2068,7 +2079,7 @@ impl PersistentRtxEngine {
             device.create_query_pool(
                 &vk::QueryPoolCreateInfo::default()
                     .query_type(vk::QueryType::TIMESTAMP)
-                    .query_count(5),
+                    .query_count(8),
                 None,
             )?
         };
@@ -4565,7 +4576,7 @@ impl PersistentRtxEngine {
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
-            device.cmd_reset_query_pool(self.cmd, self.qpool, 0, 5);
+            device.cmd_reset_query_pool(self.cmd, self.qpool, 0, 8);
             device.cmd_write_timestamp(
                 self.cmd,
                 vk::PipelineStageFlags::TOP_OF_PIPE,
@@ -4608,9 +4619,13 @@ impl PersistentRtxEngine {
                     &[],
                     &[],
                 );
-                for ((key, offset), scratch_offset) in
-                    dynamic_keys.iter().zip(&dynamic_scratch_offsets)
-                {
+                device.cmd_write_timestamp(
+                    self.cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    self.qpool,
+                    5,
+                );
+                for (key, offset) in &dynamic_keys {
                     let source = skin
                         .source(&key.mesh_name, key.data_ptr)
                         .context("Missing posed buffer")?;
@@ -4625,6 +4640,51 @@ impl PersistentRtxEngine {
                         .context("Missing BLAS update metadata")?;
                     dynamic.bind(vertices, triangle_arena, *offset)?;
                     dynamic.record_gather(self.cmd, gather);
+                    // The descriptor covers the arena; order gather writes before
+                    // subsequent gather reads and ray shading.
+                    device.cmd_pipeline_barrier(
+                        self.cmd,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::DependencyFlags::empty(),
+                        &[vk::MemoryBarrier::default()
+                            .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                            .dst_access_mask(
+                                vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE,
+                            )],
+                        &[],
+                        &[],
+                    );
+                }
+                device.cmd_write_timestamp(
+                    self.cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    self.qpool,
+                    6,
+                );
+                device.cmd_pipeline_barrier(
+                    self.cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
+                    vk::DependencyFlags::empty(),
+                    &[],
+                    &[],
+                    &[],
+                );
+                for ((key, _), scratch_offset) in dynamic_keys.iter().zip(&dynamic_scratch_offsets)
+                {
+                    let vertices = skin
+                        .source(&key.mesh_name, key.data_ptr)
+                        .context("Missing posed buffer")?
+                        .buffer(skin.slot);
+                    let cached = self
+                        .mesh_blas_cache
+                        .get(key)
+                        .context("Missing dynamic BLAS")?;
+                    let dynamic = cached
+                        .dynamic
+                        .as_ref()
+                        .context("Missing BLAS update metadata")?;
                     let geometry = [dynamic.geometry(bda(device, vertices))];
                     let update = dynamic.built && !skin.force_rebuild;
                     dynamic_builds += u32::from(!update);
@@ -4650,30 +4710,39 @@ impl PersistentRtxEngine {
                     let ranges = [vk::AccelerationStructureBuildRangeInfoKHR::default()
                         .primitive_count(cached.tri_count)];
                     as_loader.cmd_build_acceleration_structures(self.cmd, &bi, &[&ranges]);
-                    // Reuse one AS scratch range and make the updated triangle arena visible to the ray dispatch.
+                    // Complete the BLAS writes before downstream AS reads.
                     device.cmd_pipeline_barrier(
                         self.cmd,
-                        vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR
-                            | vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
                         vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR
                             | vk::PipelineStageFlags::COMPUTE_SHADER,
                         vk::DependencyFlags::empty(),
                         &[vk::MemoryBarrier::default()
-                            .src_access_mask(
-                                vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR
-                                    | vk::AccessFlags::SHADER_WRITE,
-                            )
+                            .src_access_mask(vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR)
                             .dst_access_mask(
                                 vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR
-                                    | vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR
-                                    | vk::AccessFlags::SHADER_READ
-                                    | vk::AccessFlags::SHADER_WRITE,
+                                    | vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR,
                             )],
                         &[],
                         &[],
                     );
                 }
+            } else {
+                for query in [5, 6] {
+                    device.cmd_write_timestamp(
+                        self.cmd,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        self.qpool,
+                        query,
+                    );
+                }
             }
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::ACCELERATION_STRUCTURE_BUILD_KHR,
+                self.qpool,
+                7,
+            );
             if need_tlas_cmd {
                 let tg = [vk::AccelerationStructureGeometryKHR::default()
                     .geometry_type(vk::GeometryTypeKHR::INSTANCES)
@@ -4876,7 +4945,7 @@ impl PersistentRtxEngine {
                 .unwrap()
                 .built = true;
         }
-        let mut ts = [0u64; 5];
+        let mut ts = [0u64; 8];
         unsafe {
             device.get_query_pool_results(
                 self.qpool,
@@ -5073,6 +5142,26 @@ impl PersistentRtxEngine {
             blas_rebuilt_this_frame: built_blas,
             tlas_updated_this_frame: (scheduled_tlas || need_tlas_cmd) && !built_blas,
             gpu_blas_tlas_ms: build_ms,
+            gpu_skin_morph_ms: if dynamic_keys.is_empty() {
+                0.0
+            } else {
+                to_ms(ts[0], ts[5])
+            },
+            gpu_attribute_gather_ms: if dynamic_keys.is_empty() {
+                0.0
+            } else {
+                to_ms(ts[5], ts[6])
+            },
+            gpu_dynamic_blas_ms: if dynamic_keys.is_empty() {
+                0.0
+            } else {
+                to_ms(ts[6], ts[7])
+            },
+            gpu_tlas_ms: if need_tlas_cmd {
+                to_ms(ts[7], ts[1])
+            } else {
+                0.0
+            },
             gpu_rayquery_ms: rt_ms,
             gpu_temporal_denoise_ms: temp_ms,
             gpu_hdr_resolve_ms: res_ms,

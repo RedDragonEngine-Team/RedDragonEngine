@@ -5,7 +5,10 @@ use engine_core::camera::Camera;
 use engine_core::material::{Material, MaterialShadingModel, PhysicalSurfaceType};
 use engine_core::mesh::{MeshData, MorphTargetDelta, SkinWeight, Vertex};
 use engine_core::world::{Entity, World};
-use engine_render::vulkan_renderer::{rtx_production::RtxProductionMode, SkinningMode};
+use engine_render::vulkan_renderer::{
+    rtx_production::{RayBudgetPreset, RtxProductionMode},
+    SkinningMode, VulkanRenderer,
+};
 use glam::{Mat4, Vec3};
 use serde_json::json;
 
@@ -237,6 +240,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         renderer.readback_rtx_hit(x, y)?.is_none(),
         "Despawn left stale RTX geometry"
     );
+    let effects = off_camera_effects(&app.ctx, renderer, &camera, &mesh, &output, x, y)?;
     let validation = renderer.validation_counts();
     ensure!(
         validation.is_none_or(|(errors, _, _)| errors == 0),
@@ -247,7 +251,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         serde_json::to_vec_pretty(&json!({
             "gpu": renderer.gpu_name, "viewport": [width, height], "pixel": [x, y],
             "validation": validation, "despawn": "miss", "samples": samples,
-            "cpu_fallback": fallback, "gpu_resume": "hit"
+            "cpu_fallback": fallback, "gpu_resume": "hit", "off_camera_effects": effects
         }))?,
     )?;
     println!(
@@ -255,4 +259,155 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         output.display()
     );
     Ok(())
+}
+
+fn off_camera_effects(
+    ctx: &engine_core::EngineContext,
+    renderer: &mut VulkanRenderer,
+    camera: &Camera,
+    mesh: &MeshData,
+    output: &std::path::Path,
+    x: u32,
+    y: u32,
+) -> Result<serde_json::Value> {
+    let mut mirror_material = Material::preset("dynamic_rtx_mirror", PhysicalSurfaceType::Metal);
+    mirror_material.base_color = [1.0; 4];
+    mirror_material.metallic = 1.0;
+    mirror_material.roughness = 0.02;
+    ctx.materials.write().insert(mirror_material);
+    let mut mirror_mesh = mesh.clone();
+    mirror_mesh.name = "dynamic_rtx_mirror_surface".into();
+    mirror_mesh.skin_weights.clear();
+    mirror_mesh.morph_targets.clear();
+    for vertex in &mut mirror_mesh.vertices {
+        vertex.position[2] = 0.0;
+        vertex.normal = Vec3::Z.to_array();
+        vertex.color = [1.0; 4];
+    }
+    let mirror_key = mirror_mesh.name.clone();
+    ctx.asset_registry
+        .write()
+        .register_mesh(mirror_key.clone(), mirror_mesh, false);
+
+    let mut mirror = Entity::new("Mirror receiver").with_mesh(mirror_key, "dynamic_rtx_mirror");
+    mirror.transform.rotation = glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_4);
+    // The center ray reflects along +X. At the caster's depth the horizontal
+    // frustum ends at about x=4.3m, before the caster at x≈6m.
+    let mut caster = Entity::new("Off-camera animated reflector")
+        .with_mesh(&mesh.name, "dynamic_rtx_barycentrics");
+    caster.transform.position.x = 6.0;
+    caster.transform.rotation = glam::Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    let caster_id = {
+        let mut world = ctx.world.write();
+        world.spawn(mirror);
+        world.spawn(caster)
+    };
+    renderer.settings.rtx_ray_budget = RayBudgetPreset::Balanced;
+    let offsets = [(0, 0), (-6, 0), (6, 0), (0, -6), (0, 6)];
+    let mut effects = serde_json::Map::new();
+    for effect in ["reflection", "shadow", "gi"] {
+        if effect != "reflection" {
+            let mut diffuse = Material::preset("dynamic_rtx_mirror", PhysicalSurfaceType::Custom);
+            diffuse.base_color = [0.8, 0.8, 0.8, 1.0];
+            diffuse.metallic = 0.0;
+            diffuse.roughness = 0.95;
+            ctx.materials.write().insert(diffuse);
+            renderer.settings.sun_direction = Vec3::X;
+            renderer.settings.sun_intensity = 6.0;
+        }
+        if effect == "gi" {
+            let mut emitter =
+                Material::preset("dynamic_rtx_barycentrics", PhysicalSurfaceType::Custom);
+            emitter.shading_model = MaterialShadingModel::Unlit;
+            emitter.emissive = [1.0, 0.01, 0.01];
+            emitter.emissive_strength = 12.0;
+            ctx.materials.write().insert(emitter);
+            ctx.world
+                .write()
+                .get_mut(caster_id)
+                .context("Missing GI emitter")?
+                .transform
+                .scale = Vec3::new(3.0, 5.0, 1.0);
+            renderer.settings.sun_intensity = 0.0;
+            renderer.settings.ssr_enabled = false;
+            renderer.settings.rt_enabled = false;
+            renderer.settings.contact_shadows_enabled = false;
+            renderer.settings.gi_enabled = true;
+            renderer.settings.gi_intensity = 1.0;
+            renderer.settings.rtx_ray_budget = RayBudgetPreset::HighQuality;
+        }
+        let mut samples = Vec::new();
+        for (name, height) in [("in", 0.0), ("out", 3.0), ("return", 0.0)] {
+            let pose = [Mat4::from_translation(Vec3::Y * height); 3];
+            ensure!(renderer.queue_skin_pose_with_morphs(&mesh.name, mesh, &pose, &[0.4, -0.1]));
+            let mut region = Vec::new();
+            for frame in 0..if effect == "gi" { 12 } else { 1 } {
+                if frame == 0 {
+                    let path = output.join(format!("{effect}-{name}.png"));
+                    renderer.request_screenshot_png(ctx, &path)?;
+                }
+                renderer.render_frame(ctx, camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+                renderer.flush_frame_captures()?;
+                for (dx, dy) in offsets {
+                    let sample = renderer
+                        .readback_rtx_hit(x.wrapping_add_signed(dx), y.wrapping_add_signed(dy))?
+                        .context("Primary ray missed receiver")?;
+                    ensure!(
+                        sample.position[0].abs() < 0.1,
+                        "Primary ray did not hit receiver plane"
+                    );
+                    region.push(sample.radiance);
+                }
+            }
+            samples.push(region);
+        }
+        let difference = |a: usize, b: usize| {
+            samples[a]
+                .iter()
+                .zip(&samples[b])
+                .map(|(&a, &b)| {
+                    (Vec3::from_array(a) - Vec3::from_array(b))
+                        .abs()
+                        .max_element()
+                })
+                .sum::<f32>()
+                / samples[a].len() as f32
+        };
+        let posed_delta = difference(0, 1);
+        let repeat_delta = difference(0, 2);
+        if effect != "gi" {
+            ensure!(posed_delta > 0.04 && repeat_delta < posed_delta * 0.25,
+             "{effect} did not follow the off-camera pose: delta {posed_delta}, repeat {repeat_delta}, samples {samples:?}");
+        }
+        if effect == "shadow" {
+            let luminance = |region: &[[f32; 3]]| {
+                region
+                    .iter()
+                    .map(|&rgb| Vec3::from_array(rgb).dot(Vec3::new(0.2126, 0.7152, 0.0722)))
+                    .sum::<f32>()
+                    / region.len() as f32
+            };
+            ensure!(
+                luminance(&samples[1]) > luminance(&samples[0]) + 0.03,
+                "The receiver did not brighten when skeletal motion moved the shadow away"
+            );
+        }
+        if effect == "gi" {
+            let red_bias = |region: &[[f32; 3]]| {
+                region
+                    .iter()
+                    .map(|rgb| rgb[0] - (rgb[1] + rgb[2]) * 0.5)
+                    .sum::<f32>()
+                    / region.len() as f32
+            };
+            let red_in = red_bias(&samples[0]);
+            let red_out = red_bias(&samples[1]);
+            let red_return = red_bias(&samples[2]);
+            ensure!(red_in.min(red_return) > red_out + 0.02,
+                "Indirect irradiance did not follow skeletal motion: red bias {red_in} → {red_out} → {red_return}");
+            effects.insert("gi_red_bias".into(), json!([red_in, red_out, red_return]));
+        }
+        effects.insert(effect.into(), json!({"radiance_regions": samples, "posed_mean_max_delta": posed_delta, "repeat_mean_max_delta": repeat_delta}));
+    }
+    Ok(effects.into())
 }

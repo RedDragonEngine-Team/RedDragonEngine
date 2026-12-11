@@ -793,7 +793,12 @@ impl VulkanRenderer {
         Ok(stats)
     }
 
-    pub(super) fn finish_compute_skinning(&mut self, slot: usize, stats: ComputeSkinningStats) {
+    pub(super) fn finish_compute_skinning(
+        &mut self,
+        slot: usize,
+        stats: ComputeSkinningStats,
+        dispatch_in_rtx: bool,
+    ) {
         self.last_compute_skinning = stats;
         self.auto_skinning
             .finish_frame(self.skinning_mode == SkinningMode::Auto);
@@ -807,9 +812,7 @@ impl VulkanRenderer {
                 continue;
             }
             let compute = skin.compute.as_mut().unwrap();
-            compute.slot_poses[slot] = if self.rtx_dynamic_geometry
-                && self.settings.rtx_production_mode != rtx_production::RtxProductionMode::Raster
-            {
+            compute.slot_poses[slot] = if dispatch_in_rtx {
                 None
             } else {
                 Some(compute.pose_pair())
