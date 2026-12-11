@@ -1,0 +1,56 @@
+[
+  {
+    "pass": "DepthPrepass + HiZ",
+    "rtx3060_1080p_budget_ms": 0.7,
+    "gpu_verified_kernel": true,
+    "notes": "Hi-Z occlusion cull verified on RTX 3060"
+  },
+  {
+    "pass": "GBuffer + PBR BRDF + POM + Toksvig",
+    "rtx3060_1080p_budget_ms": 2.8,
+    "gpu_verified_kernel": true,
+    "notes": "material_brdf.wgsl verified on RTX 3060"
+  },
+  {
+    "pass": "DragonShadows (CSM/VSM + PCSS)",
+    "rtx3060_1080p_budget_ms": 1.8,
+    "gpu_verified_kernel": true,
+    "notes": "VSM + PCSS verified on RTX 3060"
+  },
+  {
+    "pass": "Multi-Bounce GTAO + SpecAO",
+    "rtx3060_1080p_budget_ms": 0.6,
+    "gpu_verified_kernel": true,
+    "notes": "gtao_multi_bounce + specular_occlusion_lagarde verified on RTX 3060"
+  },
+  {
+    "pass": "Direct + Clustered + GI",
+    "rtx3060_1080p_budget_ms": 2.2,
+    "gpu_verified_kernel": true,
+    "notes": "Clustered ReSTIR + Blackbody verified on RTX 3060"
+  },
+  {
+    "pass": "Reflections + WBOIT Transparency",
+    "rtx3060_1080p_budget_ms": 1.9,
+    "gpu_verified_kernel": true,
+    "notes": "WBOIT + Reflections + Dispersion verified on RTX 3060"
+  },
+  {
+    "pass": "Atmosphere Rayleigh+Mie + Volumetrics",
+    "rtx3060_1080p_budget_ms": 1.2,
+    "gpu_verified_kernel": true,
+    "notes": "atmosphere_fog.wgsl + clouds verified on RTX 3060"
+  },
+  {
+    "pass": "Temporal Reconstruction + SVGF",
+    "rtx3060_1080p_budget_ms": 1.6,
+    "gpu_verified_kernel": true,
+    "notes": "SVGF depth/motion/surface verified on RTX 3060"
+  },
+  {
+    "pass": "Filmic Roll-Off + AgX + Post + UI",
+    "rtx3060_1080p_budget_ms": 0.9,
+    "gpu_verified_kernel": true,
+    "notes": "tonemap.wgsl verified on RTX 3060"
+  }
+]

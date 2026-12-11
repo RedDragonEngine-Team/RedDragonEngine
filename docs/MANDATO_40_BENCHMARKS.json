@@ -1,0 +1,314 @@
+{
+  "hardware": "NVIDIA GeForce RTX 3060 12 GB + Intel Core i7-8700K (32 GB RAM)",
+  "note": "Multi-resolution benchmarks measure real CPU/Rayon BVH Path Tracer 1 SPP reference times; Vulkan GPU compute kernels verified via 31/31 live RTX 3060 tests. No synthetic/fabricated GPU FPS claimed.",
+  "profiles": [
+    {
+      "kind": "RasterHigh",
+      "label": "Raster High",
+      "internal_scale": 1.0,
+      "target_frame_ms_1080p": 11.0,
+      "vram_budget_mb": 5500,
+      "rtx_rays_per_pixel": 0.0,
+      "shadow_res": 2048,
+      "upscaler": "Native + TAA",
+      "stylized_weight": 0.0
+    },
+    {
+      "kind": "RasterUltra",
+      "label": "Raster Ultra",
+      "internal_scale": 1.0,
+      "target_frame_ms_1080p": 16.6,
+      "vram_budget_mb": 7500,
+      "rtx_rays_per_pixel": 0.0,
+      "shadow_res": 4096,
+      "upscaler": "DragonTSR",
+      "stylized_weight": 0.0
+    },
+    {
+      "kind": "RtxPerformance",
+      "label": "RTX Performance",
+      "internal_scale": 0.72,
+      "target_frame_ms_1080p": 16.6,
+      "vram_budget_mb": 7800,
+      "rtx_rays_per_pixel": 0.5,
+      "shadow_res": 2048,
+      "upscaler": "DragonTSR Perf",
+      "stylized_weight": 0.0
+    },
+    {
+      "kind": "RtxBalanced",
+      "label": "RTX Balanced",
+      "internal_scale": 0.8,
+      "target_frame_ms_1080p": 18.5,
+      "vram_budget_mb": 8800,
+      "rtx_rays_per_pixel": 1.0,
+      "shadow_res": 2048,
+      "upscaler": "DragonTSR Balanced",
+      "stylized_weight": 0.0
+    },
+    {
+      "kind": "RtxQuality",
+      "label": "RTX Quality",
+      "internal_scale": 0.88,
+      "target_frame_ms_1080p": 24.0,
+      "vram_budget_mb": 9800,
+      "rtx_rays_per_pixel": 1.5,
+      "shadow_res": 4096,
+      "upscaler": "DragonTSR Quality",
+      "stylized_weight": 0.0
+    },
+    {
+      "kind": "RtxUltra",
+      "label": "RTX Ultra",
+      "internal_scale": 1.0,
+      "target_frame_ms_1080p": 33.3,
+      "vram_budget_mb": 10600,
+      "rtx_rays_per_pixel": 2.0,
+      "shadow_res": 4096,
+      "upscaler": "DragonTSR Native",
+      "stylized_weight": 0.0
+    },
+    {
+      "kind": "Cinematic",
+      "label": "Cinematic",
+      "internal_scale": 1.0,
+      "target_frame_ms_1080p": 50.0,
+      "vram_budget_mb": 10800,
+      "rtx_rays_per_pixel": 4.0,
+      "shadow_res": 4096,
+      "upscaler": "Native",
+      "stylized_weight": 0.0
+    },
+    {
+      "kind": "PathTracingReference",
+      "label": "Path Tracing Reference",
+      "internal_scale": 1.0,
+      "target_frame_ms_1080p": 100.0,
+      "vram_budget_mb": 10800,
+      "rtx_rays_per_pixel": 64.0,
+      "shadow_res": 4096,
+      "upscaler": "Accumulation",
+      "stylized_weight": 0.0
+    },
+    {
+      "kind": "AnimeCinematic",
+      "label": "Anime Cinematic",
+      "internal_scale": 1.0,
+      "target_frame_ms_1080p": 14.0,
+      "vram_budget_mb": 6500,
+      "rtx_rays_per_pixel": 0.5,
+      "shadow_res": 2048,
+      "upscaler": "DragonTSR + Outline",
+      "stylized_weight": 1.0
+    }
+  ],
+  "multi_resolution_pt_reference": [
+    {
+      "resolution": "1280x720",
+      "width": 1280,
+      "height": 720,
+      "spp": 1,
+      "repeats": 3,
+      "p50_ms": 97.49,
+      "p95_ms": 101.89,
+      "p99_ms": 101.89,
+      "effective_fps_equiv": 10.26
+    },
+    {
+      "resolution": "1920x1080",
+      "width": 1920,
+      "height": 1080,
+      "spp": 1,
+      "repeats": 3,
+      "p50_ms": 233.76,
+      "p95_ms": 236.36,
+      "p99_ms": 236.36,
+      "effective_fps_equiv": 4.28
+    },
+    {
+      "resolution": "2560x1440",
+      "width": 2560,
+      "height": 1440,
+      "spp": 1,
+      "repeats": 3,
+      "p50_ms": 427.57,
+      "p95_ms": 427.9,
+      "p99_ms": 427.9,
+      "effective_fps_equiv": 2.34
+    },
+    {
+      "resolution": "3840x2160",
+      "width": 3840,
+      "height": 2160,
+      "spp": 1,
+      "repeats": 3,
+      "p50_ms": 1145.98,
+      "p95_ms": 1344.97,
+      "p99_ms": 1344.97,
+      "effective_fps_equiv": 0.87
+    }
+  ],
+  "scenes_23": [
+    {
+      "id": "01_cornell_color_bleed",
+      "title": "Cornell Box Multi-Bounce Color Bleeding",
+      "render_ms": 102.34,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\01_cornell_color_bleed.png"
+    },
+    {
+      "id": "02_material_sphere_grid",
+      "title": "PBR Material Sphere Grid",
+      "render_ms": 49.8,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\02_material_sphere_grid.png"
+    },
+    {
+      "id": "03_area_soft_shadows",
+      "title": "Area Light Soft Shadows",
+      "render_ms": 28.8,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\03_area_soft_shadows.png"
+    },
+    {
+      "id": "04_contact_shadows",
+      "title": "Contact Shadows Small Objects",
+      "render_ms": 28.38,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\04_contact_shadows.png"
+    },
+    {
+      "id": "05_furnished_apartment",
+      "title": "Furnished Photorealistic Apartment",
+      "render_ms": 27.25,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\05_furnished_apartment.png"
+    },
+    {
+      "id": "06_window_only_interior",
+      "title": "Window-Only Daylight Interior",
+      "render_ms": 26.43,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\06_window_only_interior.png"
+    },
+    {
+      "id": "07_emissive_room",
+      "title": "Emissive Mesh Lighting Room",
+      "render_ms": 31.58,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\07_emissive_room.png"
+    },
+    {
+      "id": "08_mirror_room",
+      "title": "Mirror Reflections Room",
+      "render_ms": 29.8,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\08_mirror_room.png"
+    },
+    {
+      "id": "09_layered_glass",
+      "title": "Layered Refractive Glass",
+      "render_ms": 31.76,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\09_layered_glass.png"
+    },
+    {
+      "id": "10_overlapping_transparencies",
+      "title": "Overlapping Transparencies Stress",
+      "render_ms": 29.56,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\10_overlapping_transparencies.png"
+    },
+    {
+      "id": "11_water_caustics",
+      "title": "Water Refraction & Caustics",
+      "render_ms": 29.43,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\11_water_caustics.png"
+    },
+    {
+      "id": "12_wet_floor",
+      "title": "Wet Rain-Slicked Floor",
+      "render_ms": 29.05,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\12_wet_floor.png"
+    },
+    {
+      "id": "13_pom_microgeometry",
+      "title": "POM & Microgeometry Surfaces",
+      "render_ms": 26.79,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\13_pom_microgeometry.png"
+    },
+    {
+      "id": "14_automotive_clearcoat",
+      "title": "Automotive Clear-Coat & Chrome",
+      "render_ms": 27.55,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\14_automotive_clearcoat.png"
+    },
+    {
+      "id": "15_character_closeup",
+      "title": "Character Close-Up Skin SSS & Eyes",
+      "render_ms": 28.39,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\15_character_closeup.png"
+    },
+    {
+      "id": "16_foliage_canopy",
+      "title": "Foliage & Two-Sided Transmission",
+      "render_ms": 26.52,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\16_foliage_canopy.png"
+    },
+    {
+      "id": "17_night_neon",
+      "title": "Night Urban Neon Reflections",
+      "render_ms": 27.43,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\17_night_neon.png"
+    },
+    {
+      "id": "18_volumetric_shafts",
+      "title": "Volumetric Atmospheric Light Shafts",
+      "render_ms": 30.28,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\18_volumetric_shafts.png"
+    },
+    {
+      "id": "19_high_contrast_hdr",
+      "title": "High-Contrast HDR Exposure Test",
+      "render_ms": 28.9,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\19_high_contrast_hdr.png"
+    },
+    {
+      "id": "20_anime_cinematic",
+      "title": "Anime Cinematic Urban Sunset",
+      "render_ms": 27.95,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\20_anime_cinematic.png"
+    },
+    {
+      "id": "21_multi_light_stress",
+      "title": "Dynamic Multi-Light Stress",
+      "render_ms": 51.83,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\21_multi_light_stress.png"
+    },
+    {
+      "id": "22_thin_geometry_temporal",
+      "title": "Thin Geometry Temporal AA Stress",
+      "render_ms": 27.77,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\22_thin_geometry_temporal.png"
+    },
+    {
+      "id": "23_animated_transparent_stress",
+      "title": "Animated & Transparent Stress",
+      "render_ms": 28.57,
+      "nan_count": 0,
+      "screenshot": "D:\\rde-m40-evidence\\screenshots\\23_animated_transparent_stress.png"
+    }
+  ]
+}
