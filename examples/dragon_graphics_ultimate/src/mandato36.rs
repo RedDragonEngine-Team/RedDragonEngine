@@ -2,6 +2,7 @@
 
 use crate::ShowcaseApp;
 use anyhow::{bail, Context, Result};
+use engine_core::material::{Material, MaterialBlendMode, PhysicalSurfaceType};
 use engine_core::world::{Entity, World};
 use engine_core::EngineContext;
 use engine_render::image_metrics::{compute_psnr_rgba8, compute_ssim_rgba8};
@@ -25,6 +26,13 @@ fn scene_box(world: &mut World, name: &str, position: Vec3, scale: Vec3, materia
 
 fn build_edge_scene(app: &mut ShowcaseApp) -> engine_core::camera::Camera {
     crate::register_showcase_materials(&app.ctx);
+    let mut glass = Material::preset("m36_lab_translucent_glass", PhysicalSurfaceType::Custom);
+    glass.base_color = [0.12, 0.62, 0.82, 1.0];
+    glass.opacity = 0.28;
+    glass.metallic = 0.0;
+    glass.roughness = 0.12;
+    glass.blend_mode = MaterialBlendMode::Translucent;
+    app.ctx.materials.write().insert(glass);
     let mut world = World::default();
     scene_box(
         &mut world,
@@ -32,6 +40,13 @@ fn build_edge_scene(app: &mut ShowcaseApp) -> engine_core::camera::Camera {
         Vec3::new(0.0, -0.08, 0.0),
         Vec3::new(14.0, 0.16, 13.0),
         "lab_asphalt",
+    );
+    scene_box(
+        &mut world,
+        "M36_translucent_grid_panel",
+        Vec3::new(4.0, 1.05, 0.25),
+        Vec3::new(0.82, 1.75, 0.045),
+        "m36_lab_translucent_glass",
     );
 
     // Thin repeated bars and wires expose geometric and sub-pixel aliasing.
@@ -166,6 +181,10 @@ fn capture_live(
         resolve_stats.history_used |= frame_stats.history_used;
         resolve_stats.moving_draws = resolve_stats.moving_draws.max(frame_stats.moving_draws);
         resolve_stats.skinned_draws = resolve_stats.skinned_draws.max(frame_stats.skinned_draws);
+        resolve_stats.translucent_items = resolve_stats
+            .translucent_items
+            .max(frame_stats.translucent_items);
+        resolve_stats.reactive_draws = resolve_stats.reactive_draws.max(frame_stats.reactive_draws);
         if path.is_file() {
             let image = image::open(path)
                 .with_context(|| format!("Opening rendered capture {}", path.display()))?

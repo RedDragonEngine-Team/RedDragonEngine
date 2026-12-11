@@ -73,8 +73,11 @@ pub(super) struct RasterResolve {
     motion_fb: vk::Framebuffer,
     motion_layout: vk::PipelineLayout,
     motion_pipeline: vk::Pipeline,
+    reactive_motion_layout: vk::PipelineLayout,
+    reactive_motion_pipeline: vk::Pipeline,
     models: std::collections::HashMap<engine_core::world::EntityId, Mat4>,
     contains_skinned: bool,
+    contains_translucent: bool,
     resolve_pass: vk::RenderPass,
     outputs: Vec<vk::Framebuffer>,
     sets: Vec<vk::DescriptorSet>,
@@ -168,8 +171,11 @@ impl RasterResolve {
             motion_fb: vk::Framebuffer::null(),
             motion_layout: vk::PipelineLayout::null(),
             motion_pipeline: vk::Pipeline::null(),
+            reactive_motion_layout: vk::PipelineLayout::null(),
+            reactive_motion_pipeline: vk::Pipeline::null(),
             models: Default::default(),
             contains_skinned: false,
+            contains_translucent: false,
             resolve_pass: vk::RenderPass::null(),
             outputs: Vec::new(),
             sets: Vec::new(),
@@ -361,6 +367,18 @@ impl RasterResolve {
             1,
             true,
         )?;
+        (r.reactive_motion_layout, r.reactive_motion_pipeline) = create_fullscreen_pipeline(
+            device,
+            r.motion_pass,
+            r.set_layout,
+            pipeline_cache,
+            include_str!("raster_motion.wgsl"),
+            c"vs_motion",
+            c"fs_reactive",
+            128,
+            1,
+            true,
+        )?;
         Ok(r)
     }
 
@@ -439,6 +457,8 @@ impl RasterResolve {
             history_used: mode == RasterAa::Taa && prev.is_some(),
             ..Default::default()
         };
+        let has_translucent =
+            self.contains_translucent || items.iter().any(|item| item.translucent);
         let push = Push {
             clip_to_previous: (prev.unwrap_or(current).matrix * current.matrix.inverse())
                 .to_cols_array_2d(),
@@ -495,7 +515,9 @@ impl RasterResolve {
                 .clear_values(&clear),
             vk::SubpassContents::INLINE,
         );
-        if mode == RasterAa::Taa && (scene_changed || self.contains_skinned || prev.is_none()) {
+        if mode == RasterAa::Taa
+            && (scene_changed || self.contains_skinned || has_translucent || prev.is_none())
+        {
             d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.motion_pipeline);
             d.cmd_bind_descriptor_sets(
                 cmd,
@@ -523,7 +545,10 @@ impl RasterResolve {
                 self.models.clear();
             }
             self.contains_skinned = false;
+            self.contains_translucent = false;
             for item in items {
+                self.contains_translucent |= item.translucent;
+                self.stats.translucent_items += u32::from(item.translucent);
                 let Some(mesh) = meshes.get(&item.mesh_name) else {
                     continue;
                 };
@@ -573,6 +598,58 @@ impl RasterResolve {
                 let live: std::collections::HashSet<_> =
                     items.iter().map(|item| item.entity_id).collect();
                 self.models.retain(|id, _| live.contains(id));
+            }
+
+            // Transparent color is blended into the current frame but has no reliable
+            // opaque-surface velocity. Mark only visible translucent fragments so the
+            // temporal resolve favors current color in those pixels.
+            if self.contains_translucent {
+                d.cmd_bind_pipeline(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.reactive_motion_pipeline,
+                );
+                d.cmd_bind_descriptor_sets(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.reactive_motion_layout,
+                    0,
+                    &[self.sets[self.output_side]],
+                    &[],
+                );
+                for item in items.iter().filter(|item| item.translucent) {
+                    let Some(mesh) = meshes.get(&item.mesh_name) else {
+                        continue;
+                    };
+                    let current_model = current.matrix * item.model;
+                    let matrices = [
+                        current_model.to_cols_array_2d(),
+                        current_model.to_cols_array_2d(),
+                    ];
+                    d.cmd_push_constants(
+                        cmd,
+                        self.reactive_motion_layout,
+                        vk::ShaderStageFlags::VERTEX,
+                        0,
+                        bytemuck::bytes_of(&matrices),
+                    );
+                    let vb = mesh.vertex_buffer(slot);
+                    d.cmd_bind_vertex_buffers(cmd, 0, &[vb, vb], &[0, 0]);
+                    d.cmd_bind_index_buffer(cmd, mesh.ib.buffer, 0, mesh.index_type);
+                    let count = mesh
+                        .lod_ranges
+                        .first()
+                        .map_or(mesh.index_count, |lod| lod.index_count);
+                    d.cmd_draw_indexed(
+                        cmd,
+                        count,
+                        1,
+                        mesh.lod_ranges.first().map_or(0, |lod| lod.first_index),
+                        0,
+                        0,
+                    );
+                    self.stats.reactive_draws += 1;
+                }
             }
         }
         d.cmd_end_render_pass(cmd);
@@ -652,6 +729,8 @@ impl Drop for RasterResolve {
             let d = &self.device;
             d.destroy_pipeline(self.motion_pipeline, None);
             d.destroy_pipeline_layout(self.motion_layout, None);
+            d.destroy_pipeline(self.reactive_motion_pipeline, None);
+            d.destroy_pipeline_layout(self.reactive_motion_layout, None);
             d.destroy_framebuffer(self.motion_fb, None);
             d.destroy_render_pass(self.motion_pass, None);
             d.destroy_pipeline(self.pipeline, None);
@@ -687,6 +766,7 @@ mod tests {
         for (entry, stage) in [
             ("vs_motion", ShaderStage::Vertex),
             ("fs_motion", ShaderStage::Fragment),
+            ("fs_reactive", ShaderStage::Fragment),
         ] {
             crate::shaders::compile_wgsl_to_spirv(include_str!("raster_motion.wgsl"), entry, stage)
                 .unwrap();
