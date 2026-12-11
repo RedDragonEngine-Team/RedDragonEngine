@@ -1864,3 +1864,70 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
     );
     Ok(())
 }
+
+/// Mandato 40 Checkpoint 40-B (WS07/WS09/WS11): Real Vulkan GPU compute readback verification
+/// of Disney/Burley diffuse roughness, Toksvig normal-variance specular AA, and chromatic
+/// dispersion RGB IOR split from `material_brdf.wgsl` on RTX 3060.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato40_burley_toksvig_dispersion_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct M40OpticCase {
+        params: [f32; 4], // roughness, normal_len, base_ior, abbe
+        out_res: [f32; 4], // burley_grazing, toksvig_r, ior_r, ior_b
+    }
+
+    let mut cases = [
+        // Rough diffuse + mip-shortened normal (0.75) + dispersive crystal (IOR 1.54, Abbe 30)
+        M40OpticCase {
+            params: [0.20, 0.75, 1.54, 30.0],
+            out_res: [f32::NAN; 4],
+        },
+        // Smooth diffuse + unit normal (1.0) + low-dispersion glass (Abbe 64)
+        M40OpticCase {
+            params: [0.90, 1.0, 1.54, 64.0],
+            out_res: [f32::NAN; 4],
+        },
+    ];
+
+    let brdf_src = include_str!("material_brdf.wgsl");
+    let wgsl = format!(
+        r#"
+const PI: f32 = 3.14159265359;
+{brdf_src}
+
+struct M40OpticCase {{
+    params: vec4<f32>,
+    out_res: vec4<f32>,
+}};
+@group(0) @binding(0) var<storage, read_write> items: array<M40OpticCase>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
+    let i = gid.x;
+    if (i >= arrayLength(&items)) {{ return; }}
+    let p = items[i].params;
+    let b = burley_diffuse_brdf(0.15, 0.15, 0.9, p.x);
+    let t = toksvig_roughness_aa(p.x, p.y);
+    let disp = chromatic_dispersion_ior(p.z, p.w);
+    items[i].out_res = vec4<f32>(b, t, disp.r, disp.b);
+}}
+"#
+    );
+
+    run_storage_compute(&wgsl, &mut cases)?;
+    // 1. Burley diffuse retro-reflection is higher for rough surface (0.9) than smooth (0.2) at grazing angle
+    assert!(cases[1].out_res[0] > cases[0].out_res[0]);
+    // 2. Toksvig raises effective roughness when avg normal length drops (<1.0), unchanged at 1.0
+    assert!(cases[0].out_res[1] > 0.40 && (cases[1].out_res[1] - 0.90).abs() < 1e-4);
+    // 3. Chromatic dispersion splits IOR_B > IOR_R, wider split at lower Abbe number (30 vs 64)
+    let split_low_abbe = cases[0].out_res[3] - cases[0].out_res[2];
+    let split_high_abbe = cases[1].out_res[3] - cases[1].out_res[2];
+    assert!(split_low_abbe > split_high_abbe && split_high_abbe > 0.005);
+    println!(
+        "Mandato 40-B Burley/Toksvig/Dispersion GPU readback PASS on RTX 3060: c0={:?}, c1={:?}",
+        cases[0].out_res, cases[1].out_res
+    );
+    Ok(())
+}
