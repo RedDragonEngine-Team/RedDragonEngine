@@ -79,7 +79,7 @@ pub(crate) fn material_sampler(
     }
 }
 
-fn rgba8(data: &Data) -> image::RgbaImage {
+pub(super) fn rgba8(data: &Data) -> image::RgbaImage {
     let (channels, bytes_per_channel) = match data.format {
         Format::R8 => (1, 1),
         Format::R8G8 => (2, 1),
@@ -137,16 +137,20 @@ fn write_image(directory: &Path, image: &image::RgbaImage) -> Result<PathBuf> {
         return Ok(path);
     }
 
-    write_atomic(&path, |writer| {
+    encode_cached_image(&path, image)?;
+    Ok(path)
+}
+
+pub(super) fn encode_cached_image(path: &Path, image: &image::RgbaImage) -> Result<()> {
+    write_atomic(path, |writer| {
         image::codecs::png::PngEncoder::new(writer).write_image(
             image.as_raw(),
-            w,
-            h,
+            image.width(),
+            image.height(),
             image::ExtendedColorType::Rgba8,
         )?;
         Ok(())
-    })?;
-    Ok(path)
+    })
 }
 
 /// Make a project-local copy without retaining authored external URI paths.

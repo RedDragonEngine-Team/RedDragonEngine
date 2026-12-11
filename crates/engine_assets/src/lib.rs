@@ -12,6 +12,7 @@ pub mod ddc;
 pub mod dragonvault;
 pub mod dragonvault_materials;
 mod gltf_images;
+mod gltf_spec_gloss;
 pub use gltf_images::copy_gltf_with_dependencies;
 pub mod import_manager;
 pub mod interchange;
@@ -530,17 +531,25 @@ fn import_gltf_with_default_cache(
 }
 
 fn read_raw_gltf_json(path: &Path) -> Option<serde_json::Value> {
-    let bytes = std::fs::read(path).ok()?;
-    if bytes.len() >= 20 && &bytes[0..4] == b"glTF" {
-        // GLB binary container: 12-byte header + chunk0 (len: u32, type: u32 == 0x4E4F534A "JSON")
-        let chunk_len = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
-        let chunk_type = u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
-        if chunk_type == 0x4E4F_534A && bytes.len() >= 20 + chunk_len {
-            return serde_json::from_slice(&bytes[20..20 + chunk_len]).ok();
+    use std::io::{BufReader, Read, Seek};
+    let file = std::fs::File::open(path).ok()?;
+    let file_length = file.metadata().ok()?.len();
+    let mut reader = BufReader::new(file);
+    let mut magic = [0; 4];
+    reader.read_exact(&mut magic).ok()?;
+    if &magic == b"glTF" {
+        // The raw extensions are in GLB's JSON chunk. Never buffer the following
+        // BIN chunk (the glTF importer has already loaded the mesh and images).
+        let mut header = [0; 16];
+        reader.read_exact(&mut header).ok()?;
+        let chunk_length = u64::from(u32::from_le_bytes(header[8..12].try_into().ok()?));
+        if &header[12..16] != b"JSON" || chunk_length > file_length.saturating_sub(20) {
+            return None;
         }
-        None
+        serde_json::from_reader(reader.take(chunk_length)).ok()
     } else {
-        serde_json::from_slice(&bytes).ok()
+        reader.rewind().ok()?;
+        serde_json::from_reader(reader).ok()
     }
 }
 
@@ -567,11 +576,11 @@ fn import_gltf_impl(
     opts: GltfImportOptions,
     preserve_inverse_bind_matrices: bool,
 ) -> Result<ImportedAssetBundle> {
-    let (doc, buffers, images) = gltf::import(path)
+    let (doc, buffers, source_images) = gltf::import(path)
         .with_context(|| format!("Failed to import glTF/GLB '{}'", path.display()))?;
     let raw_json = read_raw_gltf_json(path);
 
-    let mut images = gltf_images::GltfImages::new(&images, texture_dir.to_path_buf());
+    let mut images = gltf_images::GltfImages::new(&source_images, texture_dir.to_path_buf());
     let mut warnings = Vec::new();
     let mut diag = GltfImportDiagnostics::default();
 
@@ -588,6 +597,7 @@ fn import_gltf_impl(
         "KHR_lights_punctual",
         "KHR_texture_transform",
         "KHR_materials_unlit",
+        gltf_spec_gloss::EXTENSION,
     ];
     for ext in doc.extensions_used() {
         let s = ext.to_string();
@@ -609,6 +619,9 @@ fn import_gltf_impl(
 
     let mut materials = Vec::new();
     let mut material_uv_sets = Vec::new();
+    let spec_gloss_required = doc
+        .extensions_required()
+        .any(|ext| ext == gltf_spec_gloss::EXTENSION);
     for (i, mat) in doc.materials().enumerate() {
         let pbr = mat.pbr_metallic_roughness();
         let name = mat
@@ -646,7 +659,34 @@ fn import_gltf_impl(
             m.base_color[3]
         };
 
-        let mut selected_uv = None;
+        let raw_spec_gloss = raw_materials
+            .and_then(|materials| materials.get(i))
+            .and_then(|material| material.get("extensions"))
+            .and_then(|extensions| extensions.get(gltf_spec_gloss::EXTENSION));
+        let mut spec_gloss = mat.pbr_specular_glossiness();
+        if spec_gloss.as_ref().is_some_and(|pbr| {
+            !gltf_spec_gloss::compatible_mapping(
+                pbr.diffuse_texture().as_ref(),
+                pbr.specular_glossiness_texture().as_ref(),
+                raw_spec_gloss,
+            )
+        }) {
+            anyhow::ensure!(
+                !spec_gloss_required,
+                "Material '{}' has incompatible spec/gloss UVs, samplers or texture transforms",
+                m.name
+            );
+            warnings.push(format!("Material '{}' uses the core fallback because its optional spec/gloss mapping cannot be converted.", m.name));
+            spec_gloss = None;
+        }
+        let converted = spec_gloss.is_some();
+        let mut selected_uv = if let Some(spec_gloss) = spec_gloss {
+            let selected = gltf_spec_gloss::apply(&mut m, spec_gloss, &source_images, texture_dir)?;
+            warnings.push(format!("Material '{}' converted from specular/glossiness to metallic/roughness (approximation).", m.name));
+            selected
+        } else {
+            None
+        };
         let mut bind = |texture: gltf::Texture<'_>, uv, semantic, force_opaque, slot: usize| {
             if let Some(selected) = selected_uv.filter(|&selected| uv != selected) {
                 warnings.push(format!(
@@ -663,7 +703,7 @@ fn import_gltf_impl(
                 .texture_path(texture.source().index(), force_opaque)
                 .map(Some)
         };
-        if let Some(info) = pbr.base_color_texture() {
+        if let Some(info) = pbr.base_color_texture().filter(|_| !converted) {
             let force_opaque = m.blend_mode == MaterialBlendMode::Opaque;
             m.albedo_texture = bind(
                 info.texture(),
@@ -677,7 +717,7 @@ fn import_gltf_impl(
             m.pbr_ext.normal_scale = info.scale();
             m.normal_texture = bind(info.texture(), info.tex_coord(), "normal", false, 1)?;
         }
-        if let Some(info) = pbr.metallic_roughness_texture() {
+        if let Some(info) = pbr.metallic_roughness_texture().filter(|_| !converted) {
             m.metallic_roughness_texture = bind(
                 info.texture(),
                 info.tex_coord(),
@@ -819,6 +859,7 @@ fn import_gltf_impl(
                 .and_then(|p| p.get("baseColorTexture"))
                 .and_then(|t| t.get("extensions"))
                 .and_then(|e| e.get("KHR_texture_transform"))
+                .filter(|_| !converted)
             {
                 if let Some(off) = tt.get("offset").and_then(|v| v.as_array()) {
                     if off.len() >= 2 {
@@ -842,44 +883,46 @@ fn import_gltf_impl(
         }
 
         // Prevent glTF 2.0 default metallicFactor=1.0 / Phong-converted plastic sheen on character skin, hair & clothes!
-        if low.contains("skin")
-            || low.contains("body")
-            || low.contains("face")
-            || low.contains("head")
-        {
-            m.metallic = 0.0;
-            m.roughness = pbr.roughness_factor().clamp(0.58, 0.85);
-            m.shading_model = engine_core::material::MaterialShadingModel::Subsurface;
-        } else if low.contains("eye") && !low.contains("lash") && !low.contains("brow") {
-            m.metallic = 0.0;
-            m.roughness = 0.08;
-        } else if low.contains("hair")
-            || low.contains("lash")
-            || low.contains("brow")
-            || low.contains("beard")
-        {
-            m.metallic = 0.0;
-            m.roughness = pbr.roughness_factor().clamp(0.64, 0.88);
-        } else if low.contains("shirt")
-            || low.contains("top")
-            || low.contains("pants")
-            || low.contains("bottom")
-            || low.contains("cloth")
-            || low.contains("fabric")
-            || low.contains("jeans")
-        {
-            m.metallic = 0.0;
-            m.roughness = pbr.roughness_factor().clamp(0.76, 0.94);
-        } else if low.contains("shoe") || low.contains("boot") || low.contains("leather") {
-            m.metallic = 0.0;
-            m.roughness = pbr.roughness_factor().clamp(0.44, 0.72);
-        } else {
-            m.metallic = if !has_mr_tex && !is_metal_named && pbr.metallic_factor() >= 0.99 {
-                0.0
+        if !converted {
+            if low.contains("skin")
+                || low.contains("body")
+                || low.contains("face")
+                || low.contains("head")
+            {
+                m.metallic = 0.0;
+                m.roughness = pbr.roughness_factor().clamp(0.58, 0.85);
+                m.shading_model = engine_core::material::MaterialShadingModel::Subsurface;
+            } else if low.contains("eye") && !low.contains("lash") && !low.contains("brow") {
+                m.metallic = 0.0;
+                m.roughness = 0.08;
+            } else if low.contains("hair")
+                || low.contains("lash")
+                || low.contains("brow")
+                || low.contains("beard")
+            {
+                m.metallic = 0.0;
+                m.roughness = pbr.roughness_factor().clamp(0.64, 0.88);
+            } else if low.contains("shirt")
+                || low.contains("top")
+                || low.contains("pants")
+                || low.contains("bottom")
+                || low.contains("cloth")
+                || low.contains("fabric")
+                || low.contains("jeans")
+            {
+                m.metallic = 0.0;
+                m.roughness = pbr.roughness_factor().clamp(0.76, 0.94);
+            } else if low.contains("shoe") || low.contains("boot") || low.contains("leather") {
+                m.metallic = 0.0;
+                m.roughness = pbr.roughness_factor().clamp(0.44, 0.72);
             } else {
-                pbr.metallic_factor()
-            };
-            m.roughness = pbr.roughness_factor();
+                m.metallic = if !has_mr_tex && !is_metal_named && pbr.metallic_factor() >= 0.99 {
+                    0.0
+                } else {
+                    pbr.metallic_factor()
+                };
+                m.roughness = pbr.roughness_factor();
+            }
         }
         if is_unlit {
             m.shading_model = engine_core::material::MaterialShadingModel::Unlit;

@@ -7,7 +7,7 @@ edition.workspace = true
 engine_core.workspace = true
 engine_animation.workspace = true
 glam.workspace = true
-gltf.workspace = true
+gltf = { workspace = true, features = ["KHR_materials_pbrSpecularGlossiness"] }
 tobj.workspace = true
 image.workspace = true
 serde.workspace = true
