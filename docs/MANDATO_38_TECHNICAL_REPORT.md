@@ -9,5 +9,6 @@ Checkpoint parziale su `main`, da `8625d00`. Ryzen 9 9900X, RTX 5060 Ti con driv
 - **`PARTIAL`**, GI Raster: il cubo di irradiance usa contributi lineari e AABB world della geometria opaca; le probe seguono la zona camera, e la selezione per budget è ordinata per prossimità. È ancora una sola irradiance interpolata alla posizione target e applicata nel pass forward; non è un volume DDGI campionato per pixel. L'AABB non rappresenta finestre o concavità in generale.
 - **`PARTIAL`**, riflessi e HDR: il resolve live non elabora più tre input alias del beauty. Conserva IBL forward e il pass hardware RTX esistente. Il buffer `normal_rough` autorevole per SSR, layer di luce HDR e layer VFX separato sono ancora assenti. Le allocazioni del modulo live non sono ancora scollegate.
 - **`VERIFIED_LIVE`** per l'apertura standalone della variante artistica dell'interno, non per una qualifica estetica completa. Variante distinta dal confronto a illuminazione invariata.
+- **`VERIFIED_LIVE`**, invalidazione history RTX statica per variazioni di luce. Radiance isolata nella [prova temporale](DRAGON_LIGHTING_TEMPORAL_REPORT.md); non riattiva la history deformata.
 
 Le cause, le osservazioni visive e i valori di calibrazione sono in [DRAGON_LIGHTING_VISUAL_ROOT_CAUSE.md](DRAGON_LIGHTING_VISUAL_ROOT_CAUSE.md).

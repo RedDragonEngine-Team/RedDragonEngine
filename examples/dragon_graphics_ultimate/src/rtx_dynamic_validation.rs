@@ -49,6 +49,108 @@ fn reference(
     (hit, normal, a * COLORS[0] + b * COLORS[1] + c * COLORS[2])
 }
 
+pub(super) fn run_static_light_history(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
+    use engine_core::world::LightComponent;
+    let output = crate::mandato36::unique_output_dir(tag)?;
+    let mut material = Material::preset("history_gray", PhysicalSurfaceType::Custom);
+    material.base_color = [0.18, 0.18, 0.18, 1.0];
+    material.linear_color_factors = true;
+    material.roughness = 1.0;
+    material.metallic = 0.0;
+    app.ctx.materials.write().insert(material);
+    let mut world = World::new("Static RTX lighting history");
+    let mut receiver = Entity::new("Gray card").with_mesh("cube", "history_gray");
+    receiver.transform.scale = Vec3::new(3.0, 2.0, 0.1);
+    world.spawn(receiver);
+    let mut light =
+        Entity::new("History test point").with_light(LightComponent::point([1.0; 3], 3.0, 10.0));
+    light.transform.position = Vec3::new(0.0, 0.0, 2.0);
+    let light_id = world.spawn(light);
+    *app.ctx.world.write() = world;
+    let camera = Camera {
+        position: Vec3::new(0.0, 0.0, 4.0),
+        target: Vec3::ZERO,
+        fov_degrees: 42.0,
+        ..Default::default()
+    };
+    let renderer = app
+        .renderer
+        .as_mut()
+        .context("Vulkan renderer unavailable")?;
+    renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
+    ensure!(
+        renderer.rt_hw_enabled && !renderer.uses_rtx_dynamic_geometry(),
+        "Static history test requires hardware ray query and dynamic RTX disabled"
+    );
+    renderer.settings.rtx_ray_budget = RayBudgetPreset::Balanced;
+    renderer.settings.rtx_temporal_denoise = true;
+    renderer.settings.gi_enabled = false;
+    renderer.settings.gi_intensity = 0.0;
+    renderer.settings.sun_intensity = 0.0;
+    renderer.settings.contact_shadows_enabled = false;
+    let mut measurements = Vec::new();
+    let mut lit = 0.0f32;
+    for (step, intensity) in [3.0, 3.0, 3.0, 0.0, 0.0, 3.0].into_iter().enumerate() {
+        app.ctx
+            .world
+            .write()
+            .get_mut(light_id)
+            .context("Missing point light")?
+            .light
+            .as_mut()
+            .context("Missing light component")?
+            .intensity = intensity;
+        let path = output.join(format!("history-{step}.png"));
+        renderer.request_screenshot_png(&app.ctx, &path)?;
+        renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        renderer.flush_frame_captures()?;
+        let metrics = renderer
+            .last_rtx_production_metrics()
+            .context("Missing RTX metrics")?
+            .clone();
+        ensure!(
+            metrics.temporal_reset_for_lighting == matches!(step, 0 | 3 | 5),
+            "Incorrect lighting history transition at step {step}: {metrics:?}"
+        );
+        let (w, h, hdr, non_finite) = renderer.readback_rtx_hdr_linear_image()?;
+        ensure!(
+            non_finite == 0 && w >= 16 && h >= 16,
+            "Invalid linear HDR capture"
+        );
+        let mut sum = 0.0;
+        for y in h / 2 - 4..h / 2 + 4 {
+            for x in w / 2 - 4..w / 2 + 4 {
+                sum += hdr[(y * w + x) as usize][0];
+            }
+        }
+        let mean_red = sum / 64.0;
+        if step == 2 {
+            lit = mean_red;
+            ensure!(lit > 0.01, "Gray card received no direct light");
+        }
+        if step == 3 {
+            ensure!(
+                mean_red < lit * 0.01,
+                "Old radiance persisted after removing light"
+            );
+        }
+        measurements.push(json!({"step": step, "intensity": intensity, "frame_index": metrics.frame_index,
+            "lighting_reset": metrics.temporal_reset_for_lighting, "center_8x8_linear_red": mean_red}));
+    }
+    let validation = renderer.validation_counts();
+    ensure!(
+        validation.is_none_or(|(errors, _, _)| errors == 0),
+        "Vulkan errors: {validation:?}"
+    );
+    std::fs::write(
+        output.join("static-light-history.json"),
+        serde_json::to_vec_pretty(&json!({
+            "validation": validation, "samples": measurements,
+        }))?,
+    )?;
+    Ok(())
+}
+
 pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
     let output = crate::mandato36::unique_output_dir(tag)?;
     let mut material = Material::preset("dynamic_rtx_barycentrics", PhysicalSurfaceType::Custom);
