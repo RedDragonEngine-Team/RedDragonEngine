@@ -55,6 +55,8 @@ pub enum PhysicalLightShape {
 /// Result of evaluating a `LightComponent` for GPU upload (shared by Raster and RTX).
 #[derive(Debug, Clone, Copy)]
 pub struct EvaluatedLight {
+    /// Scene intensity for injecting local indirect lighting, before direct gain.
+    pub indirect_intensity: f32,
     /// Linear sRGB color (with luminance-normalized Kelvin + Tint applied if `use_temperature == true`).
     pub linear_color: [f32; 3],
     /// sRGB-encoded color (for legacy consumers expecting sRGB input before shader decode).
@@ -155,11 +157,15 @@ pub fn directional_lux_to_scene_intensity(lux: f32) -> f32 {
 /// `Omega_eff = 2*PI * int_0^{theta_o} smoothstep(cos_o, cos_i, cos(theta)) * sin(theta) dtheta = PI * (2 - cos_i - cos_o)`.
 #[inline]
 pub fn spot_effective_solid_angle(inner_cone_deg: f32, outer_cone_deg: f32) -> f32 {
-    let inner = inner_cone_deg.clamp(1.0, 88.5);
-    let outer = outer_cone_deg.clamp(inner, 89.5);
-    let cos_i = inner.to_radians().cos();
-    let cos_o = outer.to_radians().cos();
+    let [cos_i, cos_o] = physical_spot_cosines(inner_cone_deg, outer_cone_deg);
     (std::f32::consts::PI * (2.0 - cos_i - cos_o)).max(1e-4)
+}
+
+/// The same nonzero smoothstep interval used to normalize flux and shade it.
+pub fn physical_spot_cosines(inner_cone_deg: f32, outer_cone_deg: f32) -> [f32; 2] {
+    let inner = inner_cone_deg.clamp(1.0, 88.5);
+    let outer = outer_cone_deg.clamp(inner + 0.5, 89.5);
+    [inner.to_radians().cos(), outer.to_radians().cos()]
 }
 
 /// Converts Spot light luminous flux (Lumen) into peak on-axis luminous intensity (Candela)
@@ -297,7 +303,10 @@ pub fn evaluate_light_component(lc: &LightComponent) -> EvaluatedLight {
 
     let direct_scale = lc.direct_intensity_scale.clamp(0.0, 10.0);
     let final_int = intensity * direct_scale;
+    let indirect_scale = lc.indirect_intensity_scale.clamp(0.0, 10.0);
+    let indirect = intensity * indirect_scale;
     EvaluatedLight {
+        indirect_intensity: if indirect.is_finite() { indirect } else { 0.0 },
         linear_color,
         srgb_color,
         intensity: if final_int.is_finite() {
@@ -313,7 +322,7 @@ pub fn evaluate_light_component(lc: &LightComponent) -> EvaluatedLight {
         physical_mode: lc.physical_mode,
         source_radius: lc.source_radius.clamp(0.03, 5.0),
         direct_scale,
-        indirect_scale: lc.indirect_intensity_scale.clamp(0.0, 10.0),
+        indirect_scale,
         specular_scale: lc.specular_intensity_scale.clamp(0.0, 10.0),
         volumetric_scale: lc.volumetric_intensity_scale.clamp(0.0, 10.0),
     }
@@ -449,6 +458,27 @@ pub fn revert_world_lights(world: &mut World, report: &LightMigrationReport) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_and_indirect_gains_are_independent_and_spot_interval_is_finite() {
+        let light = LightComponent {
+            direct_intensity_scale: 0.5,
+            indirect_intensity_scale: 2.0,
+            ..LightComponent::point([1.0; 3], 8.0, 12.0)
+        };
+        let evaluated = evaluate_light_component(&light);
+        assert_eq!(evaluated.intensity, 4.0);
+        assert_eq!(evaluated.indirect_intensity, 16.0);
+        for (inner, outer) in [(35.0, 35.0), (89.0, 10.0), (0.0, 0.0)] {
+            let [ci, co] = physical_spot_cosines(inner, outer);
+            assert!(ci > co);
+            assert!(
+                (spot_effective_solid_angle(inner, outer) - std::f32::consts::PI * (2.0 - ci - co))
+                    .abs()
+                    < 1e-6
+            );
+        }
+    }
 
     #[test]
     fn test_kelvin_temperature_luminance_preservation_and_inverse_square() {

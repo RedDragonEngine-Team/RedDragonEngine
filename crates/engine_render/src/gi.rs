@@ -2,10 +2,27 @@
 //!
 //! Multi-directional color bleeding, specular IBL and amortized probe updates.
 
+use engine_core::material::MaterialBlendMode;
+use engine_core::mesh::Aabb;
 pub use engine_core::settings::GiQuality;
 use engine_core::EngineContext;
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
+
+fn linear_rgb(rgb: Vec3) -> Vec3 {
+    Vec3::from_array(
+        rgb.to_array()
+            .map(crate::physical_lighting::srgb_to_linear_f32),
+    )
+}
+
+fn world_bounds(bounds: Aabb, model: Mat4) -> (Vec3, Vec3) {
+    let extent = bounds.extents();
+    let half_ext = model.x_axis.truncate().abs() * extent.x
+        + model.y_axis.truncate().abs() * extent.y
+        + model.z_axis.truncate().abs() * extent.z;
+    (model.transform_point3(bounds.center()), half_ext)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PointLight {
@@ -28,13 +45,14 @@ pub struct GiAmbientCube {
 
 impl Default for GiAmbientCube {
     fn default() -> Self {
+        let neutral = linear_rgb(Vec3::splat(0.22));
         Self {
-            pos_x: Vec3::splat(0.22),
-            neg_x: Vec3::splat(0.22),
-            pos_y: Vec3::new(0.32, 0.48, 0.72),
-            neg_y: Vec3::new(0.20, 0.16, 0.12),
-            pos_z: Vec3::splat(0.22),
-            neg_z: Vec3::splat(0.22),
+            pos_x: neutral,
+            neg_x: neutral,
+            pos_y: linear_rgb(Vec3::new(0.32, 0.48, 0.72)),
+            neg_y: linear_rgb(Vec3::new(0.20, 0.16, 0.12)),
+            pos_z: neutral,
+            neg_z: neutral,
         }
     }
 }
@@ -88,6 +106,8 @@ pub struct DynamicGiSystem {
     frame_counter: u32,
     #[serde(skip)]
     cached_cube: GiAmbientCube,
+    #[serde(skip)]
+    grid_anchor: Option<(u64, Vec3)>,
 }
 
 impl DynamicGiSystem {
@@ -103,6 +123,7 @@ impl DynamicGiSystem {
             bounce_albedo: Vec3::new(0.42, 0.34, 0.26),
             frame_counter: 0,
             cached_cube: GiAmbientCube::default(),
+            grid_anchor: None,
         }
     }
 
@@ -122,6 +143,12 @@ impl DynamicGiSystem {
         quality: GiQuality,
     ) {
         self.frame_counter = self.frame_counter.wrapping_add(1);
+        let anchor = (focus_pos / 8.0).round() * 8.0 + Vec3::Y * 2.5;
+        let world_id = ctx.world.read().instance_id();
+        if self.grid_anchor != Some((world_id, anchor)) {
+            self.probes.clear();
+            self.grid_anchor = Some((world_id, anchor));
+        }
         let interval = quality.update_interval_frames();
         if !self.probes.is_empty() && !self.frame_counter.is_multiple_of(interval) {
             return;
@@ -131,7 +158,7 @@ impl DynamicGiSystem {
             for x in -1..=1 {
                 for z in -1..=1 {
                     self.probes.push(GiProbe {
-                        position: Vec3::new(x as f32 * 8.0, 2.5, z as f32 * 8.0),
+                        position: anchor + Vec3::new(x as f32 * 8.0, 0.0, z as f32 * 8.0),
                         cube: GiAmbientCube::default(),
                     });
                 }
@@ -141,7 +168,9 @@ impl DynamicGiSystem {
         let sun_n = sun_dir.normalize_or_zero();
         let sun_height = sun_n.y.max(0.0);
         let sun_gain = sun_height * sun_intensity.max(0.0);
-        let sun_incident = sun_color * sun_gain;
+        let sun_incident = linear_rgb(sun_color) * sun_gain;
+        let sky_color = linear_rgb(sky_color);
+        let ground_color = linear_rgb(ground_color);
         let bounce_strength = bounce_strength.clamp(0.0, 2.5);
 
         // Collect real scene AABBs (position, half_extents, albedo, emissive) for ray-AABB occlusion & color bleeding!
@@ -151,34 +180,66 @@ impl DynamicGiSystem {
             GiQuality::High => 48,
             GiQuality::Ultra => 96,
         };
-        let mut occluders: Vec<(Vec3, Vec3, Vec3, Vec3)> = Vec::new();
+        let mut occluders = Vec::new();
         {
             let world = ctx.world.read();
             let mats = ctx.materials.read();
+            let registry = ctx.asset_registry.read();
             for ent in world.entities.values() {
-                if !ent.active || ent.mesh.is_none() {
+                if !ent.active {
                     continue;
                 }
+                let Some(mesh_name) = ent.mesh.as_deref() else {
+                    continue;
+                };
                 let mat = ent
                     .material
                     .as_deref()
                     .and_then(|n| mats.get(n))
                     .or_else(|| mats.get("default"));
                 if let Some(m) = mat {
-                    let pos = ent.transform.position;
-                    if pos.distance_squared(focus_pos) > 42.0 * 42.0 {
+                    if m.blend_mode != MaterialBlendMode::Opaque || m.pbr_ext.transmission > 0.05 {
                         continue;
                     }
-                    let half_ext = ent.transform.scale.abs() * 0.5;
-                    let albedo = Vec3::new(m.base_color[0], m.base_color[1], m.base_color[2]);
-                    let emissive = Vec3::from_array(m.emissive) * m.emissive_strength;
-                    occluders.push((pos, half_ext, albedo, emissive));
-                    if occluders.len() >= max_bounce_samples {
-                        break;
+                    let Some(mesh) = registry.peek_mesh_by_name(mesh_name) else {
+                        continue;
+                    };
+                    if mesh.vertices.is_empty() {
+                        continue;
                     }
+                    let (center, extent) = world_bounds(mesh.aabb(), world.world_matrix(ent.id));
+                    if !center.is_finite() || !extent.is_finite() {
+                        continue;
+                    }
+                    let nearest = focus_pos.clamp(center - extent, center + extent);
+                    let distance = nearest.distance_squared(focus_pos);
+                    if distance > 42.0 * 42.0 {
+                        continue;
+                    }
+                    let decode = |rgb| {
+                        if m.linear_color_factors {
+                            rgb
+                        } else {
+                            linear_rgb(rgb)
+                        }
+                    };
+                    let albedo =
+                        decode(Vec3::new(m.base_color[0], m.base_color[1], m.base_color[2]));
+                    let emissive = decode(Vec3::from_array(m.emissive)) * m.emissive_strength;
+                    occluders.push((distance, ent.id, center, extent, albedo, emissive));
                 }
             }
         }
+        let compare =
+            |a: &(f32, engine_core::world::EntityId, Vec3, Vec3, Vec3, Vec3),
+             b: &(f32, engine_core::world::EntityId, Vec3, Vec3, Vec3, Vec3)| {
+                a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
+            };
+        if occluders.len() > max_bounce_samples {
+            occluders.select_nth_unstable_by(max_bounce_samples, compare);
+            occluders.truncate(max_bounce_samples);
+        }
+        occluders.sort_unstable_by(compare);
 
         // Ray-AABB slab intersection returning nearest hit distance & surface radiance
         let trace_axis = |origin: Vec3, dir: Vec3, max_t: f32| -> Option<(f32, Vec3, Vec3)> {
@@ -189,7 +250,7 @@ impl DynamicGiSystem {
             );
             let mut best_t = max_t;
             let mut hit_data = None;
-            for &(c, he, alb, em) in &occluders {
+            for &(_, _, c, he, alb, em) in &occluders {
                 let bmin = c - he;
                 let bmax = c + he;
                 let t1 = (bmin - origin) * inv;
@@ -252,7 +313,7 @@ impl DynamicGiSystem {
                         * l.intensity
                         * 0.30
                         * vis;
-                    let col = Vec3::from_array(l.color) * att;
+                    let col = linear_rgb(Vec3::from_array(l.color)) * att;
                     target.add_directional(dir, col);
                 }
             }

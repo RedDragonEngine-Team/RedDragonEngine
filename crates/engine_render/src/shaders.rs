@@ -1177,7 +1177,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
     if (env_on) {
         gi_irrad = env_sh_irradiance(n) * (1.0 / PI) * scene.env_params.y * scene.env_params2.z;
     } else {
-        gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * (1.0 / PI) * 1.15;
+        gi_irrad = sample_ambient_cube(n) * scene.sky_gi.w * (1.0 / PI) * 1.15;
     }
     let trans_diff_scale = select(1.0, 0.12, is_transmissive);
     var ambient_gi = vec3<f32>(0.0);
@@ -1201,7 +1201,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
                 srgb_to_linear(scene.sky_environment.xyz),
                 srgb_to_linear(scene.ground_environment.xyz),
             );
-            let probe_env = srgb_to_linear(sample_ambient_cube(refl));
+            let probe_env = sample_ambient_cube(refl);
             ibl_env = mix(hdr_env_analytic, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
         }
         let env_brdf = f0 * split_ab.x + vec3<f32>(split_ab.y);

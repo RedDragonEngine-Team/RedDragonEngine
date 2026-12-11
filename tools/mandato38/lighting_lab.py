@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import uuid
 
@@ -11,7 +12,7 @@ def write(path, value):
         json.dump(value, stream, indent=2)
 
 
-def fixture(output, scale, parented):
+def fixture(output, scale=1.0, parented=False, sun_shadows=None):
     output.mkdir()
     entities = {}
 
@@ -28,12 +29,19 @@ def fixture(output, scale, parented):
     spawn("Linear gray card", [0, 1, 0], size=[3, 2.0, .1], mesh="cube", material="Gray 18%")
     position = [0, 1, 2]
     parent = spawn("Light rig", position) if parented else None
-    spawn("Calibrated point", [0, 0, 0] if parent else position, parent=parent, light={
-        "kind": "Point", "color": [1, 1, 1], "intensity": 450.0, "radius": 12.0,
+    lamp = spawn("Calibrated light", [0, 0, 0] if parent else position, parent=parent, light={
+        "kind": "Point" if sun_shadows is None else "Directional",
+        "color": [1, 1, 1], "intensity": 450.0 if sun_shadows is None else 24_000.0, "radius": 12.0,
         "inner_cone_deg": 25.0, "outer_cone_deg": 40.0, "rect_width": 2.0, "rect_height": 1.0,
-        "cast_shadows": False, "physical_mode": True, "photometric_unit": "Candela",
+        "cast_shadows": bool(sun_shadows), "physical_mode": True,
+        "photometric_unit": "Candela" if sun_shadows is None else "Lux",
         "source_radius": .05, "direct_intensity_scale": scale,
     })
+    if sun_shadows is not None:
+        # Light travels along (+sin(30), 0, -cos(30)). The occluder is
+        # outside the camera's center ray but blocks the directional ray.
+        entities[lamp]["transform"]["rotation"] = [0, -math.sin(math.pi / 12), 0, math.cos(math.pi / 12)]
+        spawn("Offset shadow occluder", [-.98, 1, 1.75], size=[.65, .65, .65], mesh="cube", material="Gray 18%")
     write(output / "game.scene.json", {"level_name": "38 Light calibration", "entities": entities})
     write(output / "game.materials.json", [{
         "id": str(uuid.uuid5(uuid.NAMESPACE_URL, "reddragon/38/gray18")),
@@ -60,8 +68,13 @@ def fixture(output, scale, parented):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--shadows", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
+    if args.shadows:
+        for name, shadows in (("shadow-off", False), ("shadow-on", True)):
+            fixture(args.output / name, sun_shadows=shadows)
+        raise SystemExit(0)
     for name, scale, parented in (
         ("half", .5, False), ("unit", 1, False), ("double", 2, False), ("parented", 1, True),
     ):
