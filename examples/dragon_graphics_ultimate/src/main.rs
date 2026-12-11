@@ -9188,8 +9188,15 @@ impl ApplicationHandler for ShowcaseApp {
                     _ if cmd.starts_with("mandato36:") => {
                         let sub = cmd.strip_prefix("mandato36:").unwrap_or("");
                         if let Some(args) = sub.strip_prefix("skin-aa:") {
-                            let (tag, asset) = args.split_once(':').unwrap_or(("", ""));
-                            mandato36::run_skin_aa(self, Path::new(asset), tag)
+                            let (tag, inputs) = args.split_once(':').unwrap_or(("", ""));
+                            let (asset, fbx_animation) =
+                                inputs.split_once('|').unwrap_or((inputs, ""));
+                            mandato36::run_skin_aa(
+                                self,
+                                Path::new(asset),
+                                tag,
+                                (!fbx_animation.is_empty()).then(|| Path::new(fbx_animation)),
+                            )
                         } else {
                             let tag = sub.strip_prefix("aa:");
                             mandato36::run_aa(self, tag)
@@ -9726,20 +9733,29 @@ fn main() -> anyhow::Result<()> {
             .unwrap_or_else(|| "".to_string());
         Some(format!("mandato36:aa:{tag}"))
     } else if args.iter().any(|a| a == "--mandato36-skin-aa") {
-        // --mandato36-skin-aa --asset <path> [--tag T] -> live real-asset TAA/deformation capture.
+        // --mandato36-skin-aa --asset <path> [--animation <fbx>] [--tag T] -> live skinned TAA capture.
         let asset = args
             .iter()
             .position(|a| a == "--asset")
             .and_then(|p| args.get(p + 1))
             .cloned()
             .unwrap_or_default();
+        let animation = args
+            .iter()
+            .position(|a| a == "--animation")
+            .and_then(|p| args.get(p + 1))
+            .map(PathBuf::from);
         let tag = args
             .iter()
             .position(|a| a == "--tag")
             .and_then(|p| args.get(p + 1))
             .cloned()
             .unwrap_or_else(|| "skin-aa".to_string());
-        Some(format!("mandato36:skin-aa:{tag}:{asset}"))
+        let input = match animation {
+            Some(animation) => format!("{asset}|{}", animation.display()),
+            None => asset,
+        };
+        Some(format!("mandato36:skin-aa:{tag}:{input}"))
     } else if let Some(pos) = args.iter().position(|a| a == "--mandato35") {
         // --mandato35 <cmd> [--tag T] [--minutes N]  ->  "mandato35:<cmd>:<tag>[:<minutes>]"
         let sub = args

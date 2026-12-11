@@ -444,7 +444,12 @@ pub fn run_aa(app: &mut ShowcaseApp, tag: Option<&str>) -> Result<()> {
 }
 
 /// Runs a real imported skinned mesh through CPU pose evaluation and the live Vulkan TAA path.
-pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()> {
+pub fn run_skin_aa(
+    app: &mut ShowcaseApp,
+    asset: &Path,
+    tag: &str,
+    external_fbx_animation: Option<&Path>,
+) -> Result<()> {
     anyhow::ensure!(
         asset.is_file(),
         "glTF/GLB asset does not exist: {}",
@@ -454,8 +459,53 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
     let texture_cache = std::env::var_os("RED_DRAGON_M36_TEXTURE_CACHE")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("RedDragonEngine-M36-gltf-images"));
-    let bundle = import_gltf_with_options(asset, &texture_cache, GltfImportOptions::default())
+    let mut bundle = import_gltf_with_options(asset, &texture_cache, GltfImportOptions::default())
         .with_context(|| format!("Importing real character asset {}", asset.display()))?;
+    let mut fbx_retarget_diagnostics = Vec::new();
+    let mut fbx_clip_per_skeleton = vec![None; bundle.skeletons.len()];
+    if let Some(fbx_path) = external_fbx_animation {
+        anyhow::ensure!(
+            fbx_path.is_file(),
+            "FBX animation does not exist: {}",
+            fbx_path.display()
+        );
+        for skeleton_index in 0..bundle.skeletons.len() {
+            let (target_skeleton, clip, report) =
+                engine_assets::fbx_binary_anim::import_binary_fbx_animation(
+                    fbx_path,
+                    None,
+                    Some(&bundle.skeletons[skeleton_index]),
+                )
+                .with_context(|| {
+                    format!(
+                        "Retargeting {} onto skeleton {}",
+                        fbx_path.display(),
+                        bundle.skeletons[skeleton_index].name
+                    )
+                })?;
+            anyhow::ensure!(
+                target_skeleton.bones.len() == bundle.skeletons[skeleton_index].bones.len()
+                    && report.retargeted_tracks > 0,
+                "FBX animation did not map onto skeleton {}",
+                bundle.skeletons[skeleton_index].name
+            );
+            let clip_index = bundle.animations.len();
+            fbx_retarget_diagnostics.push(json!({
+                "target_skeleton": bundle.skeletons[skeleton_index].name,
+                "source_bones": report.bone_count,
+                "source_tracks": report.animated_tracks,
+                "retargeted_tracks": report.retargeted_tracks,
+                "duration_s": clip.duration,
+            }));
+            bundle.animations.push(clip);
+            bundle.animation_skeleton_bindings.push(skeleton_index);
+            fbx_clip_per_skeleton[skeleton_index] = Some(clip_index);
+        }
+        anyhow::ensure!(
+            fbx_clip_per_skeleton.iter().any(Option::is_some),
+            "FBX animation mapped to no imported skeleton"
+        );
+    }
     anyhow::ensure!(
         bundle.animation_skeleton_bindings.len() == bundle.animations.len(),
         "Importer did not preserve clip-to-skeleton bindings"
@@ -475,6 +525,11 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
             clip.tracks.len() > bundle.animations[current].tracks.len()
         }) {
             best_clip_per_skeleton[skeleton_index] = Some(clip_index);
+        }
+    }
+    for (skeleton_index, clip_index) in fbx_clip_per_skeleton.iter().enumerate() {
+        if let Some(clip_index) = clip_index {
+            best_clip_per_skeleton[skeleton_index] = Some(*clip_index);
         }
     }
     let mut parts = Vec::new();
@@ -532,6 +587,16 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
         }
     }
 
+    let mut min = Vec3::splat(f32::INFINITY);
+    let mut max = Vec3::splat(f32::NEG_INFINITY);
+    for (mesh, _, _, _) in &parts {
+        let bounds = mesh.aabb();
+        min = min.min(bounds.min);
+        max = max.max(bounds.max);
+    }
+    let center = (min + max) * 0.5;
+    let extent = max - min;
+
     let mut world = World::default();
     for (index, (mesh, _, _, key)) in parts.iter().enumerate() {
         let material_name = if imported_material_names.contains(&mesh.material_name) {
@@ -544,6 +609,21 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
                 .with_mesh(key.clone(), material_name),
         );
     }
+    let mut floor_material = Material::preset("m36_character_floor", PhysicalSurfaceType::Custom);
+    floor_material.base_color = [0.24, 0.27, 0.31, 1.0];
+    floor_material.metallic = 0.0;
+    floor_material.roughness = 0.86;
+    app.ctx.materials.write().insert(floor_material);
+    let floor_thickness = 0.08;
+    let mut floor =
+        Entity::new("M36_character_contact_floor").with_mesh("cube", "m36_character_floor");
+    floor.transform.position = Vec3::new(center.x, min.y - floor_thickness * 0.5, center.z);
+    floor.transform.scale = Vec3::new(
+        (extent.x * 2.2).max(4.0),
+        floor_thickness,
+        (extent.z * 2.2).max(4.0),
+    );
+    world.spawn(floor);
     let mut sun = LightComponent::default();
     sun.kind = LightKind::Directional;
     sun.color = [1.0, 0.93, 0.82];
@@ -553,15 +633,6 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
     world.spawn(light_entity);
     *app.ctx.world.write() = world;
 
-    let mut min = Vec3::splat(f32::INFINITY);
-    let mut max = Vec3::splat(f32::NEG_INFINITY);
-    for (mesh, _, _, _) in &parts {
-        let bounds = mesh.aabb();
-        min = min.min(bounds.min);
-        max = max.max(bounds.max);
-    }
-    let center = (min + max) * 0.5;
-    let extent = max - min;
     let radius = extent.length().max(0.25) * 0.65;
     let mut camera = engine_core::camera::Camera::default();
     camera.name = "M36_Real_Skinned_Character".into();
@@ -580,10 +651,9 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
     renderer.settings.exposure = 1.0;
     renderer.settings.show_editor_floor_grid = false;
     set_mode(renderer, RasterAa::Taa);
-    let max_clip_duration = bundle
-        .animations
+    let max_clip_duration = parts
         .iter()
-        .filter(|clip| !clip.tracks.is_empty())
+        .filter_map(|(_, _, clip_index, _)| clip_index.map(|index| &bundle.animations[index]))
         .map(|clip| clip.duration)
         .fold(0.0f32, f32::max);
     let mut max_displacement_by_part = vec![0.0f32; parts.len()];
@@ -667,6 +737,8 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
         "mandato": "36",
         "renderer": "live Vulkan raster TAA",
         "asset": asset.to_string_lossy(),
+        "external_fbx_animation": external_fbx_animation.map(|path| path.to_string_lossy()),
+        "fbx_retargeting": fbx_retarget_diagnostics,
         "skinned_parts": parts.iter().enumerate().map(|(index, (mesh, skeleton_index, clip_index, _))| json!({
             "mesh": mesh.name,
             "vertices": mesh.vertices.len(),

@@ -2161,6 +2161,9 @@ mod tests {
 
         let fbx_path = Path::new(&fbx_path);
         let source_hash = blake3::hash(&std::fs::read(fbx_path).expect("read FBX fixture"));
+        let (source_skeleton, source_clip, _) =
+            fbx_binary_anim::import_binary_fbx_animation(fbx_path, None, None)
+                .expect("import source FBX skeleton for coordinate comparison");
         let (retargeted_skeleton, clip, report) =
             fbx_binary_anim::import_binary_fbx_animation(fbx_path, None, Some(target_skeleton))
                 .expect("import and retarget source FBX clip onto Remy");
@@ -2175,32 +2178,86 @@ mod tests {
             target_skeleton.bones.len()
         );
         assert_eq!(clip.tracks.len(), report.retargeted_tracks);
+        let retarget_profile = engine_animation::retarget::RetargetProfile::build_auto(
+            &source_skeleton,
+            target_skeleton,
+        );
+        let planted_foot_pairs: Vec<_> = source_skeleton
+            .bones
+            .iter()
+            .enumerate()
+            .filter(|(_, bone)| {
+                let name = bone.name.to_ascii_lowercase();
+                name.contains("foot") || name.contains("ankle")
+            })
+            .filter_map(|(source_index, _)| {
+                retarget_profile
+                    .bone_map
+                    .get(&source_index)
+                    .copied()
+                    .map(|target_index| (source_index, target_index))
+            })
+            .collect();
+        assert!(
+            planted_foot_pairs.len() >= 2,
+            "FBX fixture needs both mapped feet"
+        );
 
         let mut pose = Vec::new();
         let mut max_deformation_m = 0.0_f32;
         let mut max_extent_change_m = 0.0_f32;
+        let mut max_planted_contact_error_m = 0.0_f32;
         let bind_bounds = body.aabb();
+        let bind_pose: Vec<_> = target_skeleton
+            .bones
+            .iter()
+            .map(|bone| bone.local_bind_pose)
+            .collect();
+        let target_bind_globals = target_skeleton.compute_global_bone_matrices(&bind_pose);
+        let source_bind_pose: Vec<_> = source_skeleton
+            .bones
+            .iter()
+            .map(|bone| bone.local_bind_pose)
+            .collect();
+        let source_bind_globals = source_skeleton.compute_global_bone_matrices(&source_bind_pose);
+        let bind_vertices = engine_animation::apply_cpu_skinning_vertices(
+            body,
+            &target_skeleton.compute_skin_matrices(&bind_pose),
+        );
+        let bind_pose_max_delta = bind_vertices
+            .iter()
+            .zip(&body.vertices)
+            .map(|(skinned, bind)| {
+                glam::Vec3::from_array(skinned.position)
+                    .distance(glam::Vec3::from_array(bind.position))
+            })
+            .fold(0.0_f32, f32::max);
         for sample in 0..=8 {
             let time = clip.duration * sample as f32 / 8.0;
             clip.sample_pose_into(time, target_skeleton, &mut pose);
             let skin_matrices = target_skeleton.compute_skin_matrices(&pose);
             let vertices = engine_animation::apply_cpu_skinning_vertices(body, &skin_matrices);
+            let global_pose = target_skeleton.compute_global_bone_matrices(&pose);
             assert!(
                 vertices
                     .iter()
                     .all(|vertex| { vertex.position.iter().all(|value| value.is_finite()) }),
                 "retargeted Remy mesh contains non-finite vertices at {time:.3}s"
             );
-            max_deformation_m = max_deformation_m.max(
-                vertices
-                    .iter()
-                    .zip(&body.vertices)
-                    .map(|(animated, bind)| {
+            let (farthest_index, sample_max_delta) = vertices
+                .iter()
+                .zip(&body.vertices)
+                .enumerate()
+                .map(|(index, (animated, bind))| {
+                    (
+                        index,
                         glam::Vec3::from_array(animated.position)
-                            .distance(glam::Vec3::from_array(bind.position))
-                    })
-                    .fold(0.0_f32, f32::max),
-            );
+                            .distance(glam::Vec3::from_array(bind.position)),
+                    )
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .unwrap_or_default();
+            max_deformation_m = max_deformation_m.max(sample_max_delta);
             let (min, max) = vertices.iter().fold(
                 (
                     glam::Vec3::splat(f32::INFINITY),
@@ -2214,10 +2271,90 @@ mod tests {
             let extent = max - min;
             let bind_extent = bind_bounds.max - bind_bounds.min;
             max_extent_change_m = max_extent_change_m.max((extent - bind_extent).length());
+            let max_local_rotation_delta = pose
+                .iter()
+                .zip(&target_skeleton.bones)
+                .map(|(current, bone)| {
+                    current
+                        .rotation
+                        .angle_between(bone.local_bind_pose.rotation)
+                })
+                .fold(0.0_f32, f32::max);
+            let pelvis_position = target_skeleton
+                .bones
+                .iter()
+                .enumerate()
+                .find(|(_, bone)| {
+                    let name = bone.name.to_ascii_lowercase();
+                    name.contains("hips") || name.contains("pelvis")
+                })
+                .map(|(index, _)| global_pose[index].w_axis.truncate());
+            let foot_positions: Vec<_> = target_skeleton
+                .bones
+                .iter()
+                .enumerate()
+                .filter(|(_, bone)| {
+                    let name = bone.name.to_ascii_lowercase();
+                    name.contains("foot") || name.contains("ankle")
+                })
+                .map(|(index, bone)| (bone.name.as_str(), global_pose[index].w_axis.truncate()))
+                .collect();
+            let mut source_pose = Vec::new();
+            source_clip.sample_pose_into(time, &source_skeleton, &mut source_pose);
+            let source_globals = source_skeleton.compute_global_bone_matrices(&source_pose);
+            let mut source_previous_pose = Vec::new();
+            let mut source_next_pose = Vec::new();
+            source_clip.sample_pose_into(
+                (time - 0.05).max(0.0),
+                &source_skeleton,
+                &mut source_previous_pose,
+            );
+            source_clip.sample_pose_into(
+                (time + 0.05).min(source_clip.duration),
+                &source_skeleton,
+                &mut source_next_pose,
+            );
+            let source_previous_globals =
+                source_skeleton.compute_global_bone_matrices(&source_previous_pose);
+            let source_next_globals =
+                source_skeleton.compute_global_bone_matrices(&source_next_pose);
+            for &(source_foot, target_foot) in &planted_foot_pairs {
+                let source_current = source_globals[source_foot].w_axis.truncate();
+                let source_bind = source_bind_globals[source_foot].w_axis.truncate();
+                let source_previous = source_previous_globals[source_foot].w_axis.truncate();
+                let source_next = source_next_globals[source_foot].w_axis.truncate();
+                let sample_span =
+                    ((time + 0.05).min(source_clip.duration) - (time - 0.05).max(0.0)).max(1e-4);
+                let source_speed = source_previous.distance(source_next) / sample_span;
+                if (source_current.y - source_bind.y).abs() <= 0.08 && source_speed <= 0.20 {
+                    let desired = target_bind_globals[target_foot].w_axis.truncate()
+                        + (source_current - source_bind) * retarget_profile.root_height_scale;
+                    max_planted_contact_error_m = max_planted_contact_error_m
+                        .max((global_pose[target_foot].w_axis.truncate() - desired).length());
+                }
+            }
+            let source_feet: Vec<_> = source_skeleton
+                .bones
+                .iter()
+                .enumerate()
+                .filter(|(_, bone)| {
+                    let name = bone.name.to_ascii_lowercase();
+                    name.contains("foot") || name.contains("ankle")
+                })
+                .map(|(index, bone)| (bone.name.as_str(), source_globals[index].w_axis.truncate()))
+                .collect();
+            println!(
+                "  sample={sample}/8 time={time:.3}s max_vertex_delta={sample_max_delta:.5}m vertex={farthest_index} extent=({:.3},{:.3},{:.3})m max_local_rotation_delta={max_local_rotation_delta:.3}rad pelvis={pelvis_position:?} feet={foot_positions:?} source_feet={source_feet:?}",
+                extent.x, extent.y, extent.z,
+            );
         }
         assert!(
             max_deformation_m > 0.01,
             "retargeted clip did not visibly deform Remy: max displacement={max_deformation_m:.5}m"
+        );
+        assert!(
+            max_planted_contact_error_m < 0.25,
+            "retargeted planted feet drifted too far: {max_planted_contact_error_m:.4}m"
         );
         assert_eq!(
             blake3::hash(&std::fs::read(fbx_path).expect("reread FBX fixture")),
@@ -2225,12 +2362,13 @@ mod tests {
             "retargeting modified the source FBX"
         );
         println!(
-            "FBX-to-Remy CPU skinning: source bones={}, source tracks={}, mapped bones={}, retargeted tracks={}, duration={:.3}s, mesh={}, max vertex displacement={max_deformation_m:.5}m, max AABB extent delta={max_extent_change_m:.5}m, source hash preserved",
+            "FBX-to-Remy CPU skinning: source bones={}, source tracks={}, mapped bones={}, retargeted tracks={}, duration={:.3}s, has_root_motion={}, mesh={}, bind-pose max delta={bind_pose_max_delta:.6}m, max planted-foot error={max_planted_contact_error_m:.5}m, max vertex displacement={max_deformation_m:.5}m, max AABB extent delta={max_extent_change_m:.5}m, source hash preserved",
             report.bone_count,
             report.animated_tracks,
             report.retargeted_tracks,
             clip.tracks.len(),
             clip.duration,
+            report.has_root_motion,
             body.name
         );
     }
