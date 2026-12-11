@@ -13,6 +13,7 @@ engine_gameplay.workspace = true
 engine_render.workspace = true
 engine_world.workspace = true
 glam.workspace = true
+half.workspace = true
 image.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -84,3 +84,11 @@ Con l'editor aperto puoi aggiornare un singolo effetto lasciando gli altri valor
 ```powershell
 .\target\release\engine-cli.exe video-effects --color-levels 32
 ```
+
+## Cache locale
+
+`RDE_DDC_DIR` sposta il DDC predefinito usato dal runtime e dagli import glTF: bundle, immagini derivate, texture Vulkan, HDRI, shader Raster e cache pipeline. Se non impostata, rimane `Saved/DDC` rispetto alla directory di avvio. Impostarla prima di avviare l'engine; i percorsi espliciti di progetto prevalgono. Per separare anche la compilazione e le catture del laboratorio, impostare rispettivamente `CARGO_TARGET_DIR` e `RED_DRAGON_M36_OUTPUT_ROOT`.
+
+## Skinning Raster
+
+Il percorso Raster può deformare su Vulkan le mesh a quattro influenze con una palette compatta fino a 64 joint per mesh. Nel debugger personaggi (`F8`) si può scegliere Auto, CPU o GPU con fallback e leggere la telemetria della submission. Per la sessione standalone impostare `RDE_SKINNING=auto`, `cpu` o `gpu` prima dell'avvio. Le mesh con morph, le palette non rappresentabili e il percorso RTX usano il fallback CPU. Vedere il [rapporto 36-C](docs/MANDATO_36C_TECHNICAL_REPORT.md) per limiti, fixture e misure.

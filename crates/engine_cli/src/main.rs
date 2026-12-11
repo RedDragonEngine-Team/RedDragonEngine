@@ -367,6 +367,9 @@ enum Commands {
         source: PathBuf,
         #[arg(long)]
         project_root: Option<PathBuf>,
+        /// Audit a glTF/GLB using its source inverse bind matrices before automatic repair.
+        #[arg(long)]
+        preserve_inverse_bind_matrices: bool,
     },
     /// Run End-to-End Professional Editor, Asset Pipeline & AI-Native Workflow validation (`PipelineShowcase` + on-disk projects) (§11).
     ValidatePipeline {
@@ -428,6 +431,16 @@ enum Commands {
         /// Optional JSON inventory output file.
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// Prepare an editable project and native standalone scene from one static glTF/GLB.
+    StageModel {
+        source: PathBuf,
+        /// New project directory. Existing directories are never overwritten.
+        #[arg(long)]
+        out: PathBuf,
+        /// Frame the scene from inside its bounds, for enclosed environments.
+        #[arg(long)]
+        interior: bool,
     },
     /// Mandato 33 (WS03/WS25/WS29): Run multi-threaded incremental asset import & DDC verification on any folder.
     ImportAssets {
@@ -1102,8 +1115,21 @@ fn main() -> anyhow::Result<()> {
         Commands::ValidateMesh {
             source,
             project_root,
+            preserve_inverse_bind_matrices,
         } => {
-            let bundle = engine_assets::import_model(&source)?;
+            let bundle = if preserve_inverse_bind_matrices {
+                let extension = source
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .unwrap_or_default();
+                anyhow::ensure!(
+                    extension.eq_ignore_ascii_case("gltf") || extension.eq_ignore_ascii_case("glb"),
+                    "--preserve-inverse-bind-matrices requires a glTF or GLB source"
+                );
+                engine_assets::import_gltf_preserving_inverse_bind_matrices(&source)?
+            } else {
+                engine_assets::import_model(&source)?
+            };
             let report = engine_assets::interchange::validate_imported_bundle(
                 &bundle,
                 project_root.as_deref(),
@@ -1140,6 +1166,13 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::Showcase { env, list } => {
             showcase_cmd::run_showcase(env.as_deref(), list)?;
+        }
+        Commands::StageModel {
+            source,
+            out,
+            interior,
+        } => {
+            project_scaffold::stage_static_gltf(&source, &out, interior)?;
         }
         Commands::ScanAssets { dir, out } => {
             let inv = engine_assets::import_manager::scan_asset_directory(&dir)?;

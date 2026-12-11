@@ -1,0 +1,6 @@
+variant,instances,extent,repeat,warmup,frames,fps_mean,wall_p95_ms,compute_buffer_bytes,device_local_mib,active_gpu_meshes
+baseline-1a5fd58,250,1920x1080,1,48,180,76.11,14.231,1116126000,2145.859375,1750
+two-slots-and-morph-capable,250,1920x1080,1,48,180,72.28,14.883,779961000,1715.546875,1750
+two-slots-and-morph-capable,250,1920x1080,2,48,180,73.20,14.723,779961000,1715.546875,1750
+two-slots-and-morph-capable,250,1920x1080,3,48,180,74.45,14.571,779961000,1715.546875,1750
+two-slots-and-morph-capable,500,1920x1080,1,48,180,36.56,29.232,1559922000,2935.734375,3500

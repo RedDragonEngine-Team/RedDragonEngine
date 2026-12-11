@@ -747,6 +747,26 @@ impl VulkanRenderer {
             let mut completed_gpu_ms = None;
             self.last_raster_pass_ms = None;
             if completed_frame != 0 && self.timestamp_period_ns > 0.0 {
+                self.last_compute_skinning_gpu_ms = None;
+                if self.frames[slot].compute_skinning_dispatched {
+                    let mut timestamps = [0u64; 2];
+                    if self
+                        .device
+                        .get_query_pool_results(
+                            self.timestamp_query_pool,
+                            query_base + super::COMPUTE_SKINNING_TIMESTAMP,
+                            &mut timestamps,
+                            vk::QueryResultFlags::TYPE_64,
+                        )
+                        .is_ok()
+                    {
+                        self.last_compute_skinning_gpu_ms = Some(
+                            timestamps[1].saturating_sub(timestamps[0]) as f64
+                                * self.timestamp_period_ns as f64
+                                / 1_000_000.0,
+                        );
+                    }
+                }
                 let mut ts = [0u64; 3];
                 if self
                     .device
@@ -797,6 +817,8 @@ impl VulkanRenderer {
             }
             self.frame_counter = self.frame_counter.wrapping_add(1);
             self.mem_mgr.drain_deferred(&self.device, completed_frame);
+            self.retired_compute_skins
+                .retain(|(retire, _)| completed_frame < *retire);
             self.upload_scheduler.poll_completions(self.frame_counter);
             self.staging_ring.poll_completed(&self.device);
             ctx.profiler
@@ -924,13 +946,56 @@ impl VulkanRenderer {
                 ctx.profiler.record_ui_geometry_upload(upload);
             }
 
-            use crate::view_mode::RasterAa;
-            let raster_3d = !self.prerendered_mode
-                && (!self.rt_hw_enabled
-                    || self.settings.rtx_production_mode
-                        == super::rtx_production::RtxProductionMode::Raster);
+            use crate::view_mode::{RasterAa, RasterTemporalDebug};
+            let requested_rtx = self.rt_hw_enabled
+                && self.settings.rtx_production_mode
+                    != super::rtx_production::RtxProductionMode::Raster;
+            let dynamic_rtx = self.uses_rtx_dynamic_geometry();
+            let rtx_fallback = if requested_rtx {
+                let world = ctx.world.read();
+                world
+                    .entities
+                    .values()
+                    .filter(|entity| entity.active)
+                    .filter_map(|entity| {
+                        let name = entity.mesh.as_deref()?;
+                        let skin = self.mesh_cache.get(name)?.skin.as_ref()?;
+                        let posed = skin.gpu_active || !skin.latest.is_empty();
+                        (posed
+                            && (!dynamic_rtx || !skin.gpu_active)
+                            && super::rtx_production::live_hierarchical_world_matrix(
+                                &world, entity.id,
+                            )
+                            .1)
+                            .then_some(name)
+                    })
+                    .min()
+                    .map(|name| {
+                        if dynamic_rtx {
+                            format!("{name}: CPU-deformed pose has no RTX geometry stream")
+                        } else {
+                            format!("{name}: dynamic RTX geometry is disabled")
+                        }
+                    })
+            } else {
+                None
+            };
+            if self.viewport_rtx_fallback != rtx_fallback {
+                self.reset_rtx_temporal_history();
+                if let Some(reason) = &rtx_fallback {
+                    ctx.logger
+                        .warn("RTX", &format!("Viewport using Raster: {reason}"));
+                }
+                self.viewport_rtx_fallback = rtx_fallback;
+            }
+            let render_rtx = requested_rtx && self.viewport_rtx_fallback.is_none();
+            let raster_3d = !self.prerendered_mode && !render_rtx;
             let aa = if raster_3d {
-                self.settings.raster_aa
+                if self.settings.raster_temporal_debug == RasterTemporalDebug::Off {
+                    self.settings.raster_aa
+                } else {
+                    RasterAa::Taa
+                }
             } else {
                 RasterAa::Native
             };
@@ -1376,6 +1441,16 @@ impl VulkanRenderer {
                 self.timestamp_query_pool,
                 query_base,
             );
+            let compute_skinning = if render_rtx && dynamic_rtx {
+                // The RTX queue records deformation before AS/shading and submits before this cmd.
+                Default::default()
+            } else {
+                self.record_compute_skinning(
+                    slot,
+                    cmd,
+                    query_base + super::COMPUTE_SKINNING_TIMESTAMP,
+                )?
+            };
 
             let frustum_planes = extract_frustum_planes(stable_view_proj);
             let frustum_planes_arr: [[f32; 4]; 6] =
@@ -2365,6 +2440,10 @@ impl VulkanRenderer {
                     .unwrap_or(true);
                 if need_new {
                     if let Some(old) = self.live_compute_passes.take() {
+                        resolve.bind_live_outputs(None, None, None, &self.frames)?;
+                        let fences: Vec<_> =
+                            self.frames.iter().map(|frame| frame.in_flight).collect();
+                        self.device.wait_for_fences(&fences, true, u64::MAX)?;
                         old.destroy();
                     }
                     if let Ok(lp) = super::live_passes::LiveFrameComputePasses::new(
@@ -2403,7 +2482,9 @@ impl VulkanRenderer {
                     let run_ssr =
                         self.settings.ssr_enabled && self.settings.raster_detail.reflections;
                     let run_vfx = (particle_index_count + particle_add_index_count) > 0;
-                    let run_hybrid = self.settings.rt_enabled && self.rt_hw_enabled;
+                    let run_hybrid = self.settings.rt_enabled
+                        && self.rt_hw_enabled
+                        && self.viewport_rtx_fallback.is_none();
                     if let Ok((h_ok, s_ok, v_ok, hyb_ok)) = lp.record_live_passes(
                         cmd,
                         resolve.scene_color_view(),
@@ -2435,7 +2516,8 @@ impl VulkanRenderer {
                             } else {
                                 None
                             },
-                        );
+                            &self.frames,
+                        )?;
                     }
                 }
                 let current = super::raster_resolve::HistoryCamera {
@@ -2466,6 +2548,7 @@ impl VulkanRenderer {
                     cmd,
                     img_idx,
                     aa,
+                    self.settings.raster_temporal_debug,
                     current,
                     self.settings.temporal_sharpen,
                     !scene_unchanged,
@@ -2567,10 +2650,7 @@ impl VulkanRenderer {
             self.device.cmd_end_render_pass(cmd);
             // Mandato 21 Part VII P0 #1 — Live Production Hybrid/Full RTX Composition directly in the main frame loop!
             // Always active even when UI/HUD/Gizmos are present (never gated on `ui_scratch_draws.is_empty()`!).
-            if self.rt_hw_enabled
-                && self.settings.rtx_production_mode
-                    != super::rtx_production::RtxProductionMode::Raster
-            {
+            if render_rtx {
                 let budget = match self.settings.rtx_production_mode {
                     super::rtx_production::RtxProductionMode::FullRtReference => {
                         super::rtx_production::RayBudgetPreset::HighQuality
@@ -2578,19 +2658,24 @@ impl VulkanRenderer {
                     _ => self.settings.rtx_ray_budget,
                 };
                 let (rw, rh) = (self.extent.width, self.extent.height);
-                if self
-                    .render_production_rtx_frame(
-                        ctx,
-                        camera,
-                        rw,
-                        rh,
-                        budget,
-                        self.settings.rtx_temporal_denoise,
-                        false,
-                        None,
-                    )
-                    .is_ok()
-                {
+                let rtx_result = self.render_production_rtx_with_skins(
+                    ctx,
+                    camera,
+                    rw,
+                    rh,
+                    budget,
+                    self.settings.rtx_temporal_denoise,
+                    false,
+                    None,
+                    Some(slot),
+                );
+                let rtx_succeeded = match rtx_result {
+                    Ok(_) => true,
+                    // Never fall through to vertex buffers that were not written.
+                    Err(error) if self.uses_rtx_dynamic_geometry() => return Err(error),
+                    Err(_) => false,
+                };
+                if rtx_succeeded {
                     if let Some((src_buf, bw, bh)) =
                         self.prod_rtx.as_ref().and_then(|p| p.bgra_output_buffer())
                     {
@@ -2751,7 +2836,12 @@ impl VulkanRenderer {
                 self.timestamp_query_pool,
                 query_base + 2,
             );
-            let screenshot = self.record_screenshot_copy(cmd, img_idx);
+            let motion_source = self
+                .raster_resolve
+                .as_ref()
+                .filter(|_| resolve_enabled && aa == RasterAa::Taa)
+                .and_then(|resolve| resolve.motion_image().map(|image| (image, internal)));
+            let screenshot = self.record_screenshot_copy(cmd, img_idx, motion_source);
 
             let render_finished_sem =
                 self.render_finished_sems[img_idx % self.render_finished_sems.len()];
@@ -2781,6 +2871,8 @@ impl VulkanRenderer {
             }
             self.frames[slot].screenshot = screenshot;
             self.frames[slot].submission_frame = self.frame_counter;
+            self.frames[slot].compute_skinning_dispatched = compute_skinning.dispatches > 0;
+            self.finish_compute_skinning(slot, compute_skinning, render_rtx && dynamic_rtx);
             self.images_in_flight[img_idx] = in_flight_fence;
 
             let swapchains = [self.swapchain];

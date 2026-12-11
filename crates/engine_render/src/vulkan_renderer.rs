@@ -19,6 +19,8 @@ use std::num::NonZeroU64;
 pub(crate) const SHADOW_MAP_SIZE: u32 = 2048;
 #[path = "vulkan/async_upload.rs"]
 pub mod async_upload;
+#[path = "vulkan/compute_skinning.rs"]
+mod compute_skinning;
 #[path = "vulkan/dragon_fluid_pass.rs"]
 pub mod dragon_fluid_pass;
 #[path = "vulkan/env_ibl.rs"]
@@ -58,6 +60,7 @@ mod screenshot;
 #[path = "vulkan/textures.rs"]
 mod textures;
 pub use async_upload::{AsyncUploadScheduler, UploadBudget, UploadStatus, UploadTicket};
+pub use compute_skinning::{ComputeSkinningStats, SkinningMode};
 use growable_buffer::GrowableGpuBuffer;
 use render_frame::UiDraw;
 pub use resource_manager::GpuMemoryStats;
@@ -181,18 +184,33 @@ struct SkinVertexUpdates {
     previous_buffers: [Option<AllocatedBuffer>; MAX_FRAMES_IN_FLIGHT],
     pose_frame: Option<u64>,
     pending_slots: u8,
+    compute: Option<Box<compute_skinning::ComputeSkinMesh>>,
+    compute_unsupported: bool,
+    gpu_active: bool,
+    backend_history_cut: bool,
+    auto_frame: Option<u64>,
 }
 
 impl GpuMesh {
     fn vertex_buffer(&self, slot: usize) -> vk::Buffer {
+        if let Some(skin) = self.skin.as_ref().filter(|skin| skin.gpu_active) {
+            return skin.compute.as_ref().unwrap().buffer(slot);
+        }
         self.skin
             .as_ref()
             .and_then(|skin| skin.buffers[slot].as_ref())
             .map_or(self.vb.buffer, |buffer| buffer.buffer)
     }
 
-    fn previous_vertex_buffer(&self, slot: usize, frame: u64) -> vk::Buffer {
-        match self
+    /// `(buffer, packed)`: only the GPU history stream uses a position-only stride.
+    fn previous_motion_buffer(&self, slot: usize, frame: u64) -> (vk::Buffer, bool) {
+        if let Some(skin) = self.skin.as_ref().filter(|skin| skin.gpu_active) {
+            let compute = skin.compute.as_ref().unwrap();
+            return compute
+                .previous_positions(slot)
+                .map_or_else(|| (compute.buffer(slot), false), |buffer| (buffer, true));
+        }
+        let buffer = match self
             .skin
             .as_ref()
             .filter(|skin| skin.pose_frame == Some(frame))
@@ -202,7 +220,8 @@ impl GpuMesh {
                 .as_ref()
                 .map_or(self.vb.buffer, |b| b.buffer),
             None => self.vertex_buffer(slot),
-        }
+        };
+        (buffer, false)
     }
 
     /// Selects a LOD range using screen-size-adjusted distance with ±15% hysteresis to prevent threshold oscillation.
@@ -246,7 +265,8 @@ struct UiTexture {
 }
 
 pub const MAX_FRAMES_IN_FLIGHT: usize = 3;
-const FRAME_TIMESTAMP_COUNT: u32 = 8;
+const FRAME_TIMESTAMP_COUNT: u32 = 10;
+const COMPUTE_SKINNING_TIMESTAMP: u32 = 8;
 
 /// Per-frame-in-flight synchronization and dynamic-geometry ring slot (Mandato 11 P2).
 /// Immutable GPU assets (pipelines, static meshes, textures, samplers) are shared across all slots.
@@ -266,6 +286,7 @@ pub(crate) struct FrameContext {
     pub query_base: u32,
     /// Frame serial assigned only after a successful graphics queue submission.
     pub(crate) submission_frame: u64,
+    compute_skinning_dispatched: bool,
     screenshot: Option<screenshot::ScreenshotReadback>,
 }
 
@@ -280,6 +301,10 @@ pub struct VulkanRenderer {
     physical_device: vk::PhysicalDevice,
     pub gpu_name: String,
     pub rt_hw_enabled: bool,
+    /// Opt-in until animated RTX coverage is qualified beyond the native diagnostic.
+    rtx_dynamic_geometry: bool,
+    rtx_force_blas_rebuild: bool,
+    viewport_rtx_fallback: Option<String>,
     pub prod_rtx: Option<rtx_production::PersistentRtxEngine>,
     device: ash::Device,
     graphics_queue: vk::Queue,
@@ -348,6 +373,15 @@ pub struct VulkanRenderer {
     sky_pipeline: vk::Pipeline,
     mesh_cache: HashMap<String, GpuMesh>,
     pending_skin_meshes: HashSet<String>,
+    pub skinning_mode: SkinningMode,
+    auto_skinning: compute_skinning::AutoSkinning,
+    compute_skinning: Option<compute_skinning::ComputeSkinningPipeline>,
+    compute_skin_sources: Option<compute_skinning::SkinSourceCache>,
+    compute_skinning_unavailable: bool,
+    max_compute_skin_vertices: usize,
+    last_compute_skinning: ComputeSkinningStats,
+    pub last_compute_skinning_gpu_ms: Option<f64>,
+    retired_compute_skins: Vec<(u64, Box<compute_skinning::ComputeSkinMesh>)>,
     pending_skin_slots: u8,
     pub scene_cache: RenderSceneCache,
     /// Mandato 22.01 Final Fase C: Zero-allocation frustum/distance/importance light culler (up to 4,096 lights).
@@ -864,6 +898,7 @@ impl VulkanRenderer {
                     ui_geometry_revision: None,
                     query_base: (i as u32) * FRAME_TIMESTAMP_COUNT,
                     submission_frame: 0,
+                    compute_skinning_dispatched: false,
                     screenshot: None,
                 });
             }
@@ -881,8 +916,26 @@ impl VulkanRenderer {
             let images_in_flight = vec![vk::Fence::null(); swapchain_images.len()];
             let active_frames_in_flight = frame_pacing.clamped_frames_in_flight();
 
-            // Persistent VkPipelineCache (Saved/DDC/vk_pipeline_cache.bin) loaded BEFORE creating any pipelines!
-            let cache_bytes = std::fs::read("Saved/DDC/vk_pipeline_cache.bin").unwrap_or_default();
+            // Load the persistent Vulkan pipeline cache before creating pipelines.
+            let pd_props = instance.get_physical_device_properties(physical_device);
+            let graphics_supports_compute = instance
+                .get_physical_device_queue_family_properties(physical_device)
+                [queue_family_index as usize]
+                .queue_flags
+                .contains(vk::QueueFlags::COMPUTE);
+            let max_compute_skin_vertices = if graphics_supports_compute {
+                (pd_props.limits.max_storage_buffer_range as usize
+                    / std::mem::size_of::<engine_core::mesh::Vertex>())
+                .min(pd_props.limits.max_compute_work_group_count[0] as usize * 64)
+            } else {
+                0
+            };
+            let cache_path =
+                engine_core::storage::derived_data_cache_dir().join("vk_pipeline_cache.bin");
+            let cache_bytes = std::fs::read(cache_path)
+                .ok()
+                .filter(|bytes| pipeline_cache_header_matches(bytes, &pd_props))
+                .unwrap_or_default();
             let pipeline_cache = device.create_pipeline_cache(
                 &vk::PipelineCacheCreateInfo::default().initial_data(&cache_bytes),
                 None,
@@ -955,7 +1008,6 @@ impl VulkanRenderer {
                 1,
                 &[255, 255, 255, 255],
             )?;
-            let pd_props = instance.get_physical_device_properties(physical_device);
             let min_ubo_align = pd_props.limits.min_uniform_buffer_offset_alignment.max(16);
             let scene_ubo_stride =
                 align_up_u64(std::mem::size_of::<SceneUniforms>() as u64, min_ubo_align) as u32;
@@ -1423,7 +1475,13 @@ impl VulkanRenderer {
                 physical_device,
                 gpu_name,
                 rt_hw_enabled,
+                rtx_force_blas_rebuild: std::env::var_os("RDE_RTX_FORCE_BLAS_REBUILD")
+                    .is_some_and(|value| value == "1"),
+                rtx_dynamic_geometry: rt_hw_enabled
+                    && std::env::var_os("RDE_RTX_DYNAMIC_GEOMETRY")
+                        .is_some_and(|value| value == "1"),
                 prod_rtx: None,
+                viewport_rtx_fallback: None,
                 device,
                 graphics_queue,
                 _queue_family_index: queue_family_index,
@@ -1481,6 +1539,17 @@ impl VulkanRenderer {
                 sky_pipeline,
                 mesh_cache: HashMap::new(),
                 pending_skin_meshes: HashSet::new(),
+                skinning_mode: SkinningMode::from_environment(),
+                auto_skinning: Default::default(),
+                compute_skinning: None,
+                compute_skin_sources: std::env::var_os("RDE_SKIN_SOURCE_SHARING")
+                    .is_some_and(|value| value == "1")
+                    .then(compute_skinning::SkinSourceCache::default),
+                compute_skinning_unavailable: !graphics_supports_compute,
+                max_compute_skin_vertices,
+                last_compute_skinning: ComputeSkinningStats::default(),
+                last_compute_skinning_gpu_ms: None,
+                retired_compute_skins: Vec::new(),
                 pending_skin_slots: 0,
                 scene_cache: RenderSceneCache::default(),
                 light_culler: crate::area_lights::LightCullingSystem::default(),
@@ -1687,6 +1756,10 @@ impl VulkanRenderer {
         (self.extent.width, self.extent.height)
     }
 
+    pub fn viewport_rtx_fallback(&self) -> Option<&str> {
+        self.viewport_rtx_fallback.as_deref()
+    }
+
     /// Returns the last steady-state GPU metrics from the Production `DEVICE_LOCAL` RTX Engine.
     pub fn last_rtx_production_metrics(
         &self,
@@ -1758,6 +1831,48 @@ impl VulkanRenderer {
         force_tlas_refit: bool,
         save_png_path: Option<&std::path::Path>,
     ) -> Result<rtx_production::RtxProductionFrameMetrics> {
+        self.render_production_rtx_with_skins(
+            ctx,
+            camera,
+            width,
+            height,
+            budget,
+            temporal_enabled,
+            force_tlas_refit,
+            save_png_path,
+            None,
+        )
+    }
+
+    pub fn uses_rtx_dynamic_geometry(&self) -> bool {
+        self.rtx_dynamic_geometry
+            && self.settings.rtx_production_mode != rtx_production::RtxProductionMode::Raster
+    }
+
+    pub fn readback_rtx_hit(
+        &mut self,
+        x: u32,
+        y: u32,
+    ) -> Result<Option<rtx_production::RtxHitSample>> {
+        self.prod_rtx
+            .as_ref()
+            .context("RTX not initialized")?
+            .readback_hit(&self.device, self.graphics_queue, &mut self.mem_mgr, x, y)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_production_rtx_with_skins(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+        camera: &engine_core::camera::Camera,
+        width: u32,
+        height: u32,
+        budget: rtx_production::RayBudgetPreset,
+        temporal_enabled: bool,
+        force_tlas_refit: bool,
+        save_png_path: Option<&std::path::Path>,
+        skin_slot: Option<usize>,
+    ) -> Result<rtx_production::RtxProductionFrameMetrics> {
         anyhow::ensure!(
             self.rt_hw_enabled,
             "Hardware RTX ray queries with non-uniform sampled-texture indexing are unavailable on this GPU ({})",
@@ -1771,6 +1886,16 @@ impl VulkanRenderer {
                 self.pbr_albedo_view,
             )?);
         }
+        let skinning = skin_slot
+            .filter(|_| self.uses_rtx_dynamic_geometry())
+            .and_then(|slot| {
+                Some(rtx_production::RtxSkinning {
+                    slot,
+                    meshes: &self.mesh_cache,
+                    pipeline: self.compute_skinning.as_ref()?,
+                    force_rebuild: self.rtx_force_blas_rebuild,
+                })
+            });
         let eng = self.prod_rtx.as_mut().unwrap();
         eng.render_frame_device_local(
             &self.instance,
@@ -1789,6 +1914,7 @@ impl VulkanRenderer {
             temporal_enabled,
             force_tlas_refit,
             save_png_path,
+            skinning,
         )
     }
 
@@ -1937,6 +2063,7 @@ impl VulkanRenderer {
             unsafe {
                 self.device.device_wait_idle()?;
                 self.finish_all_screenshots(Ok(()));
+                self.resize_compute_skin_slots(next_fif)?;
             }
             self.active_frames_in_flight = next_fif;
             self.current_frame %= self.active_frames_in_flight;
@@ -3210,6 +3337,17 @@ pub struct OffscreenRasterBenchmarkMetrics {
     pub vram_allocated_mb: f64,
 }
 
+fn pipeline_cache_header_matches(bytes: &[u8], properties: &vk::PhysicalDeviceProperties) -> bool {
+    // VkPipelineCacheHeaderVersionOne: all integers are 32-bit and little-endian.
+    const HEADER_SIZE: usize = 16 + vk::UUID_SIZE;
+    bytes.len() >= HEADER_SIZE
+        && bytes[0..4] == (HEADER_SIZE as u32).to_le_bytes()
+        && bytes[4..8] == vk::PipelineCacheHeaderVersion::ONE.as_raw().to_le_bytes()
+        && bytes[8..12] == properties.vendor_id.to_le_bytes()
+        && bytes[12..16] == properties.device_id.to_le_bytes()
+        && bytes[16..HEADER_SIZE] == properties.pipeline_cache_uuid
+}
+
 #[cfg(test)]
 mod m34_vram_tier_tests {
     use super::*;
@@ -3240,6 +3378,34 @@ mod m34_vram_tier_tests {
                 p.texture_pool_mib + p.geometry_pool_mib + p.rtx_accel_pool_mib
                     <= p.engine_ceiling_mib
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod pipeline_cache_tests {
+    use super::*;
+
+    #[test]
+    fn pipeline_cache_header_filters_truncation_and_foreign_devices() {
+        let props = vk::PhysicalDeviceProperties {
+            vendor_id: 0x10de,
+            device_id: 0x2d04,
+            pipeline_cache_uuid: [0xa7; vk::UUID_SIZE],
+            ..Default::default()
+        };
+        let mut cache = vec![0; 32];
+        cache[..4].copy_from_slice(&32u32.to_le_bytes());
+        cache[4..8].copy_from_slice(&1u32.to_le_bytes());
+        cache[8..12].copy_from_slice(&props.vendor_id.to_le_bytes());
+        cache[12..16].copy_from_slice(&props.device_id.to_le_bytes());
+        cache[16..].copy_from_slice(&props.pipeline_cache_uuid);
+        assert!(pipeline_cache_header_matches(&cache, &props));
+        assert!(!pipeline_cache_header_matches(&cache[..31], &props));
+        for offset in [0, 4, 8, 12, 16] {
+            cache[offset] ^= 1;
+            assert!(!pipeline_cache_header_matches(&cache, &props));
+            cache[offset] ^= 1;
         }
     }
 }

@@ -97,6 +97,7 @@ pub struct CharacterDebugState {
     pub preview_time_s: f32,
     pub preview_speed: f32,
     pub preview_root_motion_mode: RootMotionMode,
+    pub(crate) preview_morph_weights: HashMap<String, Vec<f32>>,
 
     // --- Captured Per-Frame 3D World Debug Geometry ---
     pub last_actor_pos: Vec3,
@@ -173,6 +174,7 @@ impl CharacterDebugState {
             ragdoll_reactions_enabled: true,
             manual_stance_override: None,
             preview_active: false,
+            preview_morph_weights: HashMap::new(),
             preview_clip_name: "Idle".into(),
             preview_time_s: 0.0,
             preview_speed: 1.0,
@@ -200,6 +202,7 @@ impl CharacterDebugState {
     }
 
     pub fn rebind_skeleton(&mut self, skel: &Skeleton) {
+        self.preview_morph_weights.clear();
         self.anim_graph.bind_skeleton(skel);
         self.foot_ik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
     }
@@ -769,6 +772,8 @@ impl CharacterDebugState {
         skel: &Skeleton,
         clips: &HashMap<String, AnimationClip>,
         sm: &mut AnimStateMachine,
+        rig_parts: &[(String, engine_core::mesh::MeshData, String)],
+        renderer: Option<&mut engine_render::vulkan_renderer::VulkanRenderer>,
     ) {
         if !self.show_window {
             return;
@@ -779,6 +784,124 @@ impl CharacterDebugState {
             .default_size([560.0, 620.0])
             .resizable(true)
             .show(ctx, |ui| {
+                if let Some(renderer) = renderer {
+                    use engine_render::vulkan_renderer::SkinningMode;
+                    egui::ComboBox::from_id_salt("character_skinning_backend")
+                        .selected_text(renderer.skinning_mode.label())
+                        .show_ui(ui, |ui| {
+                            for mode in [SkinningMode::Auto, SkinningMode::Cpu, SkinningMode::Gpu] {
+                                ui.selectable_value(&mut renderer.skinning_mode, mode, mode.label());
+                            }
+                        });
+                    let stats = renderer.compute_skinning_stats();
+                    ui.label(format!(
+                        "{} rig bones · Last Raster submission: {} GPU meshes, {} vertices, {} matrices, {} dispatches · {:.2} MiB buffers · {:.3} ms CPU recording",
+                        skel.bones.len(), stats.meshes, stats.vertices, stats.palette_matrices, stats.dispatches,
+                        stats.buffer_bytes as f64 / (1024.0 * 1024.0), stats.record_cpu_ms,
+                    ));
+                    if stats.shared_source_bindings != 0 {
+                        ui.label(format!("Shared immutable skin inputs: {} reused bindings", stats.shared_source_bindings));
+                    }
+                    if stats.meshes != 0 {
+                        ui.label(format!("Vertices actually dispatched: {}", stats.dispatched_vertices));
+                    }
+                    if let Some(ms) = renderer.last_compute_skinning_gpu_ms {
+                        ui.label(format!("Last completed compute dispatch group: {ms:.3} ms GPU"));
+                    }
+                    if renderer.skinning_mode == SkinningMode::Auto {
+                        let backend = if renderer.auto_prefers_gpu_skinning() { "GPU" } else { "CPU" };
+                        ui.label(format!("Auto preference for the next pose update: {backend}"));
+                    }
+                    if let Some(reason) = renderer.viewport_rtx_fallback() {
+                        ui.label(format!("RTX viewport using Raster: {reason}"));
+                    } else if renderer.uses_rtx_dynamic_geometry() {
+                        if let Some(rtx) = renderer.last_rtx_production_metrics() {
+                            ui.label(format!(
+                                "RTX dynamic (experimental): {} BLAS builds, {} refits · {:.3} ms GPU deformation/AS",
+                                rtx.dynamic_blas_builds, rtx.dynamic_blas_refits, rtx.gpu_blas_tlas_ms,
+                            ));
+                            ui.label(format!(
+                                "GPU ms: skin/morph {:.3} · gather {:.3} · dynamic BLAS {:.3} · TLAS {:.3} · rays {:.3}",
+                                rtx.gpu_skin_morph_ms, rtx.gpu_attribute_gather_ms,
+                                rtx.gpu_dynamic_blas_ms, rtx.gpu_tlas_ms, rtx.gpu_rayquery_ms,
+                            ));
+                            let memory = &rtx.profiler;
+                            ui.label(format!(
+                                "RTX buffer sizes (MiB): BLAS {:.1} · TLAS {:.1} · scratch {:.1} · triangles {:.1} · textures {:.1}",
+                                memory.blas_compacted_bytes as f64 / 1048576.0,
+                                memory.tlas_bytes as f64 / 1048576.0,
+                                memory.scratch_pool_bytes as f64 / 1048576.0,
+                                memory.mesh_tri_arena_bytes as f64 / 1048576.0,
+                                memory.texture_vram_bytes as f64 / 1048576.0,
+                            ));
+                        }
+                        ui.weak("Dynamic RTX history is not reused. Unsupported poses switch the viewport to Raster.");
+                    } else {
+                        ui.weak("Backend applies on the next pose update. Unrepresentable palettes or morph streams use CPU fallback in Raster. RTX is static unless explicitly enabled for validation.");
+                    }
+                }
+                if rig_parts.iter().any(|(_, mesh, _)| !mesh.morph_targets.is_empty()) {
+                    ui.collapsing("Morph preview (Play in Editor)", |ui| {
+                        ui.weak("Preview weights override the imported defaults while playing.");
+                        for (key, mesh, _) in rig_parts.iter().filter(|(_, mesh, _)| !mesh.morph_targets.is_empty()) {
+                            ui.push_id(key, |ui| {
+                                ui.collapsing(key, |ui| {
+                                    let mut enabled = self.preview_morph_weights.contains_key(key);
+                                    if ui.checkbox(&mut enabled, "Override weights").changed() {
+                                        if enabled {
+                                            let mut weights = mesh.default_morph_weights.clone();
+                                            weights.resize(mesh.morph_targets.len(), 0.0);
+                                            self.preview_morph_weights.insert(key.clone(), weights);
+                                        } else {
+                                            self.preview_morph_weights.remove(key);
+                                        }
+                                    }
+                                    if let Some(weights) = self.preview_morph_weights.get_mut(key) {
+                                        for (target, weight) in mesh.morph_targets.iter().zip(weights) {
+                                            ui.add(egui::Slider::new(weight, -1.0..=2.0).text(&target.name));
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                    });
+                }
+                if !rig_parts.is_empty() {
+                    ui.collapsing("Authored joint weights", |ui| {
+                        let part_id = ui.id().with("weighted_part");
+                        let vertex_id = ui.id().with("weighted_vertex");
+                        let (mut part, mut vertex) = ui.data(|data| {
+                            (data.get_temp::<usize>(part_id).unwrap_or(0).min(rig_parts.len() - 1),
+                             data.get_temp::<usize>(vertex_id).unwrap_or(0))
+                        });
+                        egui::ComboBox::from_id_salt(part_id)
+                            .selected_text(&rig_parts[part].0)
+                            .show_ui(ui, |ui| {
+                                for (index, (name, _, _)) in rig_parts.iter().enumerate() {
+                                    ui.selectable_value(&mut part, index, name);
+                                }
+                            });
+                        let weights = &rig_parts[part].1.skin_weights;
+                        if !weights.is_empty() {
+                            vertex = vertex.min(weights.len() - 1);
+                            ui.add(egui::DragValue::new(&mut vertex).range(0..=weights.len()-1).prefix("Vertex "));
+                            let sample = &weights[vertex];
+                            for (&joint, &weight) in sample.joints.iter().zip(&sample.weights) {
+                                if weight > 0.0 {
+                                    let name = skel.bones.get(joint as usize).map_or("unknown", |bone| bone.name.as_str());
+                                    ui.label(format!("{joint}: {name} · {weight:.4}"));
+                                }
+                            }
+                            ui.label(format!("Weight sum: {:.4}", sample.weights.iter().sum::<f32>()));
+                        } else {
+                            ui.weak("This mesh has no retained vertex weights.");
+                        }
+                        ui.data_mut(|data| {
+                            data.insert_temp(part_id, part);
+                            data.insert_temp(vertex_id, vertex);
+                        });
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut self.overlay_enabled, "3D Viewport Debug Gizmos");
                     ui.separator();
@@ -945,7 +1068,7 @@ impl CharacterDebugState {
                         ui.heading("Animation Clip & Montage Previewer");
                         ui.horizontal(|ui| {
                             ui.checkbox(&mut self.preview_active, "Override with Clip Preview");
-                            ui.add(egui::Slider::new(&mut self.preview_speed, 0.1..=2.0).text("Rate"));
+                            ui.add(egui::Slider::new(&mut self.preview_speed, 0.0..=2.0).text("Rate"));
                         });
                         egui::ComboBox::from_label("Full-Body Root Motion")
                             .selected_text(format!("{:?}", self.preview_root_motion_mode))
@@ -968,6 +1091,15 @@ impl CharacterDebugState {
                                 egui::Slider::new(&mut self.preview_time_s, 0.0..=c.duration.max(0.05))
                                     .text("Scrub (s)"),
                             );
+                            ui.horizontal(|ui| {
+                                for (label, step) in [("−1/60 s", -1.0 / 60.0), ("+1/60 s", 1.0 / 60.0)] {
+                                    if ui.button(label).clicked() {
+                                        self.preview_active = true;
+                                        self.preview_speed = 0.0;
+                                        self.preview_time_s = (self.preview_time_s + step).clamp(0.0, c.duration.max(0.0));
+                                    }
+                                }
+                            });
                             ui.horizontal(|ui| {
                                 if ui.button("Trigger UpperBody Montage").clicked() {
                                     self.anim_graph.play_montage(

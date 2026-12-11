@@ -260,7 +260,7 @@ impl StorageImage2D {
     }
 }
 
-unsafe fn create_compute_pipeline(
+pub(super) unsafe fn create_compute_pipeline(
     device: &ash::Device,
     wgsl: &str,
     entry: &str,
@@ -271,11 +271,17 @@ unsafe fn create_compute_pipeline(
     let module =
         device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&spirv), None)?;
     let layouts = [set_layout];
-    let pipeline_layout = device.create_pipeline_layout(
+    let pipeline_layout = match device.create_pipeline_layout(
         &vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts),
         None,
-    )?;
-    let entry_c = std::ffi::CString::new(entry)?;
+    ) {
+        Ok(layout) => layout,
+        Err(error) => {
+            device.destroy_shader_module(module, None);
+            return Err(error.into());
+        }
+    };
+    let entry_c = std::ffi::CString::new(entry).expect("validated WGSL entry point");
     let stage = vk::PipelineShaderStageCreateInfo::default()
         .stage(vk::ShaderStageFlags::COMPUTE)
         .module(module)
@@ -283,11 +289,18 @@ unsafe fn create_compute_pipeline(
     let cp_info = vk::ComputePipelineCreateInfo::default()
         .stage(stage)
         .layout(pipeline_layout);
-    let pipeline = device
-        .create_compute_pipelines(cache, &[cp_info], None)
-        .map_err(|(_, e)| anyhow::anyhow!("compute pipeline create failed ({entry}): {e}"))?[0];
+    let pipeline = device.create_compute_pipelines(cache, &[cp_info], None);
     device.destroy_shader_module(module, None);
-    Ok((pipeline_layout, pipeline))
+    match pipeline {
+        Ok(pipelines) => Ok((pipeline_layout, pipelines[0])),
+        Err((partial, error)) => {
+            for pipeline in partial {
+                device.destroy_pipeline(pipeline, None);
+            }
+            device.destroy_pipeline_layout(pipeline_layout, None);
+            anyhow::bail!("compute pipeline create failed ({entry}): {error}");
+        }
+    }
 }
 
 /// Live GPU compute passes executed directly inside `VulkanRenderer::render_frame`.

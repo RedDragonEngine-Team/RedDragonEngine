@@ -5,8 +5,10 @@
 
 use anyhow::Result;
 use engine_core::asset_governance::blake3_hex;
+use engine_core::storage::{derived_data_cache_dir, write_atomic};
 pub use naga::ShaderStage;
 use std::collections::HashMap;
+use std::io::Write;
 use std::sync::{Mutex, OnceLock};
 
 static SPIRV_MEM_CACHE: OnceLock<Mutex<HashMap<String, Vec<u32>>>> = OnceLock::new();
@@ -30,7 +32,9 @@ pub fn compile_wgsl_to_spirv(
             return Ok(cached.clone());
         }
     }
-    let disk_path = std::path::PathBuf::from("Saved/DDC/shaders").join(format!("{key}.spv"));
+    let disk_path = derived_data_cache_dir()
+        .join("shaders")
+        .join(format!("{key}.spv"));
     if let Ok(bytes) = std::fs::read(&disk_path) {
         if bytes.len() >= 4 && bytes.len() % 4 == 0 {
             let words: Vec<u32> = bytes
@@ -68,14 +72,11 @@ pub fn compile_wgsl_to_spirv(
     let spv = naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline_opts))
         .map_err(|e| anyhow::anyhow!("SPIR-V codegen error: {:?}", e))?;
 
-    if let Some(parent) = disk_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
     let mut raw = Vec::with_capacity(spv.len() * 4);
     for w in &spv {
         raw.extend_from_slice(&w.to_le_bytes());
     }
-    let _ = std::fs::write(&disk_path, raw);
+    let _ = write_atomic(&disk_path, |writer| Ok(writer.write_all(&raw)?));
     if let Ok(mut guard) = mem_cache.lock() {
         guard.insert(key, spv.clone());
     }

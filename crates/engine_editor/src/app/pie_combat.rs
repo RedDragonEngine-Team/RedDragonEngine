@@ -660,9 +660,7 @@ impl EditorApp {
         let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
         if let Some(r) = self.renderer.as_mut() {
             for (mesh_key, base_mesh, _) in &self.player_rig_parts {
-                if let Some(output) = r.pending_skin_vertices(mesh_key, base_mesh.vertices.len()) {
-                    engine_animation::skin_vertices_into(base_mesh, &skin_mats, output);
-                }
+                r.queue_skin_pose(mesh_key, base_mesh, &skin_mats);
             }
         }
 

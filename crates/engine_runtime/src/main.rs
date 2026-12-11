@@ -164,6 +164,9 @@ struct GameRuntimeConfig {
     icon_file: Option<String>,
     enabled_plugins: Option<Vec<String>>,
     engine_settings: EngineSettings,
+    /// Optional authored NPC counts cycled by F6 in the standalone.
+    crowd_density_steps: Vec<usize>,
+    animation_lod_strides: Option<[u32; 4]>,
 }
 
 impl Default for GameRuntimeConfig {
@@ -187,6 +190,8 @@ impl Default for GameRuntimeConfig {
             icon_file: None,
             enabled_plugins: None,
             engine_settings: EngineSettings::default(),
+            crowd_density_steps: Vec::new(),
+            animation_lod_strides: None,
         }
     }
 }
@@ -206,6 +211,10 @@ pub(crate) struct RuntimeZombie {
     pub(crate) alive: bool,
     pub(crate) spawn_pos: Vec3,
     pub(crate) attack_cooldown: f32,
+    pub(crate) crowd_active: bool,
+    visual_entities: Vec<EntityId>,
+    animation_lod: Option<engine_animation::lod_scheduler::CharacterAnimLodCache>,
+    previous_visual_state: Option<&'static str>,
 }
 
 #[derive(serde::Deserialize)]
@@ -222,6 +231,7 @@ struct RuntimeCapture {
     file: PathBuf,
     frames: u8,
     posed_player_parts: usize,
+    morph_animated_parts: usize,
 }
 
 struct RuntimeCity {
@@ -290,6 +300,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) remy_skel: Option<Skeleton>,
     pub(crate) remy_sm: Option<AnimStateMachine>,
     pub(crate) remy_clips: BTreeMap<String, AnimationClip>,
+    remy_morph_tracks: BTreeMap<String, engine_assets::MorphTracksByMesh>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
     pub(crate) remy_dir: Option<PathBuf>,
     pub(crate) zombie_dir: Option<PathBuf>,
@@ -395,10 +406,18 @@ impl StandaloneGame {
             .parent()
             .unwrap_or_else(|| Path::new("."))
             .to_path_buf();
-        let config: GameRuntimeConfig = std::fs::read_to_string(base_dir.join("game.config.json"))
-            .ok()
-            .and_then(|raw| serde_json::from_str(&raw).ok())
-            .unwrap_or_default();
+        let mut config: GameRuntimeConfig =
+            std::fs::read_to_string(base_dir.join("game.config.json"))
+                .ok()
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or_default();
+        if let Some(value) = std::env::var_os("RDE_RUNTIME_ANIMATION_LOD") {
+            config.animation_lod_strides = (value == "1").then_some([1, 2, 4, 8]);
+        }
+        if let Some(strides) = &mut config.animation_lod_strides {
+            *strides = strides.map(|stride| stride.clamp(1, 32));
+            strides[0] = 1;
+        }
         let ctx = EngineContext::new();
         let vfx_commands = register_vfx_commands(&ctx);
         let fracture_queue = Arc::new(Mutex::new(Vec::new()));
@@ -706,6 +725,7 @@ impl StandaloneGame {
         let mut remy_skel = None;
         let mut remy_sm = None;
         let mut remy_clips = BTreeMap::new();
+        let mut remy_morph_tracks = BTreeMap::new();
         let mut remy_parts = Vec::new();
         if let Some(ref rdir) = remy_dir {
             if ctx.world.read().find_by_name("Remy_Player").is_some() {
@@ -723,6 +743,7 @@ impl StandaloneGame {
                     }
                     if let Some(skel) = bundle.skeletons.into_iter().next() {
                         let mut sm = AnimStateMachine::new("Idle");
+                        let mut morph_animations = bundle.morph_animations;
                         for mut clip in bundle.animations {
                             let cname = if clip.name.to_lowercase().contains("walk") {
                                 "Walk".to_string()
@@ -731,6 +752,11 @@ impl StandaloneGame {
                             } else {
                                 clip.name.clone()
                             };
+                            if let Some(tracks) = morph_animations.remove(&clip.name) {
+                                remy_morph_tracks.insert(cname.clone(), tracks);
+                            } else {
+                                remy_morph_tracks.remove(&cname);
+                            }
                             clip.name = cname.clone();
                             sm.state_clips.insert(cname.clone(), cname.clone());
                             remy_clips.insert(cname, clip);
@@ -750,6 +776,7 @@ impl StandaloneGame {
                                         clip.name = canonical.into();
                                         clip.looping = looping;
                                         sm.state_clips.insert(canonical.into(), canonical.into());
+                                        remy_morph_tracks.remove(canonical);
                                         remy_clips.insert(canonical.into(), clip);
                                     }
                                 }
@@ -785,13 +812,15 @@ impl StandaloneGame {
         if let Some(ref zdir) = zombie_dir {
             let zombie_roots: Vec<EntityId> = {
                 let w = ctx.world.read();
-                w.entities
+                let mut roots = w
+                    .entities
                     .values()
                     .filter(|e| {
                         e.class_name == "BP_ZombieEnemy" || e.name.starts_with("BP_ZombieEnemy")
                     })
-                    .map(|e| e.id)
-                    .collect()
+                    .collect::<Vec<_>>();
+                roots.sort_unstable_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+                roots.into_iter().map(|entity| entity.id).collect()
             };
             if !zombie_roots.is_empty() {
                 if let Ok(bundle) = import_gltf(&zdir.join("Zombie.glb")) {
@@ -847,13 +876,13 @@ impl StandaloneGame {
                         }
 
                         for (z_idx, root_id) in zombie_roots.into_iter().enumerate() {
-                            let child_mesh_keys: Vec<String> = {
+                            let (visual_entities, child_mesh_keys): (Vec<_>, Vec<_>) = {
                                 let w = ctx.world.read();
                                 w.entities
                                     .values()
                                     .filter(|e| e.parent == Some(root_id))
-                                    .filter_map(|e| e.mesh.clone())
-                                    .collect()
+                                    .filter_map(|e| Some((e.id, e.mesh.clone()?)))
+                                    .unzip()
                             };
                             let mut parts = Vec::new();
                             let mut reg = ctx.asset_registry.write();
@@ -869,12 +898,16 @@ impl StandaloneGame {
                                 reg.register_mutable_mesh(matched_key.clone(), base_md.clone());
                                 parts.push((matched_key, base_md.clone()));
                             }
-                            let (z_name, z_spawn) = {
+                            let (z_name, z_spawn, crowd_active) = {
                                 let w = ctx.world.read();
                                 w.get(root_id)
-                                    .map(|e| (e.name.clone(), e.transform.position))
+                                    .map(|e| (e.name.clone(), e.transform.position, e.active))
                                     .unwrap_or_else(|| {
-                                        (format!("BP_ZombieEnemy_{:02}", z_idx + 1), Vec3::ZERO)
+                                        (
+                                            format!("BP_ZombieEnemy_{:02}", z_idx + 1),
+                                            Vec3::ZERO,
+                                            true,
+                                        )
                                     })
                             };
                             zombies.push(RuntimeZombie {
@@ -892,6 +925,15 @@ impl StandaloneGame {
                                 alive: true,
                                 spawn_pos: z_spawn,
                                 attack_cooldown: 0.6,
+                                crowd_active,
+                                visual_entities,
+                                animation_lod: config.animation_lod_strides.map(|_| {
+                                    engine_animation::lod_scheduler::CharacterAnimLodCache::new(
+                                        &skel,
+                                        z_idx as u32,
+                                    )
+                                }),
+                                previous_visual_state: None,
                             });
                         }
                         ctx.logger.info(
@@ -970,6 +1012,7 @@ impl StandaloneGame {
             remy_skel,
             remy_sm,
             remy_clips,
+            remy_morph_tracks,
             remy_parts,
             remy_dir,
             zombie_dir,
@@ -1038,6 +1081,21 @@ impl ApplicationHandler for StandaloneGame {
             renderer
                 .settings
                 .apply_engine_video_settings(&self.config.engine_settings);
+            if std::env::var_os("RDE_RUNTIME_RTX").is_some_and(|value| value == "1") {
+                use engine_render::vulkan_renderer::rtx_production::{
+                    RayBudgetPreset, RtxProductionMode,
+                };
+                if renderer.rt_hw_enabled {
+                    renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
+                    renderer.settings.rtx_ray_budget = RayBudgetPreset::Balanced;
+                    renderer.settings.rt_enabled = true;
+                } else {
+                    self.ctx.logger.warn(
+                        "Runtime",
+                        "RDE_RUNTIME_RTX ignored: ray query backend unavailable",
+                    );
+                }
+            }
 
             // Batch-upload PBR textures (Remy, Zombie, and any packaged Material textures)
             let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> =
@@ -1218,6 +1276,7 @@ impl ApplicationHandler for StandaloneGame {
                     KeyEvent {
                         physical_key: PhysicalKey::Code(code),
                         state,
+                        repeat,
                         ..
                     },
                 ..
@@ -1236,6 +1295,42 @@ impl ApplicationHandler for StandaloneGame {
                             } else {
                                 None
                             });
+                        }
+                    }
+                    if code == KeyCode::F6 && !repeat && !self.config.crowd_density_steps.is_empty()
+                    {
+                        let current = self.zombies.iter().filter(|z| z.crowd_active).count();
+                        let candidates = self
+                            .config
+                            .crowd_density_steps
+                            .iter()
+                            .copied()
+                            .filter(|&count| count <= self.zombies.len());
+                        if let Some(count) = candidates
+                            .clone()
+                            .filter(|&count| count > current)
+                            .min()
+                            .or_else(|| candidates.min())
+                        {
+                            {
+                                let mut world = self.ctx.world.write();
+                                for (index, zombie) in self.zombies.iter_mut().enumerate() {
+                                    let active = index < count;
+                                    if zombie.crowd_active != active {
+                                        zombie.crowd_active = active;
+                                        zombie.previous_visual_state = None;
+                                        if let Some(entity) = world.get_mut(zombie.entity_id) {
+                                            entity.active = active;
+                                        }
+                                        for &id in &zombie.visual_entities {
+                                            if let Some(entity) = world.get_mut(id) {
+                                                entity.active = active;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            self.show_toast(&format!("NPC attivi: {count}"));
                         }
                     }
                     if (code == KeyCode::Tab || code == KeyCode::KeyI)
@@ -1623,6 +1718,8 @@ impl ApplicationHandler for StandaloneGame {
                                 };
                                 let mut pose = Vec::with_capacity(skel.bones.len());
                                 clip.sample_pose_into(sample_t, skel, &mut pose);
+                                let morph_tracks = self.remy_morph_tracks.get(&clip.name);
+                                let mut morph_blend = None;
                                 if let Some(ref prev_st) = sm.blend_from_state {
                                     sm.blend_elapsed += dt;
                                     let alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01))
@@ -1638,6 +1735,11 @@ impl ApplicationHandler for StandaloneGame {
                                             };
                                             let mut p_from = Vec::with_capacity(skel.bones.len());
                                             pclip.sample_pose_into(pt, skel, &mut p_from);
+                                            morph_blend = Some((
+                                                self.remy_morph_tracks.get(&pclip.name),
+                                                pt,
+                                                alpha,
+                                            ));
                                             for (dst, src) in pose.iter_mut().zip(p_from.iter()) {
                                                 *dst = src.lerp(*dst, alpha);
                                             }
@@ -1656,18 +1758,49 @@ impl ApplicationHandler for StandaloneGame {
                                 if let Some(r) = self.renderer.as_mut() {
                                     // The draw binds each part's mutable vertex buffer, just like the editor.
                                     let mut posed_parts = 0;
+                                    let mut morph_animated_parts = 0;
+                                    let mut morphs = Vec::new();
+                                    let mut previous_morphs = Vec::new();
                                     for (name, mesh) in &self.remy_parts {
-                                        if let Some(output) =
-                                            r.pending_skin_vertices(name, mesh.vertices.len())
-                                        {
-                                            engine_animation::skin_vertices_into(
-                                                mesh, &skin_mats, output,
-                                            );
+                                        morphs.clear();
+                                        morphs.extend_from_slice(&mesh.default_morph_weights);
+                                        let track =
+                                            morph_tracks.and_then(|tracks| tracks.get(&mesh.name));
+                                        let mut track_used = track.is_some();
+                                        if let Some(track) = track {
+                                            track.sample_into(sample_t, &mut morphs);
+                                        }
+                                        if let Some((tracks, time, alpha)) = morph_blend {
+                                            let previous =
+                                                tracks.and_then(|tracks| tracks.get(&mesh.name));
+                                            track_used |= previous.is_some();
+                                            previous_morphs.clear();
+                                            previous_morphs
+                                                .extend_from_slice(&mesh.default_morph_weights);
+                                            if let Some(track) = previous {
+                                                track.sample_into(time, &mut previous_morphs);
+                                            }
+                                            if track_used {
+                                                morphs.resize(mesh.morph_targets.len(), 0.0);
+                                                previous_morphs
+                                                    .resize(mesh.morph_targets.len(), 0.0);
+                                                for (value, prev) in
+                                                    morphs.iter_mut().zip(&previous_morphs)
+                                                {
+                                                    *value = prev * (1.0 - alpha) + *value * alpha;
+                                                }
+                                            }
+                                        }
+                                        if r.queue_skin_pose_with_morphs(
+                                            name, mesh, &skin_mats, &morphs,
+                                        ) {
                                             posed_parts += 1;
+                                            morph_animated_parts += usize::from(track_used);
                                         }
                                     }
                                     if let Some(capture) = self.capture.as_mut() {
                                         capture.posed_player_parts = posed_parts;
+                                        capture.morph_animated_parts = morph_animated_parts;
                                     }
                                 }
                                 player_pose = Some(pose);
@@ -1687,6 +1820,9 @@ impl ApplicationHandler for StandaloneGame {
                     let player_pos = self.player_ctrl.position;
                     let player_alive = self.player_hp > 0.0;
                     for z in &mut self.zombies {
+                        if !z.crowd_active {
+                            continue;
+                        }
                         if !z.alive {
                             // Play ZombieDeath once and hold final fallen pose
                             z.death_time += dt;
@@ -1697,13 +1833,7 @@ impl ApplicationHandler for StandaloneGame {
                                 let skin_mats = z.skel.compute_skin_matrices(&pose);
                                 if let Some(r) = self.renderer.as_mut() {
                                     for (mname, base_md) in &z.parts {
-                                        if let Some(output) =
-                                            r.pending_skin_vertices(mname, base_md.vertices.len())
-                                        {
-                                            engine_animation::skin_vertices_into(
-                                                base_md, &skin_mats, output,
-                                            );
-                                        }
+                                        r.queue_skin_pose(mname, base_md, &skin_mats);
                                     }
                                 }
                             }
@@ -1758,18 +1888,28 @@ impl ApplicationHandler for StandaloneGame {
                         if let Some(clip) =
                             z.clips.get(clip_key).or_else(|| z.clips.values().next())
                         {
+                            if let Some(lod) = &mut z.animation_lod {
+                                use engine_animation::lod_scheduler::AnimLodConfig;
+                                let changed = z.previous_visual_state != Some(clip_key);
+                                z.previous_visual_state = Some(clip_key);
+                                if !lod.begin_visual_frame(
+                                    &AnimLodConfig::default(),
+                                    z_pos.distance(self.camera.position),
+                                    self.config
+                                        .animation_lod_strides
+                                        .expect("LOD cache requires configured strides"),
+                                    clip_key == "Attack" || dist <= 4.0,
+                                    changed,
+                                ) {
+                                    continue;
+                                }
+                            }
                             let norm_t = (z.anim_time / clip.duration.max(0.1)).fract();
                             let pose = sample_clip_normalized(Some(clip), norm_t, &z.skel);
                             let skin_mats = z.skel.compute_skin_matrices(&pose);
                             if let Some(r) = self.renderer.as_mut() {
                                 for (mname, base_md) in &z.parts {
-                                    if let Some(output) =
-                                        r.pending_skin_vertices(mname, base_md.vertices.len())
-                                    {
-                                        engine_animation::skin_vertices_into(
-                                            base_md, &skin_mats, output,
-                                        );
-                                    }
+                                    r.queue_skin_pose(mname, base_md, &skin_mats);
                                 }
                             }
                         }
@@ -2529,6 +2669,7 @@ fn main() -> anyhow::Result<()> {
                 file: pending,
                 frames: 0,
                 posed_player_parts: 0,
+                morph_animated_parts: 0,
             },
             output,
         ));
@@ -2572,10 +2713,53 @@ fn main() -> anyhow::Result<()> {
                 "Standalone capture on {}: {} draw calls, {} triangles, {:.2} ms GPU",
                 renderer.gpu_name, frame.draw_calls, frame.triangles, frame.gpu_frame_ms
             );
+            let skin = renderer.compute_skinning_stats();
+            println!(
+                "Raster compute skinning: {} meshes, {} vertices, {} palette matrices, {} dispatches, {} buffer bytes",
+                skin.meshes, skin.vertices, skin.palette_matrices, skin.dispatches, skin.buffer_bytes
+            );
+            if let Some((errors, warnings, performance)) = renderer.validation_counts() {
+                println!("Vulkan validation: {errors} errors, {warnings} warnings, {performance} performance messages");
+            }
+            if let Some(reason) = renderer.viewport_rtx_fallback() {
+                println!("RTX viewport using Raster: {reason}");
+            } else if let Some(rtx) = renderer
+                .last_rtx_production_metrics()
+                .filter(|rtx| rtx.width > 0)
+            {
+                println!(
+                    "RTX: {} dynamic BLAS builds, {} refits, {:.3} ms GPU deformation and AS, {:.3} ms ray query",
+                    rtx.dynamic_blas_builds, rtx.dynamic_blas_refits, rtx.gpu_blas_tlas_ms, rtx.gpu_rayquery_ms,
+                );
+            }
+        }
+        if !app.zombies.is_empty() {
+            let mut tiers = [0; 4];
+            let mut evaluated = 0;
+            let mut active = 0;
+            for zombie in app.zombies.iter().filter(|z| z.crowd_active) {
+                active += 1;
+                if let Some(lod) = &zombie.animation_lod {
+                    if zombie.alive {
+                        tiers[lod.tier as usize] += 1;
+                        evaluated += usize::from(lod.evaluated_this_frame);
+                    }
+                }
+            }
+            println!("Crowd: {active}/{} NPC active", app.zombies.len());
+            if app.config.animation_lod_strides.is_some() {
+                println!(
+                    "Crowd visual LOD (living NPCs): {tiers:?}, {evaluated} evaluated this frame"
+                );
+            }
         }
         println!(
             "Animated player mesh parts: {}",
             app.capture.as_ref().unwrap().posed_player_parts
+        );
+        println!(
+            "Player mesh parts driven by morph tracks: {}",
+            app.capture.as_ref().unwrap().morph_animated_parts
         );
         drop(app.renderer.take());
         let pending = &app.capture.as_ref().unwrap().file;

@@ -12,6 +12,7 @@ pub mod ddc;
 pub mod dragonvault;
 pub mod dragonvault_materials;
 mod gltf_images;
+mod gltf_spec_gloss;
 pub use gltf_images::copy_gltf_with_dependencies;
 pub mod import_manager;
 pub mod interchange;
@@ -121,6 +122,18 @@ pub fn apply_import_options(bundle: &mut ImportedAssetBundle, opts: &ImportOptio
                     t[2] = tv.z;
                 }
             }
+            for morph in &mut mesh.morph_targets {
+                for delta in &mut morph.position_deltas {
+                    *delta = (rot * Vec3::from_array(*delta) * scale).to_array();
+                }
+                for delta in morph
+                    .normal_deltas
+                    .iter_mut()
+                    .chain(&mut morph.tangent_deltas)
+                {
+                    *delta = (rot * Vec3::from_array(*delta)).to_array();
+                }
+            }
         }
         if opts.recalculate_normals {
             mesh.recalculate_normals();
@@ -199,8 +212,27 @@ pub fn import_model_with_texture_options(
     apply_import_options(&mut bundle, opts);
 
     // Run Interchange validation, optional auto-repair & skeleton validation on every import (§2)
-    let mesh_bone_count = (bundle.skeletons.len() == 1).then(|| bundle.skeletons[0].bones.len());
+    let requires_mesh_binding = bundle.gltf_diagnostics.is_some();
     for mesh in &mut bundle.meshes {
+        let binding = bundle.mesh_skeleton_bindings.get(&mesh.name).copied();
+        let mesh_bone_count = if requires_mesh_binding && binding.is_none() {
+            None
+        } else {
+            interchange::validation_skeleton(&bundle.skeletons, binding)
+                .map(|skeleton| skeleton.bones.len())
+        };
+        if !mesh.skin_weights.is_empty() && mesh_bone_count.is_none() {
+            let diagnostic = match binding {
+                Some(index) => format!("ERROR: mesh references missing skeleton {index}"),
+                None => format!(
+                    "skin joint indices cannot be validated without a mesh-to-skeleton binding ({} skeletons)",
+                    bundle.skeletons.len()
+                ),
+            };
+            bundle
+                .warnings
+                .push(format!("[{}] {diagnostic}", mesh.name));
+        }
         let mut report = interchange::analyze_mesh_with_bone_count(mesh, mesh_bone_count);
         if report.is_valid() && report.degenerate_triangles > 0 {
             let removed = interchange::remove_degenerate_triangles(mesh);
@@ -226,19 +258,11 @@ pub fn import_model_with_texture_options(
             bundle.warnings.push(sw);
         }
     }
-    if bundle.skeletons.len() != 1
-        && bundle
-            .meshes
-            .iter()
-            .any(|mesh| !mesh.skin_weights.is_empty())
-    {
-        bundle.warnings.push(format!(
-            "{} skeletons are present; mesh skin joint indices cannot be validated without an explicit mesh-to-skeleton binding",
-            bundle.skeletons.len()
-        ));
-    }
-    let (animation_warnings, animation_errors) =
-        interchange::validate_animation_clips(&bundle.animations, &bundle.skeletons);
+    let (animation_warnings, animation_errors) = interchange::validate_animation_clips(
+        &bundle.animations,
+        &bundle.skeletons,
+        &bundle.animation_skeleton_bindings,
+    );
     for warning in animation_warnings {
         bundle.warnings.push(format!("[Animation] {warning}"));
     }
@@ -436,7 +460,13 @@ pub struct ImportedAssetBundle {
     /// Mandato 35 WS13: Punctual lights parsed from `KHR_lights_punctual`.
     #[serde(default)]
     pub punctual_lights: Vec<ImportedGltfLight>,
+    /// Morph channels are keyed by animation name and by imported primitive name,
+    /// independent of skeleton membership.
+    #[serde(default)]
+    pub morph_animations: HashMap<String, MorphTracksByMesh>,
 }
+
+pub type MorphTracksByMesh = HashMap<String, engine_animation::morph::MorphWeightTrack>;
 
 #[derive(Debug, Clone)]
 pub struct TextureAsset {
@@ -495,24 +525,49 @@ pub fn import_model_into_context(path: &Path, ctx: &EngineContext) -> Result<Imp
 }
 
 pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
+    import_gltf_with_default_cache(path, false)
+}
+
+/// Load glTF/GLB for auditing without replacing the source inverse bind matrices.
+pub fn import_gltf_preserving_inverse_bind_matrices(path: &Path) -> Result<ImportedAssetBundle> {
+    import_gltf_with_default_cache(path, true)
+}
+
+fn import_gltf_with_default_cache(
+    path: &Path,
+    preserve_inverse_bind_matrices: bool,
+) -> Result<ImportedAssetBundle> {
     let directory = cooked::DerivedDataCache::default_local()
         .root_dir
         .join("gltf_images");
-    import_gltf_with_texture_dir(path, &directory)
+    import_gltf_impl(
+        path,
+        &directory,
+        GltfImportOptions::default(),
+        preserve_inverse_bind_matrices,
+    )
 }
 
 fn read_raw_gltf_json(path: &Path) -> Option<serde_json::Value> {
-    let bytes = std::fs::read(path).ok()?;
-    if bytes.len() >= 20 && &bytes[0..4] == b"glTF" {
-        // GLB binary container: 12-byte header + chunk0 (len: u32, type: u32 == 0x4E4F534A "JSON")
-        let chunk_len = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
-        let chunk_type = u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
-        if chunk_type == 0x4E4F_534A && bytes.len() >= 20 + chunk_len {
-            return serde_json::from_slice(&bytes[20..20 + chunk_len]).ok();
+    use std::io::{BufReader, Read, Seek};
+    let file = std::fs::File::open(path).ok()?;
+    let file_length = file.metadata().ok()?.len();
+    let mut reader = BufReader::new(file);
+    let mut magic = [0; 4];
+    reader.read_exact(&mut magic).ok()?;
+    if &magic == b"glTF" {
+        // The raw extensions are in GLB's JSON chunk. Never buffer the following
+        // BIN chunk (the glTF importer has already loaded the mesh and images).
+        let mut header = [0; 16];
+        reader.read_exact(&mut header).ok()?;
+        let chunk_length = u64::from(u32::from_le_bytes(header[8..12].try_into().ok()?));
+        if &header[12..16] != b"JSON" || chunk_length > file_length.saturating_sub(20) {
+            return None;
         }
-        None
+        serde_json::from_reader(reader.take(chunk_length)).ok()
     } else {
-        serde_json::from_slice(&bytes).ok()
+        reader.rewind().ok()?;
+        serde_json::from_reader(reader).ok()
     }
 }
 
@@ -530,11 +585,20 @@ pub fn import_gltf_with_options(
     texture_dir: &Path,
     opts: GltfImportOptions,
 ) -> Result<ImportedAssetBundle> {
-    let (doc, buffers, images) = gltf::import(path)
+    import_gltf_impl(path, texture_dir, opts, false)
+}
+
+fn import_gltf_impl(
+    path: &Path,
+    texture_dir: &Path,
+    opts: GltfImportOptions,
+    preserve_inverse_bind_matrices: bool,
+) -> Result<ImportedAssetBundle> {
+    let (doc, buffers, source_images) = gltf::import(path)
         .with_context(|| format!("Failed to import glTF/GLB '{}'", path.display()))?;
     let raw_json = read_raw_gltf_json(path);
 
-    let mut images = gltf_images::GltfImages::new(&images, texture_dir.to_path_buf());
+    let mut images = gltf_images::GltfImages::new(&source_images, texture_dir.to_path_buf());
     let mut warnings = Vec::new();
     let mut diag = GltfImportDiagnostics::default();
 
@@ -551,6 +615,7 @@ pub fn import_gltf_with_options(
         "KHR_lights_punctual",
         "KHR_texture_transform",
         "KHR_materials_unlit",
+        gltf_spec_gloss::EXTENSION,
     ];
     for ext in doc.extensions_used() {
         let s = ext.to_string();
@@ -572,6 +637,9 @@ pub fn import_gltf_with_options(
 
     let mut materials = Vec::new();
     let mut material_uv_sets = Vec::new();
+    let spec_gloss_required = doc
+        .extensions_required()
+        .any(|ext| ext == gltf_spec_gloss::EXTENSION);
     for (i, mat) in doc.materials().enumerate() {
         let pbr = mat.pbr_metallic_roughness();
         let name = mat
@@ -609,7 +677,34 @@ pub fn import_gltf_with_options(
             m.base_color[3]
         };
 
-        let mut selected_uv = None;
+        let raw_spec_gloss = raw_materials
+            .and_then(|materials| materials.get(i))
+            .and_then(|material| material.get("extensions"))
+            .and_then(|extensions| extensions.get(gltf_spec_gloss::EXTENSION));
+        let mut spec_gloss = mat.pbr_specular_glossiness();
+        if spec_gloss.as_ref().is_some_and(|pbr| {
+            !gltf_spec_gloss::compatible_mapping(
+                pbr.diffuse_texture().as_ref(),
+                pbr.specular_glossiness_texture().as_ref(),
+                raw_spec_gloss,
+            )
+        }) {
+            anyhow::ensure!(
+                !spec_gloss_required,
+                "Material '{}' has incompatible spec/gloss UVs, samplers or texture transforms",
+                m.name
+            );
+            warnings.push(format!("Material '{}' uses the core fallback because its optional spec/gloss mapping cannot be converted.", m.name));
+            spec_gloss = None;
+        }
+        let converted = spec_gloss.is_some();
+        let mut selected_uv = if let Some(spec_gloss) = spec_gloss {
+            let selected = gltf_spec_gloss::apply(&mut m, spec_gloss, &source_images, texture_dir)?;
+            warnings.push(format!("Material '{}' converted from specular/glossiness to metallic/roughness (approximation).", m.name));
+            selected
+        } else {
+            None
+        };
         let mut bind = |texture: gltf::Texture<'_>, uv, semantic, force_opaque, slot: usize| {
             if let Some(selected) = selected_uv.filter(|&selected| uv != selected) {
                 warnings.push(format!(
@@ -626,7 +721,7 @@ pub fn import_gltf_with_options(
                 .texture_path(texture.source().index(), force_opaque)
                 .map(Some)
         };
-        if let Some(info) = pbr.base_color_texture() {
+        if let Some(info) = pbr.base_color_texture().filter(|_| !converted) {
             let force_opaque = m.blend_mode == MaterialBlendMode::Opaque;
             m.albedo_texture = bind(
                 info.texture(),
@@ -640,7 +735,7 @@ pub fn import_gltf_with_options(
             m.pbr_ext.normal_scale = info.scale();
             m.normal_texture = bind(info.texture(), info.tex_coord(), "normal", false, 1)?;
         }
-        if let Some(info) = pbr.metallic_roughness_texture() {
+        if let Some(info) = pbr.metallic_roughness_texture().filter(|_| !converted) {
             m.metallic_roughness_texture = bind(
                 info.texture(),
                 info.tex_coord(),
@@ -782,6 +877,7 @@ pub fn import_gltf_with_options(
                 .and_then(|p| p.get("baseColorTexture"))
                 .and_then(|t| t.get("extensions"))
                 .and_then(|e| e.get("KHR_texture_transform"))
+                .filter(|_| !converted)
             {
                 if let Some(off) = tt.get("offset").and_then(|v| v.as_array()) {
                     if off.len() >= 2 {
@@ -805,44 +901,46 @@ pub fn import_gltf_with_options(
         }
 
         // Prevent glTF 2.0 default metallicFactor=1.0 / Phong-converted plastic sheen on character skin, hair & clothes!
-        if low.contains("skin")
-            || low.contains("body")
-            || low.contains("face")
-            || low.contains("head")
-        {
-            m.metallic = 0.0;
-            m.roughness = pbr.roughness_factor().clamp(0.58, 0.85);
-            m.shading_model = engine_core::material::MaterialShadingModel::Subsurface;
-        } else if low.contains("eye") && !low.contains("lash") && !low.contains("brow") {
-            m.metallic = 0.0;
-            m.roughness = 0.08;
-        } else if low.contains("hair")
-            || low.contains("lash")
-            || low.contains("brow")
-            || low.contains("beard")
-        {
-            m.metallic = 0.0;
-            m.roughness = pbr.roughness_factor().clamp(0.64, 0.88);
-        } else if low.contains("shirt")
-            || low.contains("top")
-            || low.contains("pants")
-            || low.contains("bottom")
-            || low.contains("cloth")
-            || low.contains("fabric")
-            || low.contains("jeans")
-        {
-            m.metallic = 0.0;
-            m.roughness = pbr.roughness_factor().clamp(0.76, 0.94);
-        } else if low.contains("shoe") || low.contains("boot") || low.contains("leather") {
-            m.metallic = 0.0;
-            m.roughness = pbr.roughness_factor().clamp(0.44, 0.72);
-        } else {
-            m.metallic = if !has_mr_tex && !is_metal_named && pbr.metallic_factor() >= 0.99 {
-                0.0
+        if !converted {
+            if low.contains("skin")
+                || low.contains("body")
+                || low.contains("face")
+                || low.contains("head")
+            {
+                m.metallic = 0.0;
+                m.roughness = pbr.roughness_factor().clamp(0.58, 0.85);
+                m.shading_model = engine_core::material::MaterialShadingModel::Subsurface;
+            } else if low.contains("eye") && !low.contains("lash") && !low.contains("brow") {
+                m.metallic = 0.0;
+                m.roughness = 0.08;
+            } else if low.contains("hair")
+                || low.contains("lash")
+                || low.contains("brow")
+                || low.contains("beard")
+            {
+                m.metallic = 0.0;
+                m.roughness = pbr.roughness_factor().clamp(0.64, 0.88);
+            } else if low.contains("shirt")
+                || low.contains("top")
+                || low.contains("pants")
+                || low.contains("bottom")
+                || low.contains("cloth")
+                || low.contains("fabric")
+                || low.contains("jeans")
+            {
+                m.metallic = 0.0;
+                m.roughness = pbr.roughness_factor().clamp(0.76, 0.94);
+            } else if low.contains("shoe") || low.contains("boot") || low.contains("leather") {
+                m.metallic = 0.0;
+                m.roughness = pbr.roughness_factor().clamp(0.44, 0.72);
             } else {
-                pbr.metallic_factor()
-            };
-            m.roughness = pbr.roughness_factor();
+                m.metallic = if !has_mr_tex && !is_metal_named && pbr.metallic_factor() >= 0.99 {
+                    0.0
+                } else {
+                    pbr.metallic_factor()
+                };
+                m.roughness = pbr.roughness_factor();
+            }
         }
         if is_unlit {
             m.shading_model = engine_core::material::MaterialShadingModel::Unlit;
@@ -950,8 +1048,12 @@ pub fn import_gltf_with_options(
     }
 
     // Map each mesh index to its scene node instances `(node_world_mat, is_skinned, skin_index)`
-    let mut mesh_instances: HashMap<usize, Vec<(Mat4, bool, Option<usize>)>> = HashMap::new();
+    let mut mesh_instances = HashMap::<usize, Vec<_>>::new();
+    let mut node_morph_defaults = HashMap::new();
     for node in doc.nodes() {
+        if let Some(weights) = node.weights() {
+            node_morph_defaults.insert(node.index(), weights.to_vec());
+        }
         if let Some(mesh) = node.mesh() {
             let skinned = node.skin().is_some();
             let wm = if skinned {
@@ -963,6 +1065,7 @@ pub fn import_gltf_with_options(
                 wm,
                 skinned,
                 node.skin().map(|s| s.index()),
+                Some(node.index()),
             ));
         }
     }
@@ -981,7 +1084,9 @@ pub fn import_gltf_with_options(
     let mut node_instances: Vec<GltfNodeInstance> = Vec::new();
 
     let mut meshes = Vec::new();
+    let mut mesh_names = HashSet::new();
     let mut mesh_skeleton_bindings = HashMap::new();
+    let mut node_morph_primitives = HashMap::<usize, Vec<(String, usize)>>::new();
     for (mi, mesh) in doc.meshes().enumerate() {
         let base_name = mesh
             .name()
@@ -990,17 +1095,17 @@ pub fn import_gltf_with_options(
         let mut instances = mesh_instances
             .get(&mi)
             .cloned()
-            .unwrap_or_else(|| vec![(Mat4::IDENTITY, false, None)]);
+            .unwrap_or_else(|| vec![(Mat4::IDENTITY, false, None, None)]);
         // Mandato 34: emit a single mesh-space copy shared by all instanceable static nodes.
         let mut shared_instance_mats: Vec<Mat4> = Vec::new();
-        if opts.preserve_instancing {
+        if opts.preserve_instancing && !mesh.primitives().any(|p| p.morph_targets().len() != 0) {
             let (inst, baked): (Vec<_>, Vec<_>) = instances
                 .iter()
                 .cloned()
-                .partition(|(m, skinned, _)| !*skinned && instanceable(m));
+                .partition(|(m, skinned, _, _)| !*skinned && instanceable(m));
             if !inst.is_empty() {
-                shared_instance_mats = inst.iter().map(|(m, _, _)| *m).collect();
-                instances = std::iter::once((Mat4::IDENTITY, false, None))
+                shared_instance_mats = inst.iter().map(|(m, _, _, _)| *m).collect();
+                instances = std::iter::once((Mat4::IDENTITY, false, None, None))
                     .chain(baked)
                     .collect();
             }
@@ -1008,7 +1113,9 @@ pub fn import_gltf_with_options(
         let shared_slot = !shared_instance_mats.is_empty();
         let mut shared_names: Vec<String> = Vec::new();
 
-        for (inst_i, (world_mat, is_skinned, skin_idx)) in instances.into_iter().enumerate() {
+        for (inst_i, (world_mat, is_skinned, skin_idx, node_idx)) in
+            instances.into_iter().enumerate()
+        {
             let is_shared_copy = shared_slot && inst_i == 0;
             let rest_mats = if is_skinned {
                 skin_idx.and_then(|s| skin_rest_mats.get(&s))
@@ -1084,6 +1191,34 @@ pub fn import_gltf_with_options(
 
                 let force_opaque =
                     prim.material().alpha_mode() == gltf::material::AlphaMode::Opaque;
+                let secondary_weights = match (reader.read_joints(1), reader.read_weights(1)) {
+                    (Some(joints), Some(weights)) => {
+                        let result: Vec<_> = joints
+                            .into_u16()
+                            .zip(weights.into_f32())
+                            .map(|(joints, weights)| SkinWeight { joints, weights })
+                            .collect();
+                        if result.len() == positions.len()
+                            && result.iter().all(|set| {
+                                set.weights
+                                    .iter()
+                                    .all(|weight| weight.is_finite() && *weight >= 0.0)
+                            })
+                        {
+                            result
+                        } else {
+                            warnings.push(format!(
+                                "{base_name} primitive {pi}: invalid secondary skin weight stream"
+                            ));
+                            Vec::new()
+                        }
+                    }
+                    (None, None) => Vec::new(),
+                    _ => {
+                        warnings.push(format!("{base_name} primitive {pi}: JOINTS_1 and WEIGHTS_1 must appear together"));
+                        Vec::new()
+                    }
+                };
                 // Rest-pose skinning source data (joints/weights) when baking skinned meshes.
                 let rest_skin: Option<(Vec<[u16; 4]>, Vec<[f32; 4]>)> =
                     rest_mats.and_then(|_| match (reader.read_joints(0), reader.read_weights(0)) {
@@ -1117,12 +1252,26 @@ pub fn import_gltf_with_options(
                             Vec3::from_array(*normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]));
                         if let (Some(mats), Some((js, ws))) = (rest_mats, rest_skin.as_ref()) {
                             let (j, w) = (js[i.min(js.len() - 1)], ws[i.min(ws.len() - 1)]);
-                            let wsum = (w[0] + w[1] + w[2] + w[3]).max(1e-6);
+                            let secondary = secondary_weights.get(i);
+                            let wsum = w
+                                .iter()
+                                .copied()
+                                .chain(secondary.into_iter().flat_map(|set| set.weights))
+                                .sum::<f32>()
+                                .max(1e-6);
                             let mut m = Mat4::ZERO;
                             for k in 0..4 {
                                 if w[k] > 0.0 {
                                     m += *mats.get(j[k] as usize).unwrap_or(&Mat4::IDENTITY)
                                         * (w[k] / wsum);
+                                }
+                            }
+                            if let Some(extra) = secondary {
+                                for (&joint, &weight) in extra.joints.iter().zip(&extra.weights) {
+                                    if weight > 0.0 {
+                                        m += *mats.get(joint as usize).unwrap_or(&Mat4::IDENTITY)
+                                            * (weight / wsum);
+                                    }
                                 }
                             }
                             if m == Mat4::ZERO {
@@ -1195,11 +1344,17 @@ pub fn import_gltf_with_options(
                     diag.skinned_rest_pose_baked += 1;
                 }
 
-                let mesh_label = if inst_i == 0 {
+                let preferred_name = if inst_i == 0 {
                     format!("{}_p{}", base_name, pi)
                 } else {
                     format!("{}_n{}_p{}", base_name, inst_i, pi)
                 };
+                let mut mesh_label = preferred_name.clone();
+                let mut suffix = meshes.len();
+                while !mesh_names.insert(mesh_label.clone()) {
+                    mesh_label = format!("{preferred_name}_mesh{suffix}");
+                    suffix += 1;
+                }
                 if is_shared_copy {
                     shared_names.push(mesh_label.clone());
                 }
@@ -1212,6 +1367,26 @@ pub fn import_gltf_with_options(
                 };
                 let mut md = MeshData::new(mesh_label, vertices, indices);
                 md.skin_weights = skin_weights;
+                if rest_skin.is_none() && md.skin_weights.len() == secondary_weights.len() {
+                    md.secondary_skin_weights = secondary_weights;
+                    for (first, second) in md
+                        .skin_weights
+                        .iter_mut()
+                        .zip(&mut md.secondary_skin_weights)
+                    {
+                        let sum = first
+                            .weights
+                            .iter()
+                            .chain(&second.weights)
+                            .copied()
+                            .sum::<f32>();
+                        if sum.is_finite() && sum > 0.0 {
+                            for value in first.weights.iter_mut().chain(&mut second.weights) {
+                                *value /= sum;
+                            }
+                        }
+                    }
+                }
                 if !md.skin_weights.is_empty() {
                     if let Some(skin_index) = skin_idx {
                         mesh_skeleton_bindings.insert(md.name.clone(), skin_index);
@@ -1248,18 +1423,86 @@ pub fn import_gltf_with_options(
                 }
 
                 // Import glTF Morph Targets (`WS03`)
-                for (ti, (pos_d, norm_d, _tan_d)) in reader.read_morph_targets().enumerate() {
-                    let position_deltas: Vec<[f32; 3]> =
+                let morph_names = raw_json
+                    .as_ref()
+                    .and_then(|json| {
+                        json.get("meshes")?
+                            .get(mi)?
+                            .get("extras")?
+                            .get("targetNames")
+                    })
+                    .and_then(|names| names.as_array());
+                for (ti, (pos_d, norm_d, tan_d)) in reader.read_morph_targets().enumerate() {
+                    let mut position_deltas: Vec<[f32; 3]> =
                         pos_d.map(|it| it.collect()).unwrap_or_default();
-                    let normal_deltas: Vec<[f32; 3]> =
+                    let mut normal_deltas: Vec<[f32; 3]> =
                         norm_d.map(|it| it.collect()).unwrap_or_default();
-                    if !position_deltas.is_empty() || !normal_deltas.is_empty() {
-                        md.morph_targets.push(engine_core::mesh::MorphTargetDelta {
-                            name: format!("Morph_{ti}"),
-                            position_deltas,
-                            normal_deltas,
-                        });
-                        diag.morph_target_count += 1;
+                    let mut tangent_deltas: Vec<[f32; 3]> =
+                        tan_d.map(|it| it.collect()).unwrap_or_default();
+                    if apply_xform || !rest_skin_mats_per_vert.is_empty() {
+                        let transform =
+                            |i| rest_skin_mats_per_vert.get(i).copied().unwrap_or(world_mat);
+                        for (i, delta) in position_deltas.iter_mut().enumerate() {
+                            *delta = transform(i)
+                                .transform_vector3(Vec3::from_array(*delta))
+                                .to_array();
+                        }
+                        for (i, delta) in normal_deltas.iter_mut().enumerate() {
+                            let matrix = transform(i).inverse().transpose();
+                            let source = Vec3::from_array(
+                                normals.get(i).copied().unwrap_or([0.0, 1.0, 0.0]),
+                            );
+                            let length = matrix.transform_vector3(source).length();
+                            *delta = if length.is_finite() && length > 1e-6 {
+                                (matrix.transform_vector3(Vec3::from_array(*delta)) / length)
+                                    .to_array()
+                            } else {
+                                [0.0; 3]
+                            };
+                        }
+                        if let Some(tangents) = reader.read_tangents() {
+                            for (i, (delta, source)) in
+                                tangent_deltas.iter_mut().zip(tangents).enumerate()
+                            {
+                                let matrix = transform(i);
+                                let length = matrix
+                                    .transform_vector3(Vec3::new(source[0], source[1], source[2]))
+                                    .length();
+                                if length > 1e-6 && length.is_finite() {
+                                    *delta = (matrix.transform_vector3(Vec3::from_array(*delta))
+                                        / length)
+                                        .to_array();
+                                }
+                            }
+                        }
+                    }
+                    md.morph_targets.push(engine_core::mesh::MorphTargetDelta {
+                        name: morph_names
+                            .and_then(|names| names.get(ti)?.as_str())
+                            .filter(|name| !name.is_empty())
+                            .map_or_else(|| format!("Morph_{ti}"), String::from),
+                        position_deltas,
+                        normal_deltas,
+                        tangent_deltas,
+                    });
+                    diag.morph_target_count += 1;
+                }
+                if let Some(node) = node_idx.filter(|_| !md.morph_targets.is_empty()) {
+                    node_morph_primitives
+                        .entry(node)
+                        .or_default()
+                        .push((md.name.clone(), md.morph_targets.len()));
+                }
+                let defaults = node_idx
+                    .and_then(|node| node_morph_defaults.get(&node).map(Vec::as_slice))
+                    .or_else(|| mesh.weights());
+                if let Some(defaults) = defaults {
+                    if defaults.len() == md.morph_targets.len()
+                        && defaults.iter().all(|weight| weight.is_finite())
+                    {
+                        md.default_morph_weights = defaults.to_vec();
+                    } else {
+                        warnings.push(format!("{}: invalid default morph weights", md.name));
                     }
                 }
 
@@ -1393,7 +1636,11 @@ pub fn import_gltf_with_options(
                     .map(|m| (mesh.name.as_str(), m))
             })
             .collect();
-        if !inconsistent_meshes.is_empty() {
+        if !inconsistent_meshes.is_empty() && preserve_inverse_bind_matrices {
+            warnings.push(format!(
+                "Skin {si} has inconsistent bind-pose deformation; source inverse bind matrices retained by import option"
+            ));
+        } else if !inconsistent_meshes.is_empty() {
             let bind_pose: Vec<_> = skeleton
                 .bones
                 .iter()
@@ -1459,18 +1706,65 @@ pub fn import_gltf_with_options(
     // nodes, and multiple skins in one asset may reference disjoint subsets of those nodes.
     let mut animations = Vec::new();
     let mut animation_skeleton_bindings = Vec::new();
+    let mut morph_animations = HashMap::new();
     for (ai, anim) in doc.animations().enumerate() {
         let clip_name = anim
             .name()
             .map(String::from)
             .unwrap_or_else(|| format!("Anim_{}", ai));
+        let mut morph_tracks = HashMap::new();
+        for channel in anim.channels() {
+            use engine_animation::morph::{MorphWeightTrack, WeightInterpolation};
+            use gltf::animation::{Interpolation, Property};
+            if channel.target().property() != Property::MorphTargetWeights {
+                continue;
+            }
+            let node = channel.target().node().index();
+            let Some(primitives) = node_morph_primitives.get(&node) else {
+                continue;
+            };
+            let reader = channel.reader(|b| Some(&buffers[b.index()]));
+            let (
+                Some(times),
+                Some(gltf::animation::util::ReadOutputs::MorphTargetWeights(weights)),
+            ) = (reader.read_inputs(), reader.read_outputs())
+            else {
+                continue;
+            };
+            let mode = match channel.sampler().interpolation() {
+                Interpolation::Step => WeightInterpolation::Step,
+                Interpolation::Linear => WeightInterpolation::Linear,
+                Interpolation::CubicSpline => WeightInterpolation::CubicSpline,
+            };
+            let Some(track) = MorphWeightTrack::new(
+                times.collect(),
+                weights.into_f32().collect(),
+                primitives[0].1,
+                mode,
+            ) else {
+                warnings.push(format!(
+                    "Animation {clip_name}: invalid weights channel for node {node}"
+                ));
+                continue;
+            };
+            for (name, count) in primitives {
+                if *count == primitives[0].1 {
+                    morph_tracks.insert(name.clone(), track.clone());
+                }
+            }
+        }
         for (skeleton_index, (base_skel, node_to_bone)) in
             skeletons.iter().zip(&skeleton_node_to_bone).enumerate()
         {
             let mut per_bone_t: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
             let mut per_bone_r: HashMap<usize, Vec<(f32, Quat)>> = HashMap::new();
             let mut per_bone_s: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
-            let mut max_time: f32 = 0.0;
+            let morph_duration = morph_tracks
+                .iter()
+                .filter(|(name, _)| mesh_skeleton_bindings.get(*name) == Some(&skeleton_index))
+                .map(|(_, track)| track.duration())
+                .fold(0.0, f32::max);
+            let mut max_time = morph_duration;
 
             for ch in anim.channels() {
                 let target_node = ch.target().node().index();
@@ -1559,7 +1853,7 @@ pub fn import_gltf_with_options(
                 tracks.insert(bi, kfs);
             }
 
-            if !tracks.is_empty() && max_time > 0.0 {
+            if (!tracks.is_empty() || morph_duration > 0.0) && max_time > 0.0 {
                 animations.push(AnimationClip {
                     name: if skeleton_index == 0 {
                         clip_name.clone()
@@ -1573,6 +1867,9 @@ pub fn import_gltf_with_options(
                 });
                 animation_skeleton_bindings.push(skeleton_index);
             }
+        }
+        if !morph_tracks.is_empty() {
+            morph_animations.insert(clip_name, morph_tracks);
         }
     }
 
@@ -1783,6 +2080,7 @@ pub fn import_gltf_with_options(
         animation_skeleton_bindings,
         node_instances,
         punctual_lights,
+        morph_animations,
     })
 }
 
@@ -2655,9 +2953,18 @@ mod tests {
             gltf_diagnostics: None,
             mesh_skeleton_bindings: HashMap::new(),
             animation_skeleton_bindings: Vec::new(),
+            morph_animations: Default::default(),
             node_instances: Vec::new(),
             punctual_lights: Vec::new(),
         };
+        bundle.meshes[0]
+            .morph_targets
+            .push(engine_core::mesh::MorphTargetDelta {
+                name: "axis".into(),
+                position_deltas: vec![Vec3::X.to_array(); 24],
+                normal_deltas: vec![Vec3::X.to_array(); 24],
+                tangent_deltas: vec![Vec3::X.to_array(); 24],
+            });
         let opts = ImportOptions {
             uniform_scale: 2.0,
             rotation_deg: [0.0, 90.0, 0.0],
@@ -2670,6 +2977,10 @@ mod tests {
             (aabb.max.x - 1.0).abs() < 1e-3,
             "Scaled cube half-extent should be 1.0"
         );
+        let morph = &bundle.meshes[0].morph_targets[0];
+        assert!(Vec3::from_array(morph.position_deltas[0]).abs_diff_eq(-2.0 * Vec3::Z, 1e-5));
+        assert!(Vec3::from_array(morph.normal_deltas[0]).abs_diff_eq(-Vec3::Z, 1e-5));
+        assert!(Vec3::from_array(morph.tangent_deltas[0]).abs_diff_eq(-Vec3::Z, 1e-5));
     }
 
     #[test]

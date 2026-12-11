@@ -250,6 +250,17 @@ struct ExportedRuntimeConfig {
     master_volume: f32,
     icon_file: Option<String>,
     engine_settings: EngineSettings,
+    #[serde(flatten)]
+    crowd: ExportedCrowdConfig,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct ExportedCrowdConfig {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    crowd_density_steps: Vec<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    animation_lod_strides: Option<[u32; 4]>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -898,6 +909,19 @@ fn run_export_worker(
     };
     let mut exported_engine_settings = engine_settings.clone();
     exported_engine_settings.frame_pacing = frame_pacing.clone();
+    let mut crowd = ExportedCrowdConfig::default();
+    if let Some(root) = proj.project_content_dir.as_deref().and_then(Path::parent) {
+        let path = root.join("Saved/game.config.json");
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            match serde_json::from_str(&raw) {
+                Ok(settings) => crowd = settings,
+                Err(error) => progress.lock().log(format!(
+                    "Ignored crowd settings in {}: {error}",
+                    path.display()
+                )),
+            }
+        }
+    }
     let runtime_cfg = ExportedRuntimeConfig {
         game_title: settings.game_name.clone(),
         version: settings.version.clone(),
@@ -916,6 +940,7 @@ fn run_export_worker(
         master_volume: settings.master_volume.clamp(0.0, 1.0),
         icon_file: exported_icon_name,
         engine_settings: exported_engine_settings,
+        crowd,
     };
     let cfg_json = serde_json::to_string_pretty(&runtime_cfg)
         .map_err(|e| format!("Errore serializzazione config: {}", e))?;

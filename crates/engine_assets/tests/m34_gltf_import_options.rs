@@ -34,7 +34,7 @@ fn b64(data: &[u8]) -> String {
 
 /// One triangle mesh referenced by 3 nodes (2 rigid translations, 1 mirrored) + a skinned copy whose
 /// single joint is in bind pose under an armature rotated 180 degrees about X (upside-down rig).
-fn write_test_gltf(dir: &std::path::Path) -> std::path::PathBuf {
+fn write_test_gltf(dir: &std::path::Path, inverse_bind: Mat4) -> std::path::PathBuf {
     let mut bin: Vec<u8> = Vec::new();
     for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
         for c in p {
@@ -56,9 +56,8 @@ fn write_test_gltf(dir: &std::path::Path) -> std::path::PathBuf {
             bin.extend_from_slice(&w.to_le_bytes());
         }
     }
-    // Inverse bind of the joint: the joint's world is Rx(180) (from the armature), so IBM = inverse.
-    let rx = Mat4::from_rotation_x(std::f32::consts::PI);
-    for v in rx.inverse().to_cols_array() {
+    // The armature rotates the joint world transform by 180° around X.
+    for v in inverse_bind.to_cols_array() {
         bin.extend_from_slice(&v.to_le_bytes());
     }
     let json = format!(
@@ -107,7 +106,7 @@ fn write_test_gltf(dir: &std::path::Path) -> std::path::PathBuf {
 fn preserve_instancing_shares_rigid_nodes_and_bakes_mirrored_ones() {
     let dir = std::env::temp_dir().join("rde_m34_gltf_opts");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = write_test_gltf(&dir);
+    let path = write_test_gltf(&dir, Mat4::from_rotation_x(std::f32::consts::PI).inverse());
 
     let legacy = import_gltf_with_texture_dir(&path, &dir).unwrap();
     // Legacy path: one baked copy per node (3 static) + skinned mesh.
@@ -159,7 +158,7 @@ fn preserve_instancing_shares_rigid_nodes_and_bakes_mirrored_ones() {
 fn skinned_rest_pose_applies_bind_consistent_armature_transform() {
     let dir = std::env::temp_dir().join("rde_m34_gltf_opts_skin");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = write_test_gltf(&dir);
+    let path = write_test_gltf(&dir, Mat4::from_rotation_x(std::f32::consts::PI).inverse());
     let opts = GltfImportOptions {
         bake_skinned_rest_pose: true,
         preserve_instancing: false,
@@ -181,6 +180,97 @@ fn skinned_rest_pose_applies_bind_consistent_armature_transform() {
         "weights must be dropped after baking"
     );
     assert_eq!(b.gltf_diagnostics.unwrap().skinned_rest_pose_baked, 1);
+}
+
+#[test]
+fn gltf_bind_repair_can_preserve_the_source_matrices_for_audit() {
+    let dir = std::env::temp_dir().join(format!("rde-gltf-bind-audit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source_inverse_bind = Mat4::from_translation(Vec3::X);
+    let path = write_test_gltf(&dir, source_inverse_bind);
+    let src = std::fs::read(&path).unwrap();
+
+    let repaired = import_gltf_with_texture_dir(&path, &dir).unwrap();
+    let original = engine_assets::import_gltf_preserving_inverse_bind_matrices(&path).unwrap();
+    assert_eq!(
+        original.skeletons[0].bones[0].inverse_bind_matrix,
+        source_inverse_bind
+    );
+    assert_eq!(
+        original
+            .gltf_diagnostics
+            .as_ref()
+            .unwrap()
+            .skin_bind_pose_meshes_repaired,
+        0
+    );
+    assert_eq!(
+        repaired
+            .gltf_diagnostics
+            .as_ref()
+            .unwrap()
+            .skin_bind_pose_meshes_repaired,
+        1
+    );
+    assert_eq!(
+        engine_assets::interchange::validate_imported_bundle(&original, None)
+            .skin_bind_pose_warnings
+            .len(),
+        1
+    );
+    assert!(
+        engine_assets::interchange::validate_imported_bundle(&repaired, None)
+            .skin_bind_pose_warnings
+            .is_empty()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), src);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn same_named_gltf_meshes_keep_distinct_skin_bindings() {
+    let dir = std::env::temp_dir().join(format!("rde-gltf-duplicate-mesh-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = write_test_gltf(&dir, Mat4::from_rotation_x(std::f32::consts::PI).inverse());
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    document["meshes"][1]["name"] = "Shared".into();
+    let other_mesh = document["meshes"][1].clone();
+    document["meshes"].as_array_mut().unwrap().push(other_mesh);
+    let other_skin = document["skins"][0].clone();
+    document["skins"].as_array_mut().unwrap().push(other_skin);
+    document["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"mesh": 2, "skin": 1}));
+    document["scenes"][0]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(6.into());
+    std::fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
+
+    let engine = engine_core::EngineContext::new();
+    let bundle = engine_assets::import_model_with_texture_options(
+        &path,
+        &engine_assets::ImportOptions::default(),
+        &engine,
+        Some(&dir),
+    )
+    .unwrap();
+    let weighted: Vec<_> = bundle
+        .meshes
+        .iter()
+        .filter(|mesh| !mesh.skin_weights.is_empty())
+        .collect();
+    assert_eq!(weighted.len(), 2);
+    assert_ne!(weighted[0].name, weighted[1].name);
+    assert_eq!(bundle.mesh_skeleton_bindings[&weighted[0].name], 0);
+    assert_eq!(bundle.mesh_skeleton_bindings[&weighted[1].name], 1);
+    assert!(bundle
+        .warnings
+        .iter()
+        .all(|warning| !warning.contains("mesh-to-skeleton binding")));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

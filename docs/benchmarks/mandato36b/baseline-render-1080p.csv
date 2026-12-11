@@ -1,0 +1,7 @@
+commit,gpu,driver,scene,mode,output_width,output_height,avg_gpu_ms,p95_gpu_ms,source_triangles,device_local_mib,contaminated
+2e6e03d76516b5935debcb001058e67f72b4bd40,RTX 5060 Ti,621.47,local_interior,raster_offscreen,1920,1080,0.493,0.494,999999,461,true
+2e6e03d76516b5935debcb001058e67f72b4bd40,RTX 5060 Ti,621.47,local_interior,rtx_balanced,1920,1080,2.549,2.760,999999,833,true
+2e6e03d76516b5935debcb001058e67f72b4bd40,RTX 5060 Ti,621.47,local_exterior,raster_offscreen,1920,1080,0.615,0.616,17981,769,false
+2e6e03d76516b5935debcb001058e67f72b4bd40,RTX 5060 Ti,621.47,local_exterior,rtx_balanced,1920,1080,2.871,3.000,17981,855,false
+2e6e03d76516b5935debcb001058e67f72b4bd40,RTX 5060 Ti,621.47,local_static_characters,raster_offscreen,1920,1080,0.578,0.579,54264,946,false
+2e6e03d76516b5935debcb001058e67f72b4bd40,RTX 5060 Ti,621.47,local_static_characters,rtx_balanced,1920,1080,4.122,4.467,54264,1571,false

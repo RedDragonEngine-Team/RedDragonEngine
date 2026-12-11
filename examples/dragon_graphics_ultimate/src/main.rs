@@ -48,7 +48,9 @@ mod mandato33_slices;
 mod mandato34;
 mod mandato35;
 mod mandato36;
+mod motion_validation;
 mod production_slices;
+mod rtx_dynamic_validation;
 mod visual_fidelity;
 
 const ENVIRONMENTS: [&str; 20] = [
@@ -9153,6 +9155,30 @@ impl ApplicationHandler for ShowcaseApp {
         if let Some(run) = &self.visual_fidelity {
             attrs = attrs.with_inner_size(run.size);
         }
+        if self.mandato32_command.as_deref().is_some_and(|cmd| {
+            cmd.starts_with("mandato36:motion:")
+                || cmd.starts_with("mandato36:rtx-dynamic:")
+                || (cmd.starts_with("mandato36:skin-aa:")
+                    && std::env::var("RDE_SKIN_PROBE_RTX")
+                        .is_ok_and(|value| matches!(value.as_str(), "1" | "static" | "unlit")))
+        }) {
+            attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(640, 480));
+        }
+        if self
+            .mandato32_command
+            .as_deref()
+            .is_some_and(|cmd| cmd.starts_with("mandato36:skin-aa:"))
+        {
+            if std::env::var_os("RDE_SKIN_PROBE_RTX").is_some_and(|value| value == "balanced") {
+                attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(1920, 1080));
+            }
+            if let Ok(Some(benchmark)) = mandato36::skin_benchmark() {
+                attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(
+                    benchmark.width,
+                    benchmark.height,
+                ));
+            }
+        }
         let win = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let sz = win.inner_size();
         let r =
@@ -9187,7 +9213,11 @@ impl ApplicationHandler for ShowcaseApp {
                     }
                     _ if cmd.starts_with("mandato36:") => {
                         let sub = cmd.strip_prefix("mandato36:").unwrap_or("");
-                        if let Some(args) = sub.strip_prefix("skin-aa:") {
+                        if let Some(tag) = sub.strip_prefix("rtx-dynamic:") {
+                            rtx_dynamic_validation::run(self, tag)
+                        } else if let Some(tag) = sub.strip_prefix("motion:") {
+                            motion_validation::run(self, tag)
+                        } else if let Some(args) = sub.strip_prefix("skin-aa:") {
                             let (tag, inputs) = args.split_once(':').unwrap_or(("", ""));
                             let (asset, fbx_animation) =
                                 inputs.split_once('|').unwrap_or((inputs, ""));
@@ -9723,7 +9753,24 @@ fn main() -> anyhow::Result<()> {
         .position(|a| a == "--user-assets-dir")
         .and_then(|pos| args.get(pos + 1))
         .map(PathBuf::from);
-    let mandato32_cmd = if args.iter().any(|a| a == "--mandato36-aa") {
+    let geometry_probe = args.iter().position(|arg| {
+        matches!(
+            arg.as_str(),
+            "--mandato36e-dynamic-rtx" | "--mandato36d-motion"
+        )
+    });
+    let mandato32_cmd = if let Some(index) = geometry_probe {
+        let probe = if args[index] == "--mandato36e-dynamic-rtx" {
+            "rtx-dynamic"
+        } else {
+            "motion"
+        };
+        let tag = args
+            .get(index + 1)
+            .filter(|arg| !arg.starts_with("--"))
+            .map_or(probe, String::as_str);
+        Some(format!("mandato36:{probe}:{tag}"))
+    } else if args.iter().any(|a| a == "--mandato36-aa") {
         // --mandato36-aa [--tag T] -> live Vulkan AA comparison/capture harness.
         let tag = args
             .iter()

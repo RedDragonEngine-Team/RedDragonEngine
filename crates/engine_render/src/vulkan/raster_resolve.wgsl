@@ -1,7 +1,7 @@
 struct Resolve {
     clip_to_previous: mat4x4<f32>,
     viewport: vec4<f32>,
-    // History valid, sharpening, AA mode (1 FXAA, 2 temporal), SSR blend weight (>0 samples ssr_tex).
+    // History valid, sharpening, AA mode (1 FXAA, 2 temporal, 3 velocity, 4 rejection), SSR weight.
     options: vec4<f32>,
     output_viewport: vec4<f32>,
     // internal.xy = internal size, internal.z = hybrid_blend_weight, internal.w = vfx_upsample_blend_weight
@@ -52,6 +52,23 @@ fn fxaa_sample(pixel: vec2<f32>, lo: vec2<i32>, hi: vec2<i32>) -> vec3<f32> {
                    textureLoad(scene, clamp(base + vec2<i32>(1,1), lo, hi), 0).rgb, f.x), f.y);
 }
 
+fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
+    var composed = base;
+    if params.internal.z > 0.001 {
+        let hybrid = textureLoad(hybrid_tex, pixel, 0).rgb;
+        composed = mix(composed, hybrid, clamp(params.internal.z, 0.0, 1.0));
+    }
+    if params.options.w > 0.001 {
+        let ssr = textureLoad(ssr_tex, pixel, 0);
+        composed = mix(composed, ssr.rgb, clamp(ssr.a, 0.0, 1.0) * params.options.w);
+    }
+    if params.internal.w > 0.001 {
+        let vfx = textureLoad(vfx_upsampled_tex, pixel, 0);
+        composed += vfx.rgb * clamp(vfx.a * params.internal.w, 0.0, 1.0);
+    }
+    return composed;
+}
+
 @fragment
 fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     let output_dimensions = vec2<i32>(textureDimensions(history));
@@ -74,22 +91,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     }
     if params.options.z == 0.0 {
-        var comp = out.display.rgb;
-        if params.internal.z > 0.001 {
-            let hyb = textureLoad(hybrid_tex, pixel, 0).rgb;
-            comp = mix(comp, hyb, clamp(params.internal.z, 0.0, 1.0));
-        }
-        if params.options.w > 0.001 {
-            let ssr_sample = textureLoad(ssr_tex, pixel, 0);
-            let ssr_conf = clamp(ssr_sample.a, 0.0, 1.0) * params.options.w;
-            comp = mix(comp, ssr_sample.rgb, ssr_conf);
-        }
-        if params.internal.w > 0.001 {
-            let vfx = textureLoad(vfx_upsampled_tex, pixel, 0);
-            comp = comp + vfx.rgb * clamp(vfx.a * params.internal.w, 0.0, 1.0);
-        }
-        out.display = vec4<f32>(comp, out.display.a);
-        out.next_history = vec4<f32>(comp, 1.0 - z);
+        out.display = vec4<f32>(compose_live_outputs(now.rgb, pixel), now.a);
         return out;
     }
 
@@ -129,6 +131,8 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     let ycc_sigma = sqrt(max(ycc_m2 / 9.0 - ycc_m1 * ycc_m1, vec3<f32>(0.0)));
 
     var resolved = now.rgb;
+    var debug_velocity = vec3<f32>(0.5, 0.5, 0.0);
+    var debug_rejection = vec3<f32>(1.0, 0.0, 0.0);
     if params.options.z == 1.0 {
         let q = sample_pos - 0.5;
         let nw = luma(fxaa_sample(q + vec2<f32>(-1.0, -1.0), lo, hi));
@@ -149,13 +153,19 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         let ndc = 2.0 * (sample_pos - params.viewport.xy) / params.viewport.zw - 1.0;
         var prev = params.clip_to_previous * vec4<f32>(ndc, closest_z, 1.0);
         let motion = textureLoad(object_motion, closest_px, 0);
-        let reactive = motion.a > 1.5;
-        if motion.a > 0.5 && !reactive {
+        let center_motion = textureLoad(object_motion, pixel, 0);
+        let reactive = max(motion.a, center_motion.a) > 1.5;
+        let history_cut = max(motion.a, center_motion.a) > 2.5;
+        debug_velocity.z = select(0.0, 1.0, reactive);
+        debug_rejection.z = debug_velocity.z;
+        if motion.a > 0.5 && motion.a <= 1.5 {
             prev = vec4<f32>(ndc + motion.xy, 1.0 - motion.z, 1.0);
         }
-        if prev.w > 0.00001 {
+        if !history_cut && prev.w > 0.00001 {
             let prev_ndc = prev.xy / prev.w;
-            let vel_px = length((prev_ndc - ndc) * 0.5 * params.output_viewport.zw);
+            let velocity = (prev_ndc - ndc) * 0.5 * params.output_viewport.zw;
+            let vel_px = length(velocity);
+            debug_velocity = vec3<f32>(clamp(vec2<f32>(0.5) + velocity / 32.0, vec2<f32>(0.0), vec2<f32>(1.0)), debug_velocity.z);
             let pos = params.output_viewport.xy + (prev_ndc * 0.5 + 0.5) * params.output_viewport.zw - 0.5;
             let prev_z = prev.z / prev.w;
             let base = vec2<i32>(floor(pos));
@@ -177,6 +187,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
                 }
             }
             if weight > 0.001 {
+                debug_rejection = vec3<f32>(1.0 - weight, weight, debug_rejection.z);
                 let h_rgb = sum / weight;
                 // DragonTemporal 2.0: YCoCg variance clipping (gamma = 1.25) eliminates RGB color-bleed halos!
                 let h_ycc = rgb_to_ycocg(h_rgb);
@@ -194,22 +205,15 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             }
         }
     }
-    // Mandato 28 Phase A-D: Composite live GPU Hybrid HDR, SSR, and Half-Res Bilateral VFX outputs!
-    if params.internal.z > 0.001 {
-        let hyb = textureLoad(hybrid_tex, pixel, 0).rgb;
-        resolved = mix(resolved, hyb, clamp(params.internal.z, 0.0, 1.0));
-    }
-    if params.options.w > 0.001 {
-        let ssr_sample = textureLoad(ssr_tex, pixel, 0);
-        let ssr_conf = clamp(ssr_sample.a, 0.0, 1.0) * params.options.w;
-        resolved = mix(resolved, ssr_sample.rgb, ssr_conf);
-    }
-    if params.internal.w > 0.001 {
-        let vfx = textureLoad(vfx_upsampled_tex, pixel, 0);
-        resolved = resolved + vfx.rgb * clamp(vfx.a * params.internal.w, 0.0, 1.0);
-    }
+    // History and the clipping neighborhood must describe the same pre-composite
+    // signal. Do not accumulate transient overlays or clip them to base-scene RGB.
     out.next_history = vec4<f32>(resolved, 1.0 - z);
-    // Sharpen the temporally resolved signal (not raw jittered `now.rgb`) to avoid re-injecting aliasing!
-    out.display = vec4<f32>(clamp(resolved + params.options.y * (resolved - mean), lower, upper), now.a);
+    let sharpened = clamp(resolved + params.options.y * (resolved - mean), lower, upper);
+    out.display = vec4<f32>(compose_live_outputs(sharpened, pixel), now.a);
+    if params.options.z == 3.0 {
+        out.display = vec4<f32>(debug_velocity, 1.0);
+    } else if params.options.z == 4.0 {
+        out.display = vec4<f32>(debug_rejection, 1.0);
+    }
     return out;
 }

@@ -36,6 +36,24 @@ pub(crate) unsafe fn create_buffer(
     size: vk::DeviceSize,
     usage: vk::BufferUsageFlags,
 ) -> Result<GpuBuffer> {
+    create_buffer_with_memory(
+        instance,
+        pd,
+        device,
+        size,
+        usage,
+        vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+    )
+}
+
+pub(crate) unsafe fn create_buffer_with_memory(
+    instance: &ash::Instance,
+    pd: vk::PhysicalDevice,
+    device: &ash::Device,
+    size: vk::DeviceSize,
+    usage: vk::BufferUsageFlags,
+    memory_flags: vk::MemoryPropertyFlags,
+) -> Result<GpuBuffer> {
     let size = size.max(16);
     let buffer = device.create_buffer(
         &vk::BufferCreateInfo::default()
@@ -45,24 +63,22 @@ pub(crate) unsafe fn create_buffer(
         None,
     )?;
     let req = device.get_buffer_memory_requirements(buffer);
-    let mem_type = match find_memory_type(
-        instance,
-        pd,
-        req.memory_type_bits,
-        vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-    ) {
+    let mem_type = match find_memory_type(instance, pd, req.memory_type_bits, memory_flags) {
         Ok(index) => index,
         Err(error) => {
             device.destroy_buffer(buffer, None);
             return Err(error);
         }
     };
-    let memory = match device.allocate_memory(
-        &vk::MemoryAllocateInfo::default()
-            .allocation_size(req.size)
-            .memory_type_index(mem_type),
-        None,
-    ) {
+    let mut address_flags =
+        vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+    let mut allocation = vk::MemoryAllocateInfo::default()
+        .allocation_size(req.size)
+        .memory_type_index(mem_type);
+    if usage.contains(vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS) {
+        allocation = allocation.push_next(&mut address_flags);
+    }
+    let memory = match device.allocate_memory(&allocation, None) {
         Ok(memory) => memory,
         Err(error) => {
             device.destroy_buffer(buffer, None);
@@ -775,7 +791,7 @@ pub(crate) unsafe fn create_sky_pipeline(
         c"fs_sky",
         64,
         1,
-        false,
+        None,
     )
 }
 
@@ -789,7 +805,7 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
     fs_name: &std::ffi::CStr,
     push_bytes: u32,
     attachments: usize,
-    vertex_motion: bool,
+    previous_vertex_stride: Option<u32>,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
     let vs_spv = compile_wgsl_to_spirv(wgsl, vs_name.to_str()?, naga::ShaderStage::Vertex)?;
     let fs_spv = compile_wgsl_to_spirv(wgsl, fs_name.to_str()?, naga::ShaderStage::Fragment)?;
@@ -815,11 +831,15 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
             .module(fs_mod)
             .name(fs_name),
     ];
-    let bindings = [0, 1].map(|i| {
+    let stride = std::mem::size_of::<Vertex>() as u32;
+    let bindings = [
         vk::VertexInputBindingDescription::default()
-            .binding(i)
-            .stride(std::mem::size_of::<Vertex>() as u32)
-    });
+            .binding(0)
+            .stride(stride),
+        vk::VertexInputBindingDescription::default()
+            .binding(1)
+            .stride(previous_vertex_stride.unwrap_or(stride)),
+    ];
     let attributes = [0, 1].map(|i| {
         vk::VertexInputAttributeDescription::default()
             .binding(i)
@@ -827,7 +847,7 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
             .format(vk::Format::R32G32B32_SFLOAT)
     });
     let mut v_in = vk::PipelineVertexInputStateCreateInfo::default();
-    if vertex_motion {
+    if previous_vertex_stride.is_some() {
         v_in = v_in
             .vertex_binding_descriptions(&bindings)
             .vertex_attribute_descriptions(&attributes);
@@ -855,7 +875,7 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
     let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
 
     let pc_range = [vk::PushConstantRange::default()
-        .stage_flags(if vertex_motion {
+        .stage_flags(if previous_vertex_stride.is_some() {
             vk::ShaderStageFlags::VERTEX
         } else {
             vk::ShaderStageFlags::FRAGMENT
