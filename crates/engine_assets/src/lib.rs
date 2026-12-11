@@ -2002,6 +2002,17 @@ mod tests {
             return;
         }
         let bundle = import_gltf(&p).expect("import Remy.glb");
+        for skeleton in &bundle.skeletons {
+            let scale_warnings: Vec<_> = interchange::validate_skeleton(skeleton, 256)
+                .into_iter()
+                .filter(|warning| warning.contains("bind scale"))
+                .collect();
+            assert!(
+                scale_warnings.is_empty(),
+                "{}: {scale_warnings:?}",
+                skeleton.name
+            );
+        }
         println!(
             "REMY: meshes={} mats={} skels={} anims={:?}",
             bundle.meshes.len(),
@@ -2014,12 +2025,36 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         for m in &bundle.meshes {
+            let mesh_report = interchange::analyze_mesh(m);
+            assert!(
+                !mesh_report.tangent_stream_mismatch,
+                "{} tangent stream",
+                m.name
+            );
+            assert_eq!(
+                mesh_report.non_finite_tangents, 0,
+                "{} tangent values",
+                m.name
+            );
+            assert!(!mesh_report.uv1_stream_mismatch, "{} UV1 stream", m.name);
+            assert_eq!(mesh_report.non_finite_uv1, 0, "{} UV1 values", m.name);
+            assert_eq!(
+                mesh_report.morph_target_stream_mismatches, 0,
+                "{} morph streams",
+                m.name
+            );
+            assert_eq!(
+                mesh_report.non_finite_morph_deltas, 0,
+                "{} morph deltas",
+                m.name
+            );
             let a = m.aabb();
             println!(
-                "  mesh={} verts={} sw={} mat={} aabb=({:?}..{:?})",
+                "  mesh={} verts={} sw={} tangents={} mat={} aabb=({:?}..{:?})",
                 m.name,
                 m.vertices.len(),
                 m.skin_weights.len(),
+                m.tangents.len(),
                 m.material_name,
                 a.min,
                 a.max
@@ -2683,6 +2718,29 @@ mod tests {
             .filter(|mesh| !mesh.skin_weights.is_empty())
         {
             skinned_count += 1;
+            let mesh_report = interchange::analyze_mesh(mesh);
+            assert!(
+                !mesh_report.tangent_stream_mismatch,
+                "{} tangent stream",
+                mesh.name
+            );
+            assert_eq!(
+                mesh_report.non_finite_tangents, 0,
+                "{} tangent values",
+                mesh.name
+            );
+            assert!(!mesh_report.uv1_stream_mismatch, "{} UV1 stream", mesh.name);
+            assert_eq!(mesh_report.non_finite_uv1, 0, "{} UV1 values", mesh.name);
+            assert_eq!(
+                mesh_report.morph_target_stream_mismatches, 0,
+                "{} morph streams",
+                mesh.name
+            );
+            assert_eq!(
+                mesh_report.non_finite_morph_deltas, 0,
+                "{} morph deltas",
+                mesh.name
+            );
             let skeleton_index = bundle
                 .mesh_skeleton_bindings
                 .get(&mesh.name)
