@@ -456,14 +456,25 @@ fn skin_vertex(
             }
         }
     }
+    let x = mat.x_axis.truncate();
+    let y = mat.y_axis.truncate();
+    let z = mat.z_axis.truncate();
+    let cx = y.cross(z);
+    let cy = z.cross(x);
+    let cz = x.cross(y);
+    let rest_normal = Vec3::from_array(vertex.normal);
+    let mut normal = cx * rest_normal.x + cy * rest_normal.y + cz * rest_normal.z;
+    if x.dot(cx) < 0.0 {
+        normal = -normal;
+    }
+    if normal.length_squared() == 0.0 {
+        normal = mat.transform_vector3(rest_normal);
+    }
     engine_core::mesh::Vertex {
         position: mat
             .transform_point3(Vec3::from_array(vertex.position))
             .to_array(),
-        normal: mat
-            .transform_vector3(Vec3::from_array(vertex.normal))
-            .normalize_or_zero()
-            .to_array(),
+        normal: normal.normalize_or_zero().to_array(),
         ..*vertex
     }
 }

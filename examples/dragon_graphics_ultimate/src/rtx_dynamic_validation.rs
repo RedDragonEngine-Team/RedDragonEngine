@@ -141,10 +141,16 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         };
         let angle = 0.23 + step.min(2) as f32 * 0.33;
         let morphs = [0.35 + step.min(2) as f32 * 0.2, -0.3];
-        pose[0] =
-            Mat4::from_translation(Vec3::new(0.08, 0.08, angle)) * Mat4::from_rotation_y(angle);
+        pose[0] = Mat4::from_scale_rotation_translation(
+            Vec3::new(0.71, 1.22, 1.38),
+            glam::Quat::from_rotation_y(angle),
+            Vec3::new(0.08, 0.08, angle),
+        );
         pose[1] = Mat4::from_rotation_x(-angle * 0.55);
-        pose[2] = Mat4::from_translation(Vec3::new(0.02, -0.07, -angle * 0.35));
+        let pivot = POSITIONS[2];
+        pose[2] = Mat4::from_translation(pivot + Vec3::new(0.02, -0.07, -angle * 0.35))
+            * Mat4::from_scale(Vec3::new(-0.9, 1.15, 0.8))
+            * Mat4::from_translation(-pivot);
         app.ctx
             .world
             .write()
@@ -199,6 +205,28 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         }));
     }
 
+    renderer.skinning_mode = engine_render::vulkan_renderer::SkinningMode::Cpu;
+    ensure!(renderer.queue_skin_pose_with_morphs(&mesh.name, &mesh, &pose, &[0.75, -0.3]));
+    let capture = output.join("cpu-fallback.png");
+    renderer.request_screenshot_png(&app.ctx, &capture)?;
+    renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+    renderer.flush_frame_captures()?;
+    let fallback = renderer
+        .viewport_rtx_fallback()
+        .context("CPU pose did not switch the viewport to Raster")?
+        .to_owned();
+    renderer.skinning_mode = engine_render::vulkan_renderer::SkinningMode::Gpu;
+    ensure!(renderer.queue_skin_pose_with_morphs(&mesh.name, &mesh, &pose, &[0.75, -0.3]));
+    renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+    ensure!(
+        renderer.viewport_rtx_fallback().is_none(),
+        "GPU pose did not resume RTX"
+    );
+    ensure!(
+        renderer.readback_rtx_hit(x, y)?.is_some(),
+        "RTX missed after resuming from Raster"
+    );
+
     app.ctx
         .world
         .write()
@@ -218,7 +246,8 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         output.join("dynamic-rtx-validation.json"),
         serde_json::to_vec_pretty(&json!({
             "gpu": renderer.gpu_name, "viewport": [width, height], "pixel": [x, y],
-            "validation": validation, "despawn": "miss", "samples": samples
+            "validation": validation, "despawn": "miss", "samples": samples,
+            "cpu_fallback": fallback, "gpu_resume": "hit"
         }))?,
     )?;
     println!(

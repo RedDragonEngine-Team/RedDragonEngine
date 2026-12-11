@@ -304,6 +304,7 @@ pub struct VulkanRenderer {
     /// Opt-in until animated RTX coverage is qualified beyond the native diagnostic.
     rtx_dynamic_geometry: bool,
     rtx_force_blas_rebuild: bool,
+    viewport_rtx_fallback: Option<String>,
     pub prod_rtx: Option<rtx_production::PersistentRtxEngine>,
     device: ash::Device,
     graphics_queue: vk::Queue,
@@ -1479,6 +1480,7 @@ impl VulkanRenderer {
                     && std::env::var_os("RDE_RTX_DYNAMIC_GEOMETRY")
                         .is_some_and(|value| value == "1"),
                 prod_rtx: None,
+                viewport_rtx_fallback: None,
                 device,
                 graphics_queue,
                 _queue_family_index: queue_family_index,
@@ -1748,6 +1750,10 @@ impl VulkanRenderer {
 
     pub fn swapchain_extent(&self) -> (u32, u32) {
         (self.extent.width, self.extent.height)
+    }
+
+    pub fn viewport_rtx_fallback(&self) -> Option<&str> {
+        self.viewport_rtx_fallback.as_deref()
     }
 
     /// Returns the last steady-state GPU metrics from the Production `DEVICE_LOCAL` RTX Engine.

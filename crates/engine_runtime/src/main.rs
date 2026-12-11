@@ -2578,7 +2578,9 @@ fn main() -> anyhow::Result<()> {
             if let Some((errors, warnings, performance)) = renderer.validation_counts() {
                 println!("Vulkan validation: {errors} errors, {warnings} warnings, {performance} performance messages");
             }
-            if let Some(rtx) = renderer
+            if let Some(reason) = renderer.viewport_rtx_fallback() {
+                println!("RTX viewport using Raster: {reason}");
+            } else if let Some(rtx) = renderer
                 .last_rtx_production_metrics()
                 .filter(|rtx| rtx.width > 0)
             {
