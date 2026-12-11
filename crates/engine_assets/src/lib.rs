@@ -122,6 +122,18 @@ pub fn apply_import_options(bundle: &mut ImportedAssetBundle, opts: &ImportOptio
                     t[2] = tv.z;
                 }
             }
+            for morph in &mut mesh.morph_targets {
+                for delta in &mut morph.position_deltas {
+                    *delta = (rot * Vec3::from_array(*delta) * scale).to_array();
+                }
+                for delta in morph
+                    .normal_deltas
+                    .iter_mut()
+                    .chain(&mut morph.tangent_deltas)
+                {
+                    *delta = (rot * Vec3::from_array(*delta)).to_array();
+                }
+            }
         }
         if opts.recalculate_normals {
             mesh.recalculate_normals();
@@ -1037,7 +1049,11 @@ fn import_gltf_impl(
 
     // Map each mesh index to its scene node instances `(node_world_mat, is_skinned, skin_index)`
     let mut mesh_instances = HashMap::<usize, Vec<_>>::new();
+    let mut node_morph_defaults = HashMap::new();
     for node in doc.nodes() {
+        if let Some(weights) = node.weights() {
+            node_morph_defaults.insert(node.index(), weights.to_vec());
+        }
         if let Some(mesh) = node.mesh() {
             let skinned = node.skin().is_some();
             let wm = if skinned {
@@ -1417,12 +1433,49 @@ fn import_gltf_impl(
                     })
                     .and_then(|names| names.as_array());
                 for (ti, (pos_d, norm_d, tan_d)) in reader.read_morph_targets().enumerate() {
-                    let position_deltas: Vec<[f32; 3]> =
+                    let mut position_deltas: Vec<[f32; 3]> =
                         pos_d.map(|it| it.collect()).unwrap_or_default();
-                    let normal_deltas: Vec<[f32; 3]> =
+                    let mut normal_deltas: Vec<[f32; 3]> =
                         norm_d.map(|it| it.collect()).unwrap_or_default();
-                    let tangent_deltas: Vec<[f32; 3]> =
+                    let mut tangent_deltas: Vec<[f32; 3]> =
                         tan_d.map(|it| it.collect()).unwrap_or_default();
+                    if apply_xform || !rest_skin_mats_per_vert.is_empty() {
+                        let transform =
+                            |i| rest_skin_mats_per_vert.get(i).copied().unwrap_or(world_mat);
+                        for (i, delta) in position_deltas.iter_mut().enumerate() {
+                            *delta = transform(i)
+                                .transform_vector3(Vec3::from_array(*delta))
+                                .to_array();
+                        }
+                        for (i, delta) in normal_deltas.iter_mut().enumerate() {
+                            let matrix = transform(i).inverse().transpose();
+                            let source = Vec3::from_array(
+                                normals.get(i).copied().unwrap_or([0.0, 1.0, 0.0]),
+                            );
+                            let length = matrix.transform_vector3(source).length();
+                            *delta = if length.is_finite() && length > 1e-6 {
+                                (matrix.transform_vector3(Vec3::from_array(*delta)) / length)
+                                    .to_array()
+                            } else {
+                                [0.0; 3]
+                            };
+                        }
+                        if let Some(tangents) = reader.read_tangents() {
+                            for (i, (delta, source)) in
+                                tangent_deltas.iter_mut().zip(tangents).enumerate()
+                            {
+                                let matrix = transform(i);
+                                let length = matrix
+                                    .transform_vector3(Vec3::new(source[0], source[1], source[2]))
+                                    .length();
+                                if length > 1e-6 && length.is_finite() {
+                                    *delta = (matrix.transform_vector3(Vec3::from_array(*delta))
+                                        / length)
+                                        .to_array();
+                                }
+                            }
+                        }
+                    }
                     md.morph_targets.push(engine_core::mesh::MorphTargetDelta {
                         name: morph_names
                             .and_then(|names| names.get(ti)?.as_str())
@@ -1439,6 +1492,18 @@ fn import_gltf_impl(
                         .entry(node)
                         .or_default()
                         .push((md.name.clone(), md.morph_targets.len()));
+                }
+                let defaults = node_idx
+                    .and_then(|node| node_morph_defaults.get(&node).map(Vec::as_slice))
+                    .or_else(|| mesh.weights());
+                if let Some(defaults) = defaults {
+                    if defaults.len() == md.morph_targets.len()
+                        && defaults.iter().all(|weight| weight.is_finite())
+                    {
+                        md.default_morph_weights = defaults.to_vec();
+                    } else {
+                        warnings.push(format!("{}: invalid default morph weights", md.name));
+                    }
                 }
 
                 if let Some(&size) = skin_palette_sizes.get(&mi).filter(|_| rest_skin.is_none()) {
@@ -2892,6 +2957,14 @@ mod tests {
             node_instances: Vec::new(),
             punctual_lights: Vec::new(),
         };
+        bundle.meshes[0]
+            .morph_targets
+            .push(engine_core::mesh::MorphTargetDelta {
+                name: "axis".into(),
+                position_deltas: vec![Vec3::X.to_array(); 24],
+                normal_deltas: vec![Vec3::X.to_array(); 24],
+                tangent_deltas: vec![Vec3::X.to_array(); 24],
+            });
         let opts = ImportOptions {
             uniform_scale: 2.0,
             rotation_deg: [0.0, 90.0, 0.0],
@@ -2904,6 +2977,10 @@ mod tests {
             (aabb.max.x - 1.0).abs() < 1e-3,
             "Scaled cube half-extent should be 1.0"
         );
+        let morph = &bundle.meshes[0].morph_targets[0];
+        assert!(Vec3::from_array(morph.position_deltas[0]).abs_diff_eq(-2.0 * Vec3::Z, 1e-5));
+        assert!(Vec3::from_array(morph.normal_deltas[0]).abs_diff_eq(-Vec3::Z, 1e-5));
+        assert!(Vec3::from_array(morph.tangent_deltas[0]).abs_diff_eq(-Vec3::Z, 1e-5));
     }
 
     #[test]

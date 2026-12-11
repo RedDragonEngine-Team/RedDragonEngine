@@ -169,6 +169,9 @@ pub struct MeshData {
     pub uv1: Vec<[f32; 2]>,
     #[serde(default)]
     pub morph_targets: Vec<MorphTargetDelta>,
+    /// Imported node defaults override mesh defaults. Empty means all zero.
+    #[serde(default)]
+    pub default_morph_weights: Vec<f32>,
     /// Optional JOINTS_1/WEIGHTS_1 values in the same palette as `skin_weights`.
     #[serde(default)]
     pub secondary_skin_weights: Vec<SkinWeight>,
@@ -215,6 +218,7 @@ impl MeshData {
             tangents: Vec::new(),
             uv1: Vec::new(),
             morph_targets: Vec::new(),
+            default_morph_weights: Vec::new(),
             secondary_skin_weights: Vec::new(),
             cached_aabb,
         }

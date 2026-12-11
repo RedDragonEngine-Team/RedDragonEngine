@@ -419,6 +419,15 @@ pub fn analyze_mesh_with_bone_count(
     {
         errors.push("Secondary skin set requires one row of each set per vertex".into());
     }
+    if !mesh.default_morph_weights.is_empty()
+        && (mesh.default_morph_weights.len() != mesh.morph_targets.len()
+            || mesh
+                .default_morph_weights
+                .iter()
+                .any(|weight| !weight.is_finite()))
+    {
+        errors.push("Default morph weights must be finite and match target count".into());
+    }
     if invalid_skin_weights > 0 {
         errors.push(format!(
             "{invalid_skin_weights} skin rows contain invalid weights or do not sum to one"

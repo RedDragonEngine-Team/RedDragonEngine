@@ -97,6 +97,7 @@ pub struct CharacterDebugState {
     pub preview_time_s: f32,
     pub preview_speed: f32,
     pub preview_root_motion_mode: RootMotionMode,
+    pub(crate) preview_morph_weights: HashMap<String, Vec<f32>>,
 
     // --- Captured Per-Frame 3D World Debug Geometry ---
     pub last_actor_pos: Vec3,
@@ -173,6 +174,7 @@ impl CharacterDebugState {
             ragdoll_reactions_enabled: true,
             manual_stance_override: None,
             preview_active: false,
+            preview_morph_weights: HashMap::new(),
             preview_clip_name: "Idle".into(),
             preview_time_s: 0.0,
             preview_speed: 1.0,
@@ -200,6 +202,7 @@ impl CharacterDebugState {
     }
 
     pub fn rebind_skeleton(&mut self, skel: &Skeleton) {
+        self.preview_morph_weights.clear();
         self.anim_graph.bind_skeleton(skel);
         self.foot_ik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
     }
@@ -827,6 +830,32 @@ impl CharacterDebugState {
                     } else {
                         ui.weak("Backend applies on the next pose update. Unrepresentable palettes or morph streams use CPU fallback in Raster. RTX is static unless explicitly enabled for validation.");
                     }
+                }
+                if rig_parts.iter().any(|(_, mesh, _)| !mesh.morph_targets.is_empty()) {
+                    ui.collapsing("Morph preview (Play in Editor)", |ui| {
+                        ui.weak("Preview weights override the imported defaults while playing.");
+                        for (key, mesh, _) in rig_parts.iter().filter(|(_, mesh, _)| !mesh.morph_targets.is_empty()) {
+                            ui.push_id(key, |ui| {
+                                ui.collapsing(key, |ui| {
+                                    let mut enabled = self.preview_morph_weights.contains_key(key);
+                                    if ui.checkbox(&mut enabled, "Override weights").changed() {
+                                        if enabled {
+                                            let mut weights = mesh.default_morph_weights.clone();
+                                            weights.resize(mesh.morph_targets.len(), 0.0);
+                                            self.preview_morph_weights.insert(key.clone(), weights);
+                                        } else {
+                                            self.preview_morph_weights.remove(key);
+                                        }
+                                    }
+                                    if let Some(weights) = self.preview_morph_weights.get_mut(key) {
+                                        for (target, weight) in mesh.morph_targets.iter().zip(weights) {
+                                            ui.add(egui::Slider::new(weight, -1.0..=2.0).text(&target.name));
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                    });
                 }
                 if !rig_parts.is_empty() {
                     ui.collapsing("Authored joint weights", |ui| {
