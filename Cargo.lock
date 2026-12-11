@@ -1052,6 +1052,7 @@ dependencies = [
  "ash-window",
  "bytemuck",
  "egui",
+ "engine_animation",
  "engine_assets",
  "engine_core",
  "engine_ui",

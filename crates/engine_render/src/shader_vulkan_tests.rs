@@ -9,6 +9,130 @@ use std::{f64::consts::PI, ffi::CStr};
 
 #[test]
 #[ignore = "requires a Vulkan 1.1+ compute device"]
+fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> {
+    use crate::gpu_skinning::{GpuSkinningUniform, GPU_SKINNING_COMPUTE_WGSL, MAX_SKIN_BONES};
+    use engine_core::mesh::{MeshData, SkinWeight, Vertex};
+    use glam::{Mat4, Vec3};
+
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct StorageVertex {
+        position: [f32; 4],
+        normal: [f32; 4],
+        uv: [f32; 2],
+        color: [f32; 4],
+        padding: [f32; 2],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct StorageWeight {
+        joints: [u32; 4],
+        weights: [f32; 4],
+    }
+
+    let vertex = Vertex {
+        position: [1.5, -0.25, 0.1],
+        normal: Vec3::new(1.0, 2.0, 0.0).normalize().to_array(),
+        uv: [0.1, 0.8],
+        color: [0.3, 0.4, 0.5, 1.0],
+    };
+    // Cross the workgroup boundary, including a referenced last bone and an invalid joint.
+    let mut mesh = MeshData::new("skinning-parity", vec![vertex; 65], Vec::new());
+    mesh.skin_weights = (0..65)
+        .map(|i| match i % 3 {
+            0 => SkinWeight {
+                joints: [0, 63, 1, 2],
+                weights: [0.25, 0.45, 0.2, 0.1],
+            },
+            1 => SkinWeight {
+                joints: [63, 64, 0, 0],
+                weights: [0.6, 0.4, 0.0, 0.0],
+            },
+            _ => SkinWeight {
+                joints: [64, 0, 0, 0],
+                weights: [1.0, 0.0, 0.0, 0.0],
+            },
+        })
+        .collect();
+    let mut weights: Vec<_> = mesh
+        .skin_weights
+        .iter()
+        .map(|w| StorageWeight {
+            joints: w.joints.map(u32::from),
+            weights: w.weights,
+        })
+        .collect();
+    let mut rest = vec![
+        StorageVertex {
+            position: Vec3::from_array(vertex.position).extend(0.0).to_array(),
+            normal: Vec3::from_array(vertex.normal).extend(0.0).to_array(),
+            uv: vertex.uv,
+            color: vertex.color,
+            padding: [0.0; 2],
+        };
+        mesh.vertices.len()
+    ];
+    let mut output = rest.clone();
+    let mut palette = [Mat4::IDENTITY; MAX_SKIN_BONES];
+    assert!(GpuSkinningUniform::for_compute(&[Mat4::IDENTITY; MAX_SKIN_BONES + 1], 65).is_err());
+    let workgroups = (rest.len() as u32).div_ceil(64);
+    let mut max_position_error = 0.0f32;
+    let mut max_normal_error = 0.0f32;
+    for angle in [0.0, 0.65, 0.65] {
+        palette[1] = Mat4::from_scale(Vec3::new(1.2, 0.8, 0.5));
+        palette[63] = Mat4::from_rotation_z(angle) * Mat4::from_translation(Vec3::Y * angle);
+        let mut uniform = GpuSkinningUniform::for_compute(&palette, rest.len() as u32)?;
+        let reference = engine_animation::apply_cpu_skinning_vertices(&mesh, &palette);
+        for vertex in &mut output {
+            vertex.position = [f32::NAN; 4];
+        }
+        run_bound_compute(
+            GPU_SKINNING_COMPUTE_WGSL,
+            c"cs_skin_mesh",
+            &mut [
+                (
+                    vk::DescriptorType::UNIFORM_BUFFER,
+                    bytemuck::bytes_of_mut(&mut uniform),
+                ),
+                (
+                    vk::DescriptorType::STORAGE_BUFFER,
+                    bytemuck::cast_slice_mut(&mut rest),
+                ),
+                (
+                    vk::DescriptorType::STORAGE_BUFFER,
+                    bytemuck::cast_slice_mut(&mut weights),
+                ),
+                (
+                    vk::DescriptorType::STORAGE_BUFFER,
+                    bytemuck::cast_slice_mut(&mut output),
+                ),
+            ],
+            workgroups,
+        )?;
+        for (index, (gpu, cpu)) in output.iter().zip(&reference).enumerate() {
+            for (actual, expected, max_error) in [
+                (&gpu.position[..3], cpu.position, &mut max_position_error),
+                (&gpu.normal[..3], cpu.normal, &mut max_normal_error),
+            ] {
+                for (&actual, expected) in actual.iter().zip(expected) {
+                    let error = (actual - expected).abs();
+                    assert!(error <= 2e-6, "vertex {index}: {actual} != {expected}");
+                    *max_error = max_error.max(error);
+                }
+            }
+            assert_eq!(gpu.uv, cpu.uv);
+            assert_eq!(gpu.color, cpu.color);
+        }
+    }
+    println!(
+        "compute skinning max component error: position={max_position_error:.3e} m, normal={max_normal_error:.3e}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
 fn shared_material_normal_on_vulkan() -> Result<()> {
     #[repr(C)]
     #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -229,7 +353,25 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 pub(crate) fn run_storage_compute<T: bytemuck::Pod>(source: &str, samples: &mut [T]) -> Result<()> {
-    let spv = compile_wgsl_to_spirv(source, "main", ShaderStage::Compute)?;
+    let workgroups = (samples.len() as u32).div_ceil(64);
+    run_bound_compute(
+        source,
+        c"main",
+        &mut [(
+            vk::DescriptorType::STORAGE_BUFFER,
+            bytemuck::cast_slice_mut(samples),
+        )],
+        workgroups,
+    )
+}
+
+fn run_bound_compute(
+    source: &str,
+    entry_point: &CStr,
+    buffers: &mut [(vk::DescriptorType, &mut [u8])],
+    workgroups: u32,
+) -> Result<()> {
+    let spv = compile_wgsl_to_spirv(source, entry_point.to_str()?, ShaderStage::Compute)?;
 
     unsafe {
         let entry = ash::Entry::load().context("load Vulkan for the numerical check")?;
@@ -238,16 +380,18 @@ pub(crate) fn run_storage_compute<T: bytemuck::Pod>(source: &str, samples: &mut 
             &vk::InstanceCreateInfo::default().application_info(&app),
             None,
         )?;
-        let result = dispatch(&instance, &spv, samples);
+        let result = dispatch(&instance, &spv, entry_point, buffers, workgroups);
         instance.destroy_instance(None);
         result
     }
 }
 
-unsafe fn dispatch<T: bytemuck::Pod>(
+unsafe fn dispatch(
     instance: &ash::Instance,
     spv: &[u32],
-    samples: &mut [T],
+    entry_point: &CStr,
+    buffers: &mut [(vk::DescriptorType, &mut [u8])],
+    workgroups: u32,
 ) -> Result<()> {
     let (pd, props, family) = instance
         .enumerate_physical_devices()?
@@ -287,7 +431,7 @@ unsafe fn dispatch<T: bytemuck::Pod>(
     )?;
     let queue = device.get_device_queue(family, 0);
 
-    let mut buffer: Option<GpuBuffer> = None;
+    let mut device_buffers: Vec<GpuBuffer> = Vec::with_capacity(buffers.len());
     let mut set_layout = vk::DescriptorSetLayout::null();
     let mut descriptor_pool = vk::DescriptorPool::null();
     let mut pipeline_layout = vk::PipelineLayout::null();
@@ -295,29 +439,44 @@ unsafe fn dispatch<T: bytemuck::Pod>(
     let mut pipeline = vk::Pipeline::null();
     let mut command_pool = vk::CommandPool::null();
     let result = (|| -> Result<()> {
-        let size = std::mem::size_of_val(samples) as vk::DeviceSize;
-        let storage = buffer.insert(create_buffer(
-            instance,
-            pd,
-            &device,
-            size,
-            vk::BufferUsageFlags::STORAGE_BUFFER,
-        )?);
-        upload_to_buffer(&device, storage, bytemuck::cast_slice(samples))?;
-
-        let bindings = [vk::DescriptorSetLayoutBinding::default()
-            .binding(0)
-            .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
-            .descriptor_count(1)
-            .stage_flags(vk::ShaderStageFlags::COMPUTE)];
+        let mut bindings = Vec::with_capacity(buffers.len());
+        let mut descriptor_counts = std::collections::BTreeMap::new();
+        for (index, (kind, bytes)) in buffers.iter().enumerate() {
+            let usage = match *kind {
+                vk::DescriptorType::UNIFORM_BUFFER => vk::BufferUsageFlags::UNIFORM_BUFFER,
+                vk::DescriptorType::STORAGE_BUFFER => vk::BufferUsageFlags::STORAGE_BUFFER,
+                _ => anyhow::bail!("unsupported test descriptor type: {kind:?}"),
+            };
+            device_buffers.push(create_buffer(
+                instance,
+                pd,
+                &device,
+                bytes.len() as u64,
+                usage,
+            )?);
+            upload_to_buffer(&device, &device_buffers[index], bytes)?;
+            bindings.push(
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(index as u32)
+                    .descriptor_type(*kind)
+                    .descriptor_count(1)
+                    .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            );
+            *descriptor_counts.entry(kind.as_raw()).or_insert(0) += 1;
+        }
         set_layout = device.create_descriptor_set_layout(
             &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
             None,
         )?;
         let layouts = [set_layout];
-        let pool_sizes = [vk::DescriptorPoolSize::default()
-            .ty(vk::DescriptorType::STORAGE_BUFFER)
-            .descriptor_count(1)];
+        let pool_sizes: Vec<_> = descriptor_counts
+            .into_iter()
+            .map(|(kind, count)| {
+                vk::DescriptorPoolSize::default()
+                    .ty(vk::DescriptorType::from_raw(kind))
+                    .descriptor_count(count)
+            })
+            .collect();
         descriptor_pool = device.create_descriptor_pool(
             &vk::DescriptorPoolCreateInfo::default()
                 .max_sets(1)
@@ -329,17 +488,19 @@ unsafe fn dispatch<T: bytemuck::Pod>(
                 .descriptor_pool(descriptor_pool)
                 .set_layouts(&layouts),
         )?[0];
-        let info = [vk::DescriptorBufferInfo::default()
-            .buffer(storage.buffer)
-            .range(size)];
-        device.update_descriptor_sets(
-            &[vk::WriteDescriptorSet::default()
-                .dst_set(set)
-                .dst_binding(0)
-                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
-                .buffer_info(&info)],
-            &[],
-        );
+        for (index, ((kind, bytes), buffer)) in buffers.iter().zip(&device_buffers).enumerate() {
+            let info = [vk::DescriptorBufferInfo::default()
+                .buffer(buffer.buffer)
+                .range(bytes.len() as u64)];
+            device.update_descriptor_sets(
+                &[vk::WriteDescriptorSet::default()
+                    .dst_set(set)
+                    .dst_binding(index as u32)
+                    .descriptor_type(*kind)
+                    .buffer_info(&info)],
+                &[],
+            );
+        }
 
         pipeline_layout = device.create_pipeline_layout(
             &vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts),
@@ -350,7 +511,7 @@ unsafe fn dispatch<T: bytemuck::Pod>(
         let stage = vk::PipelineShaderStageCreateInfo::default()
             .stage(vk::ShaderStageFlags::COMPUTE)
             .module(shader)
-            .name(c"main");
+            .name(entry_point);
         let create_info = vk::ComputePipelineCreateInfo::default()
             .stage(stage)
             .layout(pipeline_layout);
@@ -388,7 +549,7 @@ unsafe fn dispatch<T: bytemuck::Pod>(
             &[set],
             &[],
         );
-        device.cmd_dispatch(cmd, (samples.len() as u32).div_ceil(64), 1, 1);
+        device.cmd_dispatch(cmd, workgroups, 1, 1);
         let barrier = vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_WRITE)
             .dst_access_mask(vk::AccessFlags::HOST_READ);
@@ -409,9 +570,16 @@ unsafe fn dispatch<T: bytemuck::Pod>(
         )?;
         device.queue_wait_idle(queue)?;
 
-        let mapped = device.map_memory(storage.memory, 0, size, vk::MemoryMapFlags::empty())?;
-        std::ptr::copy_nonoverlapping(mapped.cast::<T>(), samples.as_mut_ptr(), samples.len());
-        device.unmap_memory(storage.memory);
+        for ((_, bytes), buffer) in buffers.iter_mut().zip(&device_buffers) {
+            let mapped = device.map_memory(
+                buffer.memory,
+                0,
+                bytes.len() as u64,
+                vk::MemoryMapFlags::empty(),
+            )?;
+            std::ptr::copy_nonoverlapping(mapped.cast::<u8>(), bytes.as_mut_ptr(), bytes.len());
+            device.unmap_memory(buffer.memory);
+        }
         Ok(())
     })();
 
@@ -421,7 +589,7 @@ unsafe fn dispatch<T: bytemuck::Pod>(
     device.destroy_pipeline_layout(pipeline_layout, None);
     device.destroy_descriptor_pool(descriptor_pool, None);
     device.destroy_descriptor_set_layout(set_layout, None);
-    if let Some(buffer) = buffer {
+    for buffer in device_buffers {
         destroy_buffer(&device, buffer);
     }
     device.destroy_device(None);
