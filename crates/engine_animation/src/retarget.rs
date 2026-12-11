@@ -194,11 +194,69 @@ impl RetargetProfile {
             }
         }
 
+        // Bone names such as `LeftLeg` are ambiguous across common rigs: they
+        // can denote the thigh on one skeleton and the shin on another. When
+        // both sides contain a complete foot chain, hierarchy is stronger
+        // evidence than the shared label, so align the three connected joints.
+        for (thigh_joint, shin_joint, foot_joint) in [
+            (
+                SemanticJoint::LeftThigh,
+                SemanticJoint::LeftShin,
+                SemanticJoint::LeftFoot,
+            ),
+            (
+                SemanticJoint::RightThigh,
+                SemanticJoint::RightShin,
+                SemanticJoint::RightFoot,
+            ),
+        ] {
+            let Some(source_chain) = unique_leg_chain(src, foot_joint) else {
+                continue;
+            };
+            let Some(target_chain) = unique_leg_chain(dst, foot_joint) else {
+                continue;
+            };
+            let source_indices = [source_chain.0, source_chain.1, source_chain.2];
+            let target_indices = [target_chain.0, target_chain.1, target_chain.2];
+            if source_indices.iter().copied().collect::<HashSet<_>>().len() != 3
+                || target_indices.iter().copied().collect::<HashSet<_>>().len() != 3
+                || classify_semantic_joint(&dst.bones[target_chain.0].name) != Some(thigh_joint)
+                || classify_semantic_joint(&dst.bones[target_chain.1].name) != Some(shin_joint)
+            {
+                continue;
+            }
+            for source_index in source_indices {
+                bone_map.remove(&source_index);
+            }
+            bone_map.retain(|_, target_index| !target_indices.contains(target_index));
+            for (source_index, target_index) in source_indices.into_iter().zip(target_indices) {
+                bone_map.insert(source_index, target_index);
+            }
+        }
+
         Self {
             bone_map,
             root_height_scale: (dst_hip_y / src_hip_y).clamp(0.25, 4.0),
         }
     }
+}
+
+fn unique_leg_chain(
+    skeleton: &Skeleton,
+    foot_joint: SemanticJoint,
+) -> Option<(usize, usize, usize)> {
+    let mut feet = skeleton
+        .bones
+        .iter()
+        .enumerate()
+        .filter(|(_, bone)| classify_semantic_joint(&bone.name) == Some(foot_joint));
+    let (foot_index, _) = feet.next()?;
+    if feet.next().is_some() {
+        return None;
+    }
+    let shin_index = skeleton.bones[foot_index].parent?;
+    let thigh_index = skeleton.bones[shin_index].parent?;
+    Some((thigh_index, shin_index, foot_index))
 }
 
 fn normalized_bone_key(name: &str) -> String {
@@ -270,9 +328,7 @@ pub fn retarget_clip(
     retargeted
 }
 
-/// Adds a root translation track when the source clip keeps mapped feet planted
-/// but target proportions would otherwise lift them. This is a conservative
-/// retarget correction; it does not replace a full two-bone foot IK solver.
+/// Adds baked two-bone leg IK keys while mapped source feet are planted.
 fn preserve_planted_foot_contacts(
     source_clip: &AnimationClip,
     source: &Skeleton,
@@ -280,9 +336,6 @@ fn preserve_planted_foot_contacts(
     profile: &RetargetProfile,
     retargeted: &mut AnimationClip,
 ) {
-    let Some(root_index) = target.bones.iter().position(|bone| bone.parent.is_none()) else {
-        return;
-    };
     let feet: Vec<_> = source
         .bones
         .iter()
@@ -292,11 +345,21 @@ fn preserve_planted_foot_contacts(
             name.contains("foot") || name.contains("ankle")
         })
         .filter_map(|(source_index, _)| {
-            profile
-                .bone_map
-                .get(&source_index)
-                .copied()
-                .map(|target_index| (source_index, target_index))
+            let source_shin = source.bones[source_index].parent?;
+            let source_thigh = source.bones[source_shin].parent?;
+            let target_foot = *profile.bone_map.get(&source_index)?;
+            let target_shin = *profile.bone_map.get(&source_shin)?;
+            let target_thigh = *profile.bone_map.get(&source_thigh)?;
+            (target.bones.get(target_foot)?.parent == Some(target_shin)
+                && target.bones.get(target_shin)?.parent == Some(target_thigh))
+            .then_some((
+                source_index,
+                source_thigh,
+                source_shin,
+                target_thigh,
+                target_shin,
+                target_foot,
+            ))
         })
         .collect();
     if feet.is_empty() {
@@ -310,6 +373,11 @@ fn preserve_planted_foot_contacts(
         .collect();
     sample_times.push(0.0);
     sample_times.push(source_clip.duration);
+    let bake_frames = (source_clip.duration * 30.0).ceil() as usize;
+    for frame in 1..bake_frames {
+        sample_times.push(frame as f32 / 30.0);
+    }
+    sample_times.extend(source_clip.notifies.iter().map(|notify| notify.time));
     sample_times.sort_by(f32::total_cmp);
     sample_times.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
     if sample_times.is_empty() {
@@ -332,8 +400,11 @@ fn preserve_planted_foot_contacts(
     let mut previous_source_pose = Vec::new();
     let mut next_source_pose = Vec::new();
     let mut target_pose = Vec::new();
-    let mut root_keys = Vec::with_capacity(sample_times.len());
-    let mut found_contact = false;
+    let mut leg_keys: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+    for &(_, _, _, thigh, shin, _) in &feet {
+        leg_keys.entry(thigh).or_default();
+        leg_keys.entry(shin).or_default();
+    }
     const CONTACT_HEIGHT_TOLERANCE_M: f32 = 0.08;
     const CONTACT_SPEED_TOLERANCE_MPS: f32 = 0.20;
     const VELOCITY_SAMPLE_DELTA_S: f32 = 0.05;
@@ -355,10 +426,7 @@ fn preserve_planted_foot_contacts(
         let next_source_globals = source.compute_global_bone_matrices(&next_source_pose);
 
         retargeted.sample_pose_into(time, target, &mut target_pose);
-        let current_target_globals = target.compute_global_bone_matrices(&target_pose);
-        let mut correction = Vec3::ZERO;
-        let mut planted_feet = 0usize;
-        for &(source_foot, target_foot) in &feet {
+        for &(source_foot, _, _, target_thigh, target_shin, target_foot) in &feet {
             let source_bind = source_bind_globals[source_foot].w_axis.truncate();
             let source_current = current_source_globals[source_foot].w_axis.truncate();
             let source_previous = previous_source_globals[source_foot].w_axis.truncate();
@@ -377,26 +445,38 @@ fn preserve_planted_foot_contacts(
             let source_delta = source_current - source_bind;
             let desired_target = target_bind_globals[target_foot].w_axis.truncate()
                 + source_delta * profile.root_height_scale;
-            correction += desired_target - current_target_globals[target_foot].w_axis.truncate();
-            planted_feet += 1;
+            let globals = target.compute_global_bone_matrices(&target_pose);
+            let knee = globals[target_shin].w_axis.truncate();
+            let pole = knee;
+            crate::procedural_ik::solve_two_bone_ik_chain(
+                target,
+                &mut target_pose,
+                Vec3::ZERO,
+                Quat::IDENTITY,
+                1.0,
+                crate::procedural_ik::TwoBoneChain {
+                    root_idx: target_thigh,
+                    mid_idx: target_shin,
+                    end_idx: target_foot,
+                    min_bend_rad: 0.05,
+                    max_bend_rad: 2.9,
+                },
+                desired_target,
+                pole,
+                None,
+                1.0,
+            );
         }
-
-        if planted_feet > 0 {
-            found_contact = true;
-            let world_correction = correction / planted_feet as f32;
-            target_pose[root_index].translation += target
-                .root_transform
-                .inverse()
-                .transform_vector3(world_correction);
+        for (&bone_index, keys) in &mut leg_keys {
+            keys.push(Keyframe {
+                time,
+                transform: target_pose[bone_index],
+            });
         }
-        root_keys.push(Keyframe {
-            time,
-            transform: target_pose[root_index],
-        });
     }
 
-    if found_contact {
-        retargeted.tracks.insert(root_index, root_keys);
+    for (bone_index, keys) in leg_keys {
+        retargeted.tracks.insert(bone_index, keys);
     }
 }
 
