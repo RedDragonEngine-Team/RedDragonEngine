@@ -401,6 +401,7 @@ fn preserve_planted_foot_contacts(
     let mut next_source_pose = Vec::new();
     let mut target_pose = Vec::new();
     let mut leg_keys: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+    let mut legs_with_contact = HashSet::new();
     for &(_, _, _, thigh, shin, _) in &feet {
         leg_keys.entry(thigh).or_default();
         leg_keys.entry(shin).or_default();
@@ -441,6 +442,7 @@ fn preserve_planted_foot_contacts(
             {
                 continue;
             }
+            legs_with_contact.insert((target_thigh, target_shin));
 
             let source_delta = source_current - source_bind;
             let desired_target = target_bind_globals[target_foot].w_axis.truncate()
@@ -475,8 +477,14 @@ fn preserve_planted_foot_contacts(
         }
     }
 
+    let ik_bones: HashSet<_> = legs_with_contact
+        .into_iter()
+        .flat_map(|(thigh, shin)| [thigh, shin])
+        .collect();
     for (bone_index, keys) in leg_keys {
-        retargeted.tracks.insert(bone_index, keys);
+        if ik_bones.contains(&bone_index) {
+            retargeted.tracks.insert(bone_index, keys);
+        }
     }
 }
 
