@@ -35,6 +35,7 @@ pub mod shaders;
 pub mod shadow_cache;
 pub mod stylized_anime;
 pub mod texture_coverage;
+pub mod ultimate_image_m40;
 pub mod ultimate_lighting_m40;
 pub mod ultimate_optics_m40;
 pub use engine_assets::texture_path;
