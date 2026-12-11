@@ -2783,7 +2783,12 @@ impl VulkanRenderer {
                 self.timestamp_query_pool,
                 query_base + 2,
             );
-            let screenshot = self.record_screenshot_copy(cmd, img_idx);
+            let motion_source = self
+                .raster_resolve
+                .as_ref()
+                .filter(|_| resolve_enabled && aa == RasterAa::Taa)
+                .map(|resolve| (resolve.motion_image(), internal));
+            let screenshot = self.record_screenshot_copy(cmd, img_idx, motion_source);
 
             let render_finished_sem =
                 self.render_finished_sems[img_idx % self.render_finished_sems.len()];

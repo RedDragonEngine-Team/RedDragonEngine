@@ -20,8 +20,12 @@ fn vs_motion(@location(0) position: vec3<f32>, @location(1) previous_position: v
 @fragment
 fn fs_motion(in: Varyings) -> @location(0) vec4<f32> {
     let z = textureLoad(depth, vec2<i32>(in.position.xy), 0);
-    if abs(z-in.position.z) > max(0.000002, (1.0-z)*0.0005) || in.previous_clip.w <= 0.00001 {
+    if abs(z-in.position.z) > max(0.000002, (1.0-z)*0.0005) {
         discard;
+    }
+    // A zero previous matrix marks a newly visible or teleported entity.
+    if in.previous_clip.w <= 0.00001 {
+        return vec4<f32>(0.0, 0.0, 0.0, 3.0);
     }
     let ndc = in.previous_clip.xyz/in.previous_clip.w;
     return vec4<f32>(ndc.xy-in.current_clip.xy/in.current_clip.w, 1.0-ndc.z, 1.0);
