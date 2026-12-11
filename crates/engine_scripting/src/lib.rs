@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 pub mod blueprint_ext;
+pub mod blueprint_suite;
 pub mod components;
 pub mod dragonscript_lang;
 pub mod math_transform;
@@ -27,6 +28,7 @@ pub mod sandbox;
 pub mod schema;
 pub mod trace;
 pub mod ue5_core_nodes;
+pub mod visual_graph;
 pub mod vm;
 pub use components::{BlueprintComponent, BlueprintComponentKind};
 pub use nodes::{BlueprintNodeKind, NodeId, PinDef, PinType};

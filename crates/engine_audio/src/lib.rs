@@ -10,6 +10,7 @@ pub mod acoustics;
 pub mod device;
 pub mod dialogue_audio;
 pub mod domain_systems;
+pub mod dragon_audio_suite;
 pub mod dsp_rack;
 pub mod ecosystem;
 pub mod metasound;
