@@ -1469,13 +1469,28 @@ impl EditorApp {
                             if engine_assets::classify_asset_path(&fp)
                                 == engine_assets::ImportedAssetKind::Model3D
                             {
-                                if let Ok(bundle) = engine_assets::import_model(&fp) {
-                                    let mut reg = self.ctx.asset_registry.write();
-                                    for md in bundle.meshes {
-                                        if !reg.contains_mesh(&md.name) {
-                                            reg.register_mesh(md.name.clone(), md, false);
+                                match engine_assets::import_model(&fp) {
+                                    Ok(bundle) => {
+                                        // A copied/imported model can be referenced by a saved scene
+                                        // before the project has an authored material override.
+                                        let mut materials = self.ctx.materials.write();
+                                        for material in bundle.materials {
+                                            if materials.get(&material.name).is_none() {
+                                                materials.insert(material);
+                                            }
+                                        }
+                                        drop(materials);
+                                        let mut reg = self.ctx.asset_registry.write();
+                                        for md in bundle.meshes {
+                                            if !reg.contains_mesh(&md.name) {
+                                                reg.register_mesh(md.name.clone(), md, false);
+                                            }
                                         }
                                     }
+                                    Err(error) => self.ctx.logger.warn(
+                                        "Assets",
+                                        format!("Could not reload {}: {error:#}", fp.display()),
+                                    ),
                                 }
                             }
                         }

@@ -49,6 +49,8 @@ pub enum AssetCompatibilityStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GltfExtensionSupportLevel {
+    /// Converted to the engine's shared model with an explicitly approximate result.
+    ConvertedApproximation,
     /// Parsed AND actively rendered in Vulkan Raster/RTX shaders.
     RuntimeRendered,
     /// Deserialized into `Material::pbr_ext`, partial or fallback shader evaluation.
@@ -136,6 +138,7 @@ pub fn classify_gltf_extension(ext: &str, required: bool) -> GltfExtensionSuppor
         // Scalar factors parsed into `Material::pbr_ext` (and evaluated in RTX/PathTracer `dielectric_f0`),
         // while `specularTexture`/`specularColorTexture` maps and Raster push-constant F0 remain partial:
         "KHR_materials_specular" => GltfExtensionSupportLevel::DeserializedOnly,
+        crate::gltf_spec_gloss::EXTENSION => GltfExtensionSupportLevel::ConvertedApproximation,
         // Compression / instancing extensions not yet natively decoded in `gltf` 1.4 without external codec
         _ => {
             if required {
@@ -308,7 +311,25 @@ fn inspect_gltf_file(
     let mut has_required_blocker = false;
     for ext in doc.extensions_used() {
         let req = req_set.contains(ext);
-        let sup = classify_gltf_extension(ext, req);
+        let mut sup = classify_gltf_extension(ext, req);
+        if sup == GltfExtensionSupportLevel::ConvertedApproximation
+            && doc
+                .materials()
+                .filter_map(|mat| mat.pbr_specular_glossiness())
+                .any(|pbr| {
+                    !crate::gltf_spec_gloss::compatible_mapping(
+                        pbr.diffuse_texture().as_ref(),
+                        pbr.specular_glossiness_texture().as_ref(),
+                        None,
+                    )
+                })
+        {
+            sup = if req {
+                GltfExtensionSupportLevel::UnsupportedRequiredBlocker
+            } else {
+                GltfExtensionSupportLevel::UnsupportedOptional
+            };
+        }
         if sup == GltfExtensionSupportLevel::UnsupportedRequiredBlocker {
             has_required_blocker = true;
             rec.issues.push(format!(
@@ -320,6 +341,10 @@ fn inspect_gltf_file(
             ));
         } else if sup == GltfExtensionSupportLevel::DeserializedOnly {
             rec.issues.push(format!("glTF extension '{ext}' is deserialized into Material::pbr_ext (partial shader parity)"));
+        } else if sup == GltfExtensionSupportLevel::ConvertedApproximation {
+            rec.issues.push(format!(
+                "glTF extension '{ext}' converts to approximate metallic/roughness; mixed UV mappings are unsupported"
+            ));
         }
         rec.gltf_extensions.push(GltfExtensionAudit {
             extension: ext.to_string(),
@@ -890,13 +915,13 @@ mod tests {
     fn gltf_required_extension_is_incompatible_not_damaged() {
         let unsupported = br#"{
             "asset": {"version": "2.0"},
-            "extensionsUsed": ["KHR_materials_pbrSpecularGlossiness"],
-            "extensionsRequired": ["KHR_materials_pbrSpecularGlossiness"]
+            "extensionsUsed": ["KHR_draco_mesh_compression"],
+            "extensionsRequired": ["KHR_draco_mesh_compression"]
         }"#;
         let invalid_geometry = br#"{
             "asset": {"version": "2.0"},
-            "extensionsUsed": ["KHR_materials_pbrSpecularGlossiness"],
-            "extensionsRequired": ["KHR_materials_pbrSpecularGlossiness"],
+            "extensionsUsed": ["KHR_draco_mesh_compression"],
+            "extensionsRequired": ["KHR_draco_mesh_compression"],
             "nodes": [{"mesh": 4}]
         }"#;
         assert_eq!(
@@ -915,10 +940,7 @@ mod tests {
         let scan = scan_asset_directory(&root).unwrap();
         assert_eq!(scan.incompatible_count, 1);
         assert_eq!(scan.damaged_count, 0);
-        assert_eq!(
-            scan.extension_summary["KHR_materials_pbrSpecularGlossiness"],
-            1
-        );
+        assert_eq!(scan.extension_summary["KHR_draco_mesh_compression"], 1);
         assert!(scan.assets[0].gltf_extensions[0].required);
         std::fs::remove_dir_all(root).unwrap();
     }
