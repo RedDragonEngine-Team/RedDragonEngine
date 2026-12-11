@@ -112,6 +112,22 @@ pub struct MeshValidationReport {
     #[serde(default)]
     pub non_unit_normals: usize,
     #[serde(default)]
+    pub tangent_stream_mismatch: bool,
+    #[serde(default)]
+    pub non_finite_tangents: usize,
+    #[serde(default)]
+    pub invalid_tangent_handedness: usize,
+    #[serde(default)]
+    pub non_orthogonal_tangents: usize,
+    #[serde(default)]
+    pub uv1_stream_mismatch: bool,
+    #[serde(default)]
+    pub non_finite_uv1: usize,
+    #[serde(default)]
+    pub morph_target_stream_mismatches: usize,
+    #[serde(default)]
+    pub non_finite_morph_deltas: usize,
+    #[serde(default)]
     pub trailing_indices: usize,
     #[serde(default)]
     pub stale_bounds: bool,
@@ -142,6 +158,48 @@ pub fn analyze_mesh_with_bone_count(
     let mut zero_normals = 0usize;
     let mut uv_oob = 0usize;
     let mut non_unit_normals = 0usize;
+    let tangent_stream_mismatch = !mesh.tangents.is_empty() && mesh.tangents.len() != vcount;
+    let mut non_finite_tangents = 0usize;
+    let mut invalid_tangent_handedness = 0usize;
+    let mut non_orthogonal_tangents = 0usize;
+    for (tangent, vertex) in mesh.tangents.iter().zip(&mesh.vertices) {
+        if !tangent.iter().all(|component| component.is_finite()) {
+            non_finite_tangents += 1;
+            continue;
+        }
+        if (tangent[3].abs() - 1.0).abs() > 0.02 {
+            invalid_tangent_handedness += 1;
+        }
+        let tangent_xyz = Vec3::from_array([tangent[0], tangent[1], tangent[2]]);
+        let normal = Vec3::from_array(vertex.normal);
+        if tangent_xyz.length_squared() < 1e-8
+            || (normal.length_squared() > 1e-8
+                && tangent_xyz.normalize().dot(normal.normalize()).abs() > 0.02)
+        {
+            non_orthogonal_tangents += 1;
+        }
+    }
+    let uv1_stream_mismatch = !mesh.uv1.is_empty() && mesh.uv1.len() != vcount;
+    let non_finite_uv1 = mesh
+        .uv1
+        .iter()
+        .filter(|uv| !uv.iter().all(|component| component.is_finite()))
+        .count();
+    let mut morph_target_stream_mismatches = 0usize;
+    let mut non_finite_morph_deltas = 0usize;
+    for target in &mesh.morph_targets {
+        if (!target.position_deltas.is_empty() && target.position_deltas.len() != vcount)
+            || (!target.normal_deltas.is_empty() && target.normal_deltas.len() != vcount)
+        {
+            morph_target_stream_mismatches += 1;
+        }
+        non_finite_morph_deltas += target
+            .position_deltas
+            .iter()
+            .chain(&target.normal_deltas)
+            .filter(|delta| !delta.iter().all(|component| component.is_finite()))
+            .count();
+    }
     let mut min_p = Vec3::splat(f32::INFINITY);
     let mut max_p = Vec3::splat(f32::NEG_INFINITY);
 
@@ -240,6 +298,48 @@ pub fn analyze_mesh_with_bone_count(
         errors.push(format!(
             "{} vertices contain NaN or Infinity coordinates/attributes",
             non_finite
+        ));
+    }
+    if tangent_stream_mismatch {
+        errors.push(format!(
+            "Tangent stream has {} values for {vcount} vertices",
+            mesh.tangents.len()
+        ));
+    }
+    if non_finite_tangents > 0 {
+        errors.push(format!(
+            "{non_finite_tangents} tangent values contain NaN or Infinity"
+        ));
+    }
+    if invalid_tangent_handedness > 0 {
+        warnings.push(format!(
+            "{invalid_tangent_handedness} tangents have handedness outside approximately -1 or +1"
+        ));
+    }
+    if non_orthogonal_tangents > 0 {
+        warnings.push(format!(
+            "{non_orthogonal_tangents} tangents are zero length or not orthogonal to their normals"
+        ));
+    }
+    if uv1_stream_mismatch {
+        errors.push(format!(
+            "UV1 stream has {} values for {vcount} vertices",
+            mesh.uv1.len()
+        ));
+    }
+    if non_finite_uv1 > 0 {
+        errors.push(format!(
+            "{non_finite_uv1} UV1 values contain NaN or Infinity"
+        ));
+    }
+    if morph_target_stream_mismatches > 0 {
+        errors.push(format!(
+            "{morph_target_stream_mismatches} morph targets have delta streams that do not match {vcount} vertices"
+        ));
+    }
+    if non_finite_morph_deltas > 0 {
+        errors.push(format!(
+            "{non_finite_morph_deltas} morph-target deltas contain NaN or Infinity"
         ));
     }
     if oob_indices > 0 {
@@ -392,6 +492,14 @@ pub fn analyze_mesh_with_bone_count(
         invalid_bone_influences,
         degenerate_tangent_frames,
         non_unit_normals,
+        tangent_stream_mismatch,
+        non_finite_tangents,
+        invalid_tangent_handedness,
+        non_orthogonal_tangents,
+        uv1_stream_mismatch,
+        non_finite_uv1,
+        morph_target_stream_mismatches,
+        non_finite_morph_deltas,
         trailing_indices,
         stale_bounds,
         estimated_ram_bytes,
@@ -1158,6 +1266,29 @@ pub fn validate_skeleton(skel: &engine_animation::Skeleton, max_bones: usize) ->
                 skel.name, b.name
             ));
         }
+        if transform.scale.is_finite() {
+            let scale = transform.scale;
+            let absolute_scale = scale.abs();
+            if absolute_scale.min_element() <= 1e-6 {
+                warnings.push(format!(
+                    "Skeleton '{}' bone '{}' has a near-zero bind scale component",
+                    skel.name, b.name
+                ));
+            }
+            if scale.min_element() < -1e-6 {
+                warnings.push(format!(
+                    "Skeleton '{}' bone '{}' has negative bind scale; verify mirrored transforms and winding",
+                    skel.name, b.name
+                ));
+            }
+            let max_scale = absolute_scale.max_element();
+            if max_scale > 1e-6 && max_scale - absolute_scale.min_element() > max_scale * 0.01 {
+                warnings.push(format!(
+                    "Skeleton '{}' bone '{}' has non-uniform bind scale; verify runtime skinning and IK assumptions",
+                    skel.name, b.name
+                ));
+            }
+        }
         let rotation_len = transform.rotation.length_squared();
         if rotation_len.is_finite() && (rotation_len - 1.0).abs() > 0.02 {
             warnings.push(format!(
@@ -1498,6 +1629,8 @@ mod tests {
             root_transform: Mat4::IDENTITY,
         };
         skeleton.bones[1].inverse_bind_matrix.x_axis.x = f32::NAN;
+        skeleton.bones[0].local_bind_pose.scale = Vec3::new(-1.0, 1.0, 1.0);
+        skeleton.bones[1].local_bind_pose.scale = Vec3::new(1.0, 0.5, 1.0);
 
         let warnings = validate_skeleton(&skeleton, 256);
         assert!(warnings.iter().any(|w| w.contains("duplicate bone name")));
@@ -1506,6 +1639,10 @@ mod tests {
             .iter()
             .any(|w| w.contains("inverse bind matrix contains NaN")));
         assert!(warnings.iter().any(|w| w.contains("no root bone")));
+        assert!(warnings.iter().any(|w| w.contains("negative bind scale")));
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("non-uniform bind scale")));
     }
 
     #[test]
@@ -1606,6 +1743,36 @@ mod tests {
         assert_eq!(mesh.vertices.len(), 3);
         assert_eq!(mesh.lod_meshes, lods);
         assert_eq!(mesh.skin_weights.len(), 1);
+    }
+
+    #[test]
+    fn mesh_validation_reports_tangent_uv1_and_morph_stream_corruption() {
+        use engine_core::mesh::MorphTargetDelta;
+
+        let mut mesh = MeshData::cube(1.0);
+        mesh.compute_mikkt_tangents();
+        assert_eq!(mesh.tangents.len(), mesh.vertices.len());
+        mesh.tangents.pop();
+        mesh.tangents[0][0] = f32::NAN;
+        mesh.tangents[1][3] = 0.25;
+        mesh.tangents[2] = [0.0; 4];
+        mesh.uv1 = vec![[f32::NAN, 0.0]];
+        mesh.morph_targets.push(MorphTargetDelta {
+            name: "broken".into(),
+            position_deltas: vec![[0.0, f32::INFINITY, 0.0]],
+            normal_deltas: Vec::new(),
+        });
+
+        let report = analyze_mesh(&mesh);
+        assert!(report.tangent_stream_mismatch);
+        assert_eq!(report.non_finite_tangents, 1);
+        assert!(report.invalid_tangent_handedness >= 1);
+        assert!(report.non_orthogonal_tangents >= 1);
+        assert!(report.uv1_stream_mismatch);
+        assert_eq!(report.non_finite_uv1, 1);
+        assert_eq!(report.morph_target_stream_mismatches, 1);
+        assert_eq!(report.non_finite_morph_deltas, 1);
+        assert!(!report.is_valid());
     }
 
     #[test]
