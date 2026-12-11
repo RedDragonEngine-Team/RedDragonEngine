@@ -250,3 +250,30 @@ fn pcss_penumbra_radius(receiver_depth: f32, avg_blocker_depth: f32, light_radiu
     let d_blk = clamp(avg_blocker_depth, 1e-4, d_rec);
     return max(((d_rec - d_blk) / d_blk) * max(light_radius, 0.0), 0.0);
 }
+
+// Mandato 40 WS09: Disney / Burley diffuse roughness BRDF (eliminates flat Lambertian look on rough surfaces).
+fn burley_diffuse_brdf(ndv: f32, ndl: f32, ldh: f32, roughness: f32) -> f32 {
+    let nv = clamp(ndv, 0.0, 1.0);
+    let nl = clamp(ndl, 0.0, 1.0);
+    let lh = clamp(ldh, 0.0, 1.0);
+    let fd90 = 0.5 + 2.0 * lh * lh * clamp(roughness, 0.045, 1.0);
+    let light_scatter = 1.0 + (fd90 - 1.0) * pow(1.0 - nl, 5.0);
+    let view_scatter = 1.0 + (fd90 - 1.0) * pow(1.0 - nv, 5.0);
+    return (light_scatter * view_scatter) / PI;
+}
+
+// Mandato 40 WS11: Toksvig normal-variance specular anti-aliasing (suppresses specular shimmering on distant mips).
+fn toksvig_roughness_aa(roughness: f32, avg_normal_len: f32) -> f32 {
+    let r = clamp(roughness, 0.045, 1.0);
+    let nlen = clamp(avg_normal_len, 0.1, 1.0);
+    let variance = max((1.0 - nlen) / nlen, 0.0);
+    return clamp(sqrt(r * r + variance * 0.5), 0.045, 1.0);
+}
+
+// Mandato 40 WS07/WS08: Chromatic dispersion RGB IOR split from base IOR and Abbe number.
+fn chromatic_dispersion_ior(base_ior: f32, abbe_number: f32) -> vec3<f32> {
+    let n = clamp(base_ior, 1.05, 2.5);
+    let v = max(abbe_number, 10.0);
+    let delta = (n - 1.0) / (2.0 * v);
+    return vec3<f32>(n - delta, n, n + delta);
+}
