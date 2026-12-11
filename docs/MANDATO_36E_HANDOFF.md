@@ -15,7 +15,11 @@ Evidenze persistenti workstation: `D:/Storage/RedDragonEngine-Evidence/mandato36
 - `raster_resolve.rs` e `motion_validation.rs`: 15 casi live, inclusi `GPU → CPU`, `CPU → GPU` e due cambi della profondità del ring. Le transizioni backend invalidano la history locale; l'ultima posa non viene trattata come una motion fisicamente valida al cambio backend.
 - `compute_skinning.rs` / `vulkan_renderer.rs`: risorse GPU per i soli slot attivi; espansione e shrink dopo idle/fence, con rollback in caso di allocazione fallita in espansione. A 250 personaggi e 1080p, byte logici `1.116.126.000 → 779.849.000` e device-local `2.145,9 → 1.715,5 MiB`.
 - Standalone: `RDE_RUNTIME_RTX=1` sceglie Hybrid RTX Balanced su hardware compatibile. Con `RDE_RTX_DYNAMIC_GEOMETRY=1`, il normale progetto Character Studio su Remy mostra sette refit, con zero errori Vulkan nel log `standalone-rtx.log`. In editor il debugger F8 espone build/refit effettivi quando il percorso sperimentale è attivo.
-- GPU morph/handedness/tangent non integrati; serve estendere la rappresentazione comune condivisa (dati sorgente e deformati) e coinvolgere il consumo shader, senza far passare il modello sintetico per verifica di una pipeline facciale. Animation LOD/pose sharing e Combat/Crowd restano aperti.
+- `d619f64`: morph position/normal GPU prima del LBS via pesi espliciti, consumati da Raster/motion e RTX. Verificati due target attivi, cambi di posa e pacing sul triangolo, e motion del morph nel buffer Raster. Il binario finale passa 16 casi motion. Con il payload, il benchmark finale a 250 misura `779.961.000` byte e 73,20 FPS mediani su tre repliche; a 500 misura 36,56 FPS full quality. Handedness/tangenti GPU, track morph glTF/facciale, Animation LOD/pose sharing e Combat/Crowd restano aperti.
+
+Commit di codice: `2814c4f` geometria/refit/ring/probe, `d619f64` morph GPU e motion. [Rapporto tecnico](MANDATO_36E_TECHNICAL_REPORT.md) e [indice evidenze](benchmarks/mandato36e/README.md).
+
+Prossimi task: collegare la base tangente deformata al consumo normal-map in Raster e RTX; verificare un riflesso secondario e un'occlusione fuori camera con mesh mai visibile nel Raster. Poi collegare i track morph e LOD/sharing per rig e clip compatibili.
 
 ```powershell
 $e = 'D:/Storage/RedDragonEngine-Evidence/mandato36e'
