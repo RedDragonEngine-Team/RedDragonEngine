@@ -586,10 +586,11 @@ fn validate_skin_bind_poses(bundle: &crate::ImportedAssetBundle) -> Vec<String> 
         if mesh.skin_weights.is_empty() || mesh.skin_weights.len() != mesh.vertices.len() {
             continue;
         }
-        let Some(&skeleton_index) = bundle.mesh_skeleton_bindings.get(&mesh.name) else {
-            continue;
-        };
-        let Some(skeleton) = bundle.skeletons.get(skeleton_index) else {
+        let Some(skeleton) = bound_mesh_skeleton(bundle, mesh) else {
+            warnings.push(format!(
+                "Mesh '{}' has skin weights without a resolved mesh-to-skeleton binding",
+                mesh.name
+            ));
             continue;
         };
         let Some(measurement) = measure_skin_bind_pose(mesh, skeleton) else {
@@ -608,17 +609,41 @@ fn validate_skin_bind_poses(bundle: &crate::ImportedAssetBundle) -> Vec<String> 
     warnings
 }
 
+/// Uses explicit associations first, with a fallback for older single-rig bundles.
+pub(crate) fn validation_skeleton(
+    skeletons: &[engine_animation::Skeleton],
+    binding: Option<usize>,
+) -> Option<&engine_animation::Skeleton> {
+    match binding {
+        Some(index) => skeletons.get(index),
+        None if skeletons.len() == 1 => skeletons.first(),
+        None => None,
+    }
+}
+
+fn bound_mesh_skeleton<'a>(
+    bundle: &'a crate::ImportedAssetBundle,
+    mesh: &MeshData,
+) -> Option<&'a engine_animation::Skeleton> {
+    let binding = bundle.mesh_skeleton_bindings.get(&mesh.name).copied();
+    if binding.is_none() && bundle.gltf_diagnostics.is_some() {
+        return None;
+    }
+    validation_skeleton(&bundle.skeletons, binding)
+}
+
 /// Audit the source bundle without changing the model or any project content.
 pub fn validate_imported_bundle(
     bundle: &crate::ImportedAssetBundle,
     project_root: Option<&Path>,
 ) -> ImportedAssetValidationReport {
-    let single_skeleton_bone_count =
-        (bundle.skeletons.len() == 1).then(|| bundle.skeletons[0].bones.len());
     let meshes: Vec<_> = bundle
         .meshes
         .iter()
-        .map(|mesh| analyze_mesh_with_bone_count(mesh, single_skeleton_bone_count))
+        .map(|mesh| {
+            let skeleton = bound_mesh_skeleton(bundle, mesh);
+            analyze_mesh_with_bone_count(mesh, skeleton.map(|rig| rig.bones.len()))
+        })
         .collect();
     let local_materials: std::collections::HashSet<_> =
         bundle.materials.iter().map(|m| m.name.as_str()).collect();
@@ -655,75 +680,18 @@ pub fn validate_imported_bundle(
         .flat_map(|skeleton| validate_skeleton(skeleton, 256))
         .collect();
     let skin_bind_pose_warnings = validate_skin_bind_poses(bundle);
-    let has_complete_animation_bindings = bundle.animation_skeleton_bindings.len()
-        == bundle.animations.len()
-        && bundle
-            .animation_skeleton_bindings
-            .iter()
-            .all(|&index| index < bundle.skeletons.len());
-    let mut animation_warnings = Vec::new();
-    let mut animation_errors = Vec::new();
-    if has_complete_animation_bindings {
-        for (clip, &skeleton_index) in bundle
-            .animations
-            .iter()
-            .zip(&bundle.animation_skeleton_bindings)
-        {
-            let (mut warnings, mut errors) = validate_animation_clips(
-                std::slice::from_ref(clip),
-                std::slice::from_ref(&bundle.skeletons[skeleton_index]),
-            );
-            animation_warnings.append(&mut warnings);
-            animation_errors.append(&mut errors);
-        }
-    } else {
-        (animation_warnings, animation_errors) =
-            validate_animation_clips(&bundle.animations, &bundle.skeletons);
-    }
-    let mut animation_warnings = animation_warnings;
-    if bundle.skeletons.len() != 1
-        && !has_complete_animation_bindings
-        && bundle.animations.iter().any(|clip| !clip.tracks.is_empty())
-    {
-        animation_warnings.push(format!(
-            "{} skeletons are present; animation track bone indices cannot be validated without an explicit clip-to-skeleton binding",
-            bundle.skeletons.len()
-        ));
-    }
-    let has_skin_data = bundle
-        .meshes
-        .iter()
-        .any(|mesh| !mesh.skin_weights.is_empty());
-    let skin_binding_resolved = !has_skin_data
-        || bundle
-            .meshes
-            .iter()
-            .filter(|mesh| !mesh.skin_weights.is_empty())
-            .all(|mesh| {
-                bundle
-                    .mesh_skeleton_bindings
-                    .get(&mesh.name)
-                    .and_then(|&index| bundle.skeletons.get(index))
-                    .is_some_and(|skeleton| {
-                        mesh.skin_weights.iter().all(|weight| {
-                            weight
-                                .joints
-                                .iter()
-                                .zip(&weight.weights)
-                                .all(|(&joint, &value)| {
-                                    value <= 0.0 || (joint as usize) < skeleton.bones.len()
-                                })
-                        })
-                    })
-            });
+    let (animation_warnings, animation_errors) = validate_animation_clips(
+        &bundle.animations,
+        &bundle.skeletons,
+        &bundle.animation_skeleton_bindings,
+    );
     let animation_binding_resolved = bundle.animations.iter().enumerate().all(|(index, clip)| {
         clip.tracks.is_empty()
-            || bundle.skeletons.len() == 1
-            || (has_complete_animation_bindings
-                && bundle
-                    .animation_skeleton_bindings
-                    .get(index)
-                    .is_some_and(|&skeleton| skeleton < bundle.skeletons.len()))
+            || validation_skeleton(
+                &bundle.skeletons,
+                bundle.animation_skeleton_bindings.get(index).copied(),
+            )
+            .is_some()
     });
     let valid =
         (!meshes.is_empty() || !bundle.animations.is_empty() || !bundle.skeletons.is_empty())
@@ -731,7 +699,6 @@ pub fn validate_imported_bundle(
             && skeleton_warnings.is_empty()
             && skin_bind_pose_warnings.is_empty()
             && animation_errors.is_empty()
-            && skin_binding_resolved
             && animation_binding_resolved
             && unresolved_material_slots.is_empty()
             && unresolved_texture_dependencies.is_empty()
@@ -757,10 +724,17 @@ pub fn validate_imported_bundle(
 pub(crate) fn validate_animation_clips(
     clips: &[engine_animation::AnimationClip],
     skeletons: &[engine_animation::Skeleton],
+    bindings: &[usize],
 ) -> (Vec<String>, Vec<String>) {
     let mut warnings = Vec::new();
     let mut errors = Vec::new();
-    let bone_count = (skeletons.len() == 1).then(|| skeletons[0].bones.len());
+    if bindings.len() > clips.len() {
+        errors.push(format!(
+            "{} animation skeleton bindings for {} clips",
+            bindings.len(),
+            clips.len()
+        ));
+    }
 
     for (clip_index, clip) in clips.iter().enumerate() {
         let label = if clip.name.is_empty() {
@@ -768,6 +742,19 @@ pub(crate) fn validate_animation_clips(
         } else {
             format!("animation clip '{}'", clip.name)
         };
+        let binding = bindings.get(clip_index).copied();
+        let bone_count =
+            validation_skeleton(skeletons, binding).map(|skeleton| skeleton.bones.len());
+        if bone_count.is_none() {
+            if let Some(index) = binding {
+                errors.push(format!("{label} references missing skeleton {index}"));
+            } else if !clip.tracks.is_empty() {
+                warnings.push(format!(
+                    "{label} bone indices cannot be validated without an explicit clip-to-skeleton binding ({} skeletons)",
+                    skeletons.len()
+                ));
+            }
+        }
         if !clip.duration.is_finite() || clip.duration <= 0.0 {
             errors.push(format!("{label} has an invalid duration"));
         }
@@ -779,10 +766,9 @@ pub(crate) fn validate_animation_clips(
         track_indices.sort_unstable();
         for bone_index in track_indices {
             let keys = &clip.tracks[&bone_index];
-            if bone_count.is_some_and(|count| bone_index >= count) {
+            if let Some(count) = bone_count.filter(|&count| bone_index >= count) {
                 errors.push(format!(
-                    "{label} track references bone index {bone_index} outside its {}-bone skeleton",
-                    bone_count.unwrap()
+                    "{label} track references bone index {bone_index} outside its {count}-bone skeleton"
                 ));
             }
             if keys.is_empty() {
@@ -1434,6 +1420,17 @@ mod tests {
         assert_eq!(report.skin_bind_pose_warnings.len(), 1);
         assert!(report.skin_bind_pose_warnings[0].contains("p95="));
         assert!(report.skin_bind_pose_warnings[0].contains("inverse bind matrices"));
+        let mut without_binding = bundle;
+        without_binding.mesh_skeleton_bindings.clear();
+        let legacy = validate_imported_bundle(&without_binding, None);
+        assert!(!legacy.valid);
+        assert!(legacy.skin_bind_pose_warnings[0].contains("p95="));
+        without_binding.gltf_diagnostics = Some(Default::default());
+        let gltf = validate_imported_bundle(&without_binding, None);
+        assert!(!gltf.valid);
+        assert!(
+            gltf.skin_bind_pose_warnings[0].contains("without a resolved mesh-to-skeleton binding")
+        );
     }
 
     #[test]
@@ -1606,6 +1603,51 @@ mod tests {
             .animation_warnings
             .iter()
             .any(|warning| warning.contains("explicit clip-to-skeleton binding")));
+
+        let extended_rig = &mut ambiguous_bundle.skeletons[1];
+        extended_rig.bones.push(Bone {
+            name: "child".into(),
+            parent: Some(0),
+            ..extended_rig.bones[0].clone()
+        });
+        let clip = &mut ambiguous_bundle.animations[0];
+        let keys = clip.tracks.remove(&0).unwrap();
+        clip.tracks.insert(1, keys);
+        let mut mesh = MeshData::cube(1.0);
+        mesh.skin_weights = vec![
+            engine_core::mesh::SkinWeight {
+                joints: [1, 0, 0, 0],
+                weights: [1.0, 0.0, 0.0, 0.0],
+            };
+            mesh.vertices.len()
+        ];
+        ambiguous_bundle
+            .mesh_skeleton_bindings
+            .insert(mesh.name.clone(), 1);
+        ambiguous_bundle.meshes.push(mesh);
+        ambiguous_bundle.animation_skeleton_bindings = vec![1];
+
+        let bound_report = validate_imported_bundle(&ambiguous_bundle, None);
+        assert!(bound_report.valid);
+        assert!(bound_report.animation_warnings.is_empty());
+        assert_eq!(bound_report.meshes[0].invalid_bone_influences, 0);
+
+        let mesh_name = &ambiguous_bundle.meshes[0].name;
+        ambiguous_bundle
+            .mesh_skeleton_bindings
+            .insert(mesh_name.clone(), 0);
+        ambiguous_bundle.animation_skeleton_bindings[0] = 0;
+        let wrong_rig = validate_imported_bundle(&ambiguous_bundle, None);
+        assert!(!wrong_rig.valid);
+        assert!(wrong_rig.meshes[0].invalid_bone_influences > 0);
+        assert!(wrong_rig.animation_errors[0].contains("outside its 1-bone skeleton"));
+
+        // An explicitly invalid association must never use the legacy single-rig fallback.
+        ambiguous_bundle.skeletons.truncate(1);
+        ambiguous_bundle.animation_skeleton_bindings[0] = 10;
+        let missing_rig = validate_imported_bundle(&ambiguous_bundle, None);
+        assert!(!missing_rig.valid);
+        assert!(missing_rig.animation_errors[0].contains("references missing skeleton 10"));
     }
 
     #[test]

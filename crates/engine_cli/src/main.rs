@@ -367,6 +367,9 @@ enum Commands {
         source: PathBuf,
         #[arg(long)]
         project_root: Option<PathBuf>,
+        /// Audit a glTF/GLB using its source inverse bind matrices before automatic repair.
+        #[arg(long)]
+        preserve_inverse_bind_matrices: bool,
     },
     /// Run End-to-End Professional Editor, Asset Pipeline & AI-Native Workflow validation (`PipelineShowcase` + on-disk projects) (§11).
     ValidatePipeline {
@@ -1102,8 +1105,21 @@ fn main() -> anyhow::Result<()> {
         Commands::ValidateMesh {
             source,
             project_root,
+            preserve_inverse_bind_matrices,
         } => {
-            let bundle = engine_assets::import_model(&source)?;
+            let bundle = if preserve_inverse_bind_matrices {
+                let extension = source
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .unwrap_or_default();
+                anyhow::ensure!(
+                    extension.eq_ignore_ascii_case("gltf") || extension.eq_ignore_ascii_case("glb"),
+                    "--preserve-inverse-bind-matrices requires a glTF or GLB source"
+                );
+                engine_assets::import_gltf_preserving_inverse_bind_matrices(&source)?
+            } else {
+                engine_assets::import_model(&source)?
+            };
             let report = engine_assets::interchange::validate_imported_bundle(
                 &bundle,
                 project_root.as_deref(),
