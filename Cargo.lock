@@ -964,6 +964,7 @@ dependencies = [
  "plugin_survival_horror",
  "rayon",
  "ron",
+ "serde",
  "serde_json",
  "uuid",
  "winit",

@@ -33,6 +33,7 @@ image.workspace = true
 clap.workspace = true
 winit.workspace = true
 egui.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 ron.workspace = true
 anyhow.workspace = true
