@@ -803,14 +803,16 @@ impl CharacterDebugState {
                         let backend = if renderer.auto_prefers_gpu_skinning() { "GPU" } else { "CPU" };
                         ui.label(format!("Auto preference for the next pose update: {backend}"));
                     }
-                    if renderer.uses_rtx_dynamic_geometry() {
+                    if let Some(reason) = renderer.viewport_rtx_fallback() {
+                        ui.label(format!("RTX viewport using Raster: {reason}"));
+                    } else if renderer.uses_rtx_dynamic_geometry() {
                         if let Some(rtx) = renderer.last_rtx_production_metrics() {
                             ui.label(format!(
                                 "RTX dynamic (experimental): {} BLAS builds, {} refits · {:.3} ms GPU deformation/AS",
                                 rtx.dynamic_blas_builds, rtx.dynamic_blas_refits, rtx.gpu_blas_tlas_ms,
                             ));
                         }
-                        ui.weak("Unsupported poses remain in bind pose in RTX. Dynamic RTX history is not reused.");
+                        ui.weak("Dynamic RTX history is not reused. Unsupported poses switch the viewport to Raster.");
                     } else {
                         ui.weak("Backend applies on the next pose update. Unrepresentable palettes or morph streams use CPU fallback in Raster. RTX is static unless explicitly enabled for validation.");
                     }

@@ -947,10 +947,43 @@ impl VulkanRenderer {
             }
 
             use crate::view_mode::{RasterAa, RasterTemporalDebug};
-            let raster_3d = !self.prerendered_mode
-                && (!self.rt_hw_enabled
-                    || self.settings.rtx_production_mode
-                        == super::rtx_production::RtxProductionMode::Raster);
+            let requested_rtx = self.rt_hw_enabled
+                && self.settings.rtx_production_mode
+                    != super::rtx_production::RtxProductionMode::Raster;
+            let dynamic_rtx = self.uses_rtx_dynamic_geometry();
+            let rtx_fallback = if requested_rtx {
+                let world = ctx.world.read();
+                world
+                    .entities
+                    .values()
+                    .filter(|entity| entity.active)
+                    .filter_map(|entity| entity.mesh.as_deref())
+                    .filter_map(|name| {
+                        let skin = self.mesh_cache.get(name)?.skin.as_ref()?;
+                        let posed = skin.gpu_active || !skin.latest.is_empty();
+                        (posed && (!dynamic_rtx || !skin.gpu_active)).then_some(name)
+                    })
+                    .min()
+                    .map(|name| {
+                        if dynamic_rtx {
+                            format!("{name}: CPU-deformed pose has no RTX geometry stream")
+                        } else {
+                            format!("{name}: dynamic RTX geometry is disabled")
+                        }
+                    })
+            } else {
+                None
+            };
+            if self.viewport_rtx_fallback != rtx_fallback {
+                self.reset_rtx_temporal_history();
+                if let Some(reason) = &rtx_fallback {
+                    ctx.logger
+                        .warn("RTX", &format!("Viewport using Raster: {reason}"));
+                }
+                self.viewport_rtx_fallback = rtx_fallback;
+            }
+            let render_rtx = requested_rtx && self.viewport_rtx_fallback.is_none();
+            let raster_3d = !self.prerendered_mode && !render_rtx;
             let aa = if raster_3d {
                 if self.settings.raster_temporal_debug == RasterTemporalDebug::Off {
                     self.settings.raster_aa
@@ -1402,7 +1435,7 @@ impl VulkanRenderer {
                 self.timestamp_query_pool,
                 query_base,
             );
-            let compute_skinning = if self.uses_rtx_dynamic_geometry() {
+            let compute_skinning = if render_rtx && dynamic_rtx {
                 // The RTX queue records deformation before AS/shading and submits before this cmd.
                 Default::default()
             } else {
@@ -2443,7 +2476,9 @@ impl VulkanRenderer {
                     let run_ssr =
                         self.settings.ssr_enabled && self.settings.raster_detail.reflections;
                     let run_vfx = (particle_index_count + particle_add_index_count) > 0;
-                    let run_hybrid = self.settings.rt_enabled && self.rt_hw_enabled;
+                    let run_hybrid = self.settings.rt_enabled
+                        && self.rt_hw_enabled
+                        && self.viewport_rtx_fallback.is_none();
                     if let Ok((h_ok, s_ok, v_ok, hyb_ok)) = lp.record_live_passes(
                         cmd,
                         resolve.scene_color_view(),
@@ -2609,10 +2644,7 @@ impl VulkanRenderer {
             self.device.cmd_end_render_pass(cmd);
             // Mandato 21 Part VII P0 #1 — Live Production Hybrid/Full RTX Composition directly in the main frame loop!
             // Always active even when UI/HUD/Gizmos are present (never gated on `ui_scratch_draws.is_empty()`!).
-            if self.rt_hw_enabled
-                && self.settings.rtx_production_mode
-                    != super::rtx_production::RtxProductionMode::Raster
-            {
+            if render_rtx {
                 let budget = match self.settings.rtx_production_mode {
                     super::rtx_production::RtxProductionMode::FullRtReference => {
                         super::rtx_production::RayBudgetPreset::HighQuality

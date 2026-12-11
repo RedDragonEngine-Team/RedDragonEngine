@@ -79,6 +79,29 @@ fn delta_vec3(base: u32) -> vec3<f32> {
                      bitcast<f32>(skin_data[base + 2u]));
 }
 
+// Cofactor columns give the inverse-transpose up to determinant magnitude.
+// Keep the sign for mirrored transforms, without dividing by a small value.
+fn skin_normal(m: mat4x4<f32>, normal: vec3<f32>) -> vec3<f32> {
+    let x = m[0].xyz;
+    let y = m[1].xyz;
+    let z = m[2].xyz;
+    let cx = cross(y, z);
+    let cy = cross(z, x);
+    let cz = cross(x, y);
+    let determinant = dot(x, cx);
+    var result = mat3x3<f32>(cx, cy, cz) * normal;
+    if determinant < 0.0 {
+        result = -result;
+    }
+    if dot(result, result) == 0.0 {
+        result = (m * vec4<f32>(normal, 0.0)).xyz;
+    }
+    if dot(result, result) > 0.0 {
+        return normalize(result);
+    }
+    return vec3<f32>(0.0);
+}
+
 fn morphed(value: array<f32, 3>, vertex: u32, history: bool, channel: u32) -> vec3<f32> {
     var flags = u_skin.flags;
     var factors = u_skin.morph_weights;
@@ -112,10 +135,7 @@ fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
             let current = skin_matrix(sw, false);
             let pos = current * vec4<f32>(morphed(v.pos, idx, false, 0u), 1.0);
             dst.pos = array<f32, 3>(pos.x, pos.y, pos.z);
-            var normal = (current * vec4<f32>(morphed(v.normal, idx, false, 3u), 0.0)).xyz;
-            if dot(normal, normal) > 0.0 {
-                normal = normalize(normal);
-            }
+            let normal = skin_normal(current, morphed(v.normal, idx, false, 3u));
             dst.normal = array<f32, 3>(normal.x, normal.y, normal.z);
         }
         out_verts[idx] = dst;
