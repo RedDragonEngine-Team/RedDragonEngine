@@ -417,6 +417,8 @@ pub struct ImportedAssetValidationReport {
     pub unresolved_texture_dependencies: Vec<String>,
     pub import_warnings: Vec<String>,
     pub skeleton_warnings: Vec<String>,
+    pub animation_warnings: Vec<String>,
+    pub animation_errors: Vec<String>,
     pub valid: bool,
 }
 
@@ -425,7 +427,13 @@ pub fn validate_imported_bundle(
     bundle: &crate::ImportedAssetBundle,
     project_root: Option<&Path>,
 ) -> ImportedAssetValidationReport {
-    let meshes: Vec<_> = bundle.meshes.iter().map(analyze_mesh).collect();
+    let single_skeleton_bone_count =
+        (bundle.skeletons.len() == 1).then(|| bundle.skeletons[0].bones.len());
+    let meshes: Vec<_> = bundle
+        .meshes
+        .iter()
+        .map(|mesh| analyze_mesh_with_bone_count(mesh, single_skeleton_bone_count))
+        .collect();
     let local_materials: std::collections::HashSet<_> =
         bundle.materials.iter().map(|m| m.name.as_str()).collect();
     let unresolved_material_slots: Vec<_> = bundle
@@ -455,19 +463,42 @@ pub fn validate_imported_bundle(
             }
         }
     }
-    let skeleton_warnings = bundle
+    let skeleton_warnings: Vec<String> = bundle
         .skeletons
         .iter()
         .flat_map(|skeleton| validate_skeleton(skeleton, 256))
         .collect();
-    let valid = !meshes.is_empty()
-        && meshes.iter().all(MeshValidationReport::is_valid)
-        && unresolved_material_slots.is_empty()
-        && unresolved_texture_dependencies.is_empty()
-        && !bundle
-            .warnings
-            .iter()
-            .any(|message| message.contains("] ERROR: "));
+    let (animation_warnings, animation_errors) =
+        validate_animation_clips(&bundle.animations, &bundle.skeletons);
+    let mut animation_warnings = animation_warnings;
+    if bundle.skeletons.len() != 1 && bundle.animations.iter().any(|clip| !clip.tracks.is_empty()) {
+        animation_warnings.push(format!(
+            "{} skeletons are present; animation track bone indices cannot be validated without an explicit clip-to-skeleton binding",
+            bundle.skeletons.len()
+        ));
+    }
+    let has_skin_data = bundle
+        .meshes
+        .iter()
+        .any(|mesh| !mesh.skin_weights.is_empty());
+    let skin_binding_resolved = !has_skin_data || bundle.skeletons.len() == 1;
+    let animation_binding_resolved = bundle
+        .animations
+        .iter()
+        .all(|clip| clip.tracks.is_empty() || bundle.skeletons.len() == 1);
+    let valid =
+        (!meshes.is_empty() || !bundle.animations.is_empty() || !bundle.skeletons.is_empty())
+            && meshes.iter().all(MeshValidationReport::is_valid)
+            && skeleton_warnings.is_empty()
+            && animation_errors.is_empty()
+            && skin_binding_resolved
+            && animation_binding_resolved
+            && unresolved_material_slots.is_empty()
+            && unresolved_texture_dependencies.is_empty()
+            && !bundle
+                .warnings
+                .iter()
+                .any(|message| message.contains("] ERROR: "));
     ImportedAssetValidationReport {
         source: bundle.source_path.clone(),
         meshes,
@@ -475,8 +506,122 @@ pub fn validate_imported_bundle(
         unresolved_texture_dependencies,
         import_warnings: bundle.warnings.clone(),
         skeleton_warnings,
+        animation_warnings,
+        animation_errors,
         valid,
     }
+}
+
+/// Checks clip timing and transform data without changing any source keyframes.
+pub(crate) fn validate_animation_clips(
+    clips: &[engine_animation::AnimationClip],
+    skeletons: &[engine_animation::Skeleton],
+) -> (Vec<String>, Vec<String>) {
+    let mut warnings = Vec::new();
+    let mut errors = Vec::new();
+    let bone_count = (skeletons.len() == 1).then(|| skeletons[0].bones.len());
+
+    for (clip_index, clip) in clips.iter().enumerate() {
+        let label = if clip.name.is_empty() {
+            format!("animation clip {clip_index}")
+        } else {
+            format!("animation clip '{}'", clip.name)
+        };
+        if !clip.duration.is_finite() || clip.duration <= 0.0 {
+            errors.push(format!("{label} has an invalid duration"));
+        }
+        if clip.tracks.is_empty() {
+            warnings.push(format!("{label} has no bone tracks"));
+        }
+
+        let mut track_indices: Vec<_> = clip.tracks.keys().copied().collect();
+        track_indices.sort_unstable();
+        for bone_index in track_indices {
+            let keys = &clip.tracks[&bone_index];
+            if bone_count.is_some_and(|count| bone_index >= count) {
+                errors.push(format!(
+                    "{label} track references bone index {bone_index} outside its {}-bone skeleton",
+                    bone_count.unwrap()
+                ));
+            }
+            if keys.is_empty() {
+                warnings.push(format!("{label} bone track {bone_index} has no keyframes"));
+                continue;
+            }
+            let mut previous_time = None;
+            let mut invalid_times = 0;
+            let mut unordered_times = 0;
+            let mut out_of_range_times = 0;
+            let mut invalid_transforms = 0;
+            let mut invalid_quaternions = 0;
+            for key in keys {
+                if !key.time.is_finite() || key.time < 0.0 {
+                    invalid_times += 1;
+                } else {
+                    if previous_time.is_some_and(|previous| key.time <= previous) {
+                        unordered_times += 1;
+                    }
+                    if clip.duration.is_finite() && key.time > clip.duration + 1e-4 {
+                        out_of_range_times += 1;
+                    }
+                    previous_time = Some(key.time);
+                }
+                let transform = key.transform;
+                if !transform.translation.is_finite() || !transform.scale.is_finite() {
+                    invalid_transforms += 1;
+                }
+                let rotation_length = transform.rotation.length_squared();
+                if !transform.rotation.is_finite()
+                    || !rotation_length.is_finite()
+                    || (rotation_length - 1.0).abs() > 0.02
+                {
+                    invalid_quaternions += 1;
+                }
+            }
+            if invalid_times > 0 {
+                errors.push(format!(
+                    "{label} bone track {bone_index} has {invalid_times} negative or non-finite key times"
+                ));
+            }
+            if unordered_times > 0 {
+                errors.push(format!(
+                    "{label} bone track {bone_index} has {unordered_times} duplicate or descending key times"
+                ));
+            }
+            if out_of_range_times > 0 {
+                errors.push(format!(
+                    "{label} bone track {bone_index} has {out_of_range_times} key times beyond clip duration"
+                ));
+            }
+            if invalid_transforms > 0 {
+                errors.push(format!(
+                    "{label} bone track {bone_index} has {invalid_transforms} non-finite translation/scale transforms"
+                ));
+            }
+            if invalid_quaternions > 0 {
+                errors.push(format!(
+                    "{label} bone track {bone_index} has {invalid_quaternions} non-finite or non-normalized quaternions"
+                ));
+            }
+        }
+
+        let invalid_notifies = clip
+            .notifies
+            .iter()
+            .filter(|notify| {
+                !notify.time.is_finite()
+                    || notify.time < 0.0
+                    || !clip.duration.is_finite()
+                    || notify.time > clip.duration + 1e-4
+            })
+            .count();
+        if invalid_notifies > 0 {
+            errors.push(format!(
+                "{label} has {invalid_notifies} notifies outside its duration or at invalid times"
+            ));
+        }
+    }
+    (warnings, errors)
 }
 
 fn triangle_is_degenerate(
@@ -980,6 +1125,174 @@ impl ImportPreset {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imported_bundle_validation_checks_skin_palette_and_animation_data_without_mutation() {
+        use engine_animation::{
+            AnimNotify, AnimationClip, Bone, BoneTransform, Keyframe, Skeleton,
+        };
+        use engine_core::mesh::SkinWeight;
+        use glam::{Mat4, Quat, Vec3};
+        use std::collections::HashMap;
+
+        let mut mesh = MeshData::cube(1.0);
+        mesh.skin_weights = vec![
+            SkinWeight {
+                joints: [2, 0, 0, 0],
+                weights: [1.0, 0.0, 0.0, 0.0],
+            };
+            mesh.vertices.len()
+        ];
+        let original_skin_weights = mesh.skin_weights.clone();
+        let skeleton = Skeleton {
+            name: "one-bone".into(),
+            bones: vec![Bone {
+                name: "root".into(),
+                parent: None,
+                local_bind_pose: BoneTransform::default(),
+                inverse_bind_matrix: Mat4::IDENTITY,
+            }],
+            root_transform: Mat4::IDENTITY,
+        };
+        let clip = AnimationClip {
+            name: "broken-keys".into(),
+            duration: 0.25,
+            looping: false,
+            tracks: HashMap::from([(
+                3,
+                vec![
+                    Keyframe {
+                        time: 0.3,
+                        transform: BoneTransform {
+                            translation: Vec3::splat(f32::NAN),
+                            rotation: Quat::from_xyzw(0.0, 0.0, 0.0, 2.0),
+                            ..BoneTransform::default()
+                        },
+                    },
+                    Keyframe {
+                        time: 0.2,
+                        transform: BoneTransform::default(),
+                    },
+                ],
+            )]),
+            notifies: vec![AnimNotify {
+                time: 0.5,
+                hook_name: "late".into(),
+                payload: serde_json::Value::Null,
+            }],
+        };
+        let bundle = crate::ImportedAssetBundle {
+            source_path: "test.fbx".into(),
+            meshes: vec![mesh],
+            materials: vec![],
+            skeletons: vec![skeleton],
+            animations: vec![clip],
+            warnings: vec![],
+            gltf_diagnostics: None,
+            node_instances: vec![],
+            punctual_lights: vec![],
+        };
+
+        let report = validate_imported_bundle(&bundle, None);
+        assert!(!report.valid);
+        assert_eq!(
+            report.meshes[0].invalid_bone_influences,
+            original_skin_weights.len()
+        );
+        assert!(report
+            .animation_errors
+            .iter()
+            .any(|error| error.contains("outside its 1-bone skeleton")));
+        assert!(report
+            .animation_errors
+            .iter()
+            .any(|error| error.contains("duplicate or descending key times")));
+        assert!(report
+            .animation_errors
+            .iter()
+            .any(|error| error.contains("beyond clip duration")));
+        assert!(report
+            .animation_errors
+            .iter()
+            .any(|error| error.contains("non-finite translation/scale")));
+        assert!(report
+            .animation_errors
+            .iter()
+            .any(|error| error.contains("non-normalized quaternions")));
+        assert!(report
+            .animation_errors
+            .iter()
+            .any(|error| error.contains("notifies outside")));
+        assert_eq!(
+            bundle.meshes[0]
+                .skin_weights
+                .iter()
+                .map(|skin| (skin.joints, skin.weights))
+                .collect::<Vec<_>>(),
+            original_skin_weights
+                .iter()
+                .map(|skin| (skin.joints, skin.weights))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(bundle.animations[0].tracks[&3][0].time, 0.3);
+    }
+
+    #[test]
+    fn imported_animation_only_bundle_can_validate_successfully() {
+        use engine_animation::{AnimationClip, Bone, BoneTransform, Keyframe, Skeleton};
+        use glam::{Mat4, Vec3};
+        use std::collections::HashMap;
+
+        let rig = Skeleton {
+            name: "rig".into(),
+            bones: vec![Bone {
+                name: "root".into(),
+                parent: None,
+                local_bind_pose: BoneTransform::default(),
+                inverse_bind_matrix: Mat4::IDENTITY,
+            }],
+            root_transform: Mat4::IDENTITY,
+        };
+        let bundle = crate::ImportedAssetBundle {
+            source_path: "walk.fbx".into(),
+            meshes: vec![],
+            materials: vec![],
+            skeletons: vec![rig.clone()],
+            animations: vec![AnimationClip {
+                name: "walk".into(),
+                duration: 1.0,
+                looping: true,
+                tracks: HashMap::from([(
+                    0,
+                    vec![Keyframe {
+                        time: 0.0,
+                        transform: BoneTransform {
+                            translation: Vec3::ZERO,
+                            ..BoneTransform::default()
+                        },
+                    }],
+                )]),
+                notifies: vec![],
+            }],
+            warnings: vec![],
+            gltf_diagnostics: None,
+            node_instances: vec![],
+            punctual_lights: vec![],
+        };
+
+        let report = validate_imported_bundle(&bundle, None);
+        assert!(report.valid, "{:?}", report.animation_errors);
+        assert!(report.animation_errors.is_empty());
+
+        let mut ambiguous_bundle = bundle;
+        ambiguous_bundle.skeletons.push(rig);
+        let ambiguous_report = validate_imported_bundle(&ambiguous_bundle, None);
+        assert!(!ambiguous_report.valid);
+        assert!(ambiguous_report
+            .animation_warnings
+            .iter()
+            .any(|warning| warning.contains("explicit clip-to-skeleton binding")));
+    }
 
     #[test]
     fn skeleton_validation_reports_cycles_duplicate_names_and_non_finite_bind_data() {

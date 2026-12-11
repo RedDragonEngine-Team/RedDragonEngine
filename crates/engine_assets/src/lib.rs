@@ -199,8 +199,9 @@ pub fn import_model_with_texture_options(
     apply_import_options(&mut bundle, opts);
 
     // Run Interchange validation, optional auto-repair & skeleton validation on every import (§2)
+    let mesh_bone_count = (bundle.skeletons.len() == 1).then(|| bundle.skeletons[0].bones.len());
     for mesh in &mut bundle.meshes {
-        let mut report = interchange::analyze_mesh(mesh);
+        let mut report = interchange::analyze_mesh_with_bone_count(mesh, mesh_bone_count);
         if report.is_valid() && report.degenerate_triangles > 0 {
             let removed = interchange::remove_degenerate_triangles(mesh);
             if removed > 0 {
@@ -208,7 +209,7 @@ pub fn import_model_with_texture_options(
                     "[{}] Removed {removed} degenerate base triangles",
                     mesh.name
                 ));
-                report = interchange::analyze_mesh(mesh);
+                report = interchange::analyze_mesh_with_bone_count(mesh, mesh_bone_count);
             }
         }
         for warning in report.warnings {
@@ -224,6 +225,25 @@ pub fn import_model_with_texture_options(
         for sw in interchange::validate_skeleton(skel, 256) {
             bundle.warnings.push(sw);
         }
+    }
+    if bundle.skeletons.len() != 1
+        && bundle
+            .meshes
+            .iter()
+            .any(|mesh| !mesh.skin_weights.is_empty())
+    {
+        bundle.warnings.push(format!(
+            "{} skeletons are present; mesh skin joint indices cannot be validated without an explicit mesh-to-skeleton binding",
+            bundle.skeletons.len()
+        ));
+    }
+    let (animation_warnings, animation_errors) =
+        interchange::validate_animation_clips(&bundle.animations, &bundle.skeletons);
+    for warning in animation_warnings {
+        bundle.warnings.push(format!("[Animation] {warning}"));
+    }
+    for error in animation_errors {
+        bundle.warnings.push(format!("[Animation] ERROR: {error}"));
     }
 
     {
