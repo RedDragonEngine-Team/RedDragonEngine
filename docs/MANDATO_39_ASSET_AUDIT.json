@@ -1,0 +1,60 @@
+{
+  "read_only_verified": true,
+  "directories": [
+    {
+      "path": "C:\\Users\\Michele\\Desktop\\Asset",
+      "exists": false,
+      "file_count": 0,
+      "total_bytes": 0,
+      "extensions": {}
+    },
+    {
+      "path": "D:\\materiale-per-engine",
+      "exists": true,
+      "file_count": 5924,
+      "total_bytes": 19318074201,
+      "extensions": {
+        "bin": 1,
+        "blend": 26,
+        "exr": 30,
+        "fbx": 5468,
+        "glb": 19,
+        "gltf": 1,
+        "jpeg": 1,
+        "jpg": 207,
+        "ma": 1,
+        "mtlx": 19,
+        "pdf": 2,
+        "png": 93,
+        "tga": 11,
+        "tres": 19,
+        "txt": 1,
+        "unitypackage": 1,
+        "usdc": 19,
+        "zip": 5
+      }
+    },
+    {
+      "path": "assets",
+      "exists": true,
+      "file_count": 57,
+      "total_bytes": 174888662,
+      "extensions": {
+        "fbx": 3,
+        "glb": 9,
+        "hdr": 8,
+        "ico": 1,
+        "json": 6,
+        "png": 30
+      }
+    }
+  ],
+  "gpu_compression_policy": {
+    "AlbedoSrgb": "Bc7Srgb (srgb=true)",
+    "EmissiveHdr": "Bc6hUfloat (srgb=false)",
+    "EnvironmentHdri": "Bc6hUfloat (srgb=false)",
+    "MaskSingleChannel": "Bc4Unorm (srgb=false)",
+    "NormalTangentLinear": "Bc5Snorm (srgb=false)",
+    "OrmRoughnessMetallicAoLinear": "Bc7Unorm (srgb=false)"
+  }
+}
