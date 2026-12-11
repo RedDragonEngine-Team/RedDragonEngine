@@ -456,33 +456,58 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
         .unwrap_or_else(|| std::env::temp_dir().join("RedDragonEngine-M36-gltf-images"));
     let bundle = import_gltf_with_options(asset, &texture_cache, GltfImportOptions::default())
         .with_context(|| format!("Importing real character asset {}", asset.display()))?;
-    let clip = bundle
-        .animations
-        .first()
-        .filter(|clip| !clip.tracks.is_empty())
-        .context("Asset has no supported animation clip")?;
-    let skeleton_index = 0;
-    let (mesh, _) = bundle
+    anyhow::ensure!(
+        bundle.animation_skeleton_bindings.len() == bundle.animations.len(),
+        "Importer did not preserve clip-to-skeleton bindings"
+    );
+    let mut best_clip_per_skeleton = vec![None; bundle.skeletons.len()];
+    for (clip_index, (&skeleton_index, clip)) in bundle
+        .animation_skeleton_bindings
+        .iter()
+        .zip(&bundle.animations)
+        .enumerate()
+    {
+        if clip.tracks.is_empty() || skeleton_index >= best_clip_per_skeleton.len() {
+            continue;
+        }
+        let current = best_clip_per_skeleton[skeleton_index];
+        if current.is_none_or(|current: usize| {
+            clip.tracks.len() > bundle.animations[current].tracks.len()
+        }) {
+            best_clip_per_skeleton[skeleton_index] = Some(clip_index);
+        }
+    }
+    let mut parts = Vec::new();
+    for mesh in bundle
         .meshes
         .iter()
-        .filter_map(|mesh| {
-            let bound_skeleton = bundle.mesh_skeleton_bindings.get(&mesh.name).copied()?;
-            (bound_skeleton == skeleton_index && !mesh.skin_weights.is_empty())
-                .then_some((mesh, bound_skeleton))
-        })
-        .max_by_key(|(mesh, _)| mesh.vertices.len())
-        .context("No retained skinned mesh is bound to the first animation skeleton")?;
-    let skeleton = bundle
-        .skeletons
-        .get(skeleton_index)
-        .context("Animation references a missing skeleton")?;
-    let mesh_key = format!("m36_skin_probe_{}", std::process::id());
-    let mut render_mesh = mesh.clone();
-    render_mesh.name = mesh_key.clone();
-    app.ctx
-        .asset_registry
-        .write()
-        .register_mesh(mesh_key.clone(), render_mesh, false);
+        .filter(|mesh| !mesh.skin_weights.is_empty())
+    {
+        let Some(&skeleton_index) = bundle.mesh_skeleton_bindings.get(&mesh.name) else {
+            continue;
+        };
+        anyhow::ensure!(skeleton_index < bundle.skeletons.len());
+        let key = format!("m36_skin_probe_{}_{}", std::process::id(), parts.len());
+        parts.push((
+            mesh,
+            skeleton_index,
+            best_clip_per_skeleton[skeleton_index],
+            key,
+        ));
+    }
+    anyhow::ensure!(!parts.is_empty(), "Asset has no retained skinned meshes");
+    anyhow::ensure!(
+        parts.iter().any(|(_, _, clip, _)| clip.is_some()),
+        "Asset has no supported animation clip for its skinned meshes"
+    );
+    {
+        let mut registry = app.ctx.asset_registry.write();
+        for (mesh, _, _, key) in &parts {
+            let mut render_mesh = (*mesh).clone();
+            render_mesh.name = key.clone();
+            registry.register_mesh(key.clone(), render_mesh, false);
+        }
+    }
 
     let mut material = Material::preset("m36_skin_probe_material", PhysicalSurfaceType::Custom);
     material.base_color = [0.72, 0.38, 0.24, 1.0];
@@ -491,10 +516,12 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
     app.ctx.materials.write().insert(material);
 
     let mut world = World::default();
-    world.spawn(
-        Entity::new("M36_animated_character_mesh")
-            .with_mesh(mesh_key.clone(), "m36_skin_probe_material"),
-    );
+    for (index, (_, _, _, key)) in parts.iter().enumerate() {
+        world.spawn(
+            Entity::new(format!("M36_animated_character_part_{index}"))
+                .with_mesh(key.clone(), "m36_skin_probe_material"),
+        );
+    }
     let mut sun = LightComponent::default();
     sun.kind = LightKind::Directional;
     sun.color = [1.0, 0.93, 0.82];
@@ -504,9 +531,15 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
     world.spawn(light_entity);
     *app.ctx.world.write() = world;
 
-    let bounds = mesh.aabb();
-    let center = (bounds.min + bounds.max) * 0.5;
-    let extent = bounds.max - bounds.min;
+    let mut min = Vec3::splat(f32::INFINITY);
+    let mut max = Vec3::splat(f32::NEG_INFINITY);
+    for (mesh, _, _, _) in &parts {
+        let bounds = mesh.aabb();
+        min = min.min(bounds.min);
+        max = max.max(bounds.max);
+    }
+    let center = (min + max) * 0.5;
+    let extent = max - min;
     let radius = extent.length().max(0.25) * 0.65;
     let mut camera = engine_core::camera::Camera::default();
     camera.name = "M36_Real_Skinned_Character".into();
@@ -525,28 +558,44 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
     renderer.settings.exposure = 1.0;
     renderer.settings.show_editor_floor_grid = false;
     set_mode(renderer, RasterAa::Taa);
-    let mut pose = Vec::new();
-    clip.sample_pose_into(0.0, skeleton, &mut pose);
-    let bind_pose = skeleton.compute_skin_matrices(&pose);
-    let vertices = apply_cpu_skinning_vertices(mesh, &bind_pose);
-    renderer.update_mesh_vertices_in_place(&mesh_key, &vertices);
+    let max_clip_duration = bundle
+        .animations
+        .iter()
+        .filter(|clip| !clip.tracks.is_empty())
+        .map(|clip| clip.duration)
+        .fold(0.0f32, f32::max);
+    let mut max_displacement_by_part = vec![0.0f32; parts.len()];
+    let mut clip_names = std::collections::BTreeSet::new();
+    let mut max_skinned_draws = 0u32;
     renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
 
     let frame_count = 24usize;
     let mut captures = Vec::with_capacity(frame_count);
-    let mut max_skinned_draws = 0u32;
-    let mut max_vertex_displacement_m = 0.0f32;
     for frame in 0..frame_count {
-        let t = clip.duration * frame as f32 / frame_count as f32;
-        clip.sample_pose_into(t, skeleton, &mut pose);
-        let matrices = skeleton.compute_skin_matrices(&pose);
-        let vertices = apply_cpu_skinning_vertices(mesh, &matrices);
-        for (bind, animated) in mesh.vertices.iter().zip(&vertices) {
-            max_vertex_displacement_m = max_vertex_displacement_m.max(
-                (Vec3::from_array(bind.position) - Vec3::from_array(animated.position)).length(),
-            );
+        let progress = frame as f32 / frame_count as f32;
+        for (part_index, (mesh, skeleton_index, clip_index, key)) in parts.iter().enumerate() {
+            let skeleton = &bundle.skeletons[*skeleton_index];
+            let mut pose: Vec<_> = skeleton
+                .bones
+                .iter()
+                .map(|bone| bone.local_bind_pose)
+                .collect();
+            if let Some(clip_index) = clip_index {
+                let clip = &bundle.animations[*clip_index];
+                clip.sample_pose_into(clip.duration * progress, skeleton, &mut pose);
+                clip_names.insert(clip.name.clone());
+            }
+            let matrices = skeleton.compute_skin_matrices(&pose);
+            let vertices = apply_cpu_skinning_vertices(mesh, &matrices);
+            for (bind, animated) in mesh.vertices.iter().zip(&vertices) {
+                max_displacement_by_part[part_index] = max_displacement_by_part[part_index].max(
+                    (Vec3::from_array(bind.position) - Vec3::from_array(animated.position))
+                        .length(),
+                );
+            }
+            renderer.update_mesh_vertices_in_place(key, &vertices);
         }
-        renderer.update_mesh_vertices_in_place(&mesh_key, &vertices);
+        let t = max_clip_duration * progress;
         let path = output.join(format!("taa_skin_motion_{frame:02}.png"));
         renderer.request_screenshot_png(&app.ctx, &path)?;
         let mut rendered = 0;
@@ -578,6 +627,10 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
         max_skinned_draws > 0,
         "Raster resolve reported no skinned draws"
     );
+    let max_vertex_displacement_m = max_displacement_by_part
+        .iter()
+        .copied()
+        .fold(0.0f32, f32::max);
     anyhow::ensure!(
         max_vertex_displacement_m > 0.001,
         "Selected animation produced no measurable vertex deformation"
@@ -586,16 +639,20 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
         "mandato": "36",
         "renderer": "live Vulkan raster TAA",
         "asset": asset.to_string_lossy(),
-        "mesh": mesh.name,
-        "mesh_vertices": mesh.vertices.len(),
-        "skeleton": skeleton.name,
-        "skeleton_bones": skeleton.bones.len(),
-        "animation": clip.name,
-        "animation_duration_s": clip.duration,
+        "skinned_parts": parts.iter().enumerate().map(|(index, (mesh, skeleton_index, clip_index, _))| json!({
+            "mesh": mesh.name,
+            "vertices": mesh.vertices.len(),
+            "skeleton": bundle.skeletons[*skeleton_index].name,
+            "skeleton_bones": bundle.skeletons[*skeleton_index].bones.len(),
+            "clip": clip_index.map(|index| bundle.animations[index].name.as_str()),
+            "max_vertex_displacement_m": max_displacement_by_part[index],
+        })).collect::<Vec<_>>(),
+        "animation_clips": clip_names,
+        "animation_duration_s": max_clip_duration,
         "max_vertex_displacement_m": max_vertex_displacement_m,
         "max_skinned_draws": max_skinned_draws,
         "captures": captures,
-        "interpretation_limit": "Validates one imported mesh bound to the first animation skeleton, CPU sampled deformation upload, previous-pose raster velocity participation, and live captures; it is not a complete assembled-character quality or GPU skinning benchmark.",
+        "interpretation_limit": "Validates all retained weighted mesh parts with per-skeleton CPU pose sampling, per-frame vertex uploads, previous-pose raster velocity participation, and live captures. It does not certify deformation quality, perform GPU skinning, or establish production character quality.",
     });
     std::fs::write(
         output.join("skin_aa_report.json"),
