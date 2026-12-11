@@ -721,8 +721,8 @@ impl VulkanRenderer {
                 }
             }
         }
-        // 2. Parallel multi-core DDC load or BCn compression (Saved/DDC/textures/<hash>.etex)
-        let ddc_tex_dir = PathBuf::from("Saved/DDC/textures");
+        // 2. Parallel multi-core DDC load or BCn compression.
+        let ddc_tex_dir = engine_core::storage::derived_data_cache_dir().join("textures");
         let _ = std::fs::create_dir_all(&ddc_tex_dir);
         let pbr_bc_formats = self.pbr_bc_formats;
         let load_vec: Vec<(PathBuf, u8, u8)> = to_load.into_iter().collect();

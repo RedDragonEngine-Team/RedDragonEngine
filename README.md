@@ -84,3 +84,7 @@ Con l'editor aperto puoi aggiornare un singolo effetto lasciando gli altri valor
 ```powershell
 .\target\release\engine-cli.exe video-effects --color-levels 32
 ```
+
+## Cache locale
+
+`RDE_DDC_DIR` sposta il DDC predefinito usato dal runtime e dagli import glTF: bundle, immagini derivate, texture Vulkan, HDRI, shader Raster e cache pipeline. Se non impostata, rimane `Saved/DDC` rispetto alla directory di avvio. Impostarla prima di avviare l'engine; i percorsi espliciti di progetto prevalgono. Per separare anche la compilazione e le catture del laboratorio, impostare rispettivamente `CARGO_TARGET_DIR` e `RED_DRAGON_M36_OUTPUT_ROOT`.

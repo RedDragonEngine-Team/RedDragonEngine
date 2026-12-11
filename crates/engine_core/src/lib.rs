@@ -33,6 +33,7 @@ pub mod recipe;
 pub mod reflection;
 pub mod save_system;
 pub mod settings;
+pub mod storage;
 pub mod streaming;
 pub mod surface_material;
 #[cfg(test)]
